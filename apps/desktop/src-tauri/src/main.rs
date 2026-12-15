@@ -111,6 +111,7 @@ fn run_price_check(app: AppHandle, pinned: bool) {
         {
             Ok(v) => v,
             Err(e) => {
+                log::warn!("copy item lỗi: {e}");
                 let _ = app.emit_to("main", "price-check-error", e.to_string());
                 return;
             }
@@ -192,7 +193,11 @@ fn get_settings(state: State<'_, AppState>) -> Settings {
 
 #[tauri::command]
 fn set_settings(state: State<'_, AppState>, settings: Settings) -> Result<(), String> {
-    store::write_json(&state.paths.settings_file, &settings).map_err(|e| e.to_string())?;
+    log::info!("lưu settings: {:?}", settings);
+    store::write_json(&state.paths.settings_file, &settings).map_err(|e| {
+        log::error!("lưu settings lỗi: {e}");
+        e.to_string()
+    })?;
     *state.settings.lock().unwrap() = settings;
     Ok(())
 }
@@ -204,9 +209,32 @@ fn get_history(state: State<'_, AppState>) -> Vec<HistoryEntry> {
 
 #[tauri::command]
 async fn list_leagues(state: State<'_, AppState>, game: Game) -> Result<Vec<League>, String> {
-    trade_http::load_leagues(&state, game)
-        .await
-        .map_err(|e| e.to_string())
+    log::info!("tải danh sách league {:?}", game);
+    let r = trade_http::load_leagues(&state, game).await;
+    match &r {
+        Ok(l) => log::info!("league {:?}: {} mục", game, l.len()),
+        Err(e) => log::error!("league {:?} lỗi: {e}", game),
+    }
+    r.map_err(|e| e.to_string())
+}
+
+/// Thư mục chứa file log, hiện cho người dùng khi cần báo lỗi.
+#[tauri::command]
+fn log_dir(app: AppHandle) -> String {
+    app.path()
+        .app_log_dir()
+        .map(|p| p.display().to_string())
+        .unwrap_or_default()
+}
+
+/// Cho giao diện ghi lỗi vào cùng file log.
+#[tauri::command]
+fn log_ui(level: String, message: String) {
+    match level.as_str() {
+        "error" => log::error!("[ui] {message}"),
+        "warn" => log::warn!("[ui] {message}"),
+        _ => log::info!("[ui] {message}"),
+    }
 }
 
 #[tauri::command]
@@ -217,7 +245,10 @@ async fn search_prices(
 ) -> Result<trade_http::SearchResult, String> {
     trade_http::search(&state, &item, &filters)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| {
+            log::error!("tìm giá lỗi: {e}");
+            e.to_string()
+        })
 }
 
 /// Giá tham khảo poe.ninja (qua backend Runeglass) cho unique/currency PoE2.
@@ -226,9 +257,10 @@ async fn get_ninja_price(
     state: State<'_, AppState>,
     item: ParsedItem,
 ) -> Result<Option<PriceRef>, String> {
-    prices::price_for(&state, &item)
-        .await
-        .map_err(|e| e.to_string())
+    prices::price_for(&state, &item).await.map_err(|e| {
+        log::warn!("giá poe.ninja lỗi: {e}");
+        e.to_string()
+    })
 }
 
 /// Chỉ đăng ký phím tắt khi cửa sổ game đang ở foreground, để Ctrl+D
@@ -263,6 +295,16 @@ fn main() {
         .expect("http client");
 
     tauri::Builder::default()
+        // Ghi log ra file trong thư mục log của app để người dùng gửi kèm khi báo lỗi.
+        .plugin(
+            tauri_plugin_log::Builder::new()
+                .level(log::LevelFilter::Info)
+                .max_file_size(1_000_000)
+                .target(tauri_plugin_log::Target::new(
+                    tauri_plugin_log::TargetKind::LogDir { file_name: None },
+                ))
+                .build(),
+        )
         .plugin(tauri_plugin_opener::init())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
@@ -285,8 +327,20 @@ fn main() {
                 history_file: path.app_data_dir()?.join("history.json"),
                 cache_dir: path.app_cache_dir()?,
             };
-            let settings = store::read_json(&paths.settings_file).unwrap_or_default();
-            let history = store::read_json(&paths.history_file).unwrap_or_default();
+            log::info!(
+                "Runeglass {} khởi động; settings={:?} history={:?} cache={:?}",
+                env!("CARGO_PKG_VERSION"),
+                paths.settings_file,
+                paths.history_file,
+                paths.cache_dir
+            );
+            let settings: Settings = store::read_json(&paths.settings_file).unwrap_or_else(|| {
+                log::warn!("không đọc được settings.json, dùng mặc định");
+                Settings::default()
+            });
+            let history: Vec<HistoryEntry> =
+                store::read_json(&paths.history_file).unwrap_or_default();
+            log::info!("settings: {:?}; lịch sử: {} mục", settings, history.len());
             app.manage(AppState {
                 paths,
                 settings: Mutex::new(settings),
@@ -313,7 +367,9 @@ fn main() {
             get_history,
             list_leagues,
             search_prices,
-            get_ninja_price
+            get_ninja_price,
+            log_ui,
+            log_dir
         ])
         .run(tauri::generate_context!())
         .expect("error while running Runeglass");

@@ -195,7 +195,10 @@ pub async fn fetch_static(state: &AppState, url: &str, name: &str) -> Result<Str
             crate::store::cache_put(&dir, name, &body);
             Ok(body)
         }
-        Err(e) => crate::store::cache_get_stale(&dir, name).ok_or(e),
+        Err(e) => {
+            log::warn!("tải {url} lỗi: {e}");
+            crate::store::cache_get_stale(&dir, name).ok_or(e)
+        }
     }
 }
 
