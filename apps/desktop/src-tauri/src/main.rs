@@ -444,6 +444,12 @@ async fn currency_rates(
     Ok(table.map(|t| t.currency_board(40)))
 }
 
+/// Tạo chuỗi tìm kiếm stash; người chơi tự copy và dán vào game.
+#[tauri::command]
+fn build_stash_regex(spec: runeglass_parser::stashregex::RegexSpec) -> String {
+    runeglass_parser::stashregex::build(&spec)
+}
+
 /// Chỉ đăng ký phím tắt khi cửa sổ game đang ở foreground, để Ctrl+D
 /// không bị "nuốt" trong các ứng dụng khác (trình duyệt, editor…).
 /// Vòng lặp này chỉ đọc tiêu đề cửa sổ foreground, không tương tác với game.
@@ -570,6 +576,7 @@ fn main() {
             watch_ids,
             watch_list,
             currency_rates,
+            build_stash_regex,
             get_whispers,
             clear_whispers,
             client_log_detect,

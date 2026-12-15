@@ -98,6 +98,27 @@ function pickRateGame(g: Game) {
   loadRates();
 }
 
+const rx = ref({ avoid: "", want: "", min_quantity: null as number | null, min_rarity: null as number | null, min_pack_size: null as number | null });
+const rxText = ref("");
+const lines = (t: string) => t.split("\n").map((l) => l.trim()).filter((l) => l);
+const num = (n: number | null | "") => (typeof n === "number" && n > 0 ? Math.floor(n) : null);
+
+async function buildRegex() {
+  const spec = {
+    avoid: lines(rx.value.avoid),
+    want: lines(rx.value.want),
+    min_quantity: num(rx.value.min_quantity),
+    min_rarity: num(rx.value.min_rarity),
+    min_pack_size: num(rx.value.min_pack_size),
+  };
+  rxText.value = (await step("build_stash_regex", () => invoke<string>("build_stash_regex", { spec }))) ?? "";
+}
+
+function rxFromDanger(g: Game) {
+  rx.value.avoid = settings.value[dangerKey(g)].join("\n");
+  buildRegex();
+}
+
 const converted = computed(() => {
   const rows = rates.value?.rows ?? [];
   const a = rows.find((r) => r.name === conv.value.from);
@@ -398,6 +419,38 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
         </template>
       </section>
       <section class="card wide">
+        <h3>{{ t.regex }}</h3>
+        <p class="quiet small">{{ t.regexHint }}</p>
+        <div class="two">
+          <label>
+            {{ t.regexAvoid }}
+            <textarea v-model="rx.avoid" rows="4" @input="buildRegex" />
+            <span class="tabs">
+              <button v-for="g in (['poe2', 'poe1'] as Game[])" :key="g" class="small" @click="rxFromDanger(g)">{{ t.regexFromDanger(gameLabel(g)) }}</button>
+            </span>
+          </label>
+          <label>
+            {{ t.regexWant }}
+            <textarea v-model="rx.want" rows="4" @input="buildRegex" />
+          </label>
+        </div>
+        <div class="nums">
+          <label>{{ t.regexMinQty }} <input v-model.number="rx.min_quantity" type="number" min="0" @input="buildRegex" /></label>
+          <label>{{ t.regexMinRarity }} <input v-model.number="rx.min_rarity" type="number" min="0" @input="buildRegex" /></label>
+          <label>{{ t.regexMinPack }} <input v-model.number="rx.min_pack_size" type="number" min="0" @input="buildRegex" /></label>
+        </div>
+        <p v-if="!rxText" class="quiet">{{ t.regexEmpty }}</p>
+        <template v-else>
+          <div class="pathrow">
+            <input :value="rxText" readonly class="mono" />
+            <button class="primary" @click="copyText('rx', rxText)">{{ copiedKey === "rx" ? t.copied : t.copy }}</button>
+          </div>
+          <p :class="['small', rxText.length > 50 ? 'error' : 'quiet']">
+            {{ t.regexLen(rxText.length) }}<template v-if="rxText.length > 50"> · {{ t.regexTooLong }}</template>
+          </p>
+        </template>
+      </section>
+      <section class="card wide">
         <div class="row">
           <h3>{{ t.watch }}</h3>
           <button :disabled="watchLoading" @click="loadWatch">{{ t.watchRefresh }}</button>
@@ -469,6 +522,9 @@ ul { max-height: 320px; overflow-y: auto; }
 .whisper { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; }
 .actions { display: flex; gap: 6px; }
 .accent { color: var(--accent); }
+.nums { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.nums input { width: 70px; margin-left: 4px; }
+.mono { font-family: Consolas, monospace; }
 .tabs { display: flex; gap: 6px; }
 .conv { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
 .conv input { width: 90px; }

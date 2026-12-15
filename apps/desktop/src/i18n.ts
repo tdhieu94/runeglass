@@ -79,6 +79,18 @@ const vi = {
   ratesLoading: "Đang tải tỷ giá…",
   convert: "Quy đổi",
   rateName: "Currency",
+  regex: "Regex tìm trong stash",
+  regexHint: "Tạo chuỗi tìm kiếm cho ô Search trong stash (map/waystone). Bấm Copy rồi tự dán vào game bằng Ctrl+V.",
+  regexAvoid: "Loại map có mod chứa (mỗi dòng một cụm)",
+  regexWant: "Chỉ giữ map có mod chứa (mỗi dòng một cụm)",
+  regexFromDanger: (g: string) => `Lấy từ danh sách nguy hiểm ${g}`,
+  regexMinQty: "Item Quantity tối thiểu (%)",
+  regexMinRarity: "Item Rarity tối thiểu (%)",
+  regexMinPack: "Pack Size tối thiểu (%)",
+  regexLen: (n: number) => `${n} ký tự`,
+  regexTooLong: "PoE1 chỉ nhận tối đa 50 ký tự; hãy rút gọn cụm từ (ví dụ \"refl\" thay cho \"reflect\").",
+  regexEmpty: "Điền ít nhất một điều kiện để tạo regex.",
+  copy: "Copy",
 };
 
 type Dict = typeof vi;
@@ -161,6 +173,18 @@ const en: Dict = {
   ratesLoading: "Loading rates…",
   convert: "Convert",
   rateName: "Currency",
+  regex: "Stash search regex",
+  regexHint: "Builds a search string for the stash Search box (maps/waystones). Press Copy, then paste it in game with Ctrl+V yourself.",
+  regexAvoid: "Exclude maps with mods containing (one per line)",
+  regexWant: "Only maps with mods containing (one per line)",
+  regexFromDanger: (g: string) => `Use the ${g} danger list`,
+  regexMinQty: "Minimum Item Quantity (%)",
+  regexMinRarity: "Minimum Item Rarity (%)",
+  regexMinPack: "Minimum Pack Size (%)",
+  regexLen: (n: number) => `${n} characters`,
+  regexTooLong: "PoE1 accepts at most 50 characters; shorten phrases (e.g. \"refl\" instead of \"reflect\").",
+  regexEmpty: "Fill in at least one condition to build a regex.",
+  copy: "Copy",
 };
 
 export type Lang = "vi" | "en";
