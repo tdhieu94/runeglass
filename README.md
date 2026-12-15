@@ -36,7 +36,7 @@ pnpm --filter runeglass-backend test
 pnpm --filter runeglass-backend dev      # chạy thử tại http://localhost:8787/v1/poe2/prices?league=Standard
 ```
 
-Sau khi deploy, nhập địa chỉ Worker vào ô **Backend giá** trong cửa sổ chính. Để trống thì app vẫn chạy, chỉ không có giá tham khảo.
+Cách deploy: [docs/DEPLOY_BACKEND.md](docs/DEPLOY_BACKEND.md). Sau khi deploy, nhập địa chỉ Worker vào ô **Backend giá** trong cửa sổ chính. Để trống thì app vẫn chạy, chỉ không có giá tham khảo.
 
 ## Chạy thử (Windows 10/11)
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildTable, fromExchange, fromStash, type ExchangeOverview, type StashOverview } from "../src/normalize";
-import { parseRequest } from "../src/index";
+import { memoTable, parseRequest } from "../src/index";
 import exchange from "./fixtures/exchange_currency.json";
 import uniques from "./fixtures/unique_accessories.json";
 
@@ -36,5 +36,31 @@ describe("parseRequest", () => {
   it("từ chối đường dẫn và league lạ", () => {
     expect(parseRequest(new URL("https://x/v1/poe1/prices?league=Standard"))).toMatchObject({ status: 404 });
     expect(parseRequest(new URL("https://x/v1/poe2/prices?league=%3Cscript%3E"))).toMatchObject({ status: 400 });
+  });
+});
+
+describe("memoTable", () => {
+  it("dùng lại bảng trong thời hạn và gộp request đồng thời", async () => {
+    let calls = 0;
+    const build = async () => {
+      calls++;
+      return { league: "Memo" } as never;
+    };
+    await Promise.all([memoTable("Memo", build, 0), memoTable("Memo", build, 1)]);
+    expect(calls).toBe(1);
+    await memoTable("Memo", build, 31 * 60 * 1000);
+    expect(calls).toBe(2);
+  });
+
+  it("không giữ lại lỗi", async () => {
+    let calls = 0;
+    const fail = async () => {
+      calls++;
+      throw new Error("down");
+    };
+    await expect(memoTable("Fail", fail, 0)).rejects.toThrow();
+    await Promise.resolve();
+    await expect(memoTable("Fail", fail, 1)).rejects.toThrow();
+    expect(calls).toBe(2);
   });
 });
