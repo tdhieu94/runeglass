@@ -13,6 +13,7 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "Runeglass",
         "url": "index.html",
         "width": 960,
@@ -22,6 +23,7 @@
       },
       {
         "label": "overlay",
+        "create": false,
         "title": "Runeglass Overlay",
         "url": "overlay.html",
         "width": 420,

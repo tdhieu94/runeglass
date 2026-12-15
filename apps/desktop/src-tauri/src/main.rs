@@ -351,6 +351,12 @@ fn main() {
                 http,
             });
 
+            // Tạo cửa sổ SAU khi đã có AppState: nếu để Tauri tạo sẵn từ cấu hình,
+            // giao diện có thể gọi lệnh trước khi state sẵn sàng và nhận lỗi.
+            for cfg in app.config().app.windows.clone() {
+                tauri::WebviewWindowBuilder::from_config(app.handle(), &cfg)?.build()?;
+            }
+
             #[cfg(windows)]
             if let Some(overlay) = app.get_webview_window("overlay") {
                 if let Ok(hwnd) = overlay.hwnd() {
