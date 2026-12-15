@@ -1,0 +1,18 @@
+Item Class: Waystones
+Rarity: Rare
+Dread Haven
+Waystone (Tier 15)
+--------
+Waystone Tier: 15
+Revives Available: 0 (augmented)
+Monster Pack Size: +22% (augmented)
+Magic Monsters: +35% (augmented)
+Item Rarity: +18% (augmented)
+--------
+Item Level: 79
+--------
+Monsters deal 30% of Damage as Extra Fire
+Players have 40% less Recovery Rate of Life and Energy Shield
+Monsters have 25% chance to Ignite
+--------
+Can be used in a Map Device, allowing you to enter a Map. Waystones can only be used once.

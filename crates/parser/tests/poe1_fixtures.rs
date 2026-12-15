@@ -58,3 +58,21 @@ fn currency_stack() {
     assert_eq!(item.stack_size, Some((7, 10)));
     assert!(item.mods.is_empty());
 }
+
+#[test]
+fn map_danger_mods() {
+    use runeglass_parser::mapwarn::{danger_indexes, default_patterns, is_map};
+    let item = parse_item(&fixture("blighted_map.txt"), Game::Poe1).unwrap();
+    assert!(is_map(&item));
+    // "Players have 60% less Recovery Rate…" khớp danh sách mặc định.
+    assert_eq!(
+        danger_indexes(&item, &default_patterns(Game::Poe1)),
+        vec![1]
+    );
+    // Cụm từ dạng mẫu có `#`, không phân biệt hoa thường.
+    let pats = vec!["MONSTERS DEAL #% EXTRA".to_string(), "  ".to_string()];
+    assert_eq!(danger_indexes(&item, &pats), vec![0]);
+    // Không phải map thì không cảnh báo.
+    let gem = parse_item(&fixture("gem.txt"), Game::Poe1).unwrap();
+    assert!(danger_indexes(&gem, &["a".to_string()]).is_empty());
+}

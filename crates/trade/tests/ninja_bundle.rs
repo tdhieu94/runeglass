@@ -56,3 +56,24 @@ fn poe2_bundle_divine_primary_with_exalted() {
     .unwrap();
     assert!(t.lookup(&kt).is_some());
 }
+
+#[test]
+fn currency_board_sorted_with_primary_row() {
+    for (file, primary) in [
+        ("bundle_poe1.json", "Chaos Orb"),
+        ("bundle_poe2.json", "Divine Orb"),
+    ] {
+        let b = bundle(file).currency_board(30);
+        assert!(!b.rows.is_empty(), "{file}");
+        assert!(b.rows.len() <= 31);
+        let p = b.rows.iter().find(|r| r.name == primary).expect(primary);
+        assert_eq!(p.value, 1.0);
+        assert!(
+            b.rows.windows(2).all(|w| w[0].value >= w[1].value),
+            "{file}"
+        );
+    }
+    // Giới hạn nhỏ vẫn giữ dòng primary để quy đổi.
+    let b = bundle("bundle_poe1.json").currency_board(1);
+    assert!(b.rows.iter().any(|r| r.name == "Chaos Orb"));
+}

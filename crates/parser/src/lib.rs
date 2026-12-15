@@ -16,8 +16,10 @@
 use serde::{Deserialize, Serialize};
 
 pub mod bases;
+pub mod mapwarn;
 mod modline;
 mod pseudo;
+pub mod stashregex;
 
 pub use modline::{ModKind, ModLine};
 pub use pseudo::{pseudo_stats, PseudoStat};

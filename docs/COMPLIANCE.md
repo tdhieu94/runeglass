@@ -13,7 +13,7 @@ chính xác Runeglass đọc gì và gửi gì vào game, để người chơi t
 | Đọc clipboard **một** lần | Ngay sau lệnh copy ở trên | "Reading from the screen or clipboard may only be performed once per manual key press" |
 | Gọi trade API tìm kiếm (`/search`, `/fetch`) | Chỉ khi người chơi bấm **Tìm giá** | Tôn trọng `X-Rate-Limit-*`, `Retry-After`, User-Agent theo mẫu của GGG |
 | Tải dữ liệu tĩnh của trade site (`/data/stats`, `/data/leagues`) | Tối đa một lần mỗi 24 giờ cho mỗi game, lưu cache trên đĩa | Cùng bộ giới hạn tốc độ ở trên |
-| Lấy bảng giá tham khảo từ backend Runeglass (dữ liệu gốc của poe.ninja) | Khi overlay mở và đã cấu hình backend; tối đa một lần mỗi 30 phút cho mỗi game và league | Không gọi tới máy chủ GGG. Backend chỉ gửi tên league, không gửi gì về người chơi |
+| Lấy bảng giá tham khảo từ backend Runeglass (dữ liệu gốc của poe.ninja) | Khi overlay mở hoặc khi xem thẻ Tỷ giá, và đã cấu hình backend; tối đa một lần mỗi 30 phút cho mỗi game và league | Không gọi tới máy chủ GGG. Backend chỉ gửi tên league, không gửi gì về người chơi |
 | Làm mới giá các item đang theo dõi | Mỗi 30 phút khi cửa sổ chính mở, hoặc khi bấm Làm mới; chỉ đọc bảng giá từ backend Runeglass | Không gọi trade API của GGG ở chế độ nền, không tương tác với game |
 | Đọc phần mới ghi thêm của `Client.txt` | Chỉ khi người dùng tự bật mục "Thông báo mua bán" (mặc định tắt); kiểm tra mỗi giây, bắt đầu từ cuối file | "Logs may be read if the user is aware". Chỉ hiển thị whisper và thông báo Windows, không gửi gì vào game |
 | Copy `@tên` hoặc `/invite tên` vào clipboard | Khi người dùng bấm nút trong cửa sổ Runeglass | Người chơi tự dán và tự nhấn Enter trong game |

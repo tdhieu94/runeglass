@@ -14,6 +14,8 @@ const loading = ref(false);
 const error = ref<string | null>(null);
 const ninja = ref<PriceRef | null>(null);
 const watched = ref(false);
+const isMap = ref(false);
+const danger = ref<number[]>([]);
 let checkId = 0;
 
 const fmt = (n: number) => (n >= 100 ? n.toFixed(0) : n >= 1 ? n.toFixed(1) : n.toPrecision(2));
@@ -36,6 +38,8 @@ onMounted(async () => {
     item.value = e.payload.item;
     filters.value = e.payload.filters;
     pinned.value = e.payload.pinned;
+    isMap.value = e.payload.is_map;
+    danger.value = e.payload.danger;
     result.value = null;
     error.value = null;
     ninja.value = null;
@@ -115,6 +119,15 @@ function onLeave() {
       <button class="watch" :disabled="watched" @click="addWatch">{{ watched ? t.watching : t.watchAdd }}</button>
     </section>
 
+    <section v-if="isMap" class="mapmods">
+      <div :class="danger.length ? 'error' : 'ok'">
+        <strong>{{ danger.length ? t.mapDanger(danger.length) : t.mapSafe }}</strong>
+      </div>
+      <div v-for="(m, i) in item.mods" :key="i" :class="['small', danger.includes(i) ? 'bad' : '']">
+        {{ danger.includes(i) ? "⚠ " : "" }}{{ m.text }}
+      </div>
+    </section>
+
     <section v-if="filters.length">
       <div class="quiet small">{{ t.filters }}</div>
       <label v-for="f in filters" :key="f.id" class="filter">
@@ -123,7 +136,7 @@ function onLeave() {
         <input v-model.number="f.min" type="number" class="min" />
       </label>
     </section>
-    <section v-else-if="item.mods.length">
+    <section v-else-if="item.mods.length && !isMap">
       <div v-for="(m, i) in item.mods" :key="i" class="small">{{ m.text }}</div>
     </section>
 
@@ -161,5 +174,7 @@ section { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 8px; 
 .error { color: var(--bad); }
 .price { display: flex; gap: 10px; align-items: baseline; font-size: 15px; }
 .ninja strong { color: var(--accent); }
+.mapmods .bad { color: var(--bad); font-weight: 600; }
+.ok { color: var(--good); }
 .watch { margin-top: 6px; font-size: 12px; padding: 2px 8px; }
 </style>
