@@ -1,10 +1,12 @@
 //! Phần không có mạng của client trade: dựng truy vấn tìm kiếm và giới hạn tốc độ
 //! theo header `X-Rate-Limit-*` mà GGG trả về. Lớp HTTP nằm trong app desktop.
 
+mod ninja;
 mod query;
 mod ratelimit;
 mod stats;
 
+pub use ninja::{PriceEntry, PriceRef, PriceTable};
 pub use query::{build_search, default_filters, SearchOptions, StatFilter};
 pub use ratelimit::{RateLimiter, RuleWindow};
 pub use stats::StatIndex;
@@ -81,7 +83,7 @@ pub fn user_agent(version: &str) -> String {
     format!("OAuth runeglass/{version} (contact: https://github.com/tdhieu94/runeglass)")
 }
 
-fn encode(s: &str) -> String {
+pub fn encode(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {
         match b {

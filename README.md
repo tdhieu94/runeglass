@@ -4,13 +4,14 @@ Overlay nhẹ cho **Path of Exile 1 & 2** trên Windows: trỏ chuột vào item
 
 > This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
 
-**Trạng thái:** Giai đoạn 0 (nền tảng). Chưa có bản phát hành.
+**Trạng thái:** Giai đoạn 1 (MVP PoE2) đang làm. Chưa có bản phát hành.
 
 ## Cách hoạt động
 
 1. Khi cửa sổ `Path of Exile` hoặc `Path of Exile 2` đang ở foreground, Runeglass đăng ký phím `Ctrl+D` / `Ctrl+Alt+D`.
 2. Nhấn `Ctrl+D`: Runeglass gửi **một** lệnh `Ctrl+C` để game tự chép mô tả item vào clipboard, rồi đọc clipboard **một** lần.
 3. Panel overlay hiện cạnh con trỏ với các bộ lọc. Bấm **Tìm giá** để gọi trade API chính thức (tuân thủ rate limit).
+4. Với unique và currency của PoE2, panel hiện thêm giá tham khảo của poe.ninja, lấy qua backend Runeglass (cache 30 phút).
 
 Runeglass không đọc bộ nhớ game, không đụng file game, không tự động hoá thao tác. Chi tiết: [docs/COMPLIANCE.md](docs/COMPLIANCE.md).
 
@@ -24,6 +25,18 @@ Game cần chạy ở chế độ **Windowed** hoặc **Windowed Fullscreen**.
 | `crates/parser` | Đọc text item PoE1/PoE2, pseudo stat |
 | `crates/trade` | Dựng truy vấn trade, bộ giới hạn tốc độ theo header `X-Rate-Limit-*` |
 | `crates/gamewin` | Win32: tìm cửa sổ game, gửi một `Ctrl+C`, đọc clipboard một lần, cửa sổ overlay không lấy focus |
+| `services/backend` | Cloudflare Worker: gộp dữ liệu poe.ninja thành một bảng giá, cache 30 phút |
+
+### Backend giá (tuỳ chọn)
+
+poe.ninja đề nghị các app desktop đi qua backend riêng thay vì gọi thẳng, nên Runeglass có một Worker nhỏ:
+
+```powershell
+pnpm --filter runeglass-backend test
+pnpm --filter runeglass-backend dev      # chạy thử tại http://localhost:8787/v1/poe2/prices?league=Standard
+```
+
+Sau khi deploy, nhập địa chỉ Worker vào ô **Backend giá** trong cửa sổ chính. Để trống thì app vẫn chạy, chỉ không có giá tham khảo.
 
 ## Chạy thử (Windows 10/11)
 

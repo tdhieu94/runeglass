@@ -26,7 +26,7 @@ pub struct SearchResult {
 }
 
 #[derive(Debug)]
-pub struct TradeError(String);
+pub struct TradeError(pub String);
 
 impl std::fmt::Display for TradeError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

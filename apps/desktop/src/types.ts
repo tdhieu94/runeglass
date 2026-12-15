@@ -52,6 +52,16 @@ export interface SearchResult {
 export interface Settings {
   league_poe1: string;
   league_poe2: string;
+  price_api_url: string;
+}
+
+export interface PriceRef {
+  primary: string;
+  value: number;
+  exalted: number | null;
+  confidence: number;
+  category: string;
+  updated_at: string;
 }
 
 export interface HistoryEntry {

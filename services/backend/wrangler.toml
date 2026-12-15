@@ -1,0 +1,9 @@
+name = "runeglass-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+# Không cần binding nào: cache dùng Cache API mặc định của Cloudflare.
+send_metrics = false
+
+[vars]
+CONTACT = "https://github.com/tdhieu94/runeglass"
