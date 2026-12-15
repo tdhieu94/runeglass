@@ -86,3 +86,15 @@ fn magic_item_base_from_data_pack() {
     assert_eq!(item.name, "Glowing Iron Ring of the Whale");
     assert_eq!(item.base_type, "Iron Ring");
 }
+
+#[test]
+fn waystone_danger_mods() {
+    use runeglass_parser::mapwarn::{danger_indexes, default_patterns, is_map};
+    let item = parse_item(&fixture("waystone.txt"), Game::Poe2).unwrap();
+    assert!(is_map(&item));
+    assert_eq!(item.mods.len(), 3);
+    assert_eq!(
+        danger_indexes(&item, &default_patterns(Game::Poe2)),
+        vec![1]
+    );
+}

@@ -8,7 +8,7 @@ mod trade_http;
 mod update;
 mod watch;
 
-use runeglass_parser::{parse_item, Game, ParsedItem};
+use runeglass_parser::{mapwarn, parse_item, Game, ParsedItem};
 use runeglass_trade::{
     default_filters, League, PriceRef, PriceTable, RateLimiter, SearchOptions, StatFilter,
     StatIndex,
@@ -58,6 +58,9 @@ pub struct Settings {
     pub client_log_poe2: String,
     /// Hiện thông báo Windows khi có người nhắn mua.
     pub trade_notify: bool,
+    /// Cụm từ đánh dấu mod map/waystone nguy hiểm (mỗi mục một cụm).
+    pub map_danger_poe1: Vec<String>,
+    pub map_danger_poe2: Vec<String>,
 }
 
 impl Default for Settings {
@@ -71,6 +74,8 @@ impl Default for Settings {
             client_log_poe1: String::new(),
             client_log_poe2: String::new(),
             trade_notify: true,
+            map_danger_poe1: mapwarn::default_patterns(Game::Poe1),
+            map_danger_poe2: mapwarn::default_patterns(Game::Poe2),
         }
     }
 }
@@ -82,6 +87,13 @@ impl Settings {
             Game::Poe2 => &self.league_poe2,
         }
     }
+
+    pub fn map_danger(&self, game: Game) -> &[String] {
+        match game {
+            Game::Poe1 => &self.map_danger_poe1,
+            Game::Poe2 => &self.map_danger_poe2,
+        }
+    }
 }
 
 #[derive(Clone, Serialize)]
@@ -89,6 +101,9 @@ struct PriceCheckEvent {
     item: ParsedItem,
     filters: Vec<StatFilter>,
     pinned: bool,
+    /// Map/waystone: hiện danh sách mod và đánh dấu mod nguy hiểm.
+    is_map: bool,
+    danger: Vec<usize>,
 }
 
 #[derive(Clone, Serialize)]
@@ -145,6 +160,12 @@ fn run_price_check(app: AppHandle, pinned: bool) {
         };
         let stats = stat_index(&app, item.game);
         let filters = default_filters(&item, &stats, &SearchOptions::default());
+        let is_map = mapwarn::is_map(&item);
+        let danger = {
+            let state = app.state::<AppState>();
+            let s = state.settings.lock().unwrap();
+            mapwarn::danger_indexes(&item, s.map_danger(item.game))
+        };
         show_overlay_near_cursor(&app, &win);
         record_history(&app, &item);
         let _ = app.emit_to(
@@ -154,6 +175,8 @@ fn run_price_check(app: AppHandle, pinned: bool) {
                 item,
                 filters,
                 pinned,
+                is_map,
+                danger,
             },
         );
     });

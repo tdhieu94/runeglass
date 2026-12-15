@@ -54,7 +54,17 @@ const settings = ref<Settings>({
   client_log_poe1: "",
   client_log_poe2: "",
   trade_notify: true,
+  map_danger_poe1: [],
+  map_danger_poe2: [],
 });
+const dangerKey = (g: Game): "map_danger_poe1" | "map_danger_poe2" => (g === "poe1" ? "map_danger_poe1" : "map_danger_poe2");
+const dangerText = (g: Game) => settings.value[dangerKey(g)].join("\n");
+function setDanger(g: Game, text: string) {
+  settings.value[dangerKey(g)] = text
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l);
+}
 const whispers = ref<Whisper[]>([]);
 const logExists = ref<Record<Game, boolean | null>>({ poe1: null, poe2: null });
 const detectNote = ref<string | null>(null);
@@ -300,6 +310,17 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
         </template>
       </section>
       <section class="card wide">
+        <h3>{{ t.mapWarn }}</h3>
+        <p class="quiet small">{{ t.mapWarnHint }}</p>
+        <div class="two">
+          <label v-for="g in (['poe2', 'poe1'] as Game[])" :key="g">
+            {{ t.mapWarnFor(gameLabel(g)) }}
+            <textarea rows="5" :value="dangerText(g)" @change="setDanger(g, ($event.target as HTMLTextAreaElement).value)" />
+          </label>
+        </div>
+        <button class="primary" @click="saveSettings">{{ savedNote ? t.saved : t.save }}</button>
+      </section>
+      <section class="card wide">
         <div class="row">
           <h3>{{ t.watch }}</h3>
           <button :disabled="watchLoading" @click="loadWatch">{{ t.watchRefresh }}</button>
@@ -371,4 +392,7 @@ ul { max-height: 320px; overflow-y: auto; }
 .whisper { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; }
 .actions { display: flex; gap: 6px; }
 .accent { color: var(--accent); }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 8px; }
+.two label { display: grid; gap: 4px; }
+textarea { font: inherit; background: var(--bg, #15120f); color: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 6px; resize: vertical; }
 </style>

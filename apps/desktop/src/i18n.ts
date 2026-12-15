@@ -68,6 +68,11 @@ const vi = {
   wantsToBuy: "muốn mua",
   youWrote: "bạn nhắn",
   stashPos: (tab: string, l: number, t: number) => `tab "${tab}" · trái ${l}, trên ${t}`,
+  mapDanger: (n: number) => `⚠ ${n} mod nguy hiểm`,
+  mapSafe: "✓ Không có mod trong danh sách nguy hiểm",
+  mapWarn: "Cảnh báo mod map / waystone",
+  mapWarnHint: "Mỗi dòng một cụm từ. Khi kiểm giá (Ctrl+D) một map hoặc waystone, mod chứa cụm từ này sẽ được tô đỏ. Không phân biệt hoa thường, có thể dùng # thay cho số.",
+  mapWarnFor: (g: string) => `Cụm từ nguy hiểm ${g}`,
 };
 
 type Dict = typeof vi;
@@ -139,6 +144,11 @@ const en: Dict = {
   wantsToBuy: "wants to buy",
   youWrote: "you wrote",
   stashPos: (tab: string, l: number, t: number) => `tab "${tab}" · left ${l}, top ${t}`,
+  mapDanger: (n: number) => `⚠ ${n} dangerous mod(s)`,
+  mapSafe: "✓ No mods from your danger list",
+  mapWarn: "Map / waystone mod warnings",
+  mapWarnHint: "One phrase per line. When you price check (Ctrl+D) a map or waystone, mods containing a phrase are shown in red. Case-insensitive; use # for numbers.",
+  mapWarnFor: (g: string) => `${g} danger phrases`,
 };
 
 export type Lang = "vi" | "en";

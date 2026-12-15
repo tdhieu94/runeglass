@@ -36,6 +36,8 @@ export interface PriceCheckEvent {
   item: ParsedItem;
   filters: StatFilter[];
   pinned: boolean;
+  is_map: boolean;
+  danger: number[];
 }
 
 export interface Listing {
@@ -59,6 +61,8 @@ export interface Settings {
   client_log_poe1: string;
   client_log_poe2: string;
   trade_notify: boolean;
+  map_danger_poe1: string[];
+  map_danger_poe2: string[];
 }
 
 export interface TradeRequest {
