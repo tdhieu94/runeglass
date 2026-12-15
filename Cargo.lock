@@ -2843,7 +2843,7 @@ dependencies = [
 
 [[package]]
 name = "runeglass"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "reqwest",
@@ -2863,7 +2863,7 @@ dependencies = [
 
 [[package]]
 name = "runeglass-gamewin"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "runeglass-parser",
  "thiserror 2.0.21",
@@ -2872,7 +2872,7 @@ dependencies = [
 
 [[package]]
 name = "runeglass-parser"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2881,7 +2881,7 @@ dependencies = [
 
 [[package]]
 name = "runeglass-trade"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "runeglass-parser",
  "serde",
