@@ -3,7 +3,7 @@ import { onMounted, onUnmounted, ref } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { t } from "./i18n";
-import type { Game, HistoryEntry, League, Settings } from "./types";
+import type { Game, HistoryEntry, League, Settings, WatchView } from "./types";
 
 const game = ref<Game | null>(null);
 const history = ref<HistoryEntry[]>([]);
@@ -11,6 +11,9 @@ const leagues = ref<Record<Game, League[]>>({ poe1: [], poe2: [] });
 const leagueError = ref<string | null>(null);
 const leaguesLoading = ref(false);
 const logDir = ref("");
+const watchList = ref<WatchView[]>([]);
+const watchLoading = ref(false);
+let watchTimer: number | undefined;
 const savedNote = ref(false);
 const lastError = ref<string | null>(null);
 const settings = ref<Settings>({ league_poe1: "Standard", league_poe2: "Standard", price_api_url: "" });
@@ -28,6 +31,19 @@ async function step<T>(label: string, fn: () => Promise<T>): Promise<T | undefin
     return undefined;
   }
 }
+
+async function loadWatch() {
+  watchLoading.value = true;
+  watchList.value = (await step("watch_list", () => invoke<WatchView[]>("watch_list"))) ?? watchList.value;
+  watchLoading.value = false;
+}
+
+async function removeWatch(id: string) {
+  await step("watch_remove", () => invoke("watch_remove", { id }));
+  watchList.value = watchList.value.filter((w) => w.id !== id);
+}
+
+const fmtPrice = (n: number) => (n >= 100 ? n.toFixed(0) : n >= 1 ? n.toFixed(1) : n.toPrecision(2));
 
 async function loadLeagues() {
   leagueError.value = null;
@@ -54,13 +70,20 @@ onMounted(async () => {
     }),
   );
   unlisten.push(await listen<string>("price-check-error", (e) => (lastError.value = e.payload)));
+  unlisten.push(await listen("watch-changed", () => loadWatch()));
   const s = await step("get_settings", () => invoke<Settings>("get_settings"));
   if (s) settings.value = s;
   history.value = (await step("get_history", () => invoke<HistoryEntry[]>("get_history"))) ?? [];
   logDir.value = (await step("log_dir", () => invoke<string>("log_dir"))) ?? "";
   await loadLeagues();
+  await loadWatch();
+  // Chỉ đọc bảng giá qua backend Runeglass (đã cache 30 phút), không gọi tới GGG.
+  watchTimer = window.setInterval(loadWatch, 30 * 60 * 1000);
 });
-onUnmounted(() => unlisten.forEach((u) => u()));
+onUnmounted(() => {
+  unlisten.forEach((u) => u());
+  window.clearInterval(watchTimer);
+});
 
 async function saveSettings() {
   await invoke("set_settings", { settings: settings.value });
@@ -117,6 +140,30 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
         <p><kbd>Ctrl+Alt+D</kbd> {{ t.hkPinned }}</p>
       </section>
       <section class="card wide">
+        <div class="row">
+          <h3>{{ t.watch }}</h3>
+          <button :disabled="watchLoading" @click="loadWatch">{{ t.watchRefresh }}</button>
+        </div>
+        <p class="quiet small">{{ t.watchHint }}</p>
+        <p v-if="!watchList.length" class="quiet">{{ t.watchEmpty }}</p>
+        <ul>
+          <li v-for="w in watchList" :key="w.id" class="watch-row">
+            <span>
+              <span :class="`rarity-${w.rarity}`">{{ w.name }}</span>
+              <span class="quiet"> · {{ gameLabel(w.game) }}</span>
+            </span>
+            <span v-if="w.current">
+              <strong>{{ fmtPrice(w.current.value) }} {{ w.current.primary }}</strong>
+              <span v-if="w.change_pct !== null" :class="w.change_pct >= 0 ? 'up' : 'down'">
+                {{ w.change_pct >= 0 ? "▲" : "▼" }} {{ Math.abs(w.change_pct).toFixed(1) }}%
+              </span>
+            </span>
+            <span v-else class="quiet">{{ t.watchNoPrice }}</span>
+            <button class="x" :title="t.watchRemove" @click="removeWatch(w.id)">✕</button>
+          </li>
+        </ul>
+      </section>
+      <section class="card wide">
         <h3>{{ t.history }}</h3>
         <p v-if="!history.length" class="quiet">{{ t.emptyHistory }}</p>
         <ul>
@@ -153,4 +200,9 @@ li { padding: 4px 0; border-bottom: 1px solid var(--line); }
 footer { font-size: 12px; text-align: center; }
 .small { font-size: 12px; }
 ul { max-height: 320px; overflow-y: auto; }
+.row { display: flex; justify-content: space-between; align-items: center; }
+.watch-row { display: grid; grid-template-columns: 1fr auto 28px; gap: 12px; align-items: center; }
+.up { color: var(--good); margin-left: 6px; }
+.down { color: var(--bad); margin-left: 6px; }
+.x { border: none; padding: 0 4px; }
 </style>
