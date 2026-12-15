@@ -91,16 +91,39 @@ pub fn build_search(item: &ParsedItem, filters: &[StatFilter], opts: &SearchOpti
             query["name"] = json!(item.name);
             query["type"] = json!(item.base_type);
         }
-        Rarity::Rare | Rarity::Magic | Rarity::Normal => {
-            // Rare: tìm theo loại item, không theo tên ngẫu nhiên.
+        Rarity::Magic | Rarity::Normal => {
+            query["type"] = json!(item.base_type);
+        }
+        Rarity::Rare => {
+            // Rare: tìm theo stat, không theo tên ngẫu nhiên hay base cụ thể.
         }
         _ => {
             query["type"] = json!(item.base_type);
         }
     }
+    let mut misc = serde_json::Map::new();
     if item.corrupted {
-        query["filters"] =
-            json!({ "misc_filters": { "filters": { "corrupted": { "option": "true" } } } });
+        misc.insert("corrupted".into(), json!({ "option": "true" }));
+    }
+    // PoE1: influence là bộ lọc riêng trên trade site.
+    if item.game == runeglass_parser::Game::Poe1 {
+        for inf in &item.influences {
+            let key = match inf.as_str() {
+                "Shaper" => "shaper_item",
+                "Elder" => "elder_item",
+                "Crusader" => "crusader_item",
+                "Hunter" => "hunter_item",
+                "Redeemer" => "redeemer_item",
+                "Warlord" => "warlord_item",
+                "Synthesised" => "synthesised_item",
+                "Fractured" => "fractured_item",
+                _ => continue,
+            };
+            misc.insert(key.into(), json!({ "option": "true" }));
+        }
+    }
+    if !misc.is_empty() {
+        query["filters"] = json!({ "misc_filters": { "filters": misc } });
     }
     json!({ "query": query, "sort": { "price": "asc" } })
 }
@@ -126,6 +149,28 @@ mod tests {
             63.0
         );
         assert_eq!(body["sort"]["price"], "asc");
+    }
+
+    #[test]
+    fn magic_uses_base_type_and_poe1_influence() {
+        let magic = parse_item(
+            "Item Class: Rings\nRarity: Magic\nGlowing Iron Ring of the Whale\n--------\n+12 to maximum Life\n",
+            Game::Poe2,
+        )
+        .unwrap();
+        let body = build_search(&magic, &[], &SearchOptions::default());
+        assert_eq!(body["query"]["type"], "Iron Ring");
+
+        let rare = parse_item(
+            "Item Class: Helmets\nRarity: Rare\nHavoc Crown\nHubris Circlet\n--------\n+80 to maximum Life\n--------\nShaper Item\n--------\nCorrupted\n",
+            Game::Poe1,
+        )
+        .unwrap();
+        let body = build_search(&rare, &[], &SearchOptions::default());
+        let misc = &body["query"]["filters"]["misc_filters"]["filters"];
+        assert_eq!(misc["shaper_item"]["option"], "true");
+        assert_eq!(misc["corrupted"]["option"], "true");
+        assert!(body["query"].get("type").is_none());
     }
 
     #[test]

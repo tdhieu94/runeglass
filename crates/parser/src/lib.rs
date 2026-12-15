@@ -76,7 +76,35 @@ pub struct ParsedItem {
     pub corrupted: bool,
     pub unidentified: bool,
     pub mirrored: bool,
+    /// Ảnh hưởng / dấu đặc biệt của PoE1: "Shaper", "Elder", "Synthesised", "Fractured"…
+    #[serde(default)]
+    pub influences: Vec<String>,
     pub mods: Vec<ModLine>,
+}
+
+/// Dòng "<X> Item" đứng riêng một section (PoE1).
+const INFLUENCES: &[&str] = &[
+    "Shaper",
+    "Elder",
+    "Crusader",
+    "Hunter",
+    "Redeemer",
+    "Warlord",
+    "Searing Exarch",
+    "Eater of Worlds",
+    "Synthesised",
+    "Fractured",
+];
+
+/// Tiền tố game gắn vào base type nhưng không phải tên base trên trade.
+const BASE_PREFIXES: &[&str] = &["Superior ", "Synthesised ", "Blighted ", "Blight-ravaged "];
+
+fn clean_base(s: &str) -> String {
+    let mut s = s;
+    while let Some(p) = BASE_PREFIXES.iter().find(|p| s.starts_with(**p)) {
+        s = &s[p.len()..];
+    }
+    s.to_string()
 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -128,6 +156,11 @@ const PROPERTY_PREFIXES: &[&str] = &[
     "Cast Time:",
     "Experience:",
     "Note:",
+    // Thuộc tính flask/charm/tincture (không có dấu ":").
+    "Recovers ",
+    "Consumes ",
+    "Currently has ",
+    "Lasts ",
 ];
 
 /// Những section chỉ là chữ mô tả, không phải mod.
@@ -171,10 +204,15 @@ pub fn parse_item(text: &str, game: Game) -> Result<ParsedItem, ParseError> {
         // Item magic chỉ có một dòng tên gồm prefix + base + suffix.
         [only] if rarity == Rarity::Magic => (
             only.to_string(),
-            bases::magic_base(game, only).unwrap_or(only).to_string(),
+            bases::magic_base(game, &clean_base(only))
+                .map(str::to_string)
+                .unwrap_or_else(|| clean_base(only)),
         ),
+        [only] if matches!(rarity, Rarity::Normal | Rarity::Rare) => {
+            (only.to_string(), clean_base(only))
+        }
         [only] => (only.to_string(), only.to_string()),
-        [n, b, ..] => (n.to_string(), b.to_string()),
+        [n, b, ..] => (n.to_string(), clean_base(b)),
     };
 
     let mut item = ParsedItem {
@@ -190,6 +228,7 @@ pub fn parse_item(text: &str, game: Game) -> Result<ParsedItem, ParseError> {
         corrupted: false,
         unidentified: false,
         mirrored: false,
+        influences: Vec::new(),
         mods: Vec::new(),
     };
 
@@ -206,7 +245,8 @@ pub fn parse_item(text: &str, game: Game) -> Result<ParsedItem, ParseError> {
                 item.stack_size = parse_stack(v);
                 is_property_section = true;
             } else if let Some(v) = line.strip_prefix("Level:") {
-                if item.rarity == Rarity::Gem {
+                // PoE1 có thêm "Level:" trong phần Requirements; chỉ lấy dòng đầu.
+                if item.rarity == Rarity::Gem && item.gem_level.is_none() {
                     item.gem_level = first_number(v);
                 }
                 is_property_section = true;
@@ -230,7 +270,18 @@ pub fn parse_item(text: &str, game: Game) -> Result<ParsedItem, ParseError> {
                 item.mirrored = true;
                 continue;
             }
+            ["Split"] | ["Unmodifiable"] => continue,
             _ => {}
+        }
+        let influence_lines: Vec<&str> = section
+            .iter()
+            .filter_map(|l| l.strip_suffix(" Item"))
+            .filter(|n| INFLUENCES.contains(n))
+            .collect();
+        if !influence_lines.is_empty() && influence_lines.len() == section.len() {
+            item.influences
+                .extend(influence_lines.iter().map(|s| s.to_string()));
+            continue;
         }
         if section
             .iter()
