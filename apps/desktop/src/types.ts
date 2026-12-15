@@ -55,6 +55,28 @@ export interface Settings {
   league_poe2: string;
   price_api_url: string;
   language: string;
+  client_log_enabled: boolean;
+  client_log_poe1: string;
+  client_log_poe2: string;
+  trade_notify: boolean;
+}
+
+export interface TradeRequest {
+  item: string;
+  price: string | null;
+  league: string;
+  stash_tab: string | null;
+  left: number | null;
+  top: number | null;
+}
+
+export interface Whisper {
+  game: Game;
+  time: string;
+  incoming: boolean;
+  player: string;
+  message: string;
+  trade: TradeRequest | null;
 }
 
 export interface PriceRef {
