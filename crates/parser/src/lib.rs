@@ -25,7 +25,7 @@ const SEPARATOR: &str = "--------";
 
 /// Game nào đã sinh ra đoạn text. Parser không tự đoán được chắc chắn,
 /// nên app truyền vào dựa trên tên cửa sổ game đang ở foreground.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Game {
     Poe1,

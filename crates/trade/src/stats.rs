@@ -45,6 +45,22 @@ impl StatIndex {
             .map(String::as_str)
     }
 
+    /// Thử khớp chính xác, rồi các biến thể thường gặp: bỏ dấu `+`, thêm `(Local)`
+    /// cho mod cục bộ của vũ khí/giáp, và đổi `-#` thành `+#` (trade dùng giá trị âm).
+    pub fn lookup_fuzzy(&self, kind: &str, template: &str) -> Option<&str> {
+        let mut candidates = vec![template.to_string()];
+        if let Some(rest) = template.strip_prefix('+') {
+            candidates.push(rest.to_string());
+        }
+        if let Some(rest) = template.strip_prefix('-') {
+            candidates.push(format!("+{rest}"));
+            candidates.push(rest.to_string());
+        }
+        let base = candidates.clone();
+        candidates.extend(base.iter().map(|c| format!("{c} (Local)")));
+        candidates.iter().find_map(|c| self.lookup(kind, c))
+    }
+
     pub fn len(&self) -> usize {
         self.by_key.len()
     }
@@ -60,13 +76,34 @@ mod tests {
 
     #[test]
     fn indexes_entries() {
-        let json = r#"{"result":[{"id":"explicit","label":"Explicit","entries":[
-            {"id":"explicit.stat_3372524247","text":"+#% to Fire Resistance","type":"explicit"}]}]}"#;
+        let json = r##"{"result":[{"id":"explicit","label":"Explicit","entries":[
+            {"id":"explicit.stat_3372524247","text":"+#% to Fire Resistance","type":"explicit"}]}]}"##;
         let idx = StatIndex::from_json(json).unwrap();
         assert_eq!(
             idx.lookup("explicit", "+#% to Fire Resistance"),
             Some("explicit.stat_3372524247")
         );
         assert_eq!(idx.lookup("implicit", "+#% to Fire Resistance"), None);
+    }
+
+    #[test]
+    fn fuzzy_variants() {
+        let json = r##"{"result":[{"id":"explicit","label":"Explicit","entries":[
+            {"id":"explicit.local_phys","text":"Adds # to # Physical Damage (Local)","type":"explicit"},
+            {"id":"explicit.inc_ms","text":"#% increased Movement Speed","type":"explicit"},
+            {"id":"explicit.res","text":"+#% to Cold Resistance","type":"explicit"}]}]}"##;
+        let idx = StatIndex::from_json(json).unwrap();
+        assert_eq!(
+            idx.lookup_fuzzy("explicit", "Adds # to # Physical Damage"),
+            Some("explicit.local_phys")
+        );
+        assert_eq!(
+            idx.lookup_fuzzy("explicit", "#% increased Movement Speed"),
+            Some("explicit.inc_ms")
+        );
+        assert_eq!(
+            idx.lookup_fuzzy("explicit", "-#% to Cold Resistance"),
+            Some("explicit.res")
+        );
     }
 }

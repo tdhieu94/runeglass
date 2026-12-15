@@ -35,6 +35,40 @@ pub fn fetch_url(game: Game, ids: &[String], query_id: &str) -> String {
     )
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct League {
+    pub id: String,
+    pub text: String,
+}
+
+/// Đọc phản hồi `/api/trade(2)/data/leagues`.
+pub fn parse_leagues(json: &str) -> Result<Vec<League>, serde_json::Error> {
+    #[derive(serde::Deserialize)]
+    struct Resp {
+        result: Vec<Entry>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Entry {
+        id: String,
+        text: Option<String>,
+    }
+    let r: Resp = serde_json::from_str(json)?;
+    Ok(r.result
+        .into_iter()
+        .map(|e| League {
+            text: e.text.unwrap_or_else(|| e.id.clone()),
+            id: e.id,
+        })
+        .collect())
+}
+
+pub fn leagues_url(game: Game) -> String {
+    match game {
+        Game::Poe1 => format!("{BASE_URL}/api/trade/data/leagues"),
+        Game::Poe2 => format!("{BASE_URL}/api/trade2/data/leagues"),
+    }
+}
+
 pub fn stats_url(game: Game) -> String {
     match game {
         Game::Poe1 => format!("{BASE_URL}/api/trade/data/stats"),
@@ -78,5 +112,13 @@ mod tests {
         let url = fetch_url(Game::Poe2, &ids, "abc");
         assert!(url.ends_with("id9?query=abc"));
         assert!(!url.contains("id10"));
+    }
+
+    #[test]
+    fn leagues() {
+        let json = r#"{"result":[{"id":"Standard","realm":"poe2","text":"Standard"},{"id":"Hardcore","realm":"poe2"}]}"#;
+        let l = parse_leagues(json).unwrap();
+        assert_eq!(l.len(), 2);
+        assert_eq!(l[1].text, "Hardcore");
     }
 }
