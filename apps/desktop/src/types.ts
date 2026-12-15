@@ -78,3 +78,17 @@ export interface League {
   id: string;
   text: string;
 }
+
+export interface WatchView {
+  id: string;
+  game: Game;
+  name: string;
+  base_type: string;
+  rarity: string;
+  item_class: string;
+  added_at: number;
+  added_value: number | null;
+  primary: string | null;
+  current: PriceRef | null;
+  change_pct: number | null;
+}

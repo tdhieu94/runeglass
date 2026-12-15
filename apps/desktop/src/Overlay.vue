@@ -13,6 +13,7 @@ const result = ref<SearchResult | null>(null);
 const loading = ref(false);
 const error = ref<string | null>(null);
 const ninja = ref<PriceRef | null>(null);
+const watched = ref(false);
 let checkId = 0;
 
 const fmt = (n: number) => (n >= 100 ? n.toFixed(0) : n >= 1 ? n.toFixed(1) : n.toPrecision(2));
@@ -34,7 +35,11 @@ onMounted(async () => {
     result.value = null;
     error.value = null;
     ninja.value = null;
+    watched.value = false;
     loadNinja(e.payload.item);
+    invoke<string[]>("watch_ids")
+      .then((ids) => (watched.value = ids.includes(watchId(e.payload.item))))
+      .catch(() => {});
   });
 });
 
@@ -46,6 +51,20 @@ async function loadNinja(it: ParsedItem) {
     if (id === checkId) ninja.value = p;
   } catch {
     /* backend chưa cấu hình hoặc lỗi mạng: overlay vẫn dùng được */
+  }
+}
+
+// Phải khớp watch_id() bên Rust.
+const watchId = (it: ParsedItem) =>
+  `${it.game === "poe1" ? "Poe1" : "Poe2"}|${it.name}|${it.base_type}`.toLowerCase();
+
+async function addWatch() {
+  if (!item.value) return;
+  try {
+    await invoke("watch_add", { item: item.value });
+    watched.value = true;
+  } catch (e) {
+    error.value = String(e);
   }
 }
 
@@ -89,6 +108,7 @@ function onLeave() {
         <span v-if="ninja.secondary_value !== null" class="quiet">≈ {{ fmt(ninja.secondary_value) }} {{ ninja.secondary }}</span>
       </div>
       <div v-if="ninja.confidence < 10" class="quiet small">{{ t.lowConfidence }}</div>
+      <button class="watch" :disabled="watched" @click="addWatch">{{ watched ? t.watching : t.watchAdd }}</button>
     </section>
 
     <section v-if="filters.length">
@@ -137,4 +157,5 @@ section { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 8px; 
 .error { color: var(--bad); }
 .price { display: flex; gap: 10px; align-items: baseline; font-size: 15px; }
 .ninja strong { color: var(--accent); }
+.watch { margin-top: 6px; font-size: 12px; padding: 2px 8px; }
 </style>

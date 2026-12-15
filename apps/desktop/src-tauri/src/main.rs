@@ -4,6 +4,7 @@
 mod prices;
 mod store;
 mod trade_http;
+mod watch;
 
 use runeglass_parser::{parse_item, Game, ParsedItem};
 use runeglass_trade::{
@@ -22,6 +23,7 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut,
 pub struct Paths {
     pub settings_file: PathBuf,
     pub history_file: PathBuf,
+    pub watch_file: PathBuf,
     pub cache_dir: PathBuf,
 }
 
@@ -29,6 +31,7 @@ pub struct AppState {
     pub paths: Paths,
     pub settings: Mutex<Settings>,
     pub history: Mutex<Vec<HistoryEntry>>,
+    pub watch: Mutex<Vec<watch::WatchItem>>,
     pub stats: Mutex<HashMap<Game, Arc<StatIndex>>>,
     pub limiter: Mutex<RateLimiter>,
     /// Bảng giá poe.ninja theo league, kèm thời điểm tải.
@@ -218,6 +221,45 @@ async fn list_leagues(state: State<'_, AppState>, game: Game) -> Result<Vec<Leag
     r.map_err(|e| e.to_string())
 }
 
+/// Ghim item vào danh sách theo dõi giá (bấm từ overlay).
+#[tauri::command]
+async fn watch_add(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    item: ParsedItem,
+) -> Result<(), String> {
+    let price = prices::price_for(&state, &item).await.ok().flatten();
+    let entry = watch::WatchItem::from_item(&item, price.as_ref(), store::now_secs());
+    log::info!("theo dõi {}", entry.name);
+    watch::add(&mut state.watch.lock().unwrap(), entry);
+    watch::save(&state);
+    let _ = app.emit_to("main", "watch-changed", ());
+    Ok(())
+}
+
+#[tauri::command]
+fn watch_remove(state: State<'_, AppState>, id: String) {
+    state.watch.lock().unwrap().retain(|w| w.id != id);
+    watch::save(&state);
+}
+
+#[tauri::command]
+fn watch_ids(state: State<'_, AppState>) -> Vec<String> {
+    state
+        .watch
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|w| w.id.clone())
+        .collect()
+}
+
+/// Danh sách theo dõi kèm giá hiện tại (dùng bảng giá đã cache, 30 phút).
+#[tauri::command]
+async fn watch_list(state: State<'_, AppState>) -> Result<Vec<watch::WatchView>, String> {
+    Ok(watch::views(&state).await)
+}
+
 /// Thư mục chứa file log, hiện cho người dùng khi cần báo lỗi.
 #[tauri::command]
 fn log_dir(app: AppHandle) -> String {
@@ -325,6 +367,7 @@ fn main() {
             let paths = Paths {
                 settings_file: path.app_config_dir()?.join("settings.json"),
                 history_file: path.app_data_dir()?.join("history.json"),
+                watch_file: path.app_data_dir()?.join("watchlist.json"),
                 cache_dir: path.app_cache_dir()?,
             };
             log::info!(
@@ -340,11 +383,14 @@ fn main() {
             });
             let history: Vec<HistoryEntry> =
                 store::read_json(&paths.history_file).unwrap_or_default();
+            let watchlist: Vec<watch::WatchItem> =
+                store::read_json(&paths.watch_file).unwrap_or_default();
             log::info!("settings: {:?}; lịch sử: {} mục", settings, history.len());
             app.manage(AppState {
                 paths,
                 settings: Mutex::new(settings),
                 history: Mutex::new(history),
+                watch: Mutex::new(watchlist),
                 stats: Mutex::new(HashMap::new()),
                 limiter: Mutex::new(RateLimiter::new()),
                 prices: Mutex::new(HashMap::new()),
@@ -375,7 +421,11 @@ fn main() {
             search_prices,
             get_ninja_price,
             log_ui,
-            log_dir
+            log_dir,
+            watch_add,
+            watch_remove,
+            watch_ids,
+            watch_list
         ])
         .run(tauri::generate_context!())
         .expect("error while running Runeglass");
