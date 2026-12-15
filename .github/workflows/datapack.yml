@@ -12,16 +12,24 @@ permissions:
   pull-requests: write
 
 jobs:
-  poe2:
+  pack:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - game: poe2
+            repo: https://github.com/repoe-fork/poe2.git
+          - game: poe1
+            repo: https://github.com/repoe-fork/repoe-fork.github.io.git
     steps:
       - uses: actions/checkout@v4
-      - name: Fetch RePoE PoE2 export
+      - name: Fetch RePoE export
         run: |
-          git clone --depth 1 --filter=blob:none --sparse https://github.com/repoe-fork/poe2.git "$RUNNER_TEMP/repoe-poe2"
-          git -C "$RUNNER_TEMP/repoe-poe2" sparse-checkout set --no-cone /version.txt /data/base_items.json
+          git clone --depth 1 --filter=blob:none --sparse ${{ matrix.repo }} "$RUNNER_TEMP/repoe"
+          git -C "$RUNNER_TEMP/repoe" sparse-checkout set --no-cone /version.txt /data/base_items.json
       - name: Build pack
-        run: python3 -I tools/datapack/build_poe2.py "$RUNNER_TEMP/repoe-poe2" crates/parser/data/poe2.json
+        run: python3 -I tools/datapack/build.py ${{ matrix.game }} "$RUNNER_TEMP/repoe" crates/parser/data/${{ matrix.game }}.json
       - name: Open PR if changed
         env:
           GH_TOKEN: ${{ github.token }}
@@ -30,8 +38,8 @@ jobs:
             echo "Dữ liệu không đổi."
             exit 0
           fi
-          version=$(python3 -c "import json;print(json.load(open('crates/parser/data/poe2.json'))['gameVersion'])")
-          branch="datapack/poe2-$version"
+          version=$(python3 -c "import json;print(json.load(open('crates/parser/data/${{ matrix.game }}.json'))['gameVersion'])")
+          branch="datapack/${{ matrix.game }}-$version"
           if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
             echo "Nhánh $branch đã có, bỏ qua."
             exit 0
@@ -39,8 +47,8 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898729+github-actions[bot]@users.noreply.github.com"
           git switch -c "$branch"
-          git commit -am "Data pack PoE2 $version"
+          git commit -am "Data pack ${{ matrix.game }} $version"
           git push origin "$branch"
           gh pr create --base main --head "$branch" \
-            --title "Data pack PoE2 $version" \
-            --body "Cập nhật tự động từ https://github.com/repoe-fork/poe2 (game version $version)."
+            --title "Data pack ${{ matrix.game }} $version" \
+            --body "Cập nhật tự động từ ${{ matrix.repo }} (game version $version)."

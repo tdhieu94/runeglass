@@ -20,6 +20,7 @@ export interface ParsedItem {
   corrupted: boolean;
   unidentified: boolean;
   mirrored: boolean;
+  influences: string[];
   mods: ModLine[];
 }
 

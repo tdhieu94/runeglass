@@ -1,0 +1,14 @@
+Item Class: Body Armours
+Rarity: Normal
+Superior Vaal Regalia
+--------
+Quality: +10% (augmented)
+Energy Shield: 211 (augmented)
+--------
+Requirements:
+Level: 68
+Int: 194
+--------
+Sockets: B B
+--------
+Item Level: 84
