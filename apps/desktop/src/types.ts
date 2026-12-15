@@ -93,3 +93,9 @@ export interface WatchView {
   current: PriceRef | null;
   change_pct: number | null;
 }
+
+export interface UpdateInfo {
+  current: string;
+  available: string | null;
+  notes: string | null;
+}

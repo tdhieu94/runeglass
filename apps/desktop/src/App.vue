@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from "vue";
 import { invoke } from "@tauri-apps/api/core";
+import { getVersion } from "@tauri-apps/api/app";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { setLang, t } from "./i18n";
-import type { Game, HistoryEntry, League, Settings, WatchView } from "./types";
+import type { Game, HistoryEntry, League, Settings, UpdateInfo, WatchView } from "./types";
 
 const game = ref<Game | null>(null);
 const history = ref<HistoryEntry[]>([]);
@@ -14,6 +15,34 @@ const logDir = ref("");
 const watchList = ref<WatchView[]>([]);
 const watchLoading = ref(false);
 let watchTimer: number | undefined;
+const appVersion = ref("");
+const updateInfo = ref<UpdateInfo | null>(null);
+const updateBusy = ref<"" | "check" | "install">("");
+const updateError = ref<string | null>(null);
+
+// Chỉ kiểm tra khi người dùng bấm, không chạy ngầm.
+async function checkUpdate() {
+  updateBusy.value = "check";
+  updateError.value = null;
+  try {
+    updateInfo.value = await invoke<UpdateInfo>("update_check");
+  } catch (e) {
+    updateError.value = String(e);
+  } finally {
+    updateBusy.value = "";
+  }
+}
+
+async function installUpdate() {
+  updateBusy.value = "install";
+  updateError.value = null;
+  try {
+    await invoke("update_install");
+  } catch (e) {
+    updateError.value = String(e);
+    updateBusy.value = "";
+  }
+}
 const savedNote = ref(false);
 const lastError = ref<string | null>(null);
 const settings = ref<Settings>({ league_poe1: "Standard", league_poe2: "Standard", price_api_url: "", language: "vi" });
@@ -76,6 +105,7 @@ onMounted(async () => {
   setLang(settings.value.language);
   history.value = (await step("get_history", () => invoke<HistoryEntry[]>("get_history"))) ?? [];
   logDir.value = (await step("log_dir", () => invoke<string>("log_dir"))) ?? "";
+  appVersion.value = (await step("version", () => getVersion())) ?? "";
   await loadLeagues();
   await loadWatch();
   // Chỉ đọc bảng giá qua backend Runeglass (đã cache 30 phút), không gọi tới GGG.
@@ -147,6 +177,24 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
         <h3>{{ t.hotkeys }}</h3>
         <p><kbd>Ctrl+D</kbd> {{ t.hkCheck }}</p>
         <p><kbd>Ctrl+Alt+D</kbd> {{ t.hkPinned }}</p>
+      </section>
+      <section class="card wide">
+        <div class="row">
+          <h3>{{ t.update }}</h3>
+          <span class="quiet small">{{ t.version(appVersion) }}</span>
+        </div>
+        <div class="row">
+          <span v-if="updateInfo?.available">{{ t.updateAvailable(updateInfo.available) }}</span>
+          <span v-else-if="updateInfo" class="quiet">{{ t.updateNone }}</span>
+          <span v-else />
+          <button v-if="updateInfo?.available" class="primary" :disabled="!!updateBusy" @click="installUpdate">
+            {{ updateBusy === "install" ? t.updateInstalling : t.updateInstall }}
+          </button>
+          <button v-else :disabled="!!updateBusy" @click="checkUpdate">
+            {{ updateBusy === "check" ? t.updateChecking : t.updateCheck }}
+          </button>
+        </div>
+        <p v-if="updateError" class="error small">{{ updateError }}</p>
       </section>
       <section class="card wide">
         <div class="row">

@@ -1,0 +1,48 @@
+name: Release
+
+# Đẩy tag dạng v0.2.0 để phát hành. Workflow build bộ cài NSIS đã ký cho updater,
+# tạo GitHub Release (bản nháp) kèm latest.json để app tự cập nhật.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check version matches tag
+        shell: pwsh
+        run: |
+          $v = (Get-Content apps/desktop/src-tauri/tauri.conf.json | ConvertFrom-Json).version
+          if ("v$v" -ne "${{ github.ref_name }}") { throw "tauri.conf.json version $v khác tag ${{ github.ref_name }}" }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: cargo test --workspace
+      - uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: apps/desktop
+          tagName: ${{ github.ref_name }}
+          releaseName: Runeglass ${{ github.ref_name }}
+          releaseBody: |
+            Bộ cài Windows 10/11: tải file `Runeglass_*_x64-setup.exe` bên dưới.
+            Bản đã cài sẽ thấy bản mới khi bấm "Kiểm tra cập nhật" trong cửa sổ chính.
+
+            This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
+          releaseDraft: true
+          includeUpdaterJson: true
+          updaterJsonPreferNsis: true
+          args: --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":true}}'

@@ -4,6 +4,7 @@
 mod prices;
 mod store;
 mod trade_http;
+mod update;
 mod watch;
 
 use runeglass_parser::{parse_item, Game, ParsedItem};
@@ -356,6 +357,7 @@ fn main() {
                 .build(),
         )
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
@@ -433,7 +435,9 @@ fn main() {
             watch_add,
             watch_remove,
             watch_ids,
-            watch_list
+            watch_list,
+            update::update_check,
+            update::update_install
         ])
         .run(tauri::generate_context!())
         .expect("error while running Runeglass");
