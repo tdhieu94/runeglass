@@ -4,6 +4,9 @@ import { reactive } from "vue";
 const vi = {
   appName: "Runeglass",
   overview: "Tổng quan",
+  tabTrade: "Mua bán",
+  tabMaps: "Map",
+  tabPrices: "Giá",
   history: "Kiểm giá gần đây",
   emptyHistory: "Chưa có lần kiểm giá nào. Vào game, trỏ chuột vào item và nhấn Ctrl+D.",
   hotkeys: "Phím tắt",
@@ -98,6 +101,9 @@ type Dict = typeof vi;
 const en: Dict = {
   appName: "Runeglass",
   overview: "Overview",
+  tabTrade: "Trade",
+  tabMaps: "Maps",
+  tabPrices: "Prices",
   history: "Recent price checks",
   emptyHistory: "No price checks yet. In game, hover an item and press Ctrl+D.",
   hotkeys: "Hotkeys",

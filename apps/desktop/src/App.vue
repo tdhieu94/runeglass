@@ -66,6 +66,19 @@ function setDanger(g: Game, text: string) {
     .filter((l) => l);
 }
 const whispers = ref<Whisper[]>([]);
+type Tab = "overview" | "trade" | "maps" | "prices";
+const tab = ref<Tab>("overview");
+const tabs: { id: Tab; label: () => string }[] = [
+  { id: "overview", label: () => t.overview },
+  { id: "trade", label: () => t.tabTrade },
+  { id: "maps", label: () => t.tabMaps },
+  { id: "prices", label: () => t.tabPrices },
+];
+const unseenWhispers = ref(0);
+function openTab(id: Tab) {
+  tab.value = id;
+  if (id === "trade") unseenWhispers.value = 0;
+}
 const rateGame = ref<Game>("poe2");
 const rates = ref<RateBoard | null>(null);
 const ratesLoading = ref(false);
@@ -216,7 +229,12 @@ onMounted(async () => {
   );
   unlisten.push(await listen<string>("price-check-error", (e) => (lastError.value = e.payload)));
   unlisten.push(await listen("watch-changed", () => loadWatch()));
-  unlisten.push(await listen<Whisper>("whisper", (e) => (whispers.value = [e.payload, ...whispers.value].slice(0, 100))));
+  unlisten.push(
+    await listen<Whisper>("whisper", (e) => {
+      whispers.value = [e.payload, ...whispers.value].slice(0, 100);
+      if (tab.value !== "trade" && e.payload.incoming) unseenWhispers.value++;
+    }),
+  );
   const s = await step("get_settings", () => invoke<Settings>("get_settings"));
   if (s) settings.value = s;
   setLang(settings.value.language);
@@ -251,10 +269,15 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
   <div class="layout">
     <aside>
       <strong class="brand">{{ t.appName }}</strong>
-      <nav><a class="active">{{ t.overview }}</a></nav>
+      <nav>
+        <a v-for="x in tabs" :key="x.id" href="#" :class="{ active: tab === x.id }" @click.prevent="openTab(x.id)">
+          {{ x.label() }}
+          <span v-if="x.id === 'trade' && unseenWhispers" class="badge">{{ unseenWhispers }}</span>
+        </a>
+      </nav>
     </aside>
     <main>
-      <section class="card">
+      <section v-show="tab === 'overview'" class="card">
         <h3>{{ t.status }}</h3>
         <p v-if="game"><span class="dot" /> {{ t.gameRunning(gameLabel(game)) }}</p>
         <p v-else class="quiet">{{ t.gameNotFound }}</p>
@@ -294,12 +317,12 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
           <button class="primary" @click="saveSettings">{{ savedNote ? t.saved : t.save }}</button>
         </div>
       </section>
-      <section class="card">
+      <section v-show="tab === 'overview'" class="card">
         <h3>{{ t.hotkeys }}</h3>
         <p><kbd>Ctrl+D</kbd> {{ t.hkCheck }}</p>
         <p><kbd>Ctrl+Alt+D</kbd> {{ t.hkPinned }}</p>
       </section>
-      <section class="card wide">
+      <section v-show="tab === 'overview'" class="card wide">
         <div class="row">
           <h3>{{ t.update }}</h3>
           <span class="quiet small">{{ t.version(appVersion) }}</span>
@@ -317,7 +340,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
         </div>
         <p v-if="updateError" class="error small">{{ updateError }}</p>
       </section>
-      <section class="card wide">
+      <section v-show="tab === 'trade'" class="card wide">
         <h3>{{ t.clientLog }}</h3>
         <label class="check">
           <input v-model="settings.client_log_enabled" type="checkbox" />
@@ -370,7 +393,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
           </ul>
         </template>
       </section>
-      <section class="card wide">
+      <section v-show="tab === 'maps'" class="card wide">
         <h3>{{ t.mapWarn }}</h3>
         <p class="quiet small">{{ t.mapWarnHint }}</p>
         <div class="two">
@@ -381,7 +404,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
         </div>
         <button class="primary" @click="saveSettings">{{ savedNote ? t.saved : t.save }}</button>
       </section>
-      <section class="card wide">
+      <section v-show="tab === 'prices'" class="card wide">
         <div class="row">
           <h3>{{ t.rates }}</h3>
           <span class="tabs">
@@ -418,7 +441,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
           <p class="quiet small">{{ rates.league }} · {{ rates.updated_at }}</p>
         </template>
       </section>
-      <section class="card wide">
+      <section v-show="tab === 'maps'" class="card wide">
         <h3>{{ t.regex }}</h3>
         <p class="quiet small">{{ t.regexHint }}</p>
         <div class="two">
@@ -450,7 +473,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
           </p>
         </template>
       </section>
-      <section class="card wide">
+      <section v-show="tab === 'prices'" class="card wide">
         <div class="row">
           <h3>{{ t.watch }}</h3>
           <button :disabled="watchLoading" @click="loadWatch">{{ t.watchRefresh }}</button>
@@ -474,7 +497,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
           </li>
         </ul>
       </section>
-      <section class="card wide">
+      <section v-show="tab === 'overview'" class="card wide">
         <h3>{{ t.history }}</h3>
         <p v-if="!history.length" class="quiet">{{ t.emptyHistory }}</p>
         <ul>
@@ -498,6 +521,8 @@ aside { border-right: 1px solid var(--line); padding: 16px; }
 .brand { color: var(--accent); font-size: 18px; display: block; margin-bottom: 16px; }
 nav a { display: block; padding: 6px 10px; border-radius: 6px; }
 nav a.active { background: rgba(201, 150, 72, 0.15); }
+nav a { color: inherit; text-decoration: none; cursor: pointer; }
+.badge { background: var(--bad); color: #fff; border-radius: 8px; padding: 0 6px; font-size: 11px; margin-left: 6px; }
 main { padding: 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-content: start; }
 .card { border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; background: var(--panel); }
 .card.wide, footer { grid-column: 1 / -1; }
