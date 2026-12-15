@@ -6,7 +6,7 @@ mod query;
 mod ratelimit;
 mod stats;
 
-pub use ninja::{PriceEntry, PriceRef, PriceTable};
+pub use ninja::{unit_name, PriceEntry, PriceRef, PriceTable, RateBoard, RateRow};
 pub use query::{build_search, default_filters, SearchOptions, StatFilter};
 pub use ratelimit::{RateLimiter, RuleWindow};
 pub use stats::StatIndex;

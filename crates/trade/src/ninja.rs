@@ -45,7 +45,88 @@ pub struct PriceRef {
     pub updated_at: String,
 }
 
+/// Một dòng trong bảng tỷ giá currency.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct RateRow {
+    pub name: String,
+    /// Giá theo đơn vị `primary` của bảng.
+    pub value: f64,
+    pub secondary_value: Option<f64>,
+    pub confidence: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct RateBoard {
+    pub league: String,
+    pub primary: String,
+    pub secondary: Option<String>,
+    pub updated_at: String,
+    pub rows: Vec<RateRow>,
+}
+
+/// Tên hiển thị của đơn vị quy đổi poe.ninja.
+pub fn unit_name(id: &str) -> String {
+    match id {
+        "chaos" => "Chaos Orb".into(),
+        "divine" => "Divine Orb".into(),
+        "exalted" => "Exalted Orb".into(),
+        other => other.to_string(),
+    }
+}
+
 impl PriceTable {
+    /// Bảng tỷ giá currency (category "Currency"), giá cao xếp trước.
+    /// Luôn có dòng của chính đơn vị primary (giá 1) để quy đổi.
+    pub fn currency_board(&self, limit: usize) -> RateBoard {
+        let sec_rate = self
+            .secondary
+            .as_ref()
+            .and_then(|c| self.rates.get(c))
+            .copied();
+        let mut seen = std::collections::HashSet::new();
+        let mut rows: Vec<RateRow> = self
+            .entries
+            .iter()
+            .filter(|e| e.category == "Currency" && e.value > 0.0)
+            .filter(|e| seen.insert(e.name.clone()))
+            .map(|e| RateRow {
+                name: e.name.clone(),
+                value: e.value,
+                secondary_value: sec_rate.map(|r| e.value * r),
+                confidence: e.confidence,
+            })
+            .collect();
+        rows.sort_by(|a, b| {
+            b.value
+                .partial_cmp(&a.value)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        rows.truncate(limit);
+        let primary_name = unit_name(&self.primary);
+        if !rows.iter().any(|r| r.name == primary_name) {
+            let at = rows
+                .iter()
+                .position(|r| r.value < 1.0)
+                .unwrap_or(rows.len());
+            rows.insert(
+                at,
+                RateRow {
+                    name: primary_name,
+                    value: 1.0,
+                    secondary_value: sec_rate,
+                    confidence: f64::MAX,
+                },
+            );
+        }
+        RateBoard {
+            league: self.league.clone(),
+            primary: self.primary.clone(),
+            secondary: self.secondary.clone(),
+            updated_at: self.updated_at.clone(),
+            rows,
+        }
+    }
+
     pub fn lookup(&self, item: &ParsedItem) -> Option<PriceRef> {
         let matches: Vec<&PriceEntry> = match item.rarity {
             // Rare/magic/normal không có giá cố định: phải tìm trên trade.

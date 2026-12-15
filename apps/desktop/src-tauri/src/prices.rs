@@ -72,12 +72,11 @@ async fn load_table(
     PriceTable::from_bundle(&body).map_err(|e| TradeError(format!("bảng giá lỗi: {e}")))
 }
 
-/// Trả về None khi chưa cấu hình backend hoặc item không có giá cố định.
-pub async fn price_for(
+/// Bảng giá của game theo league đang chọn; None khi chưa cấu hình backend.
+pub async fn table_for(
     state: &AppState,
-    item: &ParsedItem,
-) -> Result<Option<PriceRef>, TradeError> {
-    let game = item.game;
+    game: Game,
+) -> Result<Option<Arc<PriceTable>>, TradeError> {
     let (base, league) = {
         let s = state.settings.lock().unwrap();
         (
@@ -102,7 +101,17 @@ pub async fn price_for(
             t
         }
     };
-    Ok(table.lookup(item))
+    Ok(Some(table))
+}
+
+/// Trả về None khi chưa cấu hình backend hoặc item không có giá cố định.
+pub async fn price_for(
+    state: &AppState,
+    item: &ParsedItem,
+) -> Result<Option<PriceRef>, TradeError> {
+    Ok(table_for(state, item.game)
+        .await?
+        .and_then(|t| t.lookup(item)))
 }
 
 #[cfg(test)]

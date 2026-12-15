@@ -125,3 +125,18 @@ export interface UpdateInfo {
   available: string | null;
   notes: string | null;
 }
+
+export interface RateRow {
+  name: string;
+  value: number;
+  secondary_value: number | null;
+  confidence: number;
+}
+
+export interface RateBoard {
+  league: string;
+  primary: string;
+  secondary: string | null;
+  updated_at: string;
+  rows: RateRow[];
+}

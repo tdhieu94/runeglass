@@ -432,6 +432,18 @@ fn client_log_exists(path: String) -> bool {
     !path.trim().is_empty() && std::path::Path::new(path.trim()).is_file()
 }
 
+/// Bảng tỷ giá currency từ backend Runeglass (dữ liệu poe.ninja), không gọi tới GGG.
+#[tauri::command]
+async fn currency_rates(
+    state: State<'_, AppState>,
+    game: Game,
+) -> Result<Option<runeglass_trade::RateBoard>, String> {
+    let table = prices::table_for(&state, game)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(table.map(|t| t.currency_board(40)))
+}
+
 /// Chỉ đăng ký phím tắt khi cửa sổ game đang ở foreground, để Ctrl+D
 /// không bị "nuốt" trong các ứng dụng khác (trình duyệt, editor…).
 /// Vòng lặp này chỉ đọc tiêu đề cửa sổ foreground, không tương tác với game.
@@ -557,6 +569,7 @@ fn main() {
             watch_remove,
             watch_ids,
             watch_list,
+            currency_rates,
             get_whispers,
             clear_whispers,
             client_log_detect,
