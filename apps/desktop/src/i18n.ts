@@ -42,6 +42,14 @@ const vi = {
   close: "Đóng",
   disclaimer: "This product isn't affiliated with or endorsed by Grinding Gear Games in any way.",
   language: "Ngôn ngữ",
+  update: "Cập nhật",
+  version: (v: string) => `Phiên bản ${v}`,
+  updateCheck: "Kiểm tra cập nhật",
+  updateChecking: "Đang kiểm tra…",
+  updateNone: "Bạn đang dùng bản mới nhất.",
+  updateAvailable: (v: string) => `Có bản mới ${v}`,
+  updateInstall: "Cài và khởi động lại",
+  updateInstalling: "Đang tải và cài…",
 };
 
 type Dict = typeof vi;
@@ -87,6 +95,14 @@ const en: Dict = {
   close: "Close",
   disclaimer: "This product isn't affiliated with or endorsed by Grinding Gear Games in any way.",
   language: "Language",
+  update: "Updates",
+  version: (v: string) => `Version ${v}`,
+  updateCheck: "Check for updates",
+  updateChecking: "Checking…",
+  updateNone: "You're on the latest version.",
+  updateAvailable: (v: string) => `Version ${v} is available`,
+  updateInstall: "Install and restart",
+  updateInstalling: "Downloading and installing…",
 };
 
 export type Lang = "vi" | "en";
