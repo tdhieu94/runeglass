@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { setLang, t } from "./i18n";
-import type { Game, HistoryEntry, League, Settings, UpdateInfo, WatchView } from "./types";
+import type { Game, HistoryEntry, League, Settings, UpdateInfo, WatchView, Whisper } from "./types";
 
 const game = ref<Game | null>(null);
 const history = ref<HistoryEntry[]>([]);
@@ -45,7 +45,53 @@ async function installUpdate() {
 }
 const savedNote = ref(false);
 const lastError = ref<string | null>(null);
-const settings = ref<Settings>({ league_poe1: "Standard", league_poe2: "Standard", price_api_url: "", language: "vi" });
+const settings = ref<Settings>({
+  league_poe1: "Standard",
+  league_poe2: "Standard",
+  price_api_url: "",
+  language: "vi",
+  client_log_enabled: false,
+  client_log_poe1: "",
+  client_log_poe2: "",
+  trade_notify: true,
+});
+const whispers = ref<Whisper[]>([]);
+const logExists = ref<Record<Game, boolean | null>>({ poe1: null, poe2: null });
+const detectNote = ref<string | null>(null);
+const copiedKey = ref("");
+
+const logKey = (g: Game): "client_log_poe1" | "client_log_poe2" => (g === "poe1" ? "client_log_poe1" : "client_log_poe2");
+
+async function checkLogPath(g: Game) {
+  const path = settings.value[logKey(g)];
+  logExists.value[g] = path.trim() ? ((await step("client_log_exists", () => invoke<boolean>("client_log_exists", { path }))) ?? null) : null;
+}
+
+async function detectLog(g: Game) {
+  detectNote.value = null;
+  const found = await step("client_log_detect", () => invoke<string | null>("client_log_detect", { game: g }));
+  if (found) {
+    settings.value[logKey(g)] = found;
+    logExists.value[g] = true;
+  } else {
+    detectNote.value = t.clientLogDetectFailed;
+  }
+}
+
+async function copyText(key: string, text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    copiedKey.value = key;
+    setTimeout(() => (copiedKey.value = ""), 1200);
+  } catch (e) {
+    lastError.value = String(e);
+  }
+}
+
+async function clearWhispers() {
+  await step("clear_whispers", () => invoke("clear_whispers"));
+  whispers.value = [];
+}
 const gameLabel = (g: Game) => (g === "poe2" ? "PoE2" : "PoE1");
 const unlisten: UnlistenFn[] = [];
 
@@ -100,9 +146,12 @@ onMounted(async () => {
   );
   unlisten.push(await listen<string>("price-check-error", (e) => (lastError.value = e.payload)));
   unlisten.push(await listen("watch-changed", () => loadWatch()));
+  unlisten.push(await listen<Whisper>("whisper", (e) => (whispers.value = [e.payload, ...whispers.value].slice(0, 100))));
   const s = await step("get_settings", () => invoke<Settings>("get_settings"));
   if (s) settings.value = s;
   setLang(settings.value.language);
+  whispers.value = (await step("get_whispers", () => invoke<Whisper[]>("get_whispers"))) ?? [];
+  await Promise.all((["poe1", "poe2"] as Game[]).map(checkLogPath));
   history.value = (await step("get_history", () => invoke<HistoryEntry[]>("get_history"))) ?? [];
   logDir.value = (await step("log_dir", () => invoke<string>("log_dir"))) ?? "";
   appVersion.value = (await step("version", () => getVersion())) ?? "";
@@ -118,6 +167,7 @@ onUnmounted(() => {
 
 async function saveSettings() {
   await invoke("set_settings", { settings: settings.value });
+  await Promise.all((["poe1", "poe2"] as Game[]).map(checkLogPath));
   setLang(settings.value.language);
   savedNote.value = true;
   setTimeout(() => (savedNote.value = false), 1500);
@@ -197,6 +247,59 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
         <p v-if="updateError" class="error small">{{ updateError }}</p>
       </section>
       <section class="card wide">
+        <h3>{{ t.clientLog }}</h3>
+        <label class="check">
+          <input v-model="settings.client_log_enabled" type="checkbox" />
+          {{ t.clientLogEnable }}
+        </label>
+        <p class="quiet small">{{ t.clientLogHint }}</p>
+        <div v-if="settings.client_log_enabled" class="leagues">
+          <label v-for="g in (['poe2', 'poe1'] as Game[])" :key="g">
+            {{ t.clientLogPath(gameLabel(g)) }}
+            <span class="pathrow">
+              <input v-model.trim="settings[logKey(g)]" type="text" placeholder="…\logs\Client.txt" @change="checkLogPath(g)" />
+              <button @click="detectLog(g)">{{ t.clientLogDetect }}</button>
+            </span>
+            <span v-if="logExists[g] === true" class="small up">✓ {{ t.clientLogFound }}</span>
+            <span v-else-if="logExists[g] === false" class="small error">{{ t.clientLogNotFound }}</span>
+          </label>
+          <p v-if="detectNote" class="quiet small">{{ detectNote }}</p>
+          <label class="check">
+            <input v-model="settings.trade_notify" type="checkbox" />
+            {{ t.tradeNotify }}
+          </label>
+          <button class="primary" @click="saveSettings">{{ savedNote ? t.saved : t.save }}</button>
+        </div>
+        <template v-if="settings.client_log_enabled || whispers.length">
+          <div class="row">
+            <h3>{{ t.whispers }}</h3>
+            <button v-if="whispers.length" @click="clearWhispers">{{ t.whisperClear }}</button>
+          </div>
+          <p v-if="!whispers.length" class="quiet">{{ t.whispersEmpty }}</p>
+          <ul>
+            <li v-for="(w, i) in whispers" :key="i" class="whisper">
+              <div>
+                <span class="quiet small">{{ w.time.slice(11) }} · {{ gameLabel(w.game) }}</span>
+                <strong> {{ w.player }}</strong>
+                <span class="quiet"> {{ w.incoming ? (w.trade ? t.wantsToBuy : "") : t.youWrote }}</span>
+                <template v-if="w.trade">
+                  <span class="accent"> {{ w.trade.item }}</span>
+                  <strong v-if="w.trade.price"> · {{ w.trade.price }}</strong>
+                  <div v-if="w.trade.stash_tab !== null && w.trade.left !== null && w.trade.top !== null" class="quiet small">
+                    {{ t.stashPos(w.trade.stash_tab, w.trade.left, w.trade.top) }}
+                  </div>
+                </template>
+                <div v-else class="small">{{ w.message }}</div>
+              </div>
+              <span v-if="w.incoming" class="actions">
+                <button @click="copyText(`r${i}`, `@${w.player} `)">{{ copiedKey === `r${i}` ? t.copied : t.copyReply }}</button>
+                <button @click="copyText(`i${i}`, `/invite ${w.player}`)">{{ copiedKey === `i${i}` ? t.copied : t.copyInvite }}</button>
+              </span>
+            </li>
+          </ul>
+        </template>
+      </section>
+      <section class="card wide">
         <div class="row">
           <h3>{{ t.watch }}</h3>
           <button :disabled="watchLoading" @click="loadWatch">{{ t.watchRefresh }}</button>
@@ -262,4 +365,10 @@ ul { max-height: 320px; overflow-y: auto; }
 .up { color: var(--good); margin-left: 6px; }
 .down { color: var(--bad); margin-left: 6px; }
 .x { border: none; padding: 0 4px; }
+.check { display: flex; gap: 8px; align-items: center; }
+.pathrow { display: flex; gap: 6px; }
+.pathrow input { flex: 1; }
+.whisper { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; }
+.actions { display: flex; gap: 6px; }
+.accent { color: var(--accent); }
 </style>

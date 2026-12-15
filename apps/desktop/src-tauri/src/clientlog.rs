@@ -1,0 +1,303 @@
+//! Đọc log `Client.txt` của game (tuỳ chọn, mặc định TẮT) để báo whisper mua bán.
+//!
+//! - Chỉ đọc file log mà game tự ghi ra; không đọc bộ nhớ, không sửa file game.
+//! - Chỉ HIỂN THỊ thông tin (danh sách trong cửa sổ chính + thông báo Windows).
+//!   Không gửi phím, không gõ chat, không kích hoạt bất kỳ hành động nào trong game.
+//! - Chỉ đọc phần log mới ghi thêm từ lúc bật, không quét lại lịch sử cũ.
+
+use runeglass_parser::Game;
+use serde::Serialize;
+use std::io::{Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
+
+/// Mỗi lần đọc tối đa từng này byte mới; nếu log tăng nhanh hơn thì bỏ phần cũ.
+const MAX_CHUNK: u64 = 1 << 20;
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Whisper {
+    pub game: Game,
+    /// Thời điểm theo log, dạng "2026/12/15 22:10:01".
+    pub time: String,
+    /// true = người khác nhắn cho mình (@From), false = mình nhắn đi (@To).
+    pub incoming: bool,
+    pub player: String,
+    pub message: String,
+    pub trade: Option<TradeRequest>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct TradeRequest {
+    pub item: String,
+    /// Ví dụ "150 chaos" hoặc "5 divine"; None nếu người mua không ghi giá.
+    pub price: Option<String>,
+    pub league: String,
+    pub stash_tab: Option<String>,
+    pub left: Option<u32>,
+    pub top: Option<u32>,
+}
+
+/// Phân tích một dòng Client.txt; trả về Some nếu là whisper.
+pub fn parse_line(game: Game, line: &str) -> Option<Whisper> {
+    let line = line.trim_end_matches(['\r', '\n']);
+    // "2026/12/15 22:10:01 123456 cff945b9 [INFO Client 1234] @From Tên: nội dung"
+    let time = line.get(..19)?.to_string();
+    let rest = &line[line.find("] ")? + 2..];
+    let (incoming, rest) = match rest.strip_prefix("@From ") {
+        Some(r) => (true, r),
+        None => (false, rest.strip_prefix("@To ")?),
+    };
+    let (who, message) = rest.split_once(": ")?;
+    // Bỏ tag guild "<GUILD> " nếu có.
+    let player = match who.strip_prefix('<').and_then(|w| w.split_once("> ")) {
+        Some((_, name)) => name,
+        None => who,
+    }
+    .trim()
+    .to_string();
+    if player.is_empty() {
+        return None;
+    }
+    let message = message.trim().to_string();
+    let trade = parse_trade(&message);
+    Some(Whisper {
+        game,
+        time,
+        incoming,
+        player,
+        message,
+        trade,
+    })
+}
+
+/// Nhận dạng các mẫu tin nhắn mua bán tiếng Anh do trade site tạo ra.
+pub fn parse_trade(msg: &str) -> Option<TradeRequest> {
+    // Mẫu đổi currency: "Hi, I'd like to buy your 10 Divine Orb for my 1500 Chaos Orb in Standard."
+    if let Some(r) = msg.strip_prefix("Hi, I'd like to buy your ") {
+        let (item, r) = r.split_once(" for my ")?;
+        let (price, league) = r.rsplit_once(" in ")?;
+        return Some(TradeRequest {
+            item: item.to_string(),
+            price: Some(price.to_string()),
+            league: league.trim_end_matches('.').to_string(),
+            stash_tab: None,
+            left: None,
+            top: None,
+        });
+    }
+    // Mẫu item: "Hi, I would like to buy your <item> listed for <giá> in <league> (stash tab "<tab>"; position: left X, top Y)"
+    let r = msg.strip_prefix("Hi, I would like to buy your ")?;
+    let (head, tail) = match r.find(" (stash tab \"") {
+        Some(i) => (&r[..i], Some(&r[i + 13..])),
+        None => (r, None),
+    };
+    let (item, price, league) = if let Some((item, r)) = head.split_once(" listed for ") {
+        let (price, league) = r.rsplit_once(" in ")?;
+        (item, Some(price.to_string()), league)
+    } else {
+        let (item, league) = head.rsplit_once(" in ")?;
+        (item, None, league)
+    };
+    let (mut stash_tab, mut left, mut top) = (None, None, None);
+    if let Some(t) = tail {
+        if let Some((tab, pos)) = t.split_once("\"; position: left ") {
+            stash_tab = Some(tab.to_string());
+            if let Some((l, t2)) = pos.split_once(", top ") {
+                left = l.trim().parse().ok();
+                top = t2
+                    .chars()
+                    .take_while(|c| c.is_ascii_digit())
+                    .collect::<String>()
+                    .parse()
+                    .ok();
+            }
+        }
+    }
+    Some(TradeRequest {
+        item: item.to_string(),
+        price,
+        league: league.trim_end_matches('.').to_string(),
+        stash_tab,
+        left,
+        top,
+    })
+}
+
+/// Theo dõi phần mới ghi thêm của một file log.
+pub struct Tail {
+    pub path: PathBuf,
+    offset: u64,
+    partial: Vec<u8>,
+}
+
+impl Tail {
+    /// Bắt đầu từ cuối file: chỉ đọc những gì game ghi thêm sau thời điểm này.
+    pub fn open_at_end(path: PathBuf) -> Self {
+        let offset = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+        Self {
+            path,
+            offset,
+            partial: Vec::new(),
+        }
+    }
+
+    /// Trả về các dòng hoàn chỉnh mới xuất hiện kể từ lần đọc trước.
+    pub fn poll(&mut self) -> std::io::Result<Vec<String>> {
+        let len = std::fs::metadata(&self.path)?.len();
+        if len < self.offset {
+            // File bị xoá/tạo lại (người chơi dọn log): đọc lại từ đầu file mới.
+            self.offset = 0;
+            self.partial.clear();
+        }
+        if len == self.offset {
+            return Ok(Vec::new());
+        }
+        if len - self.offset > MAX_CHUNK {
+            self.offset = len - MAX_CHUNK;
+            self.partial.clear();
+        }
+        let mut f = std::fs::File::open(&self.path)?;
+        f.seek(SeekFrom::Start(self.offset))?;
+        let mut buf = Vec::with_capacity((len - self.offset) as usize);
+        f.take(len - self.offset).read_to_end(&mut buf)?;
+        self.offset += buf.len() as u64;
+        self.partial.extend_from_slice(&buf);
+        let mut lines = Vec::new();
+        while let Some(i) = self.partial.iter().position(|&b| b == b'\n') {
+            let line: Vec<u8> = self.partial.drain(..=i).collect();
+            lines.push(String::from_utf8_lossy(&line).into_owned());
+        }
+        Ok(lines)
+    }
+}
+
+/// Các vị trí cài đặt phổ biến của Client.txt (bản standalone, Steam, Epic).
+pub fn candidate_paths(game: Game) -> Vec<PathBuf> {
+    let (folder, epic) = match game {
+        Game::Poe1 => ("Path of Exile", "PathOfExile"),
+        Game::Poe2 => ("Path of Exile 2", "PathOfExile2"),
+    };
+    let mut out = Vec::new();
+    for drive in ["C", "D", "E", "F", "G"] {
+        let d = format!("{drive}:\\");
+        out.push(
+            Path::new(&d)
+                .join("Program Files (x86)\\Grinding Gear Games")
+                .join(folder),
+        );
+        out.push(
+            Path::new(&d)
+                .join("Program Files\\Grinding Gear Games")
+                .join(folder),
+        );
+        out.push(
+            Path::new(&d)
+                .join("Program Files (x86)\\Steam\\steamapps\\common")
+                .join(folder),
+        );
+        out.push(
+            Path::new(&d)
+                .join("SteamLibrary\\steamapps\\common")
+                .join(folder),
+        );
+        out.push(Path::new(&d).join("Program Files\\Epic Games").join(epic));
+        out.push(Path::new(&d).join("Grinding Gear Games").join(folder));
+    }
+    out.into_iter()
+        .map(|p| p.join("logs").join("Client.txt"))
+        .collect()
+}
+
+pub fn detect(game: Game) -> Option<PathBuf> {
+    candidate_paths(game).into_iter().find(|p| p.is_file())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const P1: &str = "2026/12/15 22:10:01 123456789 cff945b9 [INFO Client 1234] @From <GUILD> Seller_Name: Hi, I would like to buy your Tabula Rasa Simple Robe listed for 12 chaos in Settlers (stash tab \"~price 12 chaos\"; position: left 5, top 3)\r\n";
+
+    #[test]
+    fn parses_incoming_trade_whisper() {
+        let w = parse_line(Game::Poe1, P1).unwrap();
+        assert!(w.incoming);
+        assert_eq!(w.player, "Seller_Name");
+        assert_eq!(w.time, "2026/12/15 22:10:01");
+        let t = w.trade.unwrap();
+        assert_eq!(t.item, "Tabula Rasa Simple Robe");
+        assert_eq!(t.price.as_deref(), Some("12 chaos"));
+        assert_eq!(t.league, "Settlers");
+        assert_eq!(t.stash_tab.as_deref(), Some("~price 12 chaos"));
+        assert_eq!((t.left, t.top), (Some(5), Some(3)));
+    }
+
+    #[test]
+    fn parses_poe2_trade_with_league_containing_in() {
+        let line = "2026/12/15 22:11:00 1 a [INFO Client 9] @From Buyer: Hi, I would like to buy your Ingenuity Belt listed for 3 divine in Conquerors of Wraeclast (stash tab \"Shop\"; position: left 1, top 12)";
+        let t = parse_line(Game::Poe2, line).unwrap().trade.unwrap();
+        assert_eq!(t.item, "Ingenuity Belt");
+        assert_eq!(t.price.as_deref(), Some("3 divine"));
+        assert_eq!(t.league, "Conquerors of Wraeclast");
+        assert_eq!((t.left, t.top), (Some(1), Some(12)));
+    }
+
+    #[test]
+    fn parses_trade_without_price_and_exchange() {
+        let t = parse_trade("Hi, I would like to buy your Kaom's Heart Glorious Plate in Standard (stash tab \"x\"; position: left 2, top 4)").unwrap();
+        assert_eq!(t.price, None);
+        assert_eq!(t.league, "Standard");
+        let t = parse_trade(
+            "Hi, I'd like to buy your 10 Divine Orb for my 1500 Chaos Orb in Hardcore Settlers.",
+        )
+        .unwrap();
+        assert_eq!(t.item, "10 Divine Orb");
+        assert_eq!(t.price.as_deref(), Some("1500 Chaos Orb"));
+        assert_eq!(t.league, "Hardcore Settlers");
+        assert_eq!(t.stash_tab, None);
+    }
+
+    #[test]
+    fn outgoing_and_plain_whispers() {
+        let w = parse_line(
+            Game::Poe1,
+            "2026/12/15 22:12:00 1 a [INFO Client 9] @To Friend: hello there",
+        )
+        .unwrap();
+        assert!(!w.incoming);
+        assert_eq!(w.player, "Friend");
+        assert_eq!(w.message, "hello there");
+        assert!(w.trade.is_none());
+    }
+
+    #[test]
+    fn ignores_other_lines() {
+        for l in [
+            "2026/12/15 22:12:00 1 a [INFO Client 9] : You have entered Lioneye's Watch.",
+            "2026/12/15 22:12:00 1 a [INFO Client 9] #Global: hi",
+            "short",
+            "",
+        ] {
+            assert_eq!(parse_line(Game::Poe1, l), None, "{l}");
+        }
+    }
+
+    #[test]
+    fn tail_reads_only_new_complete_lines() {
+        let dir = std::env::temp_dir().join(format!("runeglass-tail-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("Client.txt");
+        std::fs::write(&p, "old line\n").unwrap();
+        let mut t = Tail::open_at_end(p.clone());
+        assert!(t.poll().unwrap().is_empty());
+        use std::io::Write;
+        let mut f = std::fs::OpenOptions::new().append(true).open(&p).unwrap();
+        f.write_all(b"new 1\nnew 2 part").unwrap();
+        assert_eq!(t.poll().unwrap(), vec!["new 1\n"]);
+        f.write_all(b"ial\n").unwrap();
+        assert_eq!(t.poll().unwrap(), vec!["new 2 partial\n"]);
+        // File bị tạo lại ngắn hơn: đọc từ đầu.
+        std::fs::write(&p, "fresh\n").unwrap();
+        assert_eq!(t.poll().unwrap(), vec!["fresh\n"]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

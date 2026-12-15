@@ -1,6 +1,7 @@
 // Ẩn cửa sổ console ở bản release trên Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod clientlog;
 mod prices;
 mod store;
 mod trade_http;
@@ -38,6 +39,8 @@ pub struct AppState {
     /// Bảng giá poe.ninja theo league, kèm thời điểm tải.
     pub prices: Mutex<HashMap<String, (std::time::Instant, Arc<PriceTable>)>>,
     pub http: reqwest::Client,
+    /// Whisper gần đây đọc từ Client.txt (chỉ trong bộ nhớ).
+    pub whispers: Mutex<Vec<clientlog::Whisper>>,
 }
 
 #[derive(Debug, Clone, Serialize, serde::Deserialize)]
@@ -49,6 +52,12 @@ pub struct Settings {
     pub price_api_url: String,
     /// Ngôn ngữ giao diện: "vi" hoặc "en".
     pub language: String,
+    /// Đọc Client.txt để báo whisper mua bán. Mặc định TẮT, người dùng tự bật.
+    pub client_log_enabled: bool,
+    pub client_log_poe1: String,
+    pub client_log_poe2: String,
+    /// Hiện thông báo Windows khi có người nhắn mua.
+    pub trade_notify: bool,
 }
 
 impl Default for Settings {
@@ -58,6 +67,10 @@ impl Default for Settings {
             league_poe2: "Standard".into(),
             price_api_url: String::new(),
             language: "vi".into(),
+            client_log_enabled: false,
+            client_log_poe1: String::new(),
+            client_log_poe2: String::new(),
+            trade_notify: true,
         }
     }
 }
@@ -314,6 +327,88 @@ async fn get_ninja_price(
     })
 }
 
+const WHISPERS_MAX: usize = 100;
+
+/// Theo dõi Client.txt khi người dùng đã bật. Chỉ đọc file log và hiển thị,
+/// không gửi gì vào game.
+fn watch_client_logs(app: AppHandle) {
+    use tauri_plugin_notification::NotificationExt;
+    std::thread::spawn(move || {
+        let mut tails: HashMap<Game, clientlog::Tail> = HashMap::new();
+        loop {
+            std::thread::sleep(Duration::from_secs(1));
+            let state = app.state::<AppState>();
+            let s = state.settings.lock().unwrap().clone();
+            for (game, path) in [
+                (Game::Poe1, &s.client_log_poe1),
+                (Game::Poe2, &s.client_log_poe2),
+            ] {
+                let path = path.trim();
+                if !s.client_log_enabled || path.is_empty() {
+                    tails.remove(&game);
+                    continue;
+                }
+                let tail = tails
+                    .entry(game)
+                    .and_modify(|t| {
+                        if t.path.as_os_str() != path {
+                            *t = clientlog::Tail::open_at_end(PathBuf::from(path));
+                        }
+                    })
+                    .or_insert_with(|| {
+                        log::info!("bắt đầu đọc {path}");
+                        clientlog::Tail::open_at_end(PathBuf::from(path))
+                    });
+                let Ok(lines) = tail.poll() else { continue };
+                for line in lines {
+                    let Some(w) = clientlog::parse_line(game, &line) else {
+                        continue;
+                    };
+                    if let (true, true, Some(t)) = (w.incoming, s.trade_notify, &w.trade) {
+                        let body = match &t.price {
+                            Some(p) => format!("{} · {}", t.item, p),
+                            None => t.item.clone(),
+                        };
+                        let _ = app
+                            .notification()
+                            .builder()
+                            .title(format!("{} muốn mua", w.player))
+                            .body(body)
+                            .show();
+                    }
+                    {
+                        let mut list = state.whispers.lock().unwrap();
+                        list.insert(0, w.clone());
+                        list.truncate(WHISPERS_MAX);
+                    }
+                    let _ = app.emit_to("main", "whisper", w);
+                }
+            }
+        }
+    });
+}
+
+#[tauri::command]
+fn get_whispers(state: State<'_, AppState>) -> Vec<clientlog::Whisper> {
+    state.whispers.lock().unwrap().clone()
+}
+
+#[tauri::command]
+fn clear_whispers(state: State<'_, AppState>) {
+    state.whispers.lock().unwrap().clear();
+}
+
+/// Tìm Client.txt ở các thư mục cài đặt phổ biến.
+#[tauri::command]
+fn client_log_detect(game: Game) -> Option<String> {
+    clientlog::detect(game).map(|p| p.display().to_string())
+}
+
+#[tauri::command]
+fn client_log_exists(path: String) -> bool {
+    !path.trim().is_empty() && std::path::Path::new(path.trim()).is_file()
+}
+
 /// Chỉ đăng ký phím tắt khi cửa sổ game đang ở foreground, để Ctrl+D
 /// không bị "nuốt" trong các ứng dụng khác (trình duyệt, editor…).
 /// Vòng lặp này chỉ đọc tiêu đề cửa sổ foreground, không tương tác với game.
@@ -357,6 +452,7 @@ fn main() {
                 .build(),
         )
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
@@ -405,6 +501,7 @@ fn main() {
                 limiter: Mutex::new(RateLimiter::new()),
                 prices: Mutex::new(HashMap::new()),
                 http,
+                whispers: Mutex::new(Vec::new()),
             });
 
             // Tạo cửa sổ SAU khi đã có AppState: nếu để Tauri tạo sẵn từ cấu hình,
@@ -420,6 +517,7 @@ fn main() {
                 }
             }
             watch_game_focus(app.handle().clone());
+            watch_client_logs(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -436,6 +534,10 @@ fn main() {
             watch_remove,
             watch_ids,
             watch_list,
+            get_whispers,
+            clear_whispers,
+            client_log_detect,
+            client_log_exists,
             update::update_check,
             update::update_install
         ])

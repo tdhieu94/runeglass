@@ -15,13 +15,15 @@ chính xác Runeglass đọc gì và gửi gì vào game, để người chơi t
 | Tải dữ liệu tĩnh của trade site (`/data/stats`, `/data/leagues`) | Tối đa một lần mỗi 24 giờ cho mỗi game, lưu cache trên đĩa | Cùng bộ giới hạn tốc độ ở trên |
 | Lấy bảng giá tham khảo từ backend Runeglass (dữ liệu gốc của poe.ninja) | Khi overlay mở và đã cấu hình backend; tối đa một lần mỗi 30 phút cho mỗi game và league | Không gọi tới máy chủ GGG. Backend chỉ gửi tên league, không gửi gì về người chơi |
 | Làm mới giá các item đang theo dõi | Mỗi 30 phút khi cửa sổ chính mở, hoặc khi bấm Làm mới; chỉ đọc bảng giá từ backend Runeglass | Không gọi trade API của GGG ở chế độ nền, không tương tác với game |
+| Đọc phần mới ghi thêm của `Client.txt` | Chỉ khi người dùng tự bật mục "Thông báo mua bán" (mặc định tắt); kiểm tra mỗi giây, bắt đầu từ cuối file | "Logs may be read if the user is aware". Chỉ hiển thị whisper và thông báo Windows, không gửi gì vào game |
+| Copy `@tên` hoặc `/invite tên` vào clipboard | Khi người dùng bấm nút trong cửa sổ Runeglass | Người chơi tự dán và tự nhấn Enter trong game |
 | Lưu cài đặt, lịch sử kiểm giá và danh sách theo dõi | Trên máy người dùng (thư mục AppData của Runeglass), không gửi đi đâu | Người dùng biết dữ liệu nào được lưu |
 
 ## Runeglass không bao giờ làm
 
 - Đọc hoặc ghi bộ nhớ của game, chèn DLL, hook đồ hoạ.
 - Đọc, sửa hoặc thay file của game (GGPK, bundle…) khi đang chạy.
-- Gửi nhiều hành động cho một lần nhấn phím, dùng timer, hoặc phản ứng theo nội dung màn hình hay log.
+- Gửi nhiều hành động cho một lần nhấn phím, hoặc tự gửi hành động vào game theo timer hay theo nội dung màn hình/log.
 - Tự di chuyển chuột, tự click, tự nhặt đồ, tự gửi tin nhắn kèm Enter.
 
 ## Dữ liệu tĩnh của game
@@ -32,9 +34,11 @@ RePoE và Data Exports của GGG, rồi phát hành thành gói JSON. Máy ngư�
 Cụ thể: workflow `Data pack` chạy mỗi ngày, lấy bản xuất RePoE của PoE2 ([repoe-fork/poe2](https://github.com/repoe-fork/poe2)) và PoE1 ([repoe-fork/repoe-fork.github.io](https://github.com/repoe-fork/repoe-fork.github.io)),
 chạy `tools/datapack/build.py` và mở PR khi patch mới làm dữ liệu thay đổi. Gói được nhúng vào app lúc build.
 
-## Client.txt (tính năng tương lai)
+## Client.txt
 
-Nếu có, việc đọc log `Client.txt` sẽ là tuỳ chọn, mặc định tắt, có giải thích rõ dữ liệu dùng để làm gì,
-và chỉ dùng để hiển thị thông tin (không kích hoạt hành động trong game).
+Tính năng "Thông báo mua bán" là tuỳ chọn, **mặc định tắt**, và giải thích ngay trong app dữ liệu được dùng làm gì.
+Khi bật, Runeglass chỉ đọc các dòng mới mà game ghi thêm vào `logs\Client.txt`, nhận dạng whisper (`@From` / `@To`)
+và các mẫu tin nhắn mua bán của trade site, rồi hiển thị chúng. Nội dung log không rời khỏi máy người dùng
+và chỉ được giữ trong bộ nhớ (danh sách tối đa 100 whisper, mất khi tắt app).
 
 > This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
