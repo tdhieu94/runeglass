@@ -8,7 +8,7 @@ import type { Game, HistoryEntry, League, Settings } from "./types";
 const game = ref<Game | null>(null);
 const history = ref<HistoryEntry[]>([]);
 const leagues = ref<Record<Game, League[]>>({ poe1: [], poe2: [] });
-const leagueError = ref(false);
+const leagueError = ref<string | null>(null);
 const savedNote = ref(false);
 const lastError = ref<string | null>(null);
 const settings = ref<Settings>({ league_poe1: "Standard", league_poe2: "Standard", price_api_url: "" });
@@ -21,8 +21,8 @@ onMounted(async () => {
   for (const g of ["poe2", "poe1"] as Game[]) {
     try {
       leagues.value[g] = await invoke<League[]>("list_leagues", { game: g });
-    } catch {
-      leagueError.value = true;
+    } catch (e) {
+      leagueError.value = `${gameLabel(g)}: ${String(e)}`;
     }
   }
   unlisten.push(await listen<{ game: Game | null }>("game-status", (e) => (game.value = e.payload.game)));
@@ -72,7 +72,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
             </select>
             <input v-else v-model="settings.league_poe1" type="text" />
           </label>
-          <p v-if="leagueError" class="quiet small">{{ t.leagueLoadFailed }}</p>
+          <p v-if="leagueError" class="quiet small">{{ t.leagueLoadFailed }} ({{ leagueError }})</p>
           <label>
             {{ t.priceApi }}
             <input v-model.trim="settings.price_api_url" type="url" placeholder="https://…" />
