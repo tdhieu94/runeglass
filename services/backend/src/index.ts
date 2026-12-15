@@ -22,6 +22,20 @@ export const STASH_TYPES = [
   "UniqueJewels", "UniqueSanctumRelics", "UniqueTablets", "PrecursorTablets",
 ];
 
+// Cache trong bộ nhớ của isolate. Cache API không có tác dụng trên tên miền *.workers.dev,
+// nên lớp này giữ cho poe.ninja không bị gọi lại mỗi request; cũng gộp các request đồng thời.
+type Table = Awaited<ReturnType<typeof buildPriceTable>>;
+const memory = new Map<string, { expires: number; table: Promise<Table> }>();
+
+export function memoTable(league: string, build: () => Promise<Table>, now = Date.now()): Promise<Table> {
+  const hit = memory.get(league);
+  if (hit && hit.expires > now) return hit.table;
+  const table = build();
+  memory.set(league, { expires: now + TABLE_TTL_SECONDS * 1000, table });
+  table.catch(() => memory.delete(league));
+  return table;
+}
+
 const LEAGUE_RE = /^[\p{L}\p{N} '\-]{1,64}$/u;
 
 export function parseRequest(url: URL): { league: string } | { error: string; status: number } {
@@ -82,7 +96,7 @@ export default {
     if (hit) return hit;
 
     try {
-      const table = await buildPriceTable(env, parsed.league);
+      const table = await memoTable(parsed.league, () => buildPriceTable(env, parsed.league));
       const resp = Response.json(table, {
         headers: { "Cache-Control": `public, max-age=${TABLE_TTL_SECONDS}` },
       });
