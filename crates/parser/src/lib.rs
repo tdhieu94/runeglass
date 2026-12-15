@@ -15,6 +15,7 @@
 
 use serde::{Deserialize, Serialize};
 
+pub mod bases;
 mod modline;
 mod pseudo;
 
@@ -167,6 +168,11 @@ pub fn parse_item(text: &str, game: Game) -> Result<ParsedItem, ParseError> {
     }
     let (name, base_type) = match name_lines.as_slice() {
         [] => return Err(ParseError::MissingName),
+        // Item magic chỉ có một dòng tên gồm prefix + base + suffix.
+        [only] if rarity == Rarity::Magic => (
+            only.to_string(),
+            bases::magic_base(game, only).unwrap_or(only).to_string(),
+        ),
         [only] => (only.to_string(), only.to_string()),
         [n, b, ..] => (n.to_string(), b.to_string()),
     };

@@ -25,6 +25,7 @@ Game cần chạy ở chế độ **Windowed** hoặc **Windowed Fullscreen**.
 | `crates/parser` | Đọc text item PoE1/PoE2, pseudo stat |
 | `crates/trade` | Dựng truy vấn trade, bộ giới hạn tốc độ theo header `X-Rate-Limit-*` |
 | `crates/gamewin` | Win32: tìm cửa sổ game, gửi một `Ctrl+C`, đọc clipboard một lần, cửa sổ overlay không lấy focus |
+| `tools/datapack` | Script tạo gói dữ liệu tĩnh (base type…) từ bản xuất RePoE, chạy ở CI |
 | `services/backend` | Cloudflare Worker: gộp dữ liệu poe.ninja thành một bảng giá, cache 30 phút |
 
 ### Backend giá (tuỳ chọn)

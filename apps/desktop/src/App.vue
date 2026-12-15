@@ -8,23 +8,44 @@ import type { Game, HistoryEntry, League, Settings } from "./types";
 const game = ref<Game | null>(null);
 const history = ref<HistoryEntry[]>([]);
 const leagues = ref<Record<Game, League[]>>({ poe1: [], poe2: [] });
-const leagueError = ref(false);
+const leagueError = ref<string | null>(null);
+const leaguesLoading = ref(false);
+const logDir = ref("");
 const savedNote = ref(false);
 const lastError = ref<string | null>(null);
 const settings = ref<Settings>({ league_poe1: "Standard", league_poe2: "Standard", price_api_url: "" });
 const gameLabel = (g: Game) => (g === "poe2" ? "PoE2" : "PoE1");
 const unlisten: UnlistenFn[] = [];
 
-onMounted(async () => {
-  settings.value = await invoke<Settings>("get_settings");
-  history.value = await invoke<HistoryEntry[]>("get_history");
-  for (const g of ["poe2", "poe1"] as Game[]) {
-    try {
-      leagues.value[g] = await invoke<League[]>("list_leagues", { game: g });
-    } catch {
-      leagueError.value = true;
-    }
+// Mỗi bước tải độc lập: một bước lỗi không làm hỏng các bước khác.
+async function step<T>(label: string, fn: () => Promise<T>): Promise<T | undefined> {
+  try {
+    return await fn();
+  } catch (e) {
+    const msg = `${label}: ${String(e)}`;
+    lastError.value = msg;
+    invoke("log_ui", { level: "error", message: msg }).catch(() => {});
+    return undefined;
   }
+}
+
+async function loadLeagues() {
+  leagueError.value = null;
+  leaguesLoading.value = true;
+  await Promise.all(
+    (["poe2", "poe1"] as Game[]).map(async (g) => {
+      try {
+        leagues.value[g] = await invoke<League[]>("list_leagues", { game: g });
+      } catch (e) {
+        leagueError.value = `${gameLabel(g)}: ${String(e)}`;
+        invoke("log_ui", { level: "error", message: `list_leagues ${g}: ${String(e)}` }).catch(() => {});
+      }
+    }),
+  );
+  leaguesLoading.value = false;
+}
+
+onMounted(async () => {
   unlisten.push(await listen<{ game: Game | null }>("game-status", (e) => (game.value = e.payload.game)));
   unlisten.push(
     await listen<HistoryEntry>("history-add", (e) => {
@@ -33,6 +54,11 @@ onMounted(async () => {
     }),
   );
   unlisten.push(await listen<string>("price-check-error", (e) => (lastError.value = e.payload)));
+  const s = await step("get_settings", () => invoke<Settings>("get_settings"));
+  if (s) settings.value = s;
+  history.value = (await step("get_history", () => invoke<HistoryEntry[]>("get_history"))) ?? [];
+  logDir.value = (await step("log_dir", () => invoke<string>("log_dir"))) ?? "";
+  await loadLeagues();
 });
 onUnmounted(() => unlisten.forEach((u) => u()));
 
@@ -72,7 +98,11 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
             </select>
             <input v-else v-model="settings.league_poe1" type="text" />
           </label>
-          <p v-if="leagueError" class="quiet small">{{ t.leagueLoadFailed }}</p>
+          <p v-if="leaguesLoading" class="quiet small">{{ t.leaguesLoading }}</p>
+          <p v-else-if="leagueError" class="quiet small">
+            {{ t.leagueLoadFailed }} ({{ leagueError }})
+            <a href="#" @click.prevent="loadLeagues">{{ t.retry }}</a>
+          </p>
           <label>
             {{ t.priceApi }}
             <input v-model.trim="settings.price_api_url" type="url" placeholder="https://…" />
@@ -96,7 +126,10 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
           </li>
         </ul>
       </section>
-      <footer class="quiet">{{ t.disclaimer }}</footer>
+      <footer class="quiet">
+        <div>{{ t.disclaimer }}</div>
+        <div v-if="logDir" class="small">{{ t.logAt }}: {{ logDir }}</div>
+      </footer>
     </main>
   </div>
 </template>
