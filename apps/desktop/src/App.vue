@@ -2,7 +2,7 @@
 import { onMounted, onUnmounted, ref } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { t } from "./i18n";
+import { setLang, t } from "./i18n";
 import type { Game, HistoryEntry, League, Settings, WatchView } from "./types";
 
 const game = ref<Game | null>(null);
@@ -16,7 +16,7 @@ const watchLoading = ref(false);
 let watchTimer: number | undefined;
 const savedNote = ref(false);
 const lastError = ref<string | null>(null);
-const settings = ref<Settings>({ league_poe1: "Standard", league_poe2: "Standard", price_api_url: "" });
+const settings = ref<Settings>({ league_poe1: "Standard", league_poe2: "Standard", price_api_url: "", language: "vi" });
 const gameLabel = (g: Game) => (g === "poe2" ? "PoE2" : "PoE1");
 const unlisten: UnlistenFn[] = [];
 
@@ -73,6 +73,7 @@ onMounted(async () => {
   unlisten.push(await listen("watch-changed", () => loadWatch()));
   const s = await step("get_settings", () => invoke<Settings>("get_settings"));
   if (s) settings.value = s;
+  setLang(settings.value.language);
   history.value = (await step("get_history", () => invoke<HistoryEntry[]>("get_history"))) ?? [];
   logDir.value = (await step("log_dir", () => invoke<string>("log_dir"))) ?? "";
   await loadLeagues();
@@ -87,6 +88,7 @@ onUnmounted(() => {
 
 async function saveSettings() {
   await invoke("set_settings", { settings: settings.value });
+  setLang(settings.value.language);
   savedNote.value = true;
   setTimeout(() => (savedNote.value = false), 1500);
 }
@@ -131,6 +133,13 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
             <input v-model.trim="settings.price_api_url" type="url" placeholder="https://…" />
           </label>
           <p class="quiet small">{{ t.priceApiHint }}</p>
+          <label>
+            {{ t.language }}
+            <select v-model="settings.language">
+              <option value="vi">Tiếng Việt</option>
+              <option value="en">English</option>
+            </select>
+          </label>
           <button class="primary" @click="saveSettings">{{ savedNote ? t.saved : t.save }}</button>
         </div>
       </section>

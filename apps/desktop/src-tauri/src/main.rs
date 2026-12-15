@@ -46,6 +46,8 @@ pub struct Settings {
     pub league_poe2: String,
     /// Địa chỉ backend Runeglass (để trống = tắt giá poe.ninja).
     pub price_api_url: String,
+    /// Ngôn ngữ giao diện: "vi" hoặc "en".
+    pub language: String,
 }
 
 impl Default for Settings {
@@ -54,6 +56,7 @@ impl Default for Settings {
             league_poe1: "Standard".into(),
             league_poe2: "Standard".into(),
             price_api_url: String::new(),
+            language: "vi".into(),
         }
     }
 }
@@ -195,13 +198,18 @@ fn get_settings(state: State<'_, AppState>) -> Settings {
 }
 
 #[tauri::command]
-fn set_settings(state: State<'_, AppState>, settings: Settings) -> Result<(), String> {
+fn set_settings(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    settings: Settings,
+) -> Result<(), String> {
     log::info!("lưu settings: {:?}", settings);
     store::write_json(&state.paths.settings_file, &settings).map_err(|e| {
         log::error!("lưu settings lỗi: {e}");
         e.to_string()
     })?;
-    *state.settings.lock().unwrap() = settings;
+    *state.settings.lock().unwrap() = settings.clone();
+    let _ = app.emit("settings-changed", settings);
     Ok(())
 }
 
