@@ -1,23 +1,37 @@
 // Ẩn cửa sổ console ở bản release trên Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod store;
 mod trade_http;
 
 use runeglass_parser::{parse_item, Game, ParsedItem};
-use runeglass_trade::{default_filters, RateLimiter, SearchOptions, StatFilter, StatIndex};
+use runeglass_trade::{default_filters, League, RateLimiter, SearchOptions, StatFilter, StatIndex};
 use serde::Serialize;
-use std::sync::Mutex;
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use store::HistoryEntry;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, State};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
+pub struct Paths {
+    pub settings_file: PathBuf,
+    pub history_file: PathBuf,
+    pub cache_dir: PathBuf,
+}
+
 pub struct AppState {
+    pub paths: Paths,
     pub settings: Mutex<Settings>,
+    pub history: Mutex<Vec<HistoryEntry>>,
+    pub stats: Mutex<HashMap<Game, Arc<StatIndex>>>,
     pub limiter: Mutex<RateLimiter>,
     pub http: reqwest::Client,
 }
 
 #[derive(Debug, Clone, Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Settings {
     pub league_poe1: String,
     pub league_poe2: String,
@@ -61,6 +75,26 @@ fn pinned_check_shortcut() -> Shortcut {
     Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyD)
 }
 
+/// Lấy bảng stat của game; lần đầu thì tải (hoặc đọc cache), tối đa 3 giây.
+fn stat_index(app: &AppHandle, game: Game) -> Arc<StatIndex> {
+    let state = app.state::<AppState>();
+    if let Some(idx) = state.stats.lock().unwrap().get(&game) {
+        return idx.clone();
+    }
+    let loaded = tauri::async_runtime::block_on(async {
+        tokio::time::timeout(Duration::from_secs(3), trade_http::load_stats(&state, game)).await
+    });
+    match loaded {
+        Ok(Ok(idx)) => {
+            let idx = Arc::new(idx);
+            state.stats.lock().unwrap().insert(game, idx.clone());
+            idx
+        }
+        // Không chặn người chơi: vẫn hiện panel với pseudo stat.
+        _ => Arc::new(StatIndex::default()),
+    }
+}
+
 /// Một lần nhấn phím = một lần Ctrl+C + một lần đọc clipboard (xem crate gamewin).
 fn run_price_check(app: AppHandle, pinned: bool) {
     std::thread::spawn(move || {
@@ -79,16 +113,39 @@ fn run_price_check(app: AppHandle, pinned: bool) {
                 return;
             }
         };
-        let filters = default_filters(&item, &StatIndex::default(), &SearchOptions::default());
+        let stats = stat_index(&app, item.game);
+        let filters = default_filters(&item, &stats, &SearchOptions::default());
         show_overlay_near_cursor(&app, &win);
-        let event = PriceCheckEvent {
-            item,
-            filters,
-            pinned,
-        };
-        let _ = app.emit_to("overlay", "price-check", event.clone());
-        let _ = app.emit_to("main", "history-add", event);
+        record_history(&app, &item);
+        let _ = app.emit_to(
+            "overlay",
+            "price-check",
+            PriceCheckEvent {
+                item,
+                filters,
+                pinned,
+            },
+        );
     });
+}
+
+fn record_history(app: &AppHandle, item: &ParsedItem) {
+    let state = app.state::<AppState>();
+    let entry = HistoryEntry {
+        at: store::now_secs(),
+        game: item.game,
+        name: item.name.clone(),
+        base_type: item.base_type.clone(),
+        rarity: item.rarity,
+    };
+    let snapshot = {
+        let mut h = state.history.lock().unwrap();
+        h.insert(0, entry.clone());
+        h.truncate(store::HISTORY_MAX);
+        h.clone()
+    };
+    let _ = store::write_json(&state.paths.history_file, &snapshot);
+    let _ = app.emit_to("main", "history-add", entry);
 }
 
 fn show_overlay_near_cursor(app: &AppHandle, win: &runeglass_gamewin::GameWindow) {
@@ -125,8 +182,22 @@ fn get_settings(state: State<'_, AppState>) -> Settings {
 }
 
 #[tauri::command]
-fn set_settings(state: State<'_, AppState>, settings: Settings) {
+fn set_settings(state: State<'_, AppState>, settings: Settings) -> Result<(), String> {
+    store::write_json(&state.paths.settings_file, &settings).map_err(|e| e.to_string())?;
     *state.settings.lock().unwrap() = settings;
+    Ok(())
+}
+
+#[tauri::command]
+fn get_history(state: State<'_, AppState>) -> Vec<HistoryEntry> {
+    state.history.lock().unwrap().clone()
+}
+
+#[tauri::command]
+async fn list_leagues(state: State<'_, AppState>, game: Game) -> Result<Vec<League>, String> {
+    trade_http::load_leagues(&state, game)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -187,12 +258,24 @@ fn main() {
                 })
                 .build(),
         )
-        .manage(AppState {
-            settings: Mutex::new(Settings::default()),
-            limiter: Mutex::new(RateLimiter::new()),
-            http,
-        })
-        .setup(|app| {
+        .setup(move |app| {
+            let path = app.path();
+            let paths = Paths {
+                settings_file: path.app_config_dir()?.join("settings.json"),
+                history_file: path.app_data_dir()?.join("history.json"),
+                cache_dir: path.app_cache_dir()?,
+            };
+            let settings = store::read_json(&paths.settings_file).unwrap_or_default();
+            let history = store::read_json(&paths.history_file).unwrap_or_default();
+            app.manage(AppState {
+                paths,
+                settings: Mutex::new(settings),
+                history: Mutex::new(history),
+                stats: Mutex::new(HashMap::new()),
+                limiter: Mutex::new(RateLimiter::new()),
+                http,
+            });
+
             #[cfg(windows)]
             if let Some(overlay) = app.get_webview_window("overlay") {
                 if let Ok(hwnd) = overlay.hwnd() {
@@ -206,6 +289,8 @@ fn main() {
             hide_overlay,
             get_settings,
             set_settings,
+            get_history,
+            list_leagues,
             search_prices
         ])
         .run(tauri::generate_context!())

@@ -169,3 +169,67 @@ pub async fn search(
         trade_url,
     })
 }
+
+const DATA_POLICY: &str = "trade-data-request-limit";
+/// Dữ liệu tĩnh (stat, league) chỉ đổi khi có patch; cache 24 giờ.
+const STATIC_TTL: std::time::Duration = std::time::Duration::from_secs(24 * 3600);
+
+/// Tải dữ liệu tĩnh với cache trên đĩa. Mạng lỗi thì dùng bản cache cũ nếu có.
+pub async fn fetch_static(state: &AppState, url: &str, name: &str) -> Result<String, TradeError> {
+    let dir = state.paths.cache_dir.clone();
+    if let Some(body) = crate::store::cache_get(&dir, name, STATIC_TTL) {
+        return Ok(body);
+    }
+    let fresh = async {
+        wait_for(state, DATA_POLICY).await;
+        let resp = state.http.get(url).send().await?;
+        update_limits(state, &resp);
+        if !resp.status().is_success() {
+            return Err(TradeError(format!("trade API trả về {}", resp.status())));
+        }
+        Ok(resp.text().await?)
+    }
+    .await;
+    match fresh {
+        Ok(body) => {
+            crate::store::cache_put(&dir, name, &body);
+            Ok(body)
+        }
+        Err(e) => crate::store::cache_get_stale(&dir, name).ok_or(e),
+    }
+}
+
+fn game_key(game: Game) -> &'static str {
+    match game {
+        Game::Poe1 => "poe1",
+        Game::Poe2 => "poe2",
+    }
+}
+
+pub async fn load_stats(
+    state: &AppState,
+    game: Game,
+) -> Result<runeglass_trade::StatIndex, TradeError> {
+    let body = fetch_static(
+        state,
+        &runeglass_trade::stats_url(game),
+        &format!("stats-{}", game_key(game)),
+    )
+    .await?;
+    runeglass_trade::StatIndex::from_json(&body)
+        .map_err(|e| TradeError(format!("dữ liệu stat lỗi: {e}")))
+}
+
+pub async fn load_leagues(
+    state: &AppState,
+    game: Game,
+) -> Result<Vec<runeglass_trade::League>, TradeError> {
+    let body = fetch_static(
+        state,
+        &runeglass_trade::leagues_url(game),
+        &format!("leagues-{}", game_key(game)),
+    )
+    .await?;
+    runeglass_trade::parse_leagues(&body)
+        .map_err(|e| TradeError(format!("dữ liệu league lỗi: {e}")))
+}

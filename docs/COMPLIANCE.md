@@ -11,7 +11,9 @@ chính xác Runeglass đọc gì và gửi gì vào game, để người chơi t
 | Đọc tiêu đề cửa sổ đang ở foreground | Mỗi 300 ms, để biết game có đang mở không và chỉ bật phím tắt khi đó | Không tương tác với game hay tiến trình game |
 | Gửi **một** tổ hợp `Ctrl+C` (hoặc `Ctrl+Alt+C`) vào game | Chỉ khi người chơi nhấn `Ctrl+D` / `Ctrl+Alt+D` trong game | Macro: một lần nhấn phím = một hành động |
 | Đọc clipboard **một** lần | Ngay sau lệnh copy ở trên | "Reading from the screen or clipboard may only be performed once per manual key press" |
-| Gọi trade API (`/api/trade`, `/api/trade2`) | Chỉ khi người chơi bấm **Tìm giá** | Tôn trọng `X-Rate-Limit-*`, `Retry-After`, User-Agent theo mẫu của GGG |
+| Gọi trade API tìm kiếm (`/search`, `/fetch`) | Chỉ khi người chơi bấm **Tìm giá** | Tôn trọng `X-Rate-Limit-*`, `Retry-After`, User-Agent theo mẫu của GGG |
+| Tải dữ liệu tĩnh của trade site (`/data/stats`, `/data/leagues`) | Tối đa một lần mỗi 24 giờ cho mỗi game, lưu cache trên đĩa | Cùng bộ giới hạn tốc độ ở trên |
+| Lưu cài đặt và lịch sử kiểm giá | Trên máy người dùng (thư mục AppData của Runeglass), không gửi đi đâu | Người dùng biết dữ liệu nào được lưu |
 
 ## Runeglass không bao giờ làm
 

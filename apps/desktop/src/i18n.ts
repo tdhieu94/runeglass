@@ -12,6 +12,8 @@ const vi = {
   gameNotFound: "Chưa thấy cửa sổ game (cần chạy windowed / windowed fullscreen)",
   league: "League",
   save: "Lưu",
+  saved: "Đã lưu",
+  leagueLoadFailed: "Không tải được danh sách league, hãy gõ tên league.",
   lastError: "Lỗi gần nhất",
   filters: "Bộ lọc (bỏ chọn để nới rộng)",
   search: "Tìm giá",

@@ -53,3 +53,16 @@ export interface Settings {
   league_poe1: string;
   league_poe2: string;
 }
+
+export interface HistoryEntry {
+  at: number;
+  game: Game;
+  name: string;
+  base_type: string;
+  rarity: string;
+}
+
+export interface League {
+  id: string;
+  text: string;
+}

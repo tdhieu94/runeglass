@@ -129,6 +129,22 @@ mod tests {
     }
 
     #[test]
+    fn mod_filters_from_stat_index() {
+        let item = parse_item(RING, Game::Poe2).unwrap();
+        let json = r##"{"result":[{"id":"explicit","label":"Explicit","entries":[
+            {"id":"explicit.stat_life","text":"+# to maximum Life","type":"explicit"}]}]}"##;
+        let idx = StatIndex::from_json(json).unwrap();
+        let filters = default_filters(&item, &idx, &SearchOptions::default());
+        let life = filters
+            .iter()
+            .find(|f| f.id == "explicit.stat_life")
+            .unwrap();
+        assert_eq!(life.value, 68.0);
+        assert_eq!(life.min, Some(61.0));
+        assert!(!life.enabled);
+    }
+
+    #[test]
     fn unique_searches_by_name() {
         let text =
             "Item Class: Rings\nRarity: Unique\nKalandra's Touch\nRing\n--------\nItem Level: 79\n";
