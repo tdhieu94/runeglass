@@ -1,0 +1,33 @@
+:root {
+  --bg: #15120f;
+  --panel: #1f1a15;
+  --line: #3a3128;
+  --ink: #eadfcd;
+  --quiet: #a3968a;
+  --accent: #c99648;
+  --good: #6fbf73;
+  --bad: #e07a5f;
+  --normal: #c8c8c8;
+  --magic: #8888ff;
+  --rare: #ffff77;
+  --unique: #af6025;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  font-size: 14px;
+  color: var(--ink);
+}
+body { margin: 0; background: var(--bg); }
+body.overlay-body { background: transparent; overflow: hidden; }
+button {
+  font: inherit; color: var(--ink); background: transparent;
+  border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; cursor: pointer;
+}
+button.primary { border-color: var(--accent); background: rgba(201, 150, 72, 0.15); }
+input[type="text"], input[type="number"] {
+  font: inherit; color: var(--ink); background: #120f0c;
+  border: 1px solid var(--line); border-radius: 4px; padding: 4px 6px;
+}
+.quiet { color: var(--quiet); }
+.rarity-normal { color: var(--normal); }
+.rarity-magic { color: var(--magic); }
+.rarity-rare { color: var(--rare); }
+.rarity-unique { color: var(--unique); }

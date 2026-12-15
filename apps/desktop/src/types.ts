@@ -1,0 +1,55 @@
+export type Game = "poe1" | "poe2";
+
+export interface ModLine {
+  text: string;
+  template: string;
+  values: number[];
+  kind: string;
+}
+
+export interface ParsedItem {
+  game: Game;
+  item_class: string;
+  rarity: string;
+  name: string;
+  base_type: string;
+  item_level: number | null;
+  quality: number | null;
+  stack_size: [number, number] | null;
+  gem_level: number | null;
+  corrupted: boolean;
+  unidentified: boolean;
+  mirrored: boolean;
+  mods: ModLine[];
+}
+
+export interface StatFilter {
+  id: string;
+  label: string;
+  value: number;
+  min: number | null;
+  enabled: boolean;
+}
+
+export interface PriceCheckEvent {
+  item: ParsedItem;
+  filters: StatFilter[];
+  pinned: boolean;
+}
+
+export interface Listing {
+  amount: number;
+  currency: string;
+  indexed: string | null;
+}
+
+export interface SearchResult {
+  total: number;
+  listings: Listing[];
+  trade_url: string;
+}
+
+export interface Settings {
+  league_poe1: string;
+  league_poe2: string;
+}

@@ -1,0 +1,140 @@
+use crate::StatIndex;
+use runeglass_parser::{pseudo_stats, ModKind, ParsedItem, Rarity};
+use serde_json::{json, Value};
+
+/// Một bộ lọc stat người dùng bật/tắt trong panel overlay.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct StatFilter {
+    pub id: String,
+    pub label: String,
+    pub value: f64,
+    pub min: Option<f64>,
+    pub enabled: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct SearchOptions {
+    /// Hệ số điền sẵn giá trị min thấp hơn giá trị thật, ví dụ 0.9.
+    pub min_ratio: f64,
+    pub online_only: bool,
+}
+
+impl Default for SearchOptions {
+    fn default() -> Self {
+        Self {
+            min_ratio: 0.9,
+            online_only: true,
+        }
+    }
+}
+
+fn kind_key(k: ModKind) -> &'static str {
+    match k {
+        ModKind::Explicit => "explicit",
+        ModKind::Implicit => "implicit",
+        ModKind::Enchant => "enchant",
+        ModKind::Rune => "rune",
+        ModKind::Crafted => "crafted",
+        ModKind::Fractured => "fractured",
+        ModKind::Desecrated => "desecrated",
+    }
+}
+
+/// Gợi ý bộ lọc mặc định cho một item: pseudo bật sẵn, mod lẻ tắt sẵn.
+pub fn default_filters(
+    item: &ParsedItem,
+    stats: &StatIndex,
+    opts: &SearchOptions,
+) -> Vec<StatFilter> {
+    let mut out: Vec<StatFilter> = pseudo_stats(item)
+        .into_iter()
+        .map(|p| StatFilter {
+            id: format!("pseudo.{}", p.id),
+            label: p.label.replace('#', &p.value.to_string()),
+            value: p.value,
+            min: Some((p.value * opts.min_ratio).floor()),
+            enabled: true,
+        })
+        .collect();
+    for m in &item.mods {
+        if let (Some(id), Some(v)) = (
+            stats.lookup(kind_key(m.kind), &m.template),
+            m.values.first(),
+        ) {
+            out.push(StatFilter {
+                id: id.to_string(),
+                label: m.text.clone(),
+                value: *v,
+                min: Some((v * opts.min_ratio).floor()),
+                enabled: false,
+            });
+        }
+    }
+    out
+}
+
+/// Dựng body JSON cho POST tìm kiếm.
+pub fn build_search(item: &ParsedItem, filters: &[StatFilter], opts: &SearchOptions) -> Value {
+    let mut query = json!({
+        "status": { "option": if opts.online_only { "online" } else { "any" } },
+        "stats": [{
+            "type": "and",
+            "filters": filters.iter().filter(|f| f.enabled).map(|f| {
+                let mut value = serde_json::Map::new();
+                if let Some(min) = f.min { value.insert("min".into(), json!(min)); }
+                json!({ "id": f.id, "value": value })
+            }).collect::<Vec<_>>()
+        }]
+    });
+    match item.rarity {
+        Rarity::Unique => {
+            query["name"] = json!(item.name);
+            query["type"] = json!(item.base_type);
+        }
+        Rarity::Rare | Rarity::Magic | Rarity::Normal => {
+            // Rare: tìm theo loại item, không theo tên ngẫu nhiên.
+        }
+        _ => {
+            query["type"] = json!(item.base_type);
+        }
+    }
+    if item.corrupted {
+        query["filters"] =
+            json!({ "misc_filters": { "filters": { "corrupted": { "option": "true" } } } });
+    }
+    json!({ "query": query, "sort": { "price": "asc" } })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use runeglass_parser::{parse_item, Game};
+
+    const RING: &str = "Item Class: Rings\nRarity: Rare\nRapture Band\nAmethyst Ring\n--------\nItem Level: 81\n--------\n+38% to Fire Resistance\n+32% to Cold Resistance\n+68 to maximum Life\n";
+
+    #[test]
+    fn rare_uses_pseudo_filters() {
+        let item = parse_item(RING, Game::Poe2).unwrap();
+        let filters = default_filters(&item, &StatIndex::default(), &SearchOptions::default());
+        assert_eq!(filters[0].id, "pseudo.pseudo_total_elemental_resistance");
+        assert_eq!(filters[0].min, Some(63.0));
+        let body = build_search(&item, &filters, &SearchOptions::default());
+        assert_eq!(body["query"]["status"]["option"], "online");
+        assert!(body["query"].get("name").is_none());
+        assert_eq!(
+            body["query"]["stats"][0]["filters"][0]["value"]["min"],
+            63.0
+        );
+        assert_eq!(body["sort"]["price"], "asc");
+    }
+
+    #[test]
+    fn unique_searches_by_name() {
+        let text =
+            "Item Class: Rings\nRarity: Unique\nKalandra's Touch\nRing\n--------\nItem Level: 79\n";
+        let item = parse_item(text, Game::Poe2).unwrap();
+        let body = build_search(&item, &[], &SearchOptions::default());
+        assert_eq!(body["query"]["name"], "Kalandra's Touch");
+        assert_eq!(body["query"]["type"], "Ring");
+    }
+}

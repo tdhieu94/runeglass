@@ -1,0 +1,9 @@
+Item Class: Rings
+Rarity: Magic
+Sapphire Ring of the Whelpling
+--------
+Item Level: 12
+--------
++20% to Cold Resistance (implicit)
+--------
++12 to maximum Life

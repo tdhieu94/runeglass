@@ -1,0 +1,80 @@
+use runeglass_parser::{parse_item, pseudo_stats, Game, ModKind, ParseError, Rarity};
+
+fn fixture(name: &str) -> String {
+    let path = format!("{}/tests/fixtures/poe2/{name}", env!("CARGO_MANIFEST_DIR"));
+    std::fs::read_to_string(path).expect("fixture")
+}
+
+#[test]
+fn rare_ring() {
+    let item = parse_item(&fixture("rare_ring.txt"), Game::Poe2).unwrap();
+    assert_eq!(item.rarity, Rarity::Rare);
+    assert_eq!(item.item_class, "Rings");
+    assert_eq!(item.name, "Rapture Band");
+    assert_eq!(item.base_type, "Amethyst Ring");
+    assert_eq!(item.item_level, Some(81));
+    assert_eq!(item.mods.len(), 5);
+    assert_eq!(item.mods[0].kind, ModKind::Implicit);
+    assert_eq!(item.mods[4].template, "+# to maximum Life");
+
+    let pseudo = pseudo_stats(&item);
+    let ele = pseudo
+        .iter()
+        .find(|p| p.id == "pseudo_total_elemental_resistance")
+        .unwrap();
+    assert_eq!(ele.value, 91.0);
+    let all = pseudo
+        .iter()
+        .find(|p| p.id == "pseudo_total_resistance")
+        .unwrap();
+    assert_eq!(all.value, 102.0);
+}
+
+#[test]
+fn unique_ring_skips_flavour_text() {
+    let item = parse_item(&fixture("unique_ring.txt"), Game::Poe2).unwrap();
+    assert_eq!(item.rarity, Rarity::Unique);
+    assert_eq!(item.name, "Kalandra's Touch");
+    assert!(item.mirrored);
+    // "Reflects your other Ring" không có số nên bị coi là chữ mô tả ở giai đoạn 0.
+    assert!(item.mods.iter().all(|m| !m.text.contains("Mirror, mirror")));
+}
+
+#[test]
+fn currency_stack() {
+    let item = parse_item(&fixture("currency.txt"), Game::Poe2).unwrap();
+    assert_eq!(item.rarity, Rarity::Currency);
+    assert_eq!(item.name, "Exalted Orb");
+    assert_eq!(item.base_type, "Exalted Orb");
+    assert_eq!(item.stack_size, Some((7, 20)));
+    assert!(item.mods.is_empty());
+}
+
+#[test]
+fn corrupted_amulet_with_all_res() {
+    let item = parse_item(&fixture("corrupted_amulet.txt"), Game::Poe2).unwrap();
+    assert!(item.corrupted);
+    assert_eq!(item.quality, Some(20));
+    assert_eq!(item.item_level, Some(82));
+    let ele = pseudo_stats(&item)
+        .into_iter()
+        .find(|p| p.id == "pseudo_total_elemental_resistance")
+        .unwrap();
+    assert_eq!(ele.value, 75.0);
+}
+
+#[test]
+fn magic_item_with_windows_line_endings() {
+    let item = parse_item(&fixture("magic_crlf.txt"), Game::Poe2).unwrap();
+    assert_eq!(item.rarity, Rarity::Magic);
+    assert_eq!(item.name, "Sapphire Ring of the Whelpling");
+    assert_eq!(item.mods.len(), 2);
+}
+
+#[test]
+fn rejects_random_text() {
+    assert_eq!(
+        parse_item("hello world", Game::Poe2),
+        Err(ParseError::NotAnItem)
+    );
+}

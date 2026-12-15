@@ -1,0 +1,111 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from "vue";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { t } from "./i18n";
+import type { ParsedItem, PriceCheckEvent, SearchResult, StatFilter } from "./types";
+
+const item = ref<ParsedItem | null>(null);
+const filters = ref<StatFilter[]>([]);
+const pinned = ref(false);
+const result = ref<SearchResult | null>(null);
+const loading = ref(false);
+const error = ref<string | null>(null);
+
+const meta = computed(() => {
+  if (!item.value) return "";
+  const parts = [item.value.rarity, item.value.base_type];
+  if (item.value.item_level) parts.push(`ilvl ${item.value.item_level}`);
+  if (item.value.corrupted) parts.push("corrupted");
+  return parts.join(" · ");
+});
+
+onMounted(async () => {
+  await listen<PriceCheckEvent>("price-check", (e) => {
+    item.value = e.payload.item;
+    filters.value = e.payload.filters;
+    pinned.value = e.payload.pinned;
+    result.value = null;
+    error.value = null;
+  });
+});
+
+// Tìm giá chỉ chạy khi người dùng bấm nút: không có request nền tự động.
+async function search() {
+  if (!item.value) return;
+  loading.value = true;
+  error.value = null;
+  try {
+    result.value = await invoke<SearchResult>("search_prices", { item: item.value, filters: filters.value });
+  } catch (e) {
+    error.value = String(e);
+  } finally {
+    loading.value = false;
+  }
+}
+
+function close() {
+  invoke("hide_overlay");
+}
+
+function onLeave() {
+  if (!pinned.value) close();
+}
+</script>
+
+<template>
+  <div v-if="item" class="panel" @mouseleave="onLeave">
+    <header>
+      <div>
+        <div :class="['name', `rarity-${item.rarity}`]">{{ item.name }}</div>
+        <div class="quiet small">{{ meta }}</div>
+      </div>
+      <button class="x" :title="t.close" @click="close">✕</button>
+    </header>
+
+    <section v-if="filters.length">
+      <div class="quiet small">{{ t.filters }}</div>
+      <label v-for="f in filters" :key="f.id" class="filter">
+        <input v-model="f.enabled" type="checkbox" />
+        <span>{{ f.label }}</span>
+        <input v-model.number="f.min" type="number" class="min" />
+      </label>
+    </section>
+    <section v-else-if="item.mods.length">
+      <div v-for="(m, i) in item.mods" :key="i" class="small">{{ m.text }}</div>
+    </section>
+
+    <div class="actions">
+      <button class="primary" :disabled="loading" @click="search">{{ loading ? t.searching : t.search }}</button>
+      <button v-if="result" @click="openUrl(result.trade_url)">{{ t.openTrade }}</button>
+    </div>
+
+    <p v-if="error" class="error small">{{ error }}</p>
+    <section v-if="result">
+      <strong>{{ t.results(result.total) }}</strong>
+      <p v-if="!result.listings.length" class="quiet">{{ t.noResults }}</p>
+      <div v-for="(l, i) in result.listings" :key="i" class="listing">
+        <strong>{{ l.amount }} {{ l.currency }}</strong>
+        <span class="quiet small">{{ l.indexed ? new Date(l.indexed).toLocaleString() : "" }}</span>
+      </div>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+.panel {
+  margin: 4px; padding: 12px 14px; border: 2px solid var(--accent); border-radius: 10px;
+  background: rgba(21, 18, 15, 0.96); max-height: 520px; overflow-y: auto;
+}
+header { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.name { font-size: 16px; font-weight: 600; }
+.small { font-size: 12px; }
+.x { border: none; padding: 0 4px; }
+section { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 8px; }
+.filter { display: grid; grid-template-columns: 18px 1fr 64px; gap: 8px; align-items: center; padding: 3px 0; }
+.min { width: 56px; }
+.actions { display: flex; gap: 8px; margin-top: 10px; }
+.listing { display: flex; justify-content: space-between; padding: 3px 0; }
+.error { color: var(--bad); }
+</style>

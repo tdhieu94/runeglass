@@ -1,0 +1,16 @@
+Item Class: Rings
+Rarity: Rare
+Rapture Band
+Amethyst Ring
+--------
+Requirements:
+Level: 45
+--------
+Item Level: 81
+--------
++11% to Chaos Resistance (implicit)
+--------
++38% to Fire Resistance
++32% to Cold Resistance
++21% to Lightning Resistance
++68 to maximum Life

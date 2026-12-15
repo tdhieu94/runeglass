@@ -1,0 +1,13 @@
+Item Class: Rings
+Rarity: Unique
+Kalandra's Touch
+Ring
+--------
+Item Level: 79
+--------
+Reflects your other Ring
+--------
+"Mirror, mirror, in my hand,
+who's the fairest in the land?"
+--------
+Mirrored

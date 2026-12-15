@@ -1,0 +1,12 @@
+[package]
+name = "runeglass-trade"
+description = "Query builder and rate limiter for the Path of Exile trade API"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+runeglass-parser = { path = "../parser" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true

@@ -1,0 +1,33 @@
+# Tuân thủ quy định của Grinding Gear Games
+
+Runeglass được thiết kế theo mục "API Policies and Third-Party Requirements" trong
+[tài liệu developer của GGG](https://www.pathofexile.com/developer/docs). Trang này liệt kê
+chính xác Runeglass đọc gì và gửi gì vào game, để người chơi tự kiểm chứng.
+
+## Runeglass làm gì
+
+| Hành vi | Khi nào | Quy định liên quan |
+| --- | --- | --- |
+| Đọc tiêu đề cửa sổ đang ở foreground | Mỗi 300 ms, để biết game có đang mở không và chỉ bật phím tắt khi đó | Không tương tác với game hay tiến trình game |
+| Gửi **một** tổ hợp `Ctrl+C` (hoặc `Ctrl+Alt+C`) vào game | Chỉ khi người chơi nhấn `Ctrl+D` / `Ctrl+Alt+D` trong game | Macro: một lần nhấn phím = một hành động |
+| Đọc clipboard **một** lần | Ngay sau lệnh copy ở trên | "Reading from the screen or clipboard may only be performed once per manual key press" |
+| Gọi trade API (`/api/trade`, `/api/trade2`) | Chỉ khi người chơi bấm **Tìm giá** | Tôn trọng `X-Rate-Limit-*`, `Retry-After`, User-Agent theo mẫu của GGG |
+
+## Runeglass không bao giờ làm
+
+- Đọc hoặc ghi bộ nhớ của game, chèn DLL, hook đồ hoạ.
+- Đọc, sửa hoặc thay file của game (GGPK, bundle…) khi đang chạy.
+- Gửi nhiều hành động cho một lần nhấn phím, dùng timer, hoặc phản ứng theo nội dung màn hình hay log.
+- Tự di chuyển chuột, tự click, tự nhặt đồ, tự gửi tin nhắn kèm Enter.
+
+## Dữ liệu tĩnh của game
+
+Danh sách mod, stat, base item được trích xuất **ở phía dự án** (CI) từ các nguồn công khai như
+RePoE và Data Exports của GGG, rồi phát hành thành gói JSON. Máy người chơi không trích xuất gì từ game.
+
+## Client.txt (tính năng tương lai)
+
+Nếu có, việc đọc log `Client.txt` sẽ là tuỳ chọn, mặc định tắt, có giải thích rõ dữ liệu dùng để làm gì,
+và chỉ dùng để hiển thị thông tin (không kích hoạt hành động trong game).
+
+> This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
