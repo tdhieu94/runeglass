@@ -59,7 +59,8 @@ export interface Settings {
 export interface PriceRef {
   primary: string;
   value: number;
-  exalted: number | null;
+  secondary: string | null;
+  secondary_value: number | null;
   confidence: number;
   category: string;
   updated_at: string;

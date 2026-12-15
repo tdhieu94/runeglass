@@ -86,7 +86,7 @@ function onLeave() {
       <div class="quiet small">{{ t.ninjaPrice }} · {{ t.ninjaSource }}</div>
       <div class="price">
         <strong>{{ fmt(ninja.value) }} {{ ninja.primary }}</strong>
-        <span v-if="ninja.exalted !== null" class="quiet">≈ {{ fmt(ninja.exalted) }} exalted</span>
+        <span v-if="ninja.secondary_value !== null" class="quiet">≈ {{ fmt(ninja.secondary_value) }} {{ ninja.secondary }}</span>
       </div>
       <div v-if="ninja.confidence < 10" class="quiet small">{{ t.lowConfidence }}</div>
     </section>

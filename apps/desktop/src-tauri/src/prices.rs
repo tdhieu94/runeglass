@@ -1,4 +1,4 @@
-//! Giá tham khảo từ backend Runeglass (dữ liệu gốc của poe.ninja).
+//! Giá tham khảo từ backend Runeglass (dữ liệu gốc của poe.ninja), cho cả PoE1 và PoE2.
 //! poe.ninja đề nghị app desktop đi qua backend riêng, nên app không gọi thẳng poe.ninja.
 //! Bảng giá được cache trên đĩa 30 phút; mạng lỗi thì dùng bản cũ.
 
@@ -12,30 +12,48 @@ use std::time::Duration;
 
 const PRICE_TTL: Duration = Duration::from_secs(30 * 60);
 
-fn cache_name(league: &str) -> String {
+fn game_key(game: Game) -> &'static str {
+    match game {
+        Game::Poe1 => "poe1",
+        Game::Poe2 => "poe2",
+    }
+}
+
+fn cache_name(game: Game, league: &str) -> String {
     let safe: String = league
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
         .collect();
-    format!("prices-poe2-{safe}")
+    format!("ninja-{}-{safe}", game_key(game))
 }
 
-pub fn table_url(base: &str, league: &str) -> String {
+pub fn bundle_url(base: &str, game: Game, league: &str) -> String {
     format!(
-        "{}/v1/poe2/prices?league={}",
+        "{}/v1/{}/bundle?league={}",
         base.trim_end_matches('/'),
+        game_key(game),
         runeglass_trade::encode(league)
     )
 }
 
-async fn load_table(state: &AppState, base: &str, league: &str) -> Result<PriceTable, TradeError> {
+async fn load_table(
+    state: &AppState,
+    base: &str,
+    game: Game,
+    league: &str,
+) -> Result<PriceTable, TradeError> {
     let dir = state.paths.cache_dir.clone();
-    let name = cache_name(league);
+    let name = cache_name(game, league);
     let body = match store::cache_get(&dir, &name, PRICE_TTL) {
         Some(body) => body,
         None => {
             let fresh = async {
-                let resp = state.http.get(table_url(base, league)).send().await?;
+                let resp = state
+                    .http
+                    .get(bundle_url(base, game, league))
+                    .timeout(Duration::from_secs(60))
+                    .send()
+                    .await?;
                 if !resp.status().is_success() {
                     return Err(TradeError(format!("backend giá trả về {}", resp.status())));
                 }
@@ -51,30 +69,31 @@ async fn load_table(state: &AppState, base: &str, league: &str) -> Result<PriceT
             }
         }
     };
-    serde_json::from_str(&body).map_err(|e| TradeError(format!("bảng giá lỗi: {e}")))
+    PriceTable::from_bundle(&body).map_err(|e| TradeError(format!("bảng giá lỗi: {e}")))
 }
 
-/// Trả về None khi chưa cấu hình backend, item không phải PoE2, hoặc không có giá cố định.
+/// Trả về None khi chưa cấu hình backend hoặc item không có giá cố định.
 pub async fn price_for(
     state: &AppState,
     item: &ParsedItem,
 ) -> Result<Option<PriceRef>, TradeError> {
-    if item.game != Game::Poe2 {
-        return Ok(None);
-    }
+    let game = item.game;
     let (base, league) = {
         let s = state.settings.lock().unwrap();
-        (s.price_api_url.trim().to_string(), s.league_poe2.clone())
+        (
+            s.price_api_url.trim().to_string(),
+            s.league(game).to_string(),
+        )
     };
     if base.is_empty() {
         return Ok(None);
     }
-    let key = league.clone();
+    let key = format!("{}:{league}", game_key(game));
     let cached = state.prices.lock().unwrap().get(&key).cloned();
     let table = match cached {
         Some((at, t)) if at.elapsed() < PRICE_TTL => t,
         _ => {
-            let t = Arc::new(load_table(state, &base, &league).await?);
+            let t = Arc::new(load_table(state, &base, game, &league).await?);
             state
                 .prices
                 .lock()
@@ -93,9 +112,16 @@ mod tests {
     #[test]
     fn url_and_cache_name() {
         assert_eq!(
-            table_url("https://api.example.dev/", "Rise of the Abyssal"),
-            "https://api.example.dev/v1/poe2/prices?league=Rise%20of%20the%20Abyssal"
+            bundle_url(
+                "https://api.example.dev/",
+                Game::Poe1,
+                "Rise of the Abyssal"
+            ),
+            "https://api.example.dev/v1/poe1/bundle?league=Rise%20of%20the%20Abyssal"
         );
-        assert_eq!(cache_name("Hardcore Foo"), "prices-poe2-Hardcore_Foo");
+        assert_eq!(
+            cache_name(Game::Poe2, "Hardcore Foo"),
+            "ninja-poe2-Hardcore_Foo"
+        );
     }
 }

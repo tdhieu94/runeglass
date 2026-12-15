@@ -1,0 +1,88 @@
+{
+ "game": "poe1",
+ "league": "Standard",
+ "fetchedAt": "2026-12-15T15:00:00.000Z",
+ "exchange": {
+  "Currency": {
+   "core": {
+    "primary": "chaos",
+    "secondary": "divine",
+    "rates": {
+     "divine": 0.001205
+    }
+   },
+   "lines": [
+    {
+     "id": "divine",
+     "primaryValue": 830.0,
+     "volumePrimaryValue": 71797
+    },
+    {
+     "id": "exalted",
+     "primaryValue": 4.38,
+     "volumePrimaryValue": 2490
+    },
+    {
+     "id": "mirror",
+     "primaryValue": 1509480,
+     "volumePrimaryValue": 11069516
+    }
+   ],
+   "items": [
+    {
+     "id": "divine",
+     "name": "Divine Orb",
+     "category": "Currency"
+    },
+    {
+     "id": "exalted",
+     "name": "Exalted Orb",
+     "category": "Currency"
+    },
+    {
+     "id": "mirror",
+     "name": "Mirror of Kalandra",
+     "category": "Currency"
+    }
+   ]
+  }
+ },
+ "stash": {
+  "UniqueAccessory": {
+   "lines": [
+    {
+     "name": "Foulborn Headhunter",
+     "baseType": "Leather Belt",
+     "variant": "Culling Strike, Minimap Icons",
+     "chaosValue": 4528440,
+     "divineValue": 5456,
+     "listingCount": 13
+    },
+    {
+     "name": "Mageblood",
+     "baseType": "Heavy Belt",
+     "variant": "5 Flasks",
+     "chaosValue": 2639400,
+     "divineValue": 3180,
+     "listingCount": 95
+    },
+    {
+     "name": "Foulborn Headhunter",
+     "baseType": "Leather Belt",
+     "variant": "Culling Strike",
+     "chaosValue": 593035,
+     "divineValue": 714.5,
+     "listingCount": 78
+    },
+    {
+     "name": "Foulborn Headhunter",
+     "baseType": "Leather Belt",
+     "variant": "Soul Eater, Minimap Icons",
+     "chaosValue": 494680,
+     "divineValue": 596.0,
+     "listingCount": 23
+    }
+   ]
+  }
+ }
+}

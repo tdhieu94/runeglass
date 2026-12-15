@@ -11,7 +11,7 @@ Overlay nhẹ cho **Path of Exile 1 & 2** trên Windows: trỏ chuột vào item
 1. Khi cửa sổ `Path of Exile` hoặc `Path of Exile 2` đang ở foreground, Runeglass đăng ký phím `Ctrl+D` / `Ctrl+Alt+D`.
 2. Nhấn `Ctrl+D`: Runeglass gửi **một** lệnh `Ctrl+C` để game tự chép mô tả item vào clipboard, rồi đọc clipboard **một** lần.
 3. Panel overlay hiện cạnh con trỏ với các bộ lọc. Bấm **Tìm giá** để gọi trade API chính thức (tuân thủ rate limit).
-4. Với unique và currency của PoE2, panel hiện thêm giá tham khảo của poe.ninja, lấy qua backend Runeglass (cache 30 phút).
+4. Với unique và currency (PoE1 và PoE2), panel hiện thêm giá tham khảo của poe.ninja, lấy qua backend Runeglass (cache 30 phút).
 
 Runeglass không đọc bộ nhớ game, không đụng file game, không tự động hoá thao tác. Chi tiết: [docs/COMPLIANCE.md](docs/COMPLIANCE.md).
 
@@ -26,7 +26,7 @@ Game cần chạy ở chế độ **Windowed** hoặc **Windowed Fullscreen**.
 | `crates/trade` | Dựng truy vấn trade, bộ giới hạn tốc độ theo header `X-Rate-Limit-*` |
 | `crates/gamewin` | Win32: tìm cửa sổ game, gửi một `Ctrl+C`, đọc clipboard một lần, cửa sổ overlay không lấy focus |
 | `tools/datapack` | Script tạo gói dữ liệu tĩnh (base type…) từ bản xuất RePoE, chạy ở CI |
-| `services/backend` | Cloudflare Worker: gộp dữ liệu poe.ninja thành một bảng giá, cache 30 phút |
+| `services/backend` | Cloudflare Worker: gộp phản hồi poe.ninja của mỗi game/league thành một bundle, cache 30 phút |
 
 ### Backend giá (tuỳ chọn)
 
@@ -34,7 +34,7 @@ poe.ninja đề nghị các app desktop đi qua backend riêng thay vì gọi th
 
 ```powershell
 pnpm --filter runeglass-backend test
-pnpm --filter runeglass-backend dev      # chạy thử tại http://localhost:8787/v1/poe2/prices?league=Standard
+pnpm --filter runeglass-backend dev      # chạy thử tại http://localhost:8787/v1/poe1/bundle?league=Standard
 ```
 
 Cách deploy: [docs/DEPLOY_BACKEND.md](docs/DEPLOY_BACKEND.md). Sau khi deploy, nhập địa chỉ Worker vào ô **Backend giá** trong cửa sổ chính. Để trống thì app vẫn chạy, chỉ không có giá tham khảo.
