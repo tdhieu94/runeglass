@@ -8,7 +8,7 @@ Chuẩn bị trong cửa sổ chính: chọn **League PoE2** là league hiện t
 | # | Tiêu chí | Cách kiểm tra | Đạt? |
 | --- | --- | --- | --- |
 | 1 | Danh sách league tải được | Ô League PoE2 là danh sách chọn, có league hiện tại | |
-| 2 | Cài đặt được giữ lại | Đóng hẳn app (cả icon khay), mở lại: league và backend vẫn như cũ | |
+| 2 | Cài đặt được giữ lại | Đóng app, mở lại: league và backend vẫn như cũ | |
 | 3 | Rare: bộ lọc hợp lý | Ctrl+D vào nhẫn/giáp rare có resist, life: thấy pseudo stat (tổng resist, life) được chọn sẵn và các mod khác | |
 | 4 | Rare: tìm giá | Bấm **Tìm giá**: có số kết quả và tối đa 10 giá; **Mở trên trade site** mở đúng tìm kiếm | |
 | 5 | Magic: nhận đúng base | Ctrl+D vào item magic (ví dụ "... Iron Ring of the ..."): dòng phụ hiện đúng base, Tìm giá ra item cùng base | |
