@@ -1,0 +1,13 @@
+[package]
+name = "runeglass-parser"
+description = "Parse Path of Exile 1/2 item text copied with Ctrl+C"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

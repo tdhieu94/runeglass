@@ -1,0 +1,10 @@
+{
+  "name": "runeglass-monorepo",
+  "private": true,
+  "packageManager": "pnpm@10.0.0",
+  "scripts": {
+    "dev": "pnpm --filter runeglass-desktop tauri dev",
+    "build": "pnpm --filter runeglass-desktop tauri build",
+    "typecheck": "pnpm --filter runeglass-desktop typecheck"
+  }
+}

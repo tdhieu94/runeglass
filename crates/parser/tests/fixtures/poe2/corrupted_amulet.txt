@@ -1,0 +1,19 @@
+Item Class: Amulets
+Rarity: Rare
+Woe Locket
+Lapis Amulet
+--------
+Quality (Attribute Modifiers): +20% (augmented)
+--------
+Requirements:
+Level: 60
+--------
+Item Level: 82
+--------
++18 to Intelligence (implicit)
+--------
++25% to all Elemental Resistances
++45 to maximum Energy Shield
+12% increased Rarity of Items found
+--------
+Corrupted

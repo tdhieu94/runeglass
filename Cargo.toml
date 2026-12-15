@@ -1,0 +1,22 @@
+[workspace]
+resolver = "2"
+members = ["crates/parser", "crates/trade", "crates/gamewin", "apps/desktop/src-tauri"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/tdhieu94/runeglass"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+
+[profile.release]
+# Ưu tiên app nhẹ: tối ưu kích thước, bỏ symbol.
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
