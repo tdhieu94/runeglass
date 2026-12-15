@@ -16,6 +16,7 @@
 use serde::{Deserialize, Serialize};
 
 pub mod bases;
+pub mod mapwarn;
 mod modline;
 mod pseudo;
 
