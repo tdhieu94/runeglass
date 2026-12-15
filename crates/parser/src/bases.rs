@@ -1,0 +1,85 @@
+//! Danh sách base type lấy từ gói dữ liệu tĩnh (xem tools/datapack).
+//! Gói được tạo ở CI từ bản xuất RePoE, nhúng vào binary lúc build.
+
+use crate::Game;
+use serde::Deserialize;
+use std::sync::OnceLock;
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DataPack {
+    pub game_version: String,
+    pub base_types: Vec<BaseType>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BaseType {
+    pub name: String,
+    pub item_class: String,
+}
+
+static POE2: OnceLock<DataPack> = OnceLock::new();
+
+/// Gói dữ liệu của game, nếu đã có (PoE1 sẽ được thêm sau).
+pub fn data_pack(game: Game) -> Option<&'static DataPack> {
+    match game {
+        Game::Poe2 => Some(POE2.get_or_init(|| {
+            serde_json::from_str(include_str!("../data/poe2.json")).expect("poe2.json hợp lệ")
+        })),
+        Game::Poe1 => None,
+    }
+}
+
+/// Tách base type khỏi tên item magic, ví dụ "Glowing Iron Ring of the Whale" -> "Iron Ring".
+/// Chọn base dài nhất xuất hiện trọn từ trong tên.
+pub fn magic_base(game: Game, name: &str) -> Option<&'static str> {
+    data_pack(game)?
+        .base_types
+        .iter()
+        .map(|b| b.name.as_str())
+        .filter(|b| contains_words(name, b))
+        .max_by_key(|b| b.len())
+}
+
+fn contains_words(haystack: &str, needle: &str) -> bool {
+    haystack.match_indices(needle).any(|(i, _)| {
+        let before = haystack[..i].chars().next_back();
+        let after = haystack[i + needle.len()..].chars().next();
+        before.is_none_or(|c| c == ' ') && after.is_none_or(|c| c == ' ')
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pack_loads() {
+        let p = data_pack(Game::Poe2).unwrap();
+        assert!(p.base_types.len() > 1000);
+        assert!(!p.game_version.is_empty());
+    }
+
+    #[test]
+    fn magic_names() {
+        let g = Game::Poe2;
+        assert_eq!(
+            magic_base(g, "Glowing Iron Ring of the Whale"),
+            Some("Iron Ring")
+        );
+        assert_eq!(magic_base(g, "Iron Ring"), Some("Iron Ring"));
+        assert_eq!(
+            magic_base(g, "Thawing Charm of the Brook"),
+            Some("Thawing Charm")
+        );
+        assert_eq!(magic_base(g, "Nothing Here"), None);
+        assert_eq!(magic_base(Game::Poe1, "Glowing Iron Ring"), None);
+    }
+
+    #[test]
+    fn word_boundaries() {
+        assert!(contains_words("Glowing Ruby of Fire", "Ruby"));
+        assert!(!contains_words("Rubyish", "Ruby"));
+    }
+}

@@ -78,3 +78,11 @@ fn rejects_random_text() {
         Err(ParseError::NotAnItem)
     );
 }
+
+#[test]
+fn magic_item_base_from_data_pack() {
+    let text = "Item Class: Rings\nRarity: Magic\nGlowing Iron Ring of the Whale\n--------\nItem Level: 40\n--------\n+12 to maximum Life\n";
+    let item = runeglass_parser::parse_item(text, runeglass_parser::Game::Poe2).unwrap();
+    assert_eq!(item.name, "Glowing Iron Ring of the Whale");
+    assert_eq!(item.base_type, "Iron Ring");
+}
