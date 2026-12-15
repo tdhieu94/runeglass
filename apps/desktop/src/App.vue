@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { setLang, t } from "./i18n";
-import type { Game, HistoryEntry, League, Settings, UpdateInfo, WatchView, Whisper } from "./types";
+import type { Game, HistoryEntry, League, RateBoard, Settings, UpdateInfo, WatchView, Whisper } from "./types";
 
 const game = ref<Game | null>(null);
 const history = ref<HistoryEntry[]>([]);
@@ -66,6 +66,45 @@ function setDanger(g: Game, text: string) {
     .filter((l) => l);
 }
 const whispers = ref<Whisper[]>([]);
+const rateGame = ref<Game>("poe2");
+const rates = ref<RateBoard | null>(null);
+const ratesLoading = ref(false);
+const ratesError = ref<string | null>(null);
+const conv = ref({ amount: 1, from: "", to: "" });
+
+// Chỉ đọc bảng giá qua backend Runeglass (đã cache 30 phút), không gọi tới GGG.
+async function loadRates() {
+  ratesError.value = null;
+  if (!settings.value.price_api_url.trim()) {
+    rates.value = null;
+    return;
+  }
+  ratesLoading.value = true;
+  try {
+    rates.value = await invoke<RateBoard | null>("currency_rates", { game: rateGame.value });
+    const names = rates.value?.rows.map((r) => r.name) ?? [];
+    if (!names.includes(conv.value.from)) conv.value.from = names[0] ?? "";
+    if (!names.includes(conv.value.to)) conv.value.to = names.find((n) => n !== conv.value.from) ?? "";
+  } catch (e) {
+    ratesError.value = String(e);
+  } finally {
+    ratesLoading.value = false;
+  }
+}
+
+function pickRateGame(g: Game) {
+  rateGame.value = g;
+  rates.value = null;
+  loadRates();
+}
+
+const converted = computed(() => {
+  const rows = rates.value?.rows ?? [];
+  const a = rows.find((r) => r.name === conv.value.from);
+  const b = rows.find((r) => r.name === conv.value.to);
+  if (!a || !b || !b.value) return null;
+  return (conv.value.amount * a.value) / b.value;
+});
 const logExists = ref<Record<Game, boolean | null>>({ poe1: null, poe2: null });
 const detectNote = ref<string | null>(null);
 const copiedKey = ref("");
@@ -167,6 +206,7 @@ onMounted(async () => {
   appVersion.value = (await step("version", () => getVersion())) ?? "";
   await loadLeagues();
   await loadWatch();
+  loadRates();
   // Chỉ đọc bảng giá qua backend Runeglass (đã cache 30 phút), không gọi tới GGG.
   watchTimer = window.setInterval(loadWatch, 30 * 60 * 1000);
 });
@@ -322,6 +362,43 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
       </section>
       <section class="card wide">
         <div class="row">
+          <h3>{{ t.rates }}</h3>
+          <span class="tabs">
+            <button v-for="g in (['poe2', 'poe1'] as Game[])" :key="g" :class="{ primary: rateGame === g }" @click="pickRateGame(g)">
+              {{ gameLabel(g) }}
+            </button>
+            <button :disabled="ratesLoading" @click="loadRates">{{ t.watchRefresh }}</button>
+          </span>
+        </div>
+        <p class="quiet small">{{ t.ratesHint }}</p>
+        <p v-if="!settings.price_api_url.trim()" class="quiet">{{ t.ratesNoBackend }}</p>
+        <p v-else-if="ratesLoading && !rates" class="quiet">{{ t.ratesLoading }}</p>
+        <p v-if="ratesError" class="error small">{{ ratesError }}</p>
+        <template v-if="rates && rates.rows.length">
+          <div class="conv">
+            <strong>{{ t.convert }}</strong>
+            <input v-model.number="conv.amount" type="number" min="0" step="any" />
+            <select v-model="conv.from">
+              <option v-for="r in rates.rows" :key="r.name" :value="r.name">{{ r.name }}</option>
+            </select>
+            <span>=</span>
+            <strong class="accent">{{ converted === null ? "–" : fmtPrice(converted) }}</strong>
+            <select v-model="conv.to">
+              <option v-for="r in rates.rows" :key="r.name" :value="r.name">{{ r.name }}</option>
+            </select>
+          </div>
+          <ul>
+            <li v-for="r in rates.rows" :key="r.name" class="rate-row">
+              <span>{{ r.name }}</span>
+              <strong>{{ fmtPrice(r.value) }} {{ rates.primary }}</strong>
+              <span class="quiet">{{ r.secondary_value !== null && rates.secondary ? `${fmtPrice(r.secondary_value)} ${rates.secondary}` : "" }}</span>
+            </li>
+          </ul>
+          <p class="quiet small">{{ rates.league }} · {{ rates.updated_at }}</p>
+        </template>
+      </section>
+      <section class="card wide">
+        <div class="row">
           <h3>{{ t.watch }}</h3>
           <button :disabled="watchLoading" @click="loadWatch">{{ t.watchRefresh }}</button>
         </div>
@@ -392,6 +469,10 @@ ul { max-height: 320px; overflow-y: auto; }
 .whisper { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; }
 .actions { display: flex; gap: 6px; }
 .accent { color: var(--accent); }
+.tabs { display: flex; gap: 6px; }
+.conv { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+.conv input { width: 90px; }
+.rate-row { display: grid; grid-template-columns: 1fr 140px 140px; gap: 12px; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 8px; }
 .two label { display: grid; gap: 4px; }
 textarea { font: inherit; background: var(--bg, #15120f); color: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 6px; resize: vertical; }

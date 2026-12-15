@@ -73,6 +73,12 @@ const vi = {
   mapWarn: "Cảnh báo mod map / waystone",
   mapWarnHint: "Mỗi dòng một cụm từ. Khi kiểm giá (Ctrl+D) một map hoặc waystone, mod chứa cụm từ này sẽ được tô đỏ. Không phân biệt hoa thường, có thể dùng # thay cho số.",
   mapWarnFor: (g: string) => `Cụm từ nguy hiểm ${g}`,
+  rates: "Tỷ giá currency",
+  ratesHint: "Giá poe.ninja qua backend Runeglass, cập nhật tối đa 30 phút một lần.",
+  ratesNoBackend: "Cần điền địa chỉ backend giá ở thẻ Trạng thái để xem tỷ giá.",
+  ratesLoading: "Đang tải tỷ giá…",
+  convert: "Quy đổi",
+  rateName: "Currency",
 };
 
 type Dict = typeof vi;
@@ -149,6 +155,12 @@ const en: Dict = {
   mapWarn: "Map / waystone mod warnings",
   mapWarnHint: "One phrase per line. When you price check (Ctrl+D) a map or waystone, mods containing a phrase are shown in red. Case-insensitive; use # for numbers.",
   mapWarnFor: (g: string) => `${g} danger phrases`,
+  rates: "Currency rates",
+  ratesHint: "poe.ninja prices via the Runeglass backend, refreshed at most every 30 minutes.",
+  ratesNoBackend: "Set the price backend URL in the Status card to see rates.",
+  ratesLoading: "Loading rates…",
+  convert: "Convert",
+  rateName: "Currency",
 };
 
 export type Lang = "vi" | "en";
