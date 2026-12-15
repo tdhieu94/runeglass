@@ -1,4 +1,6 @@
-// Bản dịch tối giản; sẽ thay bằng vue-i18n khi có thêm ngôn ngữ.
+// Bản dịch gọn, không cần thư viện: hai ngôn ngữ, đổi tức thì qua setLang().
+import { reactive } from "vue";
+
 const vi = {
   appName: "Runeglass",
   overview: "Tổng quan",
@@ -39,6 +41,59 @@ const vi = {
   openTrade: "Mở trên trade site",
   close: "Đóng",
   disclaimer: "This product isn't affiliated with or endorsed by Grinding Gear Games in any way.",
+  language: "Ngôn ngữ",
 };
 
-export const t = vi;
+type Dict = typeof vi;
+
+const en: Dict = {
+  appName: "Runeglass",
+  overview: "Overview",
+  history: "Recent price checks",
+  emptyHistory: "No price checks yet. In game, hover an item and press Ctrl+D.",
+  hotkeys: "Hotkeys",
+  hkCheck: "Price check the item under the cursor",
+  hkPinned: "Price check, keep the panel open",
+  status: "Status",
+  gameRunning: (g: string) => `${g} is in the foreground`,
+  gameNotFound: "Game window not found (run in windowed / windowed fullscreen)",
+  league: "League",
+  save: "Save",
+  saved: "Saved",
+  leaguesLoading: "Loading leagues…",
+  retry: "Retry",
+  logAt: "Log file",
+  leagueLoadFailed: "Couldn't load the league list, type the league name.",
+  lastError: "Last error",
+  priceApi: "Price backend (poe.ninja)",
+  priceApiHint: "Runeglass backend URL. Leave empty if you don't have one; the overlay still searches trade.",
+  ninjaPrice: "Reference price",
+  watch: "Price watch",
+  watchAdd: "📌 Watch",
+  watching: "Watching",
+  watchEmpty: "Nothing watched yet. When you price check a unique or currency, press 📌 Watch on the overlay.",
+  watchRefresh: "Refresh",
+  watchRemove: "Stop watching",
+  watchNoPrice: "no price",
+  watchHint: "poe.ninja prices, refreshed every 30 minutes while this window is open.",
+  ninjaSource: "via poe.ninja",
+  lowConfidence: "low data, for reference only",
+  filters: "Filters (untick to widen)",
+  search: "Search",
+  searching: "Searching…",
+  results: (n: number) => `${n} results`,
+  noResults: "No results with these filters.",
+  openTrade: "Open on trade site",
+  close: "Close",
+  disclaimer: "This product isn't affiliated with or endorsed by Grinding Gear Games in any way.",
+  language: "Language",
+};
+
+export type Lang = "vi" | "en";
+const dicts: Record<Lang, Dict> = { vi, en };
+
+export const t = reactive({ ...vi });
+
+export function setLang(lang: string | undefined) {
+  Object.assign(t, dicts[(lang as Lang) in dicts ? (lang as Lang) : "vi"]);
+}

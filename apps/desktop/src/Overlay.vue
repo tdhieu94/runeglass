@@ -3,8 +3,8 @@ import { computed, onMounted, ref } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { t } from "./i18n";
-import type { ParsedItem, PriceCheckEvent, PriceRef, SearchResult, StatFilter } from "./types";
+import { setLang, t } from "./i18n";
+import type { ParsedItem, PriceCheckEvent, PriceRef, SearchResult, Settings, StatFilter } from "./types";
 
 const item = ref<ParsedItem | null>(null);
 const filters = ref<StatFilter[]>([]);
@@ -28,6 +28,10 @@ const meta = computed(() => {
 });
 
 onMounted(async () => {
+  invoke<Settings>("get_settings")
+    .then((s) => setLang(s.language))
+    .catch(() => {});
+  await listen<Settings>("settings-changed", (e) => setLang(e.payload.language));
   await listen<PriceCheckEvent>("price-check", (e) => {
     item.value = e.payload.item;
     filters.value = e.payload.filters;

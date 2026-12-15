@@ -54,6 +54,7 @@ export interface Settings {
   league_poe1: string;
   league_poe2: string;
   price_api_url: string;
+  language: string;
 }
 
 export interface PriceRef {
