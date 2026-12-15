@@ -28,8 +28,8 @@ chính xác Runeglass đọc gì và gửi gì vào game, để người chơi t
 Danh sách mod, stat, base item được trích xuất **ở phía dự án** (CI) từ các nguồn công khai như
 RePoE và Data Exports của GGG, rồi phát hành thành gói JSON. Máy người chơi không trích xuất gì từ game.
 
-Cụ thể: workflow `Data pack` chạy mỗi ngày, lấy bản xuất của [repoe-fork/poe2](https://github.com/repoe-fork/poe2),
-chạy `tools/datapack/build_poe2.py` và mở PR khi patch mới làm dữ liệu thay đổi. Gói được nhúng vào app lúc build.
+Cụ thể: workflow `Data pack` chạy mỗi ngày, lấy bản xuất RePoE của PoE2 ([repoe-fork/poe2](https://github.com/repoe-fork/poe2)) và PoE1 ([repoe-fork/repoe-fork.github.io](https://github.com/repoe-fork/repoe-fork.github.io)),
+chạy `tools/datapack/build.py` và mở PR khi patch mới làm dữ liệu thay đổi. Gói được nhúng vào app lúc build.
 
 ## Client.txt (tính năng tương lai)
 

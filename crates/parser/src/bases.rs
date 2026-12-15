@@ -19,15 +19,18 @@ pub struct BaseType {
     pub item_class: String,
 }
 
+static POE1: OnceLock<DataPack> = OnceLock::new();
 static POE2: OnceLock<DataPack> = OnceLock::new();
 
-/// Gói dữ liệu của game, nếu đã có (PoE1 sẽ được thêm sau).
+/// Gói dữ liệu của game.
 pub fn data_pack(game: Game) -> Option<&'static DataPack> {
     match game {
         Game::Poe2 => Some(POE2.get_or_init(|| {
             serde_json::from_str(include_str!("../data/poe2.json")).expect("poe2.json hợp lệ")
         })),
-        Game::Poe1 => None,
+        Game::Poe1 => Some(POE1.get_or_init(|| {
+            serde_json::from_str(include_str!("../data/poe1.json")).expect("poe1.json hợp lệ")
+        })),
     }
 }
 
@@ -56,9 +59,11 @@ mod tests {
 
     #[test]
     fn pack_loads() {
-        let p = data_pack(Game::Poe2).unwrap();
-        assert!(p.base_types.len() > 1000);
-        assert!(!p.game_version.is_empty());
+        for g in [Game::Poe1, Game::Poe2] {
+            let p = data_pack(g).unwrap();
+            assert!(p.base_types.len() > 1000);
+            assert!(!p.game_version.is_empty());
+        }
     }
 
     #[test]
@@ -74,7 +79,14 @@ mod tests {
             Some("Thawing Charm")
         );
         assert_eq!(magic_base(g, "Nothing Here"), None);
-        assert_eq!(magic_base(Game::Poe1, "Glowing Iron Ring"), None);
+        assert_eq!(
+            magic_base(Game::Poe1, "Glowing Iron Ring of the Whale"),
+            Some("Iron Ring")
+        );
+        assert_eq!(
+            magic_base(Game::Poe1, "Seething Divine Life Flask of Staunching"),
+            Some("Divine Life Flask")
+        );
     }
 
     #[test]

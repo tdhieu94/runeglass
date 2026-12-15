@@ -1,0 +1,26 @@
+Item Class: Helmets
+Rarity: Rare
+Havoc Crown
+Synthesised Hubris Circlet
+--------
+Quality: +20% (augmented)
+Energy Shield: 254 (augmented)
+--------
+Requirements:
+Level: 69
+Int: 154
+--------
+Sockets: B-B-B-G
+--------
+Item Level: 86
+--------
++1 to Level of Socketed Minion Gems (implicit)
+--------
++45 to maximum Energy Shield
++80 to maximum Life
++42% to Fire Resistance
++35% to Lightning Resistance
+12% increased Rarity of Items found (crafted)
+--------
+Shaper Item
+Synthesised Item

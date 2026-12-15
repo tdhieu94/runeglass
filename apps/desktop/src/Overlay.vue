@@ -21,6 +21,7 @@ const meta = computed(() => {
   if (!item.value) return "";
   const parts = [item.value.rarity, item.value.base_type];
   if (item.value.item_level) parts.push(`ilvl ${item.value.item_level}`);
+  if (item.value.influences?.length) parts.push(item.value.influences.join(", "));
   if (item.value.corrupted) parts.push("corrupted");
   return parts.join(" · ");
 });

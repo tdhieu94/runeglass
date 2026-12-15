@@ -1,0 +1,17 @@
+Item Class: Maps
+Rarity: Rare
+Static Pit
+Blighted Cursed Crypt Map
+--------
+Map Tier: 14
+Item Quantity: +67% (augmented)
+Item Rarity: +38% (augmented)
+Monster Pack Size: +25% (augmented)
+--------
+Item Level: 81
+--------
+Monsters deal 98% extra Physical Damage as Fire
+Players have 60% less Recovery Rate of Life and Energy Shield
+Monsters have 60% increased Area of Effect
+--------
+Travel to this Map by using it in a personal Map Device. Maps can only be used once.
