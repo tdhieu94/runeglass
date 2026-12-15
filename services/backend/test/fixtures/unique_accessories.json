@@ -1,0 +1,68 @@
+{
+ "core": {
+  "items": [
+   {
+    "id": "divine",
+    "name": "Divine Orb",
+    "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/currencymodvalues.webp",
+    "category": "Currency",
+    "detailsId": "divine-orb"
+   },
+   {
+    "id": "exalted",
+    "name": "Exalted Orb",
+    "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/currencyaddmodtorare.webp",
+    "category": "Currency",
+    "detailsId": "exalted-orb"
+   },
+   {
+    "id": "chaos",
+    "name": "Chaos Orb",
+    "image": "https://assets.poe.ninja/poe2/items/stackablecurrency/currencyrerollrare.webp",
+    "category": "Currency",
+    "detailsId": "chaos-orb"
+   }
+  ],
+  "rates": {
+   "exalted": 150.3,
+   "chaos": 27.04
+  },
+  "primary": "divine",
+  "secondary": "chaos"
+ },
+ "lines": [
+  {
+   "id": 360,
+   "itemId": "The Gnashing Sash Wide Belt",
+   "detailsId": "the-gnashing-sash-wide-belt",
+   "name": "The Gnashing Sash",
+   "baseType": "Wide Belt",
+   "category": "Belt",
+   "primaryValue": 571.3,
+   "listingCount": 1,
+   "corrupted": false
+  },
+  {
+   "id": 340,
+   "itemId": "Kalandra's Touch Ring",
+   "detailsId": "kalandras-touch-ring",
+   "name": "Kalandra's Touch",
+   "baseType": "Ring",
+   "category": "Ring",
+   "primaryValue": 25.0,
+   "listingCount": 41,
+   "corrupted": false
+  },
+  {
+   "id": 349,
+   "itemId": "Astramentis Stellar Amulet",
+   "detailsId": "astramentis-stellar-amulet",
+   "name": "Astramentis",
+   "baseType": "Stellar Amulet",
+   "category": "Amulet",
+   "primaryValue": 0.8505,
+   "listingCount": 494,
+   "corrupted": false
+  }
+ ]
+}

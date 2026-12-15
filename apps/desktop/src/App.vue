@@ -11,7 +11,7 @@ const leagues = ref<Record<Game, League[]>>({ poe1: [], poe2: [] });
 const leagueError = ref(false);
 const savedNote = ref(false);
 const lastError = ref<string | null>(null);
-const settings = ref<Settings>({ league_poe1: "Standard", league_poe2: "Standard" });
+const settings = ref<Settings>({ league_poe1: "Standard", league_poe2: "Standard", price_api_url: "" });
 const gameLabel = (g: Game) => (g === "poe2" ? "PoE2" : "PoE1");
 const unlisten: UnlistenFn[] = [];
 
@@ -73,6 +73,11 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
             <input v-else v-model="settings.league_poe1" type="text" />
           </label>
           <p v-if="leagueError" class="quiet small">{{ t.leagueLoadFailed }}</p>
+          <label>
+            {{ t.priceApi }}
+            <input v-model.trim="settings.price_api_url" type="url" placeholder="https://…" />
+          </label>
+          <p class="quiet small">{{ t.priceApiHint }}</p>
           <button class="primary" @click="saveSettings">{{ savedNote ? t.saved : t.save }}</button>
         </div>
       </section>

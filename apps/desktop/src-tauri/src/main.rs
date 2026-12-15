@@ -1,11 +1,15 @@
 // Ẩn cửa sổ console ở bản release trên Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod prices;
 mod store;
 mod trade_http;
 
 use runeglass_parser::{parse_item, Game, ParsedItem};
-use runeglass_trade::{default_filters, League, RateLimiter, SearchOptions, StatFilter, StatIndex};
+use runeglass_trade::{
+    default_filters, League, PriceRef, PriceTable, RateLimiter, SearchOptions, StatFilter,
+    StatIndex,
+};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -27,6 +31,8 @@ pub struct AppState {
     pub history: Mutex<Vec<HistoryEntry>>,
     pub stats: Mutex<HashMap<Game, Arc<StatIndex>>>,
     pub limiter: Mutex<RateLimiter>,
+    /// Bảng giá poe.ninja theo league, kèm thời điểm tải.
+    pub prices: Mutex<HashMap<String, (std::time::Instant, Arc<PriceTable>)>>,
     pub http: reqwest::Client,
 }
 
@@ -35,6 +41,8 @@ pub struct AppState {
 pub struct Settings {
     pub league_poe1: String,
     pub league_poe2: String,
+    /// Địa chỉ backend Runeglass (để trống = tắt giá poe.ninja).
+    pub price_api_url: String,
 }
 
 impl Default for Settings {
@@ -42,6 +50,7 @@ impl Default for Settings {
         Self {
             league_poe1: "Standard".into(),
             league_poe2: "Standard".into(),
+            price_api_url: String::new(),
         }
     }
 }
@@ -211,6 +220,17 @@ async fn search_prices(
         .map_err(|e| e.to_string())
 }
 
+/// Giá tham khảo poe.ninja (qua backend Runeglass) cho unique/currency PoE2.
+#[tauri::command]
+async fn get_ninja_price(
+    state: State<'_, AppState>,
+    item: ParsedItem,
+) -> Result<Option<PriceRef>, String> {
+    prices::price_for(&state, &item)
+        .await
+        .map_err(|e| e.to_string())
+}
+
 /// Chỉ đăng ký phím tắt khi cửa sổ game đang ở foreground, để Ctrl+D
 /// không bị "nuốt" trong các ứng dụng khác (trình duyệt, editor…).
 /// Vòng lặp này chỉ đọc tiêu đề cửa sổ foreground, không tương tác với game.
@@ -273,6 +293,7 @@ fn main() {
                 history: Mutex::new(history),
                 stats: Mutex::new(HashMap::new()),
                 limiter: Mutex::new(RateLimiter::new()),
+                prices: Mutex::new(HashMap::new()),
                 http,
             });
 
@@ -291,7 +312,8 @@ fn main() {
             set_settings,
             get_history,
             list_leagues,
-            search_prices
+            search_prices,
+            get_ninja_price
         ])
         .run(tauri::generate_context!())
         .expect("error while running Runeglass");

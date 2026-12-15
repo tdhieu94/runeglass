@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { t } from "./i18n";
-import type { ParsedItem, PriceCheckEvent, SearchResult, StatFilter } from "./types";
+import type { ParsedItem, PriceCheckEvent, PriceRef, SearchResult, StatFilter } from "./types";
 
 const item = ref<ParsedItem | null>(null);
 const filters = ref<StatFilter[]>([]);
@@ -12,6 +12,10 @@ const pinned = ref(false);
 const result = ref<SearchResult | null>(null);
 const loading = ref(false);
 const error = ref<string | null>(null);
+const ninja = ref<PriceRef | null>(null);
+let checkId = 0;
+
+const fmt = (n: number) => (n >= 100 ? n.toFixed(0) : n >= 1 ? n.toFixed(1) : n.toPrecision(2));
 
 const meta = computed(() => {
   if (!item.value) return "";
@@ -28,8 +32,21 @@ onMounted(async () => {
     pinned.value = e.payload.pinned;
     result.value = null;
     error.value = null;
+    ninja.value = null;
+    loadNinja(e.payload.item);
   });
 });
+
+// Giá tham khảo từ backend Runeglass (không gọi tới GGG); lỗi thì bỏ qua im lặng.
+async function loadNinja(it: ParsedItem) {
+  const id = ++checkId;
+  try {
+    const p = await invoke<PriceRef | null>("get_ninja_price", { item: it });
+    if (id === checkId) ninja.value = p;
+  } catch {
+    /* backend chưa cấu hình hoặc lỗi mạng: overlay vẫn dùng được */
+  }
+}
 
 // Tìm giá chỉ chạy khi người dùng bấm nút: không có request nền tự động.
 async function search() {
@@ -63,6 +80,15 @@ function onLeave() {
       </div>
       <button class="x" :title="t.close" @click="close">✕</button>
     </header>
+
+    <section v-if="ninja" class="ninja">
+      <div class="quiet small">{{ t.ninjaPrice }} · {{ t.ninjaSource }}</div>
+      <div class="price">
+        <strong>{{ fmt(ninja.value) }} {{ ninja.primary }}</strong>
+        <span v-if="ninja.exalted !== null" class="quiet">≈ {{ fmt(ninja.exalted) }} exalted</span>
+      </div>
+      <div v-if="ninja.confidence < 10" class="quiet small">{{ t.lowConfidence }}</div>
+    </section>
 
     <section v-if="filters.length">
       <div class="quiet small">{{ t.filters }}</div>
@@ -108,4 +134,6 @@ section { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 8px; 
 .actions { display: flex; gap: 8px; margin-top: 10px; }
 .listing { display: flex; justify-content: space-between; padding: 3px 0; }
 .error { color: var(--bad); }
+.price { display: flex; gap: 10px; align-items: baseline; font-size: 15px; }
+.ninja strong { color: var(--accent); }
 </style>
