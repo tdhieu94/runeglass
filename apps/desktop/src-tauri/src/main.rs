@@ -488,6 +488,19 @@ fn pob_clear(state: State<'_, AppState>) {
     let _ = std::fs::remove_file(&state.paths.build_file);
 }
 
+/// Ghi build thành file cho Build Planner của PoE2 (`spec` = None: mọi cây passive).
+#[tauri::command]
+fn planner_export(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    name: String,
+    spec: Option<usize>,
+) -> Result<pob::PlannerResult, String> {
+    pob::planner_export(&app, &state, &name, spec).inspect_err(|e| {
+        log::warn!("xuất Build Planner lỗi: {e}");
+    })
+}
+
 #[tauri::command]
 fn filter_list(app: AppHandle, game: Game) -> Result<Vec<String>, String> {
     filters::list(&app, game)
@@ -710,6 +723,7 @@ fn main() {
             filter_level_hint,
             pob_get,
             pob_clear,
+            planner_export,
             get_whispers,
             clear_whispers,
             client_log_detect,

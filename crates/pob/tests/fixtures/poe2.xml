@@ -9,6 +9,17 @@
 			</Skill>
 		</SkillSet>
 	</Skills>
+	<Tree activeSpec="2">
+		<Spec title="Leveling" treeVersion="0_4" classId="7" ascendClassId="1" nodes="4">
+			<URL>https://www.pathofexile.com/passive-skill-tree/</URL>
+		</Spec>
+		<Spec title="Endgame" treeVersion="0_4" classInternalId="7" ascendancyInternalId="Sorceress1" nodes="4,2857,7246,1,70000" masteryEffects="">
+			<WeaponSet1 nodes="7246"/>
+			<Notes>
+				<Note nodeId="2857">Lấy trước act 3</Note>
+			</Notes>
+		</Spec>
+	</Tree>
 	<Items activeItemSet="1">
 		<Item id="1">Rarity: UNIQUE
 Ingenuity

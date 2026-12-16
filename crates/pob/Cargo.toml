@@ -11,3 +11,4 @@ thiserror.workspace = true
 base64 = "0.23"
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 roxmltree = "0.21"
+serde_json.workspace = true
