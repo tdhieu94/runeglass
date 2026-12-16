@@ -326,6 +326,36 @@ async function optimizeGen() {
     genOptBusy.value = false;
   }
 }
+// Level gem chính PoB dùng khi tính (giống script Lua: level nhân vật / 5, tối đa 20).
+const gemLevel = (lvl: number) => Math.min(20, Math.max(1, Math.floor(lvl / 5)));
+// Mã PoB để mở build trong Path of Building trên máy.
+const genCode = ref("");
+const genCodeBusy = ref(false);
+const genCodeCopied = ref(false);
+const genCodeError = ref<string | null>(null);
+async function copyPobCode() {
+  if (!genResult.value) return;
+  genCodeBusy.value = true;
+  genCodeError.value = null;
+  genCodeCopied.value = false;
+  try {
+    genCode.value = await invoke<string>("buildgen_pob_code", { build: genResult.value });
+    try {
+      await navigator.clipboard.writeText(genCode.value);
+      genCodeCopied.value = true;
+    } catch {
+      genCodeCopied.value = false;
+    }
+  } catch (e) {
+    genCodeError.value = String(e);
+  } finally {
+    genCodeBusy.value = false;
+  }
+}
+watch(genResult, () => {
+  genCode.value = "";
+  genCodeError.value = null;
+});
 const pct = (a: number, b: number) => (a > 0 ? `${b >= a ? "+" : ""}${(((b - a) / a) * 100).toFixed(0)}%` : "");
 watch(genResult, () => {
   if (keepStats) {
@@ -1027,14 +1057,41 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
             <details class="small quiet"><summary>{{ t.optLog }}</summary><ul><li v-for="(l, i) in genOpt.log" :key="i">{{ l }}</li></ul></details>
           </template>
           <p v-if="genStatsError" class="error small">{{ genStatsError }}</p>
-          <h3>{{ t.genSupports }}</h3>
-          <p><span v-for="s in genResult.supports" :key="s.id" class="gem support">{{ s.name }}</span></p>
           <h3>{{ t.genAscNodes }}</h3>
           <ol class="small"><li v-for="(a, i) in genResult.ascendancy_nodes" :key="i">{{ a.name }} <span class="quiet">(~{{ t.pobLevel(a.level) }})</span></li></ol>
           <h3>{{ t.genSend }}</h3>
           <label>{{ t.bpName }} <input v-model="genName" /></label>
           <div class="tabs"><button class="primary" @click="sendGen">{{ t.genSend }}</button></div>
           <p v-if="genSent" class="small up">✓ {{ t.genSent(genSent) }}</p>
+        </section>
+        <section v-show="tab === 'gen'" class="card wide">
+          <h3>{{ t.gdTitle }}</h3>
+          <p class="quiet small">{{ t.gdHint }}</p>
+          <div class="skill-group">
+            <div class="skill-main">
+              <span class="gem active">◆ {{ genResult.main_skill.name }}</span>
+              <span class="quiet small"> · {{ t.gdMain }} · {{ t.gdGemLevel(gemLevel(genResult.level)) }}<template v-if="genResult.main_skill.unlock"> · {{ t.genUnlock(genResult.main_skill.unlock) }}</template></span>
+            </div>
+            <ol class="skill-supports">
+              <li v-for="s in genResult.supports" :key="s.id">
+                <span class="gem support">◇ {{ s.name }}</span>
+                <span v-if="s.unlock" class="quiet small"> · {{ t.genUnlock(s.unlock) }}</span>
+                <div v-if="s.text" class="quiet small">{{ s.text }}</div>
+              </li>
+            </ol>
+            <p v-if="!genResult.supports.length" class="quiet small">{{ t.gdNoSupport }}</p>
+          </div>
+          <h3>{{ t.gdPob }}</h3>
+          <p class="quiet small">{{ t.gdPobHint }}</p>
+          <div class="tabs">
+            <button :disabled="!engReady || genCodeBusy" @click="copyPobCode">{{ genCodeBusy ? t.engCalcing : t.gdPobCopy }}</button>
+          </div>
+          <p v-if="!engReady" class="quiet small">{{ t.engNeed }}</p>
+          <template v-if="genCode">
+            <p class="small up">✓ {{ genCodeCopied ? t.gdCopied : t.gdCopyManual }}</p>
+            <textarea class="mono full small" rows="3" readonly :value="genCode" @focus="($event.target as HTMLTextAreaElement).select()" />
+          </template>
+          <p v-if="genCodeError" class="error small">{{ genCodeError }}</p>
         </section>
         <section v-show="tab === 'gen'" class="card">
           <h3>{{ t.genNotables }}</h3>
@@ -1123,6 +1180,9 @@ ul { max-height: 320px; overflow-y: auto; }
 .stats dd { margin: 0; }
 .gem { display: inline-block; margin: 2px 8px 2px 0; }
 .item-icon-sm { width: 22px; height: 22px; object-fit: contain; vertical-align: -6px; margin-right: 6px; }
+.skill-group { border-left: 3px solid var(--accent); padding: 4px 0 4px 10px; margin: 6px 0; }
+.skill-supports { margin: 4px 0 0; padding-left: 22px; }
+.skill-supports li { margin: 4px 0; }
 .gem.active { color: var(--accent); }
 .gem.support { color: #8fb3d9; }
 .gem.off { text-decoration: line-through; opacity: 0.6; }

@@ -220,8 +220,8 @@ export interface GenBuild {
   ascendancy: string;
   level: number;
   defence: Defence;
-  main_skill: { id: string; name: string };
-  supports: { id: string; name: string }[];
+  main_skill: GemPick;
+  supports: GemPick[];
   passives: GenAlloc[];
   ascendancy_nodes: GenAlloc[];
   keywords: string[];
@@ -266,4 +266,11 @@ export interface Suggestion {
   skill: GenSkill;
   stats: PobStats;
   score: number;
+}
+
+export interface GemPick {
+  id: string;
+  name: string;
+  text: string;
+  unlock: number;
 }
