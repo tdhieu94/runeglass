@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { setLang, t } from "./i18n";
-import type { Game, GenBuild, GenClass, GenSkill, HistoryEntry, League, PerfStats, PlannerResult, PobBuild, RateBoard, Settings, UpdateInfo, WatchView, Whisper } from "./types";
+import type { EngineStatus, Game, GenBuild, GenClass, GenSkill, HistoryEntry, League, PerfStats, PlannerResult, PobBuild, PobStats, RateBoard, Settings, UpdateInfo, WatchView, Whisper } from "./types";
 
 const game = ref<Game | null>(null);
 const history = ref<HistoryEntry[]>([]);
@@ -159,6 +159,7 @@ watch(genClass, async (c) => {
 });
 watch(tab, (v) => {
   if (v === "gen") loadGenClasses();
+  if (v === "gen" || v === "build") loadEngine();
 });
 function genRequest() {
   return {
@@ -187,6 +188,77 @@ async function sendGen() {
     genError.value = String(e);
   }
 }
+
+// Path of Building chạy ngầm: người dùng tự bấm cài, tự bấm tính.
+const engine = ref<EngineStatus | null>(null);
+const engProgress = ref<{ done: number; total: number } | null>(null);
+const engError = ref<string | null>(null);
+const pobStats = ref<PobStats | null>(null);
+const pobStatsBusy = ref(false);
+const pobStatsError = ref<string | null>(null);
+const genStats = ref<PobStats | null>(null);
+const genStatsBusy = ref(false);
+const genStatsError = ref<string | null>(null);
+const engReady = computed(() => !!engine.value?.installed && !engine.value.installing);
+const engMb = (b: number) => (b / 1048576).toFixed(0);
+const fmtN = (n: number) => Math.round(n).toLocaleString();
+async function loadEngine() {
+  engine.value = await invoke<EngineStatus>("pob_engine_status").catch(() => null);
+}
+async function installEngine() {
+  engError.value = null;
+  engProgress.value = { done: 0, total: 0 };
+  if (engine.value) engine.value.installing = true;
+  try {
+    await invoke("pob_engine_install");
+  } catch (e) {
+    engError.value = String(e);
+  } finally {
+    engProgress.value = null;
+    await loadEngine();
+  }
+}
+async function removeEngine() {
+  engError.value = null;
+  try {
+    await invoke("pob_engine_remove");
+  } catch (e) {
+    engError.value = String(e);
+  }
+  pobStats.value = null;
+  genStats.value = null;
+  await loadEngine();
+}
+async function calcPob() {
+  pobStatsBusy.value = true;
+  pobStatsError.value = null;
+  try {
+    pobStats.value = await invoke<PobStats>("pob_calc");
+  } catch (e) {
+    pobStatsError.value = String(e);
+  } finally {
+    pobStatsBusy.value = false;
+  }
+}
+async function calcGen() {
+  genStatsBusy.value = true;
+  genStatsError.value = null;
+  try {
+    genStats.value = await invoke<PobStats>("buildgen_calc", { req: genRequest() });
+  } catch (e) {
+    genStatsError.value = String(e);
+  } finally {
+    genStatsBusy.value = false;
+  }
+}
+watch(pobBuild, () => {
+  pobStats.value = null;
+  pobStatsError.value = null;
+});
+watch(genResult, () => {
+  genStats.value = null;
+  genStatsError.value = null;
+});
 
 async function clearPob() {
   await step("pob_clear", () => invoke("pob_clear"));
@@ -405,6 +477,7 @@ onMounted(async () => {
   );
   unlisten.push(await listen<string>("price-check-error", (e) => (lastError.value = e.payload)));
   unlisten.push(await listen("watch-changed", () => loadWatch()));
+  unlisten.push(await listen<{ done: number; total: number }>("pob-engine-progress", (e) => (engProgress.value = e.payload)));
   unlisten.push(await listen("char-level", () => loadLevelHint()));
   unlisten.push(
     await listen<Whisper>("whisper", (e) => {
@@ -732,6 +805,20 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
           <h3>{{ pobBuild.ascendancy ?? pobBuild.class_name }} · {{ gameLabel(pobBuild.game) }}</h3>
           <p>{{ pobBuild.class_name }} · {{ t.pobLevel(pobBuild.level) }}</p>
           <p v-if="pobBuild.main_skill">{{ t.pobMain }}: <strong class="accent">{{ pobBuild.main_skill }}</strong></p>
+          <template v-if="pobBuild.game === 'poe2'">
+            <div class="tabs">
+              <button :disabled="!engReady || pobStatsBusy" @click="calcPob">{{ pobStatsBusy ? t.engCalcing : t.engCalc }}</button>
+            </div>
+            <p v-if="!engReady" class="quiet small">{{ t.engNeed }}</p>
+            <dl v-if="pobStats" class="stats small">
+            <dt>{{ t.stDps }}</dt><dd class="accent">{{ fmtN(pobStats.dps) }}</dd>
+            <dt>{{ t.stEhp }}</dt><dd>{{ fmtN(pobStats.ehp) }}</dd>
+            <dt>{{ t.stLife }} / {{ t.stEs }} / {{ t.stMana }}</dt><dd>{{ fmtN(pobStats.life) }} / {{ fmtN(pobStats.energy_shield) }} / {{ fmtN(pobStats.mana) }}</dd>
+            <dt>{{ t.stArmour }} / {{ t.stEvasion }}</dt><dd>{{ fmtN(pobStats.armour) }} / {{ fmtN(pobStats.evasion) }}</dd>
+            <dt>{{ t.stRes }}</dt><dd>{{ pobStats.fire }}% / {{ pobStats.cold }}% / {{ pobStats.lightning }}% / {{ pobStats.chaos }}%</dd>
+          </dl>
+            <p v-if="pobStatsError" class="error small">{{ pobStatsError }}</p>
+          </template>
           <h3>{{ t.pobGear }}</h3>
           <ul>
             <li v-for="it in pobBuild.items" :key="it.slot" class="gear-row">
@@ -810,6 +897,19 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
           <h3>{{ genResult.ascendancy }} · {{ genResult.main_skill.name }}</h3>
           <p class="small">{{ t.genPoints(genResult.passives.length) }} · {{ t.genDefences[genResult.defence] }} · {{ t.pobLevel(genResult.level) }}</p>
           <p class="small quiet">{{ t.genKeywords }}: {{ genResult.keywords.join(", ") }}</p>
+          <div class="tabs">
+            <button :disabled="!engReady || genStatsBusy" @click="calcGen">{{ genStatsBusy ? t.engCalcing : t.engCalc }}</button>
+          </div>
+          <p v-if="!engReady" class="quiet small">{{ t.engNeed }}</p>
+          <dl v-if="genStats" class="stats small">
+            <dt>{{ t.stDps }}</dt><dd class="accent">{{ fmtN(genStats.dps) }}</dd>
+            <dt>{{ t.stEhp }}</dt><dd>{{ fmtN(genStats.ehp) }}</dd>
+            <dt>{{ t.stLife }} / {{ t.stEs }} / {{ t.stMana }}</dt><dd>{{ fmtN(genStats.life) }} / {{ fmtN(genStats.energy_shield) }} / {{ fmtN(genStats.mana) }}</dd>
+            <dt>{{ t.stArmour }} / {{ t.stEvasion }}</dt><dd>{{ fmtN(genStats.armour) }} / {{ fmtN(genStats.evasion) }}</dd>
+            <dt>{{ t.stRes }}</dt><dd>{{ genStats.fire }}% / {{ genStats.cold }}% / {{ genStats.lightning }}% / {{ genStats.chaos }}%</dd>
+          </dl>
+          <p v-if="genStats" class="quiet small">{{ t.engGenNote }}</p>
+          <p v-if="genStatsError" class="error small">{{ genStatsError }}</p>
           <h3>{{ t.genSupports }}</h3>
           <p><span v-for="s in genResult.supports" :key="s.id" class="gem support">{{ s.name }}</span></p>
           <h3>{{ t.genAscNodes }}</h3>
@@ -829,6 +929,18 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
           </ul>
         </section>
       </template>
+      <section v-show="tab === 'build' || tab === 'gen'" class="card">
+        <h3>{{ t.eng }}</h3>
+        <p class="quiet small">{{ t.engHint }}</p>
+        <p v-if="engProgress">{{ t.engProgress(engProgress.done, engProgress.total) }}</p>
+        <p v-else-if="engine?.installed">{{ t.engInstalled(engine.installed.version, engMb(engine.installed.bytes)) }}</p>
+        <p v-else class="quiet">{{ t.engNone }}</p>
+        <div class="tabs">
+          <button class="primary" :disabled="!!engProgress" @click="installEngine">{{ engine?.installed ? t.engUpdate : t.engInstall }}</button>
+          <button v-if="engine?.installed" :disabled="!!engProgress" @click="removeEngine">{{ t.engRemove }}</button>
+        </div>
+        <p v-if="engError" class="error small">{{ engError }}</p>
+      </section>
       <section v-show="tab === 'overview'" class="card">
         <h3>{{ t.perf }}</h3>
         <p v-if="perfStats">{{ t.perfLine(perfStats.memory_mb.toFixed(0), fmtCpu(perfStats.cpu_pct), perfStats.processes) }}</p>
@@ -889,6 +1001,9 @@ ul { max-height: 320px; overflow-y: auto; }
 .mono { font-family: Consolas, monospace; }
 .full { width: 100%; box-sizing: border-box; }
 .gear-row { display: grid; grid-template-columns: 90px 1fr; gap: 8px; }
+.stats { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 6px 0; }
+.stats dt { color: var(--quiet); }
+.stats dd { margin: 0; }
 .gem { display: inline-block; margin: 2px 8px 2px 0; }
 .gem.active { color: var(--accent); }
 .gem.support { color: #8fb3d9; }

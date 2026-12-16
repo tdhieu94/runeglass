@@ -53,7 +53,8 @@ impl Defence {
         }
     }
 
-    fn label(self) -> &'static str {
+    /// Tên kiểu phòng thủ như trong dữ liệu base item (PoB dùng làm subType).
+    pub fn label(self) -> &'static str {
         match self {
             Defence::Armour => "Armour",
             Defence::Evasion => "Evasion",
@@ -89,6 +90,7 @@ pub enum GenError {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Alloc {
+    pub hash: u32,
     pub id: String,
     pub name: String,
     pub notable: bool,
@@ -116,6 +118,40 @@ pub struct Generated {
     pub ascendancy_nodes: Vec<Alloc>,
     /// Từ khoá dùng để chấm điểm (để người dùng hiểu vì sao chọn node).
     pub keywords: Vec<String>,
+}
+
+/// Dữ liệu gửi cho Path of Building chạy ngầm (crate pobengine) để tính chỉ số.
+#[derive(Debug, Clone, Serialize)]
+pub struct PobRequest {
+    pub class: String,
+    pub ascendancy_id: String,
+    pub level: u32,
+    pub defence: &'static str,
+    /// Hash node passive (gồm cả node ascendancy).
+    pub nodes: Vec<u32>,
+    /// Gem chính trước, rồi các support.
+    pub gems: Vec<String>,
+}
+
+pub fn pob_request(b: &Generated) -> PobRequest {
+    let nodes = b
+        .passives
+        .iter()
+        .chain(&b.ascendancy_nodes)
+        .map(|a| a.hash)
+        .collect();
+    let gems = std::iter::once(&b.main_skill)
+        .chain(&b.supports)
+        .map(|g| g.id.clone())
+        .collect();
+    PobRequest {
+        class: b.class.clone(),
+        ascendancy_id: b.ascendancy_id.clone(),
+        level: b.level,
+        defence: b.defence.label(),
+        nodes,
+        gems,
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -469,6 +505,7 @@ fn alloc_list(order: &[usize], level_of: impl Fn(usize) -> u32) -> Vec<Alloc> {
         .map(|(k, &i)| {
             let n = &g.nodes[i];
             Alloc {
+                hash: n.h,
                 id: n.id.clone(),
                 name: n.name.clone(),
                 notable: matches!(n.kind, NodeKind::Notable | NodeKind::Keystone),

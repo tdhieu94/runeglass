@@ -1,0 +1,180 @@
+//! Chạy Path of Building (PoE2) không giao diện để tính DPS, EHP, kháng… cho build.
+//!
+//! - `install`: tải/cập nhật engine vào thư mục dữ liệu của app.
+//! - `manifest`: chọn file cần tải từ manifest chính thức của PoB (kiểm SHA-1).
+//! - `worker`: tiến trình con chạy trong thư mục `src` của PoB, nạp `lua51.dll` đi kèm PoB,
+//!   nhận yêu cầu JSON qua stdin, trả kết quả qua stdout. Tách tiến trình để PoB (vài trăm MB RAM)
+//!   không nằm trong app chính và có thể tắt khi rảnh.
+//! - `Engine`: phía app, khởi chạy và nói chuyện với worker.
+//!
+//! Chỉ tính toán trên máy người dùng; không đọc/ghi file game, không tương tác với game.
+
+pub mod install;
+pub mod lua;
+pub mod manifest;
+pub mod worker;
+
+use serde::{Deserialize, Serialize};
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+
+#[derive(Debug, thiserror::Error)]
+pub enum EngineError {
+    #[error("manifest PoB không hợp lệ: {0}")]
+    Manifest(String),
+    #[error("lỗi Lua: {0}")]
+    Lua(String),
+    #[error("engine PoB: {0}")]
+    Io(String),
+}
+
+/// Tiền tố đánh dấu dòng trả lời của worker (PoB có thể in log ra stdout).
+pub const REPLY_PREFIX: &str = "\u{1}RG ";
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Request {
+    pub op: String,
+    pub arg: String,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Reply {
+    #[serde(default)]
+    pub ok: Option<String>,
+    #[serde(default)]
+    pub err: Option<String>,
+}
+
+/// Chỉ số PoB tính được.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Stats {
+    pub dps: f64,
+    pub life: f64,
+    pub energy_shield: f64,
+    pub mana: f64,
+    pub ehp: f64,
+    pub armour: f64,
+    pub evasion: f64,
+    pub fire: f64,
+    pub cold: f64,
+    pub lightning: f64,
+    pub chaos: f64,
+    #[serde(default)]
+    pub skill: Option<String>,
+    #[serde(default)]
+    pub ascendancy: Option<String>,
+    /// XML PoB của build (chỉ với build tự tạo), để mở/chia sẻ bằng PoB.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub xml: Option<String>,
+}
+
+/// Thư mục engine đã cài đủ để chạy chưa.
+pub fn installed(dir: &Path) -> bool {
+    dir.join("src/Launch.lua").is_file() && dir.join("runtime/lua51.dll").is_file()
+}
+
+pub struct Engine {
+    child: Child,
+    stdin: ChildStdin,
+    stdout: BufReader<ChildStdout>,
+    pub dir: PathBuf,
+}
+
+impl Engine {
+    /// Chạy `exe --pob-worker <dir>` (exe là chính app).
+    pub fn spawn(exe: &Path, dir: &Path) -> Result<Engine, EngineError> {
+        let mut cmd = Command::new(exe);
+        cmd.arg(worker::FLAG)
+            .arg(dir)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+        let mut child = cmd
+            .spawn()
+            .map_err(|e| EngineError::Io(format!("không chạy được worker: {e}")))?;
+        let stdin = child
+            .stdin
+            .take()
+            .ok_or_else(|| EngineError::Io("thiếu stdin".into()))?;
+        let stdout = BufReader::new(
+            child
+                .stdout
+                .take()
+                .ok_or_else(|| EngineError::Io("thiếu stdout".into()))?,
+        );
+        let mut e = Engine {
+            child,
+            stdin,
+            stdout,
+            dir: dir.to_path_buf(),
+        };
+        // Dòng đầu tiên: kết quả khởi động PoB.
+        e.read_reply()?;
+        Ok(e)
+    }
+
+    fn read_reply(&mut self) -> Result<String, EngineError> {
+        let mut line = String::new();
+        loop {
+            line.clear();
+            let n = self
+                .stdout
+                .read_line(&mut line)
+                .map_err(|e| EngineError::Io(e.to_string()))?;
+            if n == 0 {
+                return Err(EngineError::Io("worker đã thoát".into()));
+            }
+            if let Some(json) = line.trim_end().strip_prefix(REPLY_PREFIX) {
+                let r: Reply =
+                    serde_json::from_str(json).map_err(|e| EngineError::Io(e.to_string()))?;
+                return match (r.ok, r.err) {
+                    (Some(ok), _) => Ok(ok),
+                    (_, Some(err)) => Err(EngineError::Lua(err)),
+                    _ => Err(EngineError::Io("trả lời rỗng".into())),
+                };
+            }
+        }
+    }
+
+    pub fn call(&mut self, op: &str, arg: &str) -> Result<String, EngineError> {
+        let req = serde_json::to_string(&Request {
+            op: op.into(),
+            arg: arg.into(),
+        })
+        .map_err(|e| EngineError::Io(e.to_string()))?;
+        writeln!(self.stdin, "{req}").map_err(|e| EngineError::Io(e.to_string()))?;
+        self.stdin
+            .flush()
+            .map_err(|e| EngineError::Io(e.to_string()))?;
+        self.read_reply()
+    }
+
+    fn stats(&mut self, op: &str, arg: &str) -> Result<Stats, EngineError> {
+        let out = self.call(op, arg)?;
+        serde_json::from_str(&out).map_err(|e| EngineError::Io(format!("kết quả PoB lạ: {e}")))
+    }
+
+    /// Tính chỉ số cho XML PoB (build đã import).
+    pub fn calc_xml(&mut self, xml: &str) -> Result<Stats, EngineError> {
+        self.stats("calc_xml", xml)
+    }
+
+    /// Tính chỉ số cho build tự tạo: JSON {class, ascendancy_id, level, defence, nodes, gems}.
+    pub fn calc_gen(&mut self, req_json: &str) -> Result<Stats, EngineError> {
+        self.stats("calc_gen", req_json)
+    }
+}
+
+impl Drop for Engine {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}

@@ -1,0 +1,100 @@
+//! Tiến trình con: nạp PoB và trả lời yêu cầu từng dòng một.
+
+use crate::lua::Lua;
+use crate::{Reply, Request, REPLY_PREFIX};
+use std::io::{BufRead, Write};
+use std::path::{Path, PathBuf};
+
+/// Tham số dòng lệnh để app chạy ở chế độ worker.
+pub const FLAG: &str = "--pob-worker";
+
+/// Script Lua của Runeglass (tính chỉ số, dựng build tự tạo).
+pub const SCRIPT: &str = include_str!("../lua/runeglass_pob.lua");
+/// Định nghĩa API SimpleGraphic giả (từ PoB, MIT).
+const SIMPLE_GRAPHIC: &str = include_str!("../lua/vendor/SimpleGraphic.def.lua");
+/// HeadlessWrapper của PoB (MIT), không có trong manifest nên mang theo.
+const HEADLESS: &str = include_str!("../lua/vendor/HeadlessWrapper.lua");
+
+/// Đường dẫn thư viện Lua trong thư mục engine.
+pub fn lua_library(dir: &Path) -> PathBuf {
+    if let Ok(p) = std::env::var("RUNEGLASS_LUA_LIB") {
+        return PathBuf::from(p);
+    }
+    dir.join("runtime").join("lua51.dll")
+}
+
+fn reply(out: &mut impl Write, r: Result<String, String>) {
+    let r = match r {
+        Ok(ok) => Reply {
+            ok: Some(ok),
+            err: None,
+        },
+        Err(err) => Reply {
+            ok: None,
+            err: Some(err),
+        },
+    };
+    let json = serde_json::to_string(&r).unwrap_or_else(|_| "{\"err\":\"json\"}".into());
+    let _ = writeln!(out, "{REPLY_PREFIX}{json}");
+    let _ = out.flush();
+}
+
+/// Mở Lua trong thư mục `src` của PoB và nạp Runeglass + PoB.
+pub fn boot(dir: &Path) -> Result<Lua, String> {
+    std::env::set_current_dir(dir.join("src"))
+        .map_err(|e| format!("không vào được thư mục PoB: {e}"))?;
+    let lua = Lua::open(&lua_library(dir)).map_err(|e| e.to_string())?;
+    let sep = if cfg!(windows) { "dll" } else { "so" };
+    let extra_cpath = std::env::var("RUNEGLASS_LUA_CPATH").unwrap_or_default();
+    let prelude = format!(
+        "package.path = '../runtime/lua/?.lua;../runtime/lua/?/init.lua;' .. package.path\n\
+         package.cpath = '{extra_cpath}../runtime/?.{sep};' .. package.cpath\n\
+         arg = {{}}\n\
+         print = function(...) local t = {{...}} for i = 1, select('#', ...) do t[i] = tostring(t[i]) end io.stderr:write(table.concat(t, '\\t'), '\\n') end\n"
+    );
+    lua.exec(&prelude, c"prelude").map_err(|e| e.to_string())?;
+    lua.exec(SIMPLE_GRAPHIC, c"_SimpleGraphic.def.lua")
+        .map_err(|e| e.to_string())?;
+    lua.exec(HEADLESS, c"HeadlessWrapper.lua")
+        .map_err(|e| e.to_string())?;
+    lua.exec(SCRIPT, c"runeglass_pob")
+        .map_err(|e| e.to_string())?;
+    lua.call(c"runeglass_init", "").map_err(|e| e.to_string())?;
+    Ok(lua)
+}
+
+/// Vòng lặp worker; trả về mã thoát.
+pub fn run(dir: &Path) -> i32 {
+    let stdin = std::io::stdin();
+    let mut out = std::io::stdout().lock();
+    let lua = match boot(dir) {
+        Ok(l) => {
+            reply(&mut out, Ok("ready".into()));
+            l
+        }
+        Err(e) => {
+            reply(&mut out, Err(e));
+            return 1;
+        }
+    };
+    for line in stdin.lock().lines() {
+        let Ok(line) = line else { break };
+        if line.trim().is_empty() {
+            continue;
+        }
+        let r = match serde_json::from_str::<Request>(&line) {
+            Ok(req) => match req.op.as_str() {
+                "calc_xml" => lua
+                    .call(c"runeglass_calc_xml", &req.arg)
+                    .map_err(|e| e.to_string()),
+                "calc_gen" => lua
+                    .call(c"runeglass_calc_gen", &req.arg)
+                    .map_err(|e| e.to_string()),
+                other => Err(format!("lệnh lạ: {other}")),
+            },
+            Err(e) => Err(e.to_string()),
+        };
+        reply(&mut out, r);
+    }
+    0
+}
