@@ -2,7 +2,7 @@
 
 Đầu vào: data/skill_gems.json của https://github.com/repoe-fork/poe2.
 Đầu ra: gem đã phát hành, gồm id (BaseItemTypes), tên, loại, tag, thuộc tính chính
-và danh sách support GGG gợi ý (recommended_supports, chỉ giữ support đã phát hành).
+bậc gem (crafting_level) và danh sách support GGG gợi ý (recommended_supports, chỉ giữ support đã phát hành).
 
 Cách chạy: python3 -I tools/datapack/gems.py <thư mục repoe-fork/poe2> <out.json>
 """
@@ -35,6 +35,11 @@ def main() -> None:
             "tags": v.get("tags") or [],
             "attributes": attrs,
         }
+        # Bậc gem: với gem kỹ năng là level gem khi cắt từ Uncut Skill Gem,
+        # với support là bậc Uncut Support Gem. 0 = không lấy từ gem chưa cắt (nguồn đặc biệt).
+        tier = v.get("crafting_level") or 0
+        if tier:
+            entry["tier"] = tier
         rec = [s for s in v.get("recommended_supports") or [] if s in released]
         if rec:
             entry["recommended"] = rec

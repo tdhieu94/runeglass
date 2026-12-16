@@ -528,6 +528,18 @@ async fn buildgen_calc(
     engine::calc_generated(&app, build).await
 }
 
+/// Gợi ý kỹ năng chính tốt nhất cho class/ascendancy ở một giai đoạn: tạo build cho từng
+/// kỹ năng hợp class rồi để PoB tính DPS/EHP. Tiến độ qua sự kiện `buildgen-suggest-progress`.
+#[tauri::command]
+async fn buildgen_suggest(
+    app: AppHandle,
+    class: String,
+    ascendancy: String,
+    stage: runeglass_buildgen::Stage,
+) -> Result<Vec<engine::Suggestion>, String> {
+    engine::suggest(&app, &class, &ascendancy, stage).await
+}
+
 /// Tối ưu cây passive + support bằng PoB (tối đa khoảng 20 giây), chỉ tính trên máy.
 #[tauri::command]
 async fn buildgen_optimize(
@@ -558,8 +570,11 @@ fn buildgen_classes() -> Vec<runeglass_buildgen::ClassInfo> {
 }
 
 #[tauri::command]
-fn buildgen_skills(class: String) -> Result<Vec<runeglass_buildgen::SkillInfo>, String> {
-    runeglass_buildgen::skills_for(&class).map_err(|e| e.to_string())
+fn buildgen_skills(
+    class: String,
+    stage: Option<runeglass_buildgen::Stage>,
+) -> Result<Vec<runeglass_buildgen::SkillInfo>, String> {
+    runeglass_buildgen::skills_for(&class, stage).map_err(|e| e.to_string())
 }
 
 /// Tạo build tự động; chỉ tính toán trên máy, không gọi mạng.
@@ -824,6 +839,7 @@ fn main() {
             pob_calc,
             buildgen_calc,
             buildgen_optimize,
+            buildgen_suggest,
             planner_export,
             buildgen_classes,
             buildgen_skills,

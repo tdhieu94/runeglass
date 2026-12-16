@@ -166,6 +166,51 @@ pub struct SkillInfo {
     pub id: String,
     pub name: String,
     pub tags: Vec<String>,
+    /// Level nhân vật sớm nhất dùng được (ước lượng theo bậc gem).
+    pub unlock: u32,
+    /// Thuộc tính chính của gem trùng thuộc tính chính của class.
+    pub fits_class: bool,
+}
+
+/// Giai đoạn chơi: quyết định level mục tiêu, kỹ năng/support dùng được và mục tiêu tối ưu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Stage {
+    /// Chạy cốt truyện (Act 1 đến hết).
+    Leveling,
+    /// Mới vào map.
+    EarlyMaps,
+    /// Cuối game: farm đồ, tiền tệ.
+    Endgame,
+}
+
+impl Stage {
+    /// Level mục tiêu của build trong giai đoạn.
+    pub fn level(self) -> u32 {
+        match self {
+            Stage::Leveling => 55,
+            Stage::EarlyMaps => 75,
+            Stage::Endgame => 92,
+        }
+    }
+
+    /// Kỹ năng chính phải dùng được từ level này (cốt truyện: cần có sớm để dùng suốt các act).
+    pub fn skill_cap(self) -> u32 {
+        match self {
+            Stage::Leveling => 26,
+            Stage::EarlyMaps => 75,
+            Stage::Endgame => 100,
+        }
+    }
+
+    /// Trọng số sát thương khi chấm điểm (phần còn lại là phòng thủ).
+    pub fn weight(self) -> f64 {
+        match self {
+            Stage::Leveling => 0.7,
+            Stage::EarlyMaps => 0.5,
+            Stage::Endgame => 0.4,
+        }
+    }
 }
 
 /// Số điểm passive ước tính ở level `l`: (level - 1) cộng điểm thưởng quest (tối đa 24, đủ khi ~level 65).
@@ -191,43 +236,48 @@ pub fn classes() -> Vec<ClassInfo> {
 }
 
 /// Tag không phải kỹ năng gây sát thương chính.
-const NOT_MAIN: &[&str] = &[
-    "meta",
-    "persistent",
-    "buff",
-    "aura",
-    "warcry",
-    "trigger",
-    "herald",
-    "mark",
-    "curse",
-];
+/// Tag cho thấy kỹ năng không tự gây sát thương chính.
+const NOT_MAIN: &[&str] = &["meta", "mark", "curse", "warcry", "aura"];
+/// Kỹ năng chính phải có ít nhất một tag gây sát thương.
+const DAMAGE: &[&str] = &["attack", "spell", "minion"];
 
-/// Kỹ năng chính hợp với class (thuộc tính chính của gem trùng thuộc tính chính của class).
-pub fn skills_for(class: &str) -> Result<Vec<SkillInfo>, GenError> {
+/// Kỹ năng chính dùng được cho class. Mọi class đều dùng được mọi gem trong PoE2,
+/// nên trả về tất cả; gem có thuộc tính chính trùng class đứng trước (`fits_class`).
+/// Với `stage`, chỉ giữ kỹ năng mở khoá kịp trong giai đoạn đó.
+pub fn skills_for(class: &str, stage: Option<Stage>) -> Result<Vec<SkillInfo>, GenError> {
     let c = graph()
         .classes
         .iter()
         .find(|c| c.name == class)
         .ok_or_else(|| GenError::Class(class.into()))?;
     let cmax = c.attributes.iter().copied().max().unwrap_or(0);
+    let cap = stage.map_or(100, Stage::skill_cap);
     let mut out: Vec<SkillInfo> = gems()
         .list
         .iter()
         .filter(|g| !g.support && g.has_tag("grants_active_skill"))
+        .filter(|g| DAMAGE.iter().any(|t| g.has_tag(t)))
         .filter(|g| !NOT_MAIN.iter().any(|t| g.has_tag(t)))
         .filter(|g| g.id.contains("/SkillGem") && !g.id.contains("Unique"))
-        .filter(|g| {
+        // Theo giai đoạn: chỉ gem cắt được từ Uncut Skill Gem (bậc > 0) và mở khoá kịp.
+        .filter(|g| stage.is_none() || (g.tier > 0 && g.unlock_level() <= cap))
+        .map(|g| {
             let gmax = g.attributes.iter().copied().max().unwrap_or(0);
-            gmax > 0 && (0..3).any(|i| g.attributes[i] == gmax && c.attributes[i] == cmax)
-        })
-        .map(|g| SkillInfo {
-            id: g.id.clone(),
-            name: g.name.clone(),
-            tags: g.tags.clone(),
+            SkillInfo {
+                id: g.id.clone(),
+                name: g.name.clone(),
+                tags: g.tags.clone(),
+                unlock: g.unlock_level(),
+                fits_class: gmax > 0
+                    && (0..3).any(|i| g.attributes[i] == gmax && c.attributes[i] == cmax),
+            }
         })
         .collect();
-    out.sort_by(|a, b| a.name.cmp(&b.name));
+    out.sort_by(|a, b| {
+        b.fits_class
+            .cmp(&a.fits_class)
+            .then_with(|| a.name.cmp(&b.name))
+    });
     out.dedup_by(|a, b| a.name == b.name);
     Ok(out)
 }
@@ -478,13 +528,14 @@ fn rank(id: &str) -> u8 {
     }
 }
 
-/// Tối đa 5 support: theo thứ tự GGG gợi ý, mỗi họ lấy bậc cao nhất có trong danh sách.
-fn supports(main: &Gem) -> Vec<GemPick> {
+/// Tối đa 5 support: theo thứ tự GGG gợi ý, mỗi họ lấy bậc cao nhất có trong danh sách
+/// và đã có ở level `level`.
+fn supports(main: &Gem, level: u32) -> Vec<GemPick> {
     let all = gems();
     let mut best: Vec<(&str, &Gem)> = Vec::new();
     for id in &main.recommended {
         let Some(s) = all.get(id) else { continue };
-        if !s.support || s.lineage {
+        if !s.support || s.lineage || s.unlock_level() > level {
             continue;
         }
         let fam = family(&s.id);
@@ -600,7 +651,7 @@ pub fn generate(req: &Request) -> Result<Generated, GenError> {
         level,
         defence,
         main_skill: pick(main),
-        supports: supports(main),
+        supports: supports(main, level),
         passives,
         ascendancy_nodes,
         keywords: scorer
@@ -614,10 +665,10 @@ pub fn generate(req: &Request) -> Result<Generated, GenError> {
 
 /// Support có thể thử khi tối ưu bằng PoB: không lineage, mỗi họ chỉ bậc cao nhất.
 /// PoB tự lọc những gem không hợp với kỹ năng chính.
-pub fn support_pool() -> Vec<String> {
+pub fn support_pool(level: u32) -> Vec<String> {
     let mut best: HashMap<&str, &Gem> = HashMap::new();
     for g in &gems().list {
-        if !g.support || g.lineage {
+        if !g.support || g.lineage || g.unlock_level() > level {
             continue;
         }
         let e = best.entry(family(&g.id)).or_insert(g);
@@ -860,18 +911,39 @@ mod tests {
 
     #[test]
     fn skills_match_class_attributes() {
-        let s = skills_for("Sorceress").unwrap();
-        assert!(s.iter().any(|x| x.name == "Spark"));
-        assert!(!s.iter().any(|x| x.name == "Boneshatter"));
-        let w = skills_for("Warrior").unwrap();
-        assert!(w.iter().any(|x| x.name == "Boneshatter"));
-        assert!(skills_for("Nope").is_err());
+        let s = skills_for("Sorceress", None).unwrap();
+        let fit = |l: &[SkillInfo], n: &str| l.iter().find(|x| x.name == n).map(|x| x.fits_class);
+        assert_eq!(fit(&s, "Spark"), Some(true));
+        assert_eq!(fit(&s, "Boneshatter"), Some(false));
+        // Kỹ năng hợp class đứng trước.
+        let first_off = s.iter().position(|x| !x.fits_class).unwrap();
+        assert!(s[first_off..].iter().all(|x| !x.fits_class));
+        // Herald và kỹ năng không thuộc tính vẫn chọn được.
+        assert!(s.iter().any(|x| x.name == "Herald of Chayula"));
+        let w = skills_for("Warrior", None).unwrap();
+        assert_eq!(fit(&w, "Boneshatter"), Some(true));
+        assert!(skills_for("Nope", None).is_err());
+    }
+
+    #[test]
+    fn stages_limit_skills_and_supports() {
+        let all = skills_for("Sorceress", None).unwrap();
+        let lv = skills_for("Sorceress", Some(Stage::Leveling)).unwrap();
+        assert!(lv.len() < all.len());
+        assert!(lv.iter().all(|x| x.unlock <= Stage::Leveling.skill_cap()));
+        assert!(!lv.iter().any(|x| x.name == "Herald of Chayula"));
+        assert!(lv.iter().any(|x| x.name == "Spark"));
+        let spark = gems().get("Metadata/Items/Gems/SkillGemSpark").unwrap();
+        assert!(supports(spark, 10)
+            .iter()
+            .all(|p| gems().get(&p.id).unwrap().unlock_level() <= 10));
+        assert!(!supports(spark, 92).is_empty());
     }
 
     #[test]
     fn every_class_generates() {
         for c in classes() {
-            let skill = skills_for(&c.name).unwrap();
+            let skill = skills_for(&c.name, None).unwrap();
             let first = skill.first().expect("class không có kỹ năng");
             for a in &c.ascendancies {
                 let b = generate(&Request {
@@ -943,6 +1015,7 @@ mod tests {
                 .any(|h| seen.contains(h)));
             seen.insert(a.hash);
         }
-        assert!(support_pool().len() > 50);
+        assert!(support_pool(100).len() > 50);
+        assert!(support_pool(20).len() < support_pool(100).len());
     }
 }

@@ -198,7 +198,7 @@ pub async fn optimize_generated(
         serde_json::to_value(runeglass_buildgen::pob_request(&b)).map_err(|e| e.to_string())?;
     req["weight"] = goal.weight().into();
     req["seconds"] = OPTIMIZE_SECONDS.into();
-    req["support_pool"] = runeglass_buildgen::support_pool().into();
+    req["support_pool"] = runeglass_buildgen::support_pool(b.level).into();
     let json = req.to_string();
     let t = Instant::now();
     let mut o = with_engine(app, move |e| e.optimize(&json)).await?;
@@ -221,4 +221,94 @@ pub async fn optimize_generated(
         after: o.after,
         log: o.log,
     })
+}
+
+/// Số kỹ năng tối đa thử khi gợi ý (mỗi kỹ năng PoB tính khoảng 0,5 giây).
+const SUGGEST_MAX: usize = 120;
+/// Kỹ năng nổ xác: PoB giả định luôn có xác to nên DPS bị thổi phồng, không đưa vào gợi ý.
+const SUGGEST_SKIP_TAGS: &[&str] = &["detonator"];
+const SUGGEST_TOP: usize = 5;
+
+#[derive(Serialize)]
+pub struct Suggestion {
+    pub skill: runeglass_buildgen::SkillInfo,
+    pub stats: Stats,
+    pub score: f64,
+}
+
+#[derive(Clone, Serialize)]
+struct SuggestProgress {
+    done: usize,
+    total: usize,
+}
+
+fn score(s: &Stats, w: f64) -> f64 {
+    w * (s.dps.max(0.0) + 1.0).ln() + (1.0 - w) * (s.ehp.max(0.0) + 1.0).ln()
+}
+
+pub async fn suggest(
+    app: &AppHandle,
+    class: &str,
+    ascendancy: &str,
+    stage: runeglass_buildgen::Stage,
+) -> Result<Vec<Suggestion>, String> {
+    use runeglass_buildgen::{generate, pob_request, skills_for, Request};
+    let skills: Vec<_> = skills_for(class, Some(stage))
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .filter(|s| s.fits_class)
+        .filter(|s| {
+            !s.tags
+                .iter()
+                .any(|t| SUGGEST_SKIP_TAGS.contains(&t.as_str()))
+        })
+        .take(SUGGEST_MAX)
+        .collect();
+    let total = skills.len();
+    let w = stage.weight();
+    let t = Instant::now();
+    let mut out = Vec::new();
+    for (i, skill) in skills.into_iter().enumerate() {
+        let req = Request {
+            class: class.into(),
+            ascendancy: ascendancy.into(),
+            main_skill: skill.id.clone(),
+            level: stage.level(),
+            defence: None,
+        };
+        let r = match generate(&req) {
+            Ok(b) => {
+                let json = serde_json::to_string(&pob_request(&b)).map_err(|e| e.to_string())?;
+                with_engine(app, move |e| e.calc_gen(&json)).await
+            }
+            Err(e) => Err(e.to_string()),
+        };
+        let _ = app.emit_to(
+            "main",
+            "buildgen-suggest-progress",
+            SuggestProgress { done: i + 1, total },
+        );
+        match r {
+            Ok(stats) if stats.dps <= 0.0 => log::info!("gợi ý: bỏ {} (DPS 0)", skill.name),
+            Ok(mut stats) => {
+                stats.xml = None;
+                let score = score(&stats, w);
+                out.push(Suggestion {
+                    skill,
+                    stats,
+                    score,
+                });
+            }
+            // Một kỹ năng lỗi không làm hỏng cả danh sách; lỗi engine thì dừng.
+            Err(e) if e.contains("chưa cài") || e.contains("đang cài") => return Err(e),
+            Err(e) => log::warn!("gợi ý: bỏ {} ({e})", skill.name),
+        }
+    }
+    out.sort_by(|a, b| b.score.total_cmp(&a.score));
+    out.truncate(SUGGEST_TOP);
+    log::info!(
+        "gợi ý build {class}/{ascendancy} {stage:?}: {total} kỹ năng trong {:?}",
+        t.elapsed()
+    );
+    Ok(out)
 }
