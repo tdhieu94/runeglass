@@ -8,8 +8,14 @@ Cách chạy: python3 -I tools/datapack/gems.py <thư mục repoe-fork/poe2> <ou
 """
 
 import json
+import re
 import sys
 from pathlib import Path
+
+
+def plain(text: str) -> str:
+    """Bỏ đánh dấu liên kết của GGG: [Khoá|Chữ hiện] -> Chữ hiện, [Chữ] -> Chữ."""
+    return re.sub(r"\[(?:[^\]|]*\|)?([^\]]*)\]", r"\1", text).strip()
 
 
 def main() -> None:
@@ -40,6 +46,8 @@ def main() -> None:
         tier = v.get("crafting_level") or 0
         if tier:
             entry["tier"] = tier
+        if v.get("support_text"):
+            entry["text"] = plain(v["support_text"])
         rec = [s for s in v.get("recommended_supports") or [] if s in released]
         if rec:
             entry["recommended"] = rec

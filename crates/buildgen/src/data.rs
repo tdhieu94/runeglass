@@ -100,6 +100,9 @@ pub struct Gem {
     /// Bậc gem (0 = nguồn đặc biệt, không cắt từ gem chưa cắt).
     #[serde(default)]
     pub tier: u32,
+    /// Mô tả ngắn của support (tiếng Anh, từ dữ liệu game).
+    #[serde(default)]
+    pub text: String,
 }
 
 /// Level nhân vật cần cho gem kỹ năng level 1..=20 (bảng của PoE2, giống dữ liệu PoB).
