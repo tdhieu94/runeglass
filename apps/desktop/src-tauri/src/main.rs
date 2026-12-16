@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod clientlog;
+mod filters;
 mod pob;
 mod prices;
 mod store;
@@ -476,6 +477,29 @@ fn pob_clear(state: State<'_, AppState>) {
     let _ = std::fs::remove_file(&state.paths.build_file);
 }
 
+#[tauri::command]
+fn filter_list(app: AppHandle, game: Game) -> Result<Vec<String>, String> {
+    filters::list(&app, game)
+}
+
+#[tauri::command]
+fn filter_dir(app: AppHandle, game: Game) -> Result<String, String> {
+    filters::filter_dir(&app, game).map(|p| p.display().to_string())
+}
+
+/// Tạo bản sao filter có thêm khối tô sáng theo giá; trả về đường dẫn file mới.
+#[tauri::command]
+async fn filter_build(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    game: Game,
+    source: String,
+    min: f64,
+    high: f64,
+) -> Result<String, String> {
+    filters::build(&app, &state, game, &source, min, high).await
+}
+
 /// Chỉ đăng ký phím tắt khi cửa sổ game đang ở foreground, để Ctrl+D
 /// không bị "nuốt" trong các ứng dụng khác (trình duyệt, editor…).
 /// Vòng lặp này chỉ đọc tiêu đề cửa sổ foreground, không tương tác với game.
@@ -607,6 +631,9 @@ fn main() {
             currency_rates,
             build_stash_regex,
             pob_import,
+            filter_list,
+            filter_dir,
+            filter_build,
             pob_get,
             pob_clear,
             get_whispers,

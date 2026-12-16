@@ -18,6 +18,7 @@ chính xác Runeglass đọc gì và gửi gì vào game, để người chơi t
 | Đọc phần mới ghi thêm của `Client.txt` | Chỉ khi người dùng tự bật mục "Thông báo mua bán" (mặc định tắt); kiểm tra mỗi giây, bắt đầu từ cuối file | "Logs may be read if the user is aware". Chỉ hiển thị whisper và thông báo Windows, không gửi gì vào game |
 | Copy `@tên` hoặc `/invite tên` vào clipboard | Khi người dùng bấm nút trong cửa sổ Runeglass | Người chơi tự dán và tự nhấn Enter trong game |
 | Tải mã build từ link pobb.in / pastebin.com / poe.ninja/pob | Chỉ khi người dùng dán link và bấm Import | Không gọi tới máy chủ GGG; mã build được giải mã trên máy |
+| Tạo bản sao loot filter có thêm khối tô sáng theo giá | Chỉ khi người dùng bấm Tạo filter; đọc filter người dùng chọn và ghi file mới `Runeglass - <tên>.filter` trong `Documents\My Games\Path of Exile [2]` | Không sửa thư mục cài game hay file gốc; người chơi tự chọn filter trong menu Options của game |
 | Lưu cài đặt, lịch sử kiểm giá và danh sách theo dõi | Trên máy người dùng (thư mục AppData của Runeglass), không gửi đi đâu | Người dùng biết dữ liệu nào được lưu |
 
 ## Runeglass không bao giờ làm
