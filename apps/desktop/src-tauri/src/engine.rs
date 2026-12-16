@@ -312,3 +312,13 @@ pub async fn suggest(
     );
     Ok(out)
 }
+
+/// Mã chia sẻ Path of Building của build tự tạo, để dán vào PoB trên máy (Import from code)
+/// và xem đầy đủ cây passive, gem, phép tính.
+pub async fn pob_code(app: &AppHandle, b: runeglass_buildgen::Generated) -> Result<String, String> {
+    let json =
+        serde_json::to_string(&runeglass_buildgen::pob_request(&b)).map_err(|e| e.to_string())?;
+    let s = with_engine(app, move |e| e.calc_gen(&json)).await?;
+    let xml = s.xml.ok_or("PoB không trả về XML")?;
+    Ok(runeglass_pob::encode_xml(&xml))
+}

@@ -103,6 +103,12 @@ pub struct Alloc {
 pub struct GemPick {
     pub id: String,
     pub name: String,
+    /// Mô tả ngắn (support).
+    #[serde(default)]
+    pub text: String,
+    /// Level nhân vật sớm nhất có gem (ước lượng).
+    #[serde(default)]
+    pub unlock: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -510,6 +516,8 @@ fn pick(g: &Gem) -> GemPick {
     GemPick {
         id: g.id.clone(),
         name: g.name.clone(),
+        text: g.text.clone(),
+        unlock: g.unlock_level(),
     }
 }
 
@@ -757,6 +765,8 @@ pub fn apply_optimized(base: &Generated, nodes: &[u32], gem_ids: &[String]) -> G
                     .unwrap_or(id)
                     .trim_start_matches("SupportGem")
                     .to_string(),
+                text: String::new(),
+                unlock: 0,
             },
         })
         .collect();

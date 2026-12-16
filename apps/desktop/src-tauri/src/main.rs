@@ -540,6 +540,15 @@ async fn buildgen_suggest(
     engine::suggest(&app, &class, &ascendancy, stage).await
 }
 
+/// Mã PoB của build tự tạo (cần engine PoB), để mở trong Path of Building trên máy.
+#[tauri::command]
+async fn buildgen_pob_code(
+    app: AppHandle,
+    build: runeglass_buildgen::Generated,
+) -> Result<String, String> {
+    engine::pob_code(&app, build).await
+}
+
 /// Tối ưu cây passive + support bằng PoB (tối đa khoảng 20 giây), chỉ tính trên máy.
 #[tauri::command]
 async fn buildgen_optimize(
@@ -840,6 +849,7 @@ fn main() {
             buildgen_calc,
             buildgen_optimize,
             buildgen_suggest,
+            buildgen_pob_code,
             planner_export,
             buildgen_classes,
             buildgen_skills,
