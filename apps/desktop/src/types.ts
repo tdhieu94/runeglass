@@ -140,3 +140,35 @@ export interface RateBoard {
   updated_at: string;
   rows: RateRow[];
 }
+
+export interface PobGem {
+  name: string;
+  level: number;
+  quality: number;
+  enabled: boolean;
+  support: boolean;
+}
+
+export interface PobSkillGroup {
+  label: string | null;
+  slot: string | null;
+  enabled: boolean;
+  gems: PobGem[];
+}
+
+export interface PobItem {
+  slot: string;
+  rarity: string;
+  name: string;
+  base_type: string;
+}
+
+export interface PobBuild {
+  game: Game;
+  level: number;
+  class_name: string;
+  ascendancy: string | null;
+  main_skill: string | null;
+  skills: PobSkillGroup[];
+  items: PobItem[];
+}

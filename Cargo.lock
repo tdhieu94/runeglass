@@ -2902,6 +2902,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "roxmltree"
+version = "0.21.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4a9cd7b33b8883867a277a43930e18c9ba8a6e0c4950fddc95e4bab50609787a"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
 name = "runeglass"
 version = "1.0.0"
 dependencies = [
@@ -2909,6 +2918,7 @@ dependencies = [
  "reqwest",
  "runeglass-gamewin",
  "runeglass-parser",
+ "runeglass-pob",
  "runeglass-trade",
  "serde",
  "serde_json",
@@ -2937,6 +2947,17 @@ version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "runeglass-pob"
+version = "1.0.0"
+dependencies = [
+ "base64 0.23.1",
+ "flate2",
+ "roxmltree",
+ "serde",
  "thiserror 2.0.21",
 ]
 

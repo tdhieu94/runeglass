@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod clientlog;
+mod pob;
 mod prices;
 mod store;
 mod trade_http;
@@ -26,6 +27,7 @@ pub struct Paths {
     pub settings_file: PathBuf,
     pub history_file: PathBuf,
     pub watch_file: PathBuf,
+    pub build_file: PathBuf,
     pub cache_dir: PathBuf,
 }
 
@@ -41,6 +43,8 @@ pub struct AppState {
     pub http: reqwest::Client,
     /// Whisper gần đây đọc từ Client.txt (chỉ trong bộ nhớ).
     pub whispers: Mutex<Vec<clientlog::Whisper>>,
+    /// Build PoB đã import gần nhất.
+    pub build: Mutex<Option<runeglass_pob::Build>>,
 }
 
 #[derive(Debug, Clone, Serialize, serde::Deserialize)]
@@ -450,6 +454,28 @@ fn build_stash_regex(spec: runeglass_parser::stashregex::RegexSpec) -> String {
     runeglass_parser::stashregex::build(&spec)
 }
 
+/// Import build từ mã chia sẻ hoặc link Path of Building.
+#[tauri::command]
+async fn pob_import(
+    state: State<'_, AppState>,
+    input: String,
+) -> Result<runeglass_pob::Build, String> {
+    pob::import(&state, &input).await.inspect_err(|e| {
+        log::warn!("import PoB lỗi: {e}");
+    })
+}
+
+#[tauri::command]
+fn pob_get(state: State<'_, AppState>) -> Option<runeglass_pob::Build> {
+    state.build.lock().unwrap().clone()
+}
+
+#[tauri::command]
+fn pob_clear(state: State<'_, AppState>) {
+    *state.build.lock().unwrap() = None;
+    let _ = std::fs::remove_file(&state.paths.build_file);
+}
+
 /// Chỉ đăng ký phím tắt khi cửa sổ game đang ở foreground, để Ctrl+D
 /// không bị "nuốt" trong các ứng dụng khác (trình duyệt, editor…).
 /// Vòng lặp này chỉ đọc tiêu đề cửa sổ foreground, không tương tác với game.
@@ -515,6 +541,7 @@ fn main() {
                 settings_file: path.app_config_dir()?.join("settings.json"),
                 history_file: path.app_data_dir()?.join("history.json"),
                 watch_file: path.app_data_dir()?.join("watchlist.json"),
+                build_file: path.app_data_dir()?.join("build.json"),
                 cache_dir: path.app_cache_dir()?,
             };
             log::info!(
@@ -532,6 +559,7 @@ fn main() {
                 store::read_json(&paths.history_file).unwrap_or_default();
             let watchlist: Vec<watch::WatchItem> =
                 store::read_json(&paths.watch_file).unwrap_or_default();
+            let build: Option<runeglass_pob::Build> = store::read_json(&paths.build_file);
             log::info!("settings: {:?}; lịch sử: {} mục", settings, history.len());
             app.manage(AppState {
                 paths,
@@ -543,6 +571,7 @@ fn main() {
                 prices: Mutex::new(HashMap::new()),
                 http,
                 whispers: Mutex::new(Vec::new()),
+                build: Mutex::new(build),
             });
 
             // Tạo cửa sổ SAU khi đã có AppState: nếu để Tauri tạo sẵn từ cấu hình,
@@ -577,6 +606,9 @@ fn main() {
             watch_list,
             currency_rates,
             build_stash_regex,
+            pob_import,
+            pob_get,
+            pob_clear,
             get_whispers,
             clear_whispers,
             client_log_detect,

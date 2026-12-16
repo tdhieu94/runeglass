@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { setLang, t } from "./i18n";
-import type { Game, HistoryEntry, League, RateBoard, Settings, UpdateInfo, WatchView, Whisper } from "./types";
+import type { Game, HistoryEntry, League, PobBuild, RateBoard, Settings, UpdateInfo, WatchView, Whisper } from "./types";
 
 const game = ref<Game | null>(null);
 const history = ref<HistoryEntry[]>([]);
@@ -66,14 +66,37 @@ function setDanger(g: Game, text: string) {
     .filter((l) => l);
 }
 const whispers = ref<Whisper[]>([]);
-type Tab = "overview" | "trade" | "maps" | "prices";
+type Tab = "overview" | "trade" | "maps" | "prices" | "build";
 const tab = ref<Tab>("overview");
 const tabs: { id: Tab; label: () => string }[] = [
   { id: "overview", label: () => t.overview },
   { id: "trade", label: () => t.tabTrade },
   { id: "maps", label: () => t.tabMaps },
   { id: "prices", label: () => t.tabPrices },
+  { id: "build", label: () => t.tabBuild },
 ];
+const pobInput = ref("");
+const pobBuild = ref<PobBuild | null>(null);
+const pobBusy = ref(false);
+const pobError = ref<string | null>(null);
+
+async function importPob() {
+  pobBusy.value = true;
+  pobError.value = null;
+  try {
+    pobBuild.value = await invoke<PobBuild>("pob_import", { input: pobInput.value });
+    pobInput.value = "";
+  } catch (e) {
+    pobError.value = String(e);
+  } finally {
+    pobBusy.value = false;
+  }
+}
+
+async function clearPob() {
+  await step("pob_clear", () => invoke("pob_clear"));
+  pobBuild.value = null;
+}
 const unseenWhispers = ref(0);
 function openTab(id: Tab) {
   tab.value = id;
@@ -238,6 +261,7 @@ onMounted(async () => {
   const s = await step("get_settings", () => invoke<Settings>("get_settings"));
   if (s) settings.value = s;
   setLang(settings.value.language);
+  pobBuild.value = (await step("pob_get", () => invoke<PobBuild | null>("pob_get"))) ?? null;
   whispers.value = (await step("get_whispers", () => invoke<Whisper[]>("get_whispers"))) ?? [];
   await Promise.all((["poe1", "poe2"] as Game[]).map(checkLogPath));
   history.value = (await step("get_history", () => invoke<HistoryEntry[]>("get_history"))) ?? [];
@@ -497,6 +521,41 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
           </li>
         </ul>
       </section>
+      <section v-show="tab === 'build'" class="card wide">
+        <h3>{{ t.pob }}</h3>
+        <p class="quiet small">{{ t.pobHint }}</p>
+        <textarea v-model="pobInput" rows="3" class="mono full" placeholder="https://pobb.in/… / eNrtfQ…" />
+        <div class="tabs">
+          <button class="primary" :disabled="pobBusy || !pobInput.trim()" @click="importPob">{{ pobBusy ? t.pobImporting : t.pobImport }}</button>
+          <button v-if="pobBuild" @click="clearPob">{{ t.pobClear }}</button>
+        </div>
+        <p v-if="pobError" class="error small">{{ pobError }}</p>
+      </section>
+      <template v-if="pobBuild">
+        <section v-show="tab === 'build'" class="card">
+          <h3>{{ pobBuild.ascendancy ?? pobBuild.class_name }} · {{ gameLabel(pobBuild.game) }}</h3>
+          <p>{{ pobBuild.class_name }} · {{ t.pobLevel(pobBuild.level) }}</p>
+          <p v-if="pobBuild.main_skill">{{ t.pobMain }}: <strong class="accent">{{ pobBuild.main_skill }}</strong></p>
+          <h3>{{ t.pobGear }}</h3>
+          <ul>
+            <li v-for="it in pobBuild.items" :key="it.slot" class="gear-row">
+              <span class="quiet small">{{ it.slot }}</span>
+              <span :class="`rarity-${it.rarity}`">{{ it.name }}</span>
+            </li>
+          </ul>
+        </section>
+        <section v-show="tab === 'build'" class="card">
+          <h3>{{ t.pobSkills }}</h3>
+          <ul>
+            <li v-for="(g, i) in pobBuild.skills" :key="i" :class="{ quiet: !g.enabled }">
+              <div class="small quiet">{{ g.label ?? g.slot ?? `#${i + 1}` }}</div>
+              <span v-for="(gem, j) in g.gems" :key="j" :class="['gem', gem.support ? 'support' : 'active', gem.enabled ? '' : 'off']">
+                {{ gem.name }} <span class="quiet small">{{ gem.level }}/{{ gem.quality }}</span>
+              </span>
+            </li>
+          </ul>
+        </section>
+      </template>
       <section v-show="tab === 'overview'" class="card wide">
         <h3>{{ t.history }}</h3>
         <p v-if="!history.length" class="quiet">{{ t.emptyHistory }}</p>
@@ -550,6 +609,12 @@ ul { max-height: 320px; overflow-y: auto; }
 .nums { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
 .nums input { width: 70px; margin-left: 4px; }
 .mono { font-family: Consolas, monospace; }
+.full { width: 100%; box-sizing: border-box; }
+.gear-row { display: grid; grid-template-columns: 90px 1fr; gap: 8px; }
+.gem { display: inline-block; margin: 2px 8px 2px 0; }
+.gem.active { color: var(--accent); }
+.gem.support { color: #8fb3d9; }
+.gem.off { text-decoration: line-through; opacity: 0.6; }
 .tabs { display: flex; gap: 6px; }
 .conv { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
 .conv input { width: 90px; }
