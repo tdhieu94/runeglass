@@ -170,14 +170,16 @@ function onLeave() {
 
 <style scoped>
 .panel {
-  margin: 4px; padding: 12px 14px; border: 2px solid var(--accent); border-radius: 10px;
-  background: rgba(21, 18, 15, 0.96); max-height: 520px; overflow-y: auto;
+  margin: 6px; padding: 14px 16px; border: 1px solid var(--line-strong); border-top: 3px solid var(--accent); border-radius: var(--r-lg);
+  background: rgba(20, 17, 14, 0.97); max-height: 520px; overflow-y: auto;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
 }
 header { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .name { font-size: 16px; font-weight: 600; }
 .small { font-size: 12px; }
-.x { border: none; padding: 0 4px; }
-section { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 8px; }
+.x { border: none; background: transparent; padding: 0 4px; color: var(--quiet); }
+.x:hover { color: var(--bad); }
+section { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; }
 .filter { display: grid; grid-template-columns: 18px 1fr 64px; gap: 8px; align-items: center; padding: 3px 0; }
 .min { width: 56px; }
 .actions { display: flex; gap: 8px; margin-top: 10px; }
