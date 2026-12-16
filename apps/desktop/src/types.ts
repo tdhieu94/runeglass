@@ -149,6 +149,7 @@ export interface PobGem {
   quality: number;
   enabled: boolean;
   support: boolean;
+  game_id?: string | null;
 }
 
 export interface PobSkillGroup {
@@ -204,6 +205,7 @@ export interface GenSkill {
   tags: string[];
   unlock: number;
   fits_class: boolean;
+  icon: string;
 }
 
 export interface GenAlloc {
@@ -273,4 +275,5 @@ export interface GemPick {
   name: string;
   text: string;
   unlock: number;
+  icon: string;
 }

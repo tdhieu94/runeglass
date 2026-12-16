@@ -103,7 +103,13 @@ pub struct Gem {
     /// Mô tả ngắn của support (tiếng Anh, từ dữ liệu game).
     #[serde(default)]
     pub text: String,
+    /// Đường dẫn ảnh trong game, ví dụ "Art/2DArt/SkillIcons/SorceressSpark".
+    #[serde(default)]
+    pub icon: String,
 }
+
+/// Máy chủ ảnh của poe2db (bên thứ ba): ảnh gem/skill, vì GGG không có nguồn công khai cho loại ảnh này.
+pub const ICON_HOST: &str = "https://cdn.poe2db.tw/image/";
 
 /// Level nhân vật cần cho gem kỹ năng level 1..=20 (bảng của PoE2, giống dữ liệu PoB).
 const GEM_LEVEL_REQ: [u32; 20] = [
@@ -117,6 +123,15 @@ const SUPPORT_TIER_LEVEL: [u32; 5] = [1, 10, 25, 45, 60];
 impl Gem {
     pub fn has_tag(&self, t: &str) -> bool {
         self.tags.iter().any(|x| x == t)
+    }
+
+    /// Địa chỉ ảnh gem (rỗng nếu không có).
+    pub fn icon_url(&self) -> String {
+        if self.icon.is_empty() {
+            String::new()
+        } else {
+            format!("{ICON_HOST}{}.webp", self.icon)
+        }
     }
 
     /// Level nhân vật sớm nhất có thể dùng gem này (ước lượng).
