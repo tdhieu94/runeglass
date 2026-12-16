@@ -213,6 +213,35 @@ pub fn with_price_blocks(original: &str, blocks: &str) -> String {
     format!("{blocks}{original}")
 }
 
+/// PoE2 1.0 tách class "Shields" thành Bucklers / Crest Shields / Tower Shields / Targes,
+/// nên filter viết cho bản cũ báo lỗi "No item classes found exactly matching".
+/// Sửa trong bản sao: thay "Shields" trên dòng `Class` bằng các class mới. Trả về số dòng đã sửa.
+pub fn fix_poe2_classes(text: &str) -> (String, usize) {
+    const NEW: &str = "\"Bucklers\" \"Crest Shields\" \"Tower Shields\" \"Targes\"";
+    let mut fixed = 0;
+    let out: Vec<String> = text
+        .split('\n')
+        .map(|line| {
+            let body = line.trim_start();
+            let is_class = body
+                .strip_prefix("Class")
+                .is_some_and(|r| r.starts_with([' ', '\t', '=', '!']));
+            let code = body.split('#').next().unwrap_or("");
+            if is_class && code.contains("\"Shields\"") {
+                fixed += 1;
+                let (code_part, comment) = match line.find('#') {
+                    Some(i) => line.split_at(i),
+                    None => (line, ""),
+                };
+                format!("{}{}", code_part.replacen("\"Shields\"", NEW, 1), comment)
+            } else {
+                line.to_string()
+            }
+        })
+        .collect();
+    (out.join("\n"), fixed)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -241,6 +270,18 @@ mod tests {
         assert!(!b.contains("Chaos Orb"));
         // Khối "rất đắt" đứng trước "đáng nhặt".
         assert!(b.find("rất đắt").unwrap() < b.find("đáng nhặt").unwrap());
+    }
+
+    #[test]
+    fn poe2_shields_class_is_split() {
+        let src = "Show\r\n    Class == \"Shields\" \"Foci\" # \"Shields\"\r\n    BaseType \"Shields\"\r\nHide\n\tClass \"Wands\"\n";
+        let (out, n) = fix_poe2_classes(src);
+        assert_eq!(n, 1);
+        assert!(out.contains("Class == \"Bucklers\" \"Crest Shields\" \"Tower Shields\" \"Targes\" \"Foci\" # \"Shields\"\r\n"));
+        // Dòng không phải Class giữ nguyên.
+        assert!(out.contains("    BaseType \"Shields\"\r\n"));
+        assert!(out.ends_with("\tClass \"Wands\"\n"));
+        assert_eq!(fix_poe2_classes("Show\n").1, 0);
     }
 
     #[test]

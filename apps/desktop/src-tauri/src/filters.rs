@@ -63,6 +63,16 @@ pub async fn build(
     let dir = filter_dir(app, game)?;
     let original = std::fs::read_to_string(dir.join(source))
         .map_err(|e| format!("không đọc được filter: {e}"))?;
+    let original = match game {
+        Game::Poe2 => {
+            let (text, n) = runeglass_trade::filter::fix_poe2_classes(&original);
+            if n > 0 {
+                log::info!("đã sửa {n} dòng Class \"Shields\" cũ cho PoE2 1.0");
+            }
+            text
+        }
+        Game::Poe1 => original,
+    };
     let blocks = runeglass_trade::filter::price_blocks(&table, min, high);
     let out = runeglass_trade::filter::with_price_blocks(&original, &blocks);
     let target = dir.join(format!("{PREFIX}{source}"));
