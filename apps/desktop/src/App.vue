@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { setLang, t } from "./i18n";
-import type { EngineStatus, Game, GenBuild, GenClass, GenSkill, HistoryEntry, League, PerfStats, PlannerResult, OptimizeResult, PobBuild, PobStats, RateBoard, Settings, UpdateInfo, WatchView, Whisper } from "./types";
+import type { EngineStatus, Game, GenBuild, GenClass, GenSkill, HistoryEntry, League, PerfStats, PlannerResult, OptimizeResult, PobBuild, PobStats, Suggestion, RateBoard, Settings, UpdateInfo, WatchView, Whisper } from "./types";
 
 const game = ref<Game | null>(null);
 const history = ref<HistoryEntry[]>([]);
@@ -151,12 +151,59 @@ async function loadGenClasses() {
   genClasses.value = (await step("buildgen_classes", () => invoke<GenClass[]>("buildgen_classes"))) ?? [];
   if (!genClass.value && genClasses.value.length) genClass.value = genClasses.value[0].name;
 }
-watch(genClass, async (c) => {
+// Giai đoạn: "" = tự chọn level; còn lại đặt level, lọc kỹ năng/support và mục tiêu tối ưu.
+type GenStage = "" | "leveling" | "early_maps" | "endgame";
+const genStage = ref<GenStage>("");
+const STAGE_LEVEL: Record<Exclude<GenStage, "">, number> = { leveling: 55, early_maps: 75, endgame: 92 };
+const STAGE_GOAL: Record<Exclude<GenStage, "">, "balanced" | "offence" | "defence"> = { leveling: "offence", early_maps: "balanced", endgame: "balanced" };
+async function loadGenSkills() {
+  const c = genClass.value;
+  genSkills.value = c
+    ? ((await step("buildgen_skills", () => invoke<GenSkill[]>("buildgen_skills", { class: c, stage: genStage.value || null }))) ?? [])
+    : [];
+  if (genSkill.value && !genSkills.value.some((s) => s.id === genSkill.value)) genSkill.value = "";
+}
+watch(genClass, async () => {
   genAsc.value = genAscList.value[0] ?? "";
   genSkill.value = "";
   genResult.value = null;
-  genSkills.value = c ? ((await step("buildgen_skills", () => invoke<GenSkill[]>("buildgen_skills", { class: c }))) ?? []) : [];
+  genSuggest.value = [];
+  await loadGenSkills();
 });
+watch(genAsc, () => (genSuggest.value = []));
+watch(genStage, async (st) => {
+  if (st) {
+    genLevel.value = STAGE_LEVEL[st];
+    genGoal.value = STAGE_GOAL[st];
+  }
+  genSuggest.value = [];
+  await loadGenSkills();
+});
+const genFitCount = computed(() => genSkills.value.filter((s) => s.fits_class).length);
+
+// Gợi ý: PoB tính từng kỹ năng hợp class ở giai đoạn đã chọn, lấy 5 build điểm cao nhất.
+const genSuggest = ref<Suggestion[]>([]);
+const genSuggestBusy = ref(false);
+const genSuggestProgress = ref<{ done: number; total: number } | null>(null);
+async function suggestGen() {
+  if (!genStage.value) return;
+  genSuggestBusy.value = true;
+  genSuggestProgress.value = null;
+  genError.value = null;
+  try {
+    genSuggest.value = await invoke<Suggestion[]>("buildgen_suggest", { class: genClass.value, ascendancy: genAsc.value, stage: genStage.value });
+  } catch (e) {
+    genError.value = String(e);
+  } finally {
+    genSuggestBusy.value = false;
+    genSuggestProgress.value = null;
+  }
+}
+async function useSuggestion(sg: Suggestion) {
+  genQuery.value = "";
+  genSkill.value = sg.skill.id;
+  await runGen();
+}
 watch(tab, (v) => {
   if (v === "gen") loadGenClasses();
   if (v === "gen" || v === "build") loadEngine();
@@ -506,6 +553,7 @@ onMounted(async () => {
   );
   unlisten.push(await listen<string>("price-check-error", (e) => (lastError.value = e.payload)));
   unlisten.push(await listen("watch-changed", () => loadWatch()));
+  unlisten.push(await listen<{ done: number; total: number }>("buildgen-suggest-progress", (e) => (genSuggestProgress.value = e.payload)));
   unlisten.push(await listen<{ done: number; total: number }>("pob-engine-progress", (e) => (engProgress.value = e.payload)));
   unlisten.push(await listen("char-level", () => loadLevelHint()));
   unlisten.push(
@@ -896,6 +944,14 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
         <h3>{{ t.gen }}</h3>
         <p class="quiet small">{{ t.genHint }}</p>
         <div class="tabs">
+          <label>{{ t.stage }}
+            <select v-model="genStage">
+              <option value="">{{ t.stageCustom }}</option>
+              <option value="leveling">{{ t.stageLeveling }}</option>
+              <option value="early_maps">{{ t.stageEarly }}</option>
+              <option value="endgame">{{ t.stageEnd }}</option>
+            </select>
+          </label>
           <label>{{ t.genClass }}
             <select v-model="genClass"><option v-for="c in genClasses" :key="c.name" :value="c.name">{{ c.name }}</option></select>
           </label>
@@ -913,13 +969,26 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
         <label>{{ t.genSkill }}
           <input v-model="genQuery" :placeholder="t.genSearch" />
           <select v-model="genSkill" size="6" class="full">
-            <option v-for="s in genSkillList" :key="s.id" :value="s.id">{{ s.name }} · {{ s.tags.filter((x) => x !== "grants_active_skill").join(", ") }}</option>
+            <option v-for="s in genSkillList" :key="s.id" :value="s.id">{{ s.fits_class ? "" : "· " }}{{ s.name }} · {{ t.genUnlock(s.unlock) }} · {{ s.tags.filter((x) => x !== "grants_active_skill").join(", ") }}</option>
           </select>
         </label>
+        <p class="quiet small">{{ t.genSkillNote(genFitCount, genSkills.length - genFitCount) }}<template v-if="genStage"> {{ t.stageNote[genStage] }}</template></p>
         <div class="tabs">
           <button class="primary" :disabled="!genClass || !genAsc || !genSkill" @click="runGen">{{ t.genRun }}</button>
+          <button v-if="genStage" :disabled="!engReady || genSuggestBusy || !genAsc" @click="suggestGen">{{ genSuggestBusy ? (genSuggestProgress ? t.suggestProgress(genSuggestProgress.done, genSuggestProgress.total) : t.optBusy) : t.suggestRun }}</button>
         </div>
+        <p v-if="genStage && !engReady" class="quiet small">{{ t.engNeed }}</p>
         <p v-if="genError" class="error small">{{ genError }}</p>
+        <template v-if="genSuggest.length">
+          <h3>{{ t.suggestTitle }}</h3>
+          <ol class="small">
+            <li v-for="sg in genSuggest" :key="sg.skill.id">
+              <strong>{{ sg.skill.name }}</strong> · {{ t.stDps }} {{ fmtN(sg.stats.dps) }} · {{ t.stEhp }} {{ fmtN(sg.stats.ehp) }}
+              <button @click="useSuggestion(sg)">{{ t.suggestUse }}</button>
+            </li>
+          </ol>
+          <p class="quiet small">{{ t.suggestNote }}</p>
+        </template>
       </section>
       <template v-if="genResult">
         <section v-show="tab === 'gen'" class="card">

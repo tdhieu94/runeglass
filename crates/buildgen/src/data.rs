@@ -97,11 +97,36 @@ pub struct Gem {
     pub recommended: Vec<String>,
     #[serde(default)]
     pub lineage: bool,
+    /// Bậc gem (0 = nguồn đặc biệt, không cắt từ gem chưa cắt).
+    #[serde(default)]
+    pub tier: u32,
 }
+
+/// Level nhân vật cần cho gem kỹ năng level 1..=20 (bảng của PoE2, giống dữ liệu PoB).
+const GEM_LEVEL_REQ: [u32; 20] = [
+    1, 3, 6, 10, 14, 18, 22, 26, 31, 36, 41, 46, 52, 58, 64, 66, 72, 78, 84, 90,
+];
+
+/// Level nhân vật ước tính khi bắt đầu nhặt được Uncut Support Gem bậc 1..=5
+/// (theo level khu vực trong cốt truyện; chỉ là ước lượng).
+const SUPPORT_TIER_LEVEL: [u32; 5] = [1, 10, 25, 45, 60];
 
 impl Gem {
     pub fn has_tag(&self, t: &str) -> bool {
         self.tags.iter().any(|x| x == t)
+    }
+
+    /// Level nhân vật sớm nhất có thể dùng gem này (ước lượng).
+    pub fn unlock_level(&self) -> u32 {
+        if self.tier == 0 {
+            return 1;
+        }
+        let i = self.tier as usize - 1;
+        if self.support {
+            SUPPORT_TIER_LEVEL[i.min(4)]
+        } else {
+            GEM_LEVEL_REQ[i.min(19)]
+        }
     }
 }
 

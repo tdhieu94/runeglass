@@ -200,6 +200,8 @@ export interface GenSkill {
   id: string;
   name: string;
   tags: string[];
+  unlock: number;
+  fits_class: boolean;
 }
 
 export interface GenAlloc {
@@ -256,4 +258,10 @@ export interface OptimizeResult {
   before: PobStats;
   after: PobStats;
   log: string[];
+}
+
+export interface Suggestion {
+  skill: GenSkill;
+  stats: PobStats;
+  score: number;
 }
