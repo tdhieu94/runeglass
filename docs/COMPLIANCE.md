@@ -20,6 +20,7 @@ chính xác Runeglass đọc gì và gửi gì vào game, để người chơi t
 | Tải mã build từ link pobb.in / pastebin.com / poe.ninja/pob | Chỉ khi người dùng dán link và bấm Import | Không gọi tới máy chủ GGG; mã build được giải mã trên máy |
 | Tạo bản sao loot filter có thêm khối tô sáng theo giá | Chỉ khi người dùng bấm Tạo filter; đọc filter người dùng chọn và ghi file mới `Runeglass - <tên>.filter` trong `Documents\My Games\Path of Exile [2]` | Không sửa thư mục cài game hay file gốc; người chơi tự chọn filter trong menu Options của game |
 | Ghi build thành file cho Build Planner của PoE2 | Chỉ khi người dùng bấm Gửi vào Build Planner; ghi `Runeglass - <tên>.build` (JSON) vào `Documents\My Games\Path of Exile 2\BuildPlanner`, định dạng GGG công bố cho công cụ bên thứ ba ([developer docs](https://www.pathofexile.com/developer/docs/game)) | Game chỉ hiển thị node/gem/trang bị gợi ý; app không cộng điểm passive, không gắn gem, không đụng thư mục cài game |
+| Tạo build tự động (PoE2) | Chỉ tính trên máy từ dữ liệu tĩnh (cây passive của GGG, bảng gem RePoE); không gọi mạng. Kết quả hiển thị trong app, hoặc ghi file `.build` khi người dùng bấm Gửi vào Build Planner | Không cộng điểm, không gắn gem, không đọc dữ liệu nhân vật |
 | Lưu cài đặt, lịch sử kiểm giá và danh sách theo dõi | Trên máy người dùng (thư mục AppData của Runeglass), không gửi đi đâu | Người dùng biết dữ liệu nào được lưu |
 
 ## Runeglass không bao giờ làm

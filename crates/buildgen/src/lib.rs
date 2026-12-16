@@ -1,0 +1,741 @@
+//! Trình tạo build PoE2: từ class, ascendancy và kỹ năng chính, chọn node passive,
+//! node ascendancy và support gem.
+//!
+//! Cách làm (giai đoạn B trong đề xuất):
+//! 1. Tag của kỹ năng chính (spell, lightning, projectile…) và lối phòng thủ sinh ra bảng
+//!    trọng số từ khoá; mỗi node được chấm điểm theo các dòng chỉ số của nó.
+//! 2. Cây passive mọc dần từ điểm xuất phát của class: mỗi bước chọn đường ngắn nhất tới
+//!    node có tỉ lệ (điểm thu được / số điểm passive phải bỏ ra) cao nhất. Thứ tự lấy node
+//!    chính là thứ tự leveling.
+//! 3. Support lấy từ danh sách GGG gợi ý cho kỹ năng đó (recommended_supports).
+//!
+//! Kết quả chỉ là gợi ý để người chơi xem hoặc gửi vào Build Planner; không tương tác với game.
+
+pub mod data;
+
+use data::{gems, graph, Gem, NodeKind};
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet, VecDeque};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Defence {
+    Armour,
+    Evasion,
+    EnergyShield,
+    ArmourEvasion,
+    ArmourEnergyShield,
+    EvasionEnergyShield,
+}
+
+impl Defence {
+    /// Lối phòng thủ hợp với thuộc tính gốc của class.
+    pub fn for_class(attrs: [u32; 3]) -> Defence {
+        let max = attrs.iter().copied().max().unwrap_or(0);
+        match (attrs[0] == max, attrs[1] == max, attrs[2] == max) {
+            (true, true, _) => Defence::ArmourEvasion,
+            (true, _, true) => Defence::ArmourEnergyShield,
+            (_, true, true) => Defence::EvasionEnergyShield,
+            (true, _, _) => Defence::Armour,
+            (_, true, _) => Defence::Evasion,
+            _ => Defence::EnergyShield,
+        }
+    }
+
+    fn keywords(self) -> &'static [&'static str] {
+        match self {
+            Defence::Armour => &["armour"],
+            Defence::Evasion => &["evasion"],
+            Defence::EnergyShield => &["energy shield"],
+            Defence::ArmourEvasion => &["armour", "evasion"],
+            Defence::ArmourEnergyShield => &["armour", "energy shield"],
+            Defence::EvasionEnergyShield => &["evasion", "energy shield"],
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Defence::Armour => "Armour",
+            Defence::Evasion => "Evasion",
+            Defence::EnergyShield => "Energy Shield",
+            Defence::ArmourEvasion => "Armour/Evasion",
+            Defence::ArmourEnergyShield => "Armour/Energy Shield",
+            Defence::EvasionEnergyShield => "Evasion/Energy Shield",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Request {
+    pub class: String,
+    pub ascendancy: String,
+    /// Id gem kỹ năng chính.
+    pub main_skill: String,
+    /// Level mục tiêu (quyết định số điểm passive).
+    pub level: u32,
+    #[serde(default)]
+    pub defence: Option<Defence>,
+}
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum GenError {
+    #[error("không có class {0}")]
+    Class(String),
+    #[error("không có ascendancy {0} cho class này")]
+    Ascendancy(String),
+    #[error("không có kỹ năng {0}")]
+    Skill(String),
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Alloc {
+    pub id: String,
+    pub name: String,
+    pub notable: bool,
+    pub stats: Vec<String>,
+    /// Level gợi ý lấy node này.
+    pub level: u32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct GemPick {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Generated {
+    pub class: String,
+    pub ascendancy_id: String,
+    pub ascendancy: String,
+    pub level: u32,
+    pub defence: Defence,
+    pub main_skill: GemPick,
+    pub supports: Vec<GemPick>,
+    pub passives: Vec<Alloc>,
+    pub ascendancy_nodes: Vec<Alloc>,
+    /// Từ khoá dùng để chấm điểm (để người dùng hiểu vì sao chọn node).
+    pub keywords: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ClassInfo {
+    pub name: String,
+    pub ascendancies: Vec<String>,
+    pub defence: Defence,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SkillInfo {
+    pub id: String,
+    pub name: String,
+    pub tags: Vec<String>,
+}
+
+/// Số điểm passive ước tính ở level `l`: (level - 1) cộng điểm thưởng quest (tối đa 24, đủ khi ~level 65).
+pub fn passive_points(level: u32) -> u32 {
+    let l = level.clamp(1, 100);
+    let quest = ((l.saturating_sub(1)) * 24 / 64).min(24);
+    l - 1 + quest
+}
+
+const ASCENDANCY_POINTS: usize = 8;
+
+/// Class và ascendancy có trong dữ liệu.
+pub fn classes() -> Vec<ClassInfo> {
+    graph()
+        .classes
+        .iter()
+        .map(|c| ClassInfo {
+            name: c.name.clone(),
+            ascendancies: c.ascendancies.iter().map(|a| a.name.clone()).collect(),
+            defence: Defence::for_class(c.attributes),
+        })
+        .collect()
+}
+
+/// Tag không phải kỹ năng gây sát thương chính.
+const NOT_MAIN: &[&str] = &[
+    "meta",
+    "persistent",
+    "buff",
+    "aura",
+    "warcry",
+    "trigger",
+    "herald",
+    "mark",
+    "curse",
+];
+
+/// Kỹ năng chính hợp với class (thuộc tính chính của gem trùng thuộc tính chính của class).
+pub fn skills_for(class: &str) -> Result<Vec<SkillInfo>, GenError> {
+    let c = graph()
+        .classes
+        .iter()
+        .find(|c| c.name == class)
+        .ok_or_else(|| GenError::Class(class.into()))?;
+    let cmax = c.attributes.iter().copied().max().unwrap_or(0);
+    let mut out: Vec<SkillInfo> = gems()
+        .list
+        .iter()
+        .filter(|g| !g.support && g.has_tag("grants_active_skill"))
+        .filter(|g| !NOT_MAIN.iter().any(|t| g.has_tag(t)))
+        .filter(|g| g.id.contains("/SkillGem") && !g.id.contains("Unique"))
+        .filter(|g| {
+            let gmax = g.attributes.iter().copied().max().unwrap_or(0);
+            gmax > 0 && (0..3).any(|i| g.attributes[i] == gmax && c.attributes[i] == cmax)
+        })
+        .map(|g| SkillInfo {
+            id: g.id.clone(),
+            name: g.name.clone(),
+            tags: g.tags.clone(),
+        })
+        .collect();
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    out.dedup_by(|a, b| a.name == b.name);
+    Ok(out)
+}
+
+/// Từ khoá theo tag của kỹ năng: (từ khoá trong dòng chỉ số, trọng số).
+fn tag_keywords(tag: &str) -> &'static [(&'static str, f32)] {
+    match tag {
+        "spell" => &[("spell damage", 3.0), ("cast speed", 3.0), ("spell", 1.5)],
+        "attack" => &[
+            ("attack damage", 2.0),
+            ("attack speed", 3.0),
+            ("accuracy", 1.0),
+        ],
+        "melee" => &[("melee", 2.5)],
+        "strike" => &[("strike", 1.5)],
+        "slam" => &[("slam", 2.0), ("stun", 1.0)],
+        "projectile" => &[("projectile", 2.0)],
+        "area" => &[("area", 1.5)],
+        "lightning" => &[
+            ("lightning", 3.0),
+            ("shock", 2.0),
+            ("elemental damage", 2.0),
+        ],
+        "cold" => &[
+            ("cold", 3.0),
+            ("freeze", 1.5),
+            ("chill", 1.0),
+            ("elemental damage", 2.0),
+        ],
+        "fire" => &[("fire", 3.0), ("ignite", 2.0), ("elemental damage", 2.0)],
+        "chaos" => &[("chaos", 3.0), ("poison", 1.5), ("wither", 1.5)],
+        "physical" => &[("physical", 2.5), ("bleed", 1.0)],
+        "minion" => &[("minion", 4.0), ("allies", 1.0)],
+        "duration" => &[("duration", 1.0)],
+        "grenade" => &[("grenade", 3.0)],
+        "totem" => &[("totem", 3.0)],
+        "chaining" => &[("chain", 1.5)],
+        "critical" => &[("critical", 2.0)],
+        _ => &[],
+    }
+}
+
+/// Từ khoá luôn có giá trị.
+const BASE: &[(&str, f32)] = &[
+    ("critical", 1.5),
+    ("maximum life", 2.0),
+    ("resistance", 1.0),
+    ("life recovery", 0.8),
+    ("stun threshold", 0.8),
+];
+
+/// Từ khoá phạt: dòng nào chứa chúng không có ích cho lối chơi đã chọn.
+fn avoid(main: &Gem) -> Vec<&'static str> {
+    let mut v = Vec::new();
+    if !main.has_tag("minion") {
+        v.extend(["minion", "companion"]);
+    }
+    if main.has_tag("spell") {
+        v.extend([
+            "attack",
+            "melee",
+            "bow",
+            "crossbow",
+            "quarterstaff",
+            "mace",
+            "sword",
+            "axe",
+            "spear",
+            "flail",
+            "dual wield",
+            "shield",
+        ]);
+    } else if main.has_tag("attack") {
+        v.extend(["spell", "cast speed"]);
+    }
+    if !main.has_tag("totem") {
+        v.push("totem");
+    }
+    v
+}
+
+/// Dòng chỉ số gắn với một loại vũ khí cụ thể: không cộng điểm cho build đánh thường,
+/// vì trình tạo chưa biết người chơi dùng vũ khí gì (tránh lấy cả node 1 tay lẫn 2 tay).
+const WEAPON_SPECIFIC: &[&str] = &[
+    "one handed",
+    "two handed",
+    "dual wield",
+    "bow",
+    "crossbow",
+    "quarterstaff",
+    "mace",
+    "sword",
+    "axe",
+    "spear",
+    "flail",
+    "dagger",
+    "claw",
+    "wand",
+    "staff",
+    "sceptre",
+    "shield",
+    "unarmed",
+];
+
+struct Scorer {
+    weights: Vec<(String, f32)>,
+    avoid: Vec<&'static str>,
+}
+
+impl Scorer {
+    fn new(main: &Gem, defence: Defence) -> Scorer {
+        let mut w: HashMap<String, f32> = HashMap::new();
+        let mut put = |k: &str, v: f32| {
+            let e = w.entry(k.to_string()).or_insert(0.0);
+            *e = e.max(v);
+        };
+        for (k, v) in BASE {
+            put(k, *v);
+        }
+        for t in &main.tags {
+            for (k, v) in tag_keywords(t) {
+                put(k, *v);
+            }
+        }
+        for k in defence.keywords() {
+            put(k, 2.0);
+        }
+        if defence.keywords().contains(&"energy shield") {
+            put("mana", 1.0);
+        }
+        let mut weights: Vec<(String, f32)> = w.into_iter().collect();
+        weights.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+        Scorer {
+            weights,
+            avoid: avoid(main),
+        }
+    }
+
+    fn score(&self, n: &data::Node) -> f32 {
+        let mut s = 0.0;
+        for line in &n.stats {
+            let l = line.to_lowercase();
+            if self.avoid.iter().any(|a| l.contains(a)) {
+                s -= 1.0;
+                continue;
+            }
+            if WEAPON_SPECIFIC.iter().any(|a| l.contains(a)) {
+                continue;
+            }
+            s += self
+                .weights
+                .iter()
+                .filter(|(k, _)| l.contains(k.as_str()))
+                .map(|(_, w)| *w)
+                .fold(0.0, f32::max);
+        }
+        match n.kind {
+            NodeKind::Attribute => s.max(0.5),
+            NodeKind::Notable => s * 1.3,
+            _ => s,
+        }
+    }
+}
+
+/// Mọc cây từ `alloc` trong giới hạn `budget` điểm, chỉ qua node `allowed`.
+/// Trả về thứ tự node được lấy.
+fn grow(
+    alloc: &mut HashSet<usize>,
+    budget: usize,
+    score: &[f32],
+    allowed: impl Fn(usize) -> bool,
+    take_zero: bool,
+) -> Vec<usize> {
+    let g = graph();
+    let mut order = Vec::new();
+    let mut left = budget;
+    while left > 0 {
+        // BFS nhiều nguồn từ cây hiện tại; gain = tổng điểm dọc đường.
+        let mut dist: HashMap<usize, usize> = alloc.iter().map(|&a| (a, 0)).collect();
+        let mut gain: HashMap<usize, f32> = alloc.iter().map(|&a| (a, 0.0)).collect();
+        let mut parent: HashMap<usize, usize> = HashMap::new();
+        let mut q: VecDeque<usize> = {
+            let mut v: Vec<usize> = alloc.iter().copied().collect();
+            v.sort_unstable();
+            v.into()
+        };
+        while let Some(u) = q.pop_front() {
+            for &w in &g.adj[u] {
+                if dist.contains_key(&w) || !allowed(w) {
+                    continue;
+                }
+                let s = score[w];
+                dist.insert(w, dist[&u] + 1);
+                gain.insert(w, gain[&u] + if s >= 0.0 { s } else { s * 2.0 });
+                parent.insert(w, u);
+                q.push_back(w);
+            }
+        }
+        let mut best: Option<(f32, usize)> = None;
+        let mut cands: Vec<(&usize, &usize)> = dist.iter().collect();
+        cands.sort_unstable();
+        for (&w, &d) in cands {
+            if d == 0 || d > left {
+                continue;
+            }
+            let r = gain[&w] / d as f32;
+            if best.is_none_or(|(br, _)| r > br) {
+                best = Some((r, w));
+            }
+        }
+        let Some((r, mut w)) = best else { break };
+        if r < 0.0 || (r == 0.0 && !take_zero) {
+            break;
+        }
+        let mut path = Vec::new();
+        while !alloc.contains(&w) {
+            path.push(w);
+            w = parent[&w];
+        }
+        for p in path.into_iter().rev() {
+            alloc.insert(p);
+            order.push(p);
+        }
+        left = budget - order.len();
+    }
+    order
+}
+
+fn pick(g: &Gem) -> GemPick {
+    GemPick {
+        id: g.id.clone(),
+        name: g.name.clone(),
+    }
+}
+
+/// Bỏ hậu tố bậc ("Two", "Three") để mỗi họ support chỉ lấy một bậc.
+fn family(id: &str) -> &str {
+    id.trim_end_matches("Three").trim_end_matches("Two")
+}
+
+fn rank(id: &str) -> u8 {
+    if id.ends_with("Three") {
+        3
+    } else if id.ends_with("Two") {
+        2
+    } else {
+        1
+    }
+}
+
+/// Tối đa 5 support: theo thứ tự GGG gợi ý, mỗi họ lấy bậc cao nhất có trong danh sách.
+fn supports(main: &Gem) -> Vec<GemPick> {
+    let all = gems();
+    let mut best: Vec<(&str, &Gem)> = Vec::new();
+    for id in &main.recommended {
+        let Some(s) = all.get(id) else { continue };
+        if !s.support || s.lineage {
+            continue;
+        }
+        let fam = family(&s.id);
+        match best.iter_mut().find(|(f, _)| *f == fam) {
+            Some(slot) if rank(&s.id) > rank(&slot.1.id) => slot.1 = s,
+            Some(_) => {}
+            None => best.push((fam, s)),
+        }
+    }
+    best.into_iter().take(5).map(|(_, g)| pick(g)).collect()
+}
+
+fn alloc_list(order: &[usize], level_of: impl Fn(usize) -> u32) -> Vec<Alloc> {
+    let g = graph();
+    order
+        .iter()
+        .enumerate()
+        .map(|(k, &i)| {
+            let n = &g.nodes[i];
+            Alloc {
+                id: n.id.clone(),
+                name: n.name.clone(),
+                notable: matches!(n.kind, NodeKind::Notable | NodeKind::Keystone),
+                stats: n.stats.clone(),
+                level: level_of(k),
+            }
+        })
+        .collect()
+}
+
+pub fn generate(req: &Request) -> Result<Generated, GenError> {
+    let g = graph();
+    let class = g
+        .classes
+        .iter()
+        .find(|c| c.name == req.class)
+        .ok_or_else(|| GenError::Class(req.class.clone()))?;
+    let asc = class
+        .ascendancies
+        .iter()
+        .find(|a| a.name == req.ascendancy || a.id == req.ascendancy)
+        .ok_or_else(|| GenError::Ascendancy(req.ascendancy.clone()))?;
+    let main = gems()
+        .get(&req.main_skill)
+        .filter(|m| !m.support)
+        .ok_or_else(|| GenError::Skill(req.main_skill.clone()))?;
+    let defence = req.defence.unwrap_or(Defence::for_class(class.attributes));
+    let scorer = Scorer::new(main, defence);
+    let score: Vec<f32> = g
+        .nodes
+        .iter()
+        .map(|n| match n.kind {
+            // Keystone đổi lối chơi rất mạnh, jewel cần đồ: không tự chọn.
+            NodeKind::Keystone | NodeKind::Jewel | NodeKind::ClassStart | NodeKind::AscStart => 0.0,
+            _ => scorer.score(n),
+        })
+        .collect();
+
+    let level = req.level.clamp(2, 100);
+    let budget = passive_points(level) as usize;
+    let start = g.index[&class.start];
+    let mut alloc = HashSet::from([start]);
+    let main_order = grow(
+        &mut alloc,
+        budget,
+        &score,
+        |i| {
+            let n = &g.nodes[i];
+            n.asc.is_none()
+                && !matches!(
+                    n.kind,
+                    NodeKind::ClassStart | NodeKind::Keystone | NodeKind::Jewel
+                )
+        },
+        true,
+    );
+    // Điểm thứ k (0-based) có ở khoảng level (k+1) * level / budget.
+    let n_main = main_order.len().max(1);
+    let passives = alloc_list(&main_order, |k| {
+        (((k + 1) * level as usize).div_ceil(n_main) as u32).clamp(2, level)
+    });
+
+    let astart = g.index[&asc.start];
+    let mut aalloc = HashSet::from([astart]);
+    let asc_order = grow(
+        &mut aalloc,
+        ASCENDANCY_POINTS,
+        &score
+            .iter()
+            .enumerate()
+            .map(|(i, s)| match g.nodes[i].kind {
+                NodeKind::Notable => s.max(1.0) + 2.0,
+                _ => *s,
+            })
+            .collect::<Vec<_>>(),
+        |i| g.nodes[i].asc.as_deref() == Some(asc.id.as_str()),
+        true,
+    );
+    // Trial ascendancy trong PoE2: 2 điểm mỗi lần, khoảng level 30 / 45 / 60 / 75.
+    let ascendancy_nodes = alloc_list(&asc_order, |k| [30, 45, 60, 75][(k / 2).min(3)]);
+
+    Ok(Generated {
+        class: class.name.clone(),
+        ascendancy_id: asc.id.clone(),
+        ascendancy: asc.name.clone(),
+        level,
+        defence,
+        main_skill: pick(main),
+        supports: supports(main),
+        passives,
+        ascendancy_nodes,
+        keywords: scorer
+            .weights
+            .iter()
+            .filter(|(_, w)| *w >= 2.0)
+            .map(|(k, _)| k.clone())
+            .collect(),
+    })
+}
+
+/// Chuyển build đã tạo thành file Build Planner (PoE2).
+pub fn to_planner(b: &Generated, name: &str) -> runeglass_pob::planner::PlannerBuild {
+    use runeglass_pob::planner::{InventorySlot, Passive, PlannerBuild, Skill, Support};
+    let passive = |a: &Alloc| Passive::Full {
+        id: a.id.clone(),
+        weapon_set: 0,
+        additional_text: None,
+        level_interval: Some([a.level, 100]),
+    };
+    let mut passives: Vec<Passive> = b.passives.iter().map(passive).collect();
+    passives.extend(b.ascendancy_nodes.iter().map(passive));
+    let def = b.defence.label();
+    let slot = |id: &'static str, text: String| InventorySlot {
+        inventory_id: id,
+        slot_x: 0,
+        unique_name: None,
+        additional_text: text,
+    };
+    let dmg = b
+        .keywords
+        .iter()
+        .take(3)
+        .cloned()
+        .collect::<Vec<_>>()
+        .join(", ");
+    PlannerBuild {
+        name: name.to_string(),
+        author: "Runeglass".into(),
+        description: format!(
+            "{} {} · {} · Level {}\nTạo tự động bởi Runeglass (gợi ý, nên kiểm tra lại trong Path of Building).",
+            b.ascendancy, b.main_skill.name, def, b.level
+        ),
+        ascendancy: Some(b.ascendancy_id.clone()),
+        passives,
+        skills: vec![Skill {
+            id: b.main_skill.id.clone(),
+            additional_text: Some("Main skill".into()),
+            support_skills: b
+                .supports
+                .iter()
+                .map(|s| Support::Id(s.id.clone()))
+                .collect(),
+        }],
+        inventory_slots: vec![
+            slot("Weapon1", format!("Weapon for {}: {dmg}", b.main_skill.name)),
+            slot("Helm1", format!("{def}, Life, Resistances")),
+            slot("BodyArmour1", format!("{def}, Life, Resistances")),
+            slot("Gloves1", format!("{def}, Life, Resistances")),
+            slot("Boots1", format!("Movement Speed, {def}, Life, Resistances")),
+            slot("Belt1", "Life, Resistances".into()),
+            slot("Amulet1", format!("Life, {dmg}")),
+            slot("Ring1", "Life, Resistances".into()),
+            slot("Ring2", "Life, Resistances".into()),
+        ],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn data_loads() {
+        assert!(graph().nodes.len() > 4000);
+        assert!(graph().classes.iter().any(|c| c.name == "Sorceress"));
+        assert!(gems().get("Metadata/Items/Gems/SkillGemSpark").is_some());
+    }
+
+    #[test]
+    fn points() {
+        assert_eq!(passive_points(1), 0);
+        assert_eq!(passive_points(65), 64 + 24);
+        assert_eq!(passive_points(100), 99 + 24);
+    }
+
+    #[test]
+    fn spark_stormweaver() {
+        let b = generate(&Request {
+            class: "Sorceress".into(),
+            ascendancy: "Stormweaver".into(),
+            main_skill: "Metadata/Items/Gems/SkillGemSpark".into(),
+            level: 90,
+            defence: None,
+        })
+        .unwrap();
+        assert_eq!(b.defence, Defence::EnergyShield);
+        assert_eq!(b.ascendancy_id, "Sorceress1");
+        assert!(b.passives.len() <= passive_points(90) as usize);
+        assert!(b.passives.len() > 90);
+        // Cây phải liền mạch: mỗi node mới kề một node đã lấy trước đó (hoặc điểm xuất phát).
+        let g = graph();
+        let sorc = g.classes.iter().find(|c| c.name == "Sorceress").unwrap();
+        let mut have: HashSet<u32> = HashSet::from([sorc.start]);
+        let by_id: HashMap<&str, &data::Node> =
+            g.nodes.iter().map(|n| (n.id.as_str(), n)).collect();
+        for a in &b.passives {
+            let n = by_id[a.id.as_str()];
+            assert!(
+                n.adj.iter().any(|h| have.contains(h)),
+                "{} không nối với cây",
+                n.name
+            );
+            have.insert(n.h);
+        }
+        // Spell lightning: nhiều notable nói về spell/lightning/energy shield, không có notable attack.
+        let notables: Vec<&Alloc> = b.passives.iter().filter(|a| a.notable).collect();
+        let relevant = notables
+            .iter()
+            .filter(|a| {
+                let t = a.stats.join(" ").to_lowercase();
+                [
+                    "spell",
+                    "lightning",
+                    "energy shield",
+                    "cast speed",
+                    "critical",
+                ]
+                .iter()
+                .any(|k| t.contains(k))
+            })
+            .count();
+        assert!(
+            relevant * 3 >= notables.len() * 2,
+            "{relevant}/{}",
+            notables.len()
+        );
+        // Level tăng dần, không vượt level mục tiêu.
+        assert!(b.passives.windows(2).all(|w| w[0].level <= w[1].level));
+        assert!(b.passives.iter().all(|a| a.level <= 90));
+        assert_eq!(b.ascendancy_nodes.len(), ASCENDANCY_POINTS);
+        assert!(!b.supports.is_empty() && b.supports.len() <= 5);
+        let fams: HashSet<&str> = b.supports.iter().map(|s| family(&s.id)).collect();
+        assert_eq!(fams.len(), b.supports.len());
+
+        let p = to_planner(&b, "Spark");
+        let json = serde_json::to_value(&p).unwrap();
+        assert_eq!(json["ascendancy"], "Sorceress1");
+        assert_eq!(json["skills"][0]["id"], "Metadata/Items/Gems/SkillGemSpark");
+        assert_eq!(json["passives"][0]["level_interval"][1], 100);
+    }
+
+    #[test]
+    fn skills_match_class_attributes() {
+        let s = skills_for("Sorceress").unwrap();
+        assert!(s.iter().any(|x| x.name == "Spark"));
+        assert!(!s.iter().any(|x| x.name == "Boneshatter"));
+        let w = skills_for("Warrior").unwrap();
+        assert!(w.iter().any(|x| x.name == "Boneshatter"));
+        assert!(skills_for("Nope").is_err());
+    }
+
+    #[test]
+    fn every_class_generates() {
+        for c in classes() {
+            let skill = skills_for(&c.name).unwrap();
+            let first = skill.first().expect("class không có kỹ năng");
+            for a in &c.ascendancies {
+                let b = generate(&Request {
+                    class: c.name.clone(),
+                    ascendancy: a.clone(),
+                    main_skill: first.id.clone(),
+                    level: 80,
+                    defence: None,
+                })
+                .unwrap();
+                assert!(b.passives.len() > 60, "{} {}", c.name, a);
+            }
+        }
+    }
+}

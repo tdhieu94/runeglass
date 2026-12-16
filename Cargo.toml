@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/parser", "crates/trade", "crates/gamewin", "crates/pob", "apps/desktop/src-tauri"]
+members = ["crates/parser", "crates/trade", "crates/gamewin", "crates/pob", "crates/buildgen", "apps/desktop/src-tauri"]
 
 [workspace.package]
 version = "1.1.0"
