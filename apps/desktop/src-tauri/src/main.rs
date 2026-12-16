@@ -586,6 +586,12 @@ fn buildgen_skills(
     runeglass_buildgen::skills_for(&class, stage).map_err(|e| e.to_string())
 }
 
+/// Ảnh gem theo id game (cho build import từ PoB); ảnh trên máy chủ poe2db.
+#[tauri::command]
+fn gem_icons(ids: Vec<String>) -> HashMap<String, String> {
+    runeglass_buildgen::gem_icons(&ids)
+}
+
 /// Tạo build tự động; chỉ tính toán trên máy, không gọi mạng.
 #[tauri::command]
 fn buildgen_generate(
@@ -852,6 +858,7 @@ fn main() {
             buildgen_pob_code,
             planner_export,
             buildgen_classes,
+            gem_icons,
             buildgen_skills,
             buildgen_generate,
             buildgen_export,

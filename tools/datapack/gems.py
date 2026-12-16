@@ -46,6 +46,10 @@ def main() -> None:
         tier = v.get("crafting_level") or 0
         if tier:
             entry["tier"] = tier
+        # Đường dẫn ảnh trong game (bỏ thư mục 4k và đuôi .dds), app ghép với máy chủ ảnh của poe2db.
+        dds = v.get("icon_dds_file") or ""
+        if dds.startswith("Art/"):
+            entry["icon"] = dds.replace("/4k/", "/").rsplit(".", 1)[0]
         if v.get("support_text"):
             entry["text"] = plain(v["support_text"])
         rec = [s for s in v.get("recommended_supports") or [] if s in released]

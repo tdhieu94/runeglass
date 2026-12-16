@@ -102,6 +102,13 @@ async function importPob() {
   }
 }
 
+// Ảnh gem của build đã import (ảnh trên máy chủ poe2db).
+const pobIcons = ref<Record<string, string>>({});
+watch(pobBuild, async (b) => {
+  const ids = [...new Set((b?.skills ?? []).flatMap((g) => g.gems.map((x) => x.game_id).filter((x): x is string => !!x)))];
+  pobIcons.value = ids.length ? ((await invoke<Record<string, string>>("gem_icons", { ids }).catch(() => ({}))) ?? {}) : {};
+}, { immediate: true });
+
 // Build Planner (PoE2): "" = mọi cây, còn lại là vị trí cây.
 const bpName = ref("");
 const bpSpec = ref<string>("");
@@ -964,7 +971,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
             <li v-for="(g, i) in pobBuild.skills" :key="i" :class="{ quiet: !g.enabled }">
               <div class="small quiet">{{ g.label ?? g.slot ?? `#${i + 1}` }}</div>
               <span v-for="(gem, j) in g.gems" :key="j" :class="['gem', gem.support ? 'support' : 'active', gem.enabled ? '' : 'off']">
-                {{ gem.name }} <span class="quiet small">{{ gem.level }}/{{ gem.quality }}</span>
+                <img v-if="gem.game_id && pobIcons[gem.game_id]" :src="pobIcons[gem.game_id]" class="gem-icon" alt="" />{{ gem.name }} <span class="quiet small">{{ gem.level }}/{{ gem.quality }}</span>
               </span>
             </li>
           </ul>
@@ -1013,7 +1020,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
           <h3>{{ t.suggestTitle }}</h3>
           <ol class="small">
             <li v-for="sg in genSuggest" :key="sg.skill.id">
-              <strong>{{ sg.skill.name }}</strong> · {{ t.stDps }} {{ fmtN(sg.stats.dps) }} · {{ t.stEhp }} {{ fmtN(sg.stats.ehp) }}
+              <img v-if="sg.skill.icon" :src="sg.skill.icon" class="gem-icon" alt="" /><strong>{{ sg.skill.name }}</strong> · {{ t.stDps }} {{ fmtN(sg.stats.dps) }} · {{ t.stEhp }} {{ fmtN(sg.stats.ehp) }}
               <button @click="useSuggestion(sg)">{{ t.suggestUse }}</button>
             </li>
           </ol>
@@ -1065,12 +1072,14 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
           <p class="quiet small">{{ t.gdHint }}</p>
           <div class="skill-group">
             <div class="skill-main">
-              <span class="gem active">◆ {{ genResult.main_skill.name }}</span>
+              <img v-if="genResult.main_skill.icon" :src="genResult.main_skill.icon" class="gem-icon big" alt="" />
+              <span class="gem active">{{ genResult.main_skill.name }}</span>
               <span class="quiet small"> · {{ t.gdMain }} · {{ t.gdGemLevel(gemLevel(genResult.level)) }}<template v-if="genResult.main_skill.unlock"> · {{ t.genUnlock(genResult.main_skill.unlock) }}</template></span>
             </div>
             <ol class="skill-supports">
               <li v-for="s in genResult.supports" :key="s.id">
-                <span class="gem support">◇ {{ s.name }}</span>
+                <img v-if="s.icon" :src="s.icon" class="gem-icon" alt="" />
+                <span class="gem support">{{ s.name }}</span>
                 <span v-if="s.unlock" class="quiet small"> · {{ t.genUnlock(s.unlock) }}</span>
                 <div v-if="s.text" class="quiet small">{{ s.text }}</div>
               </li>
@@ -1175,6 +1184,8 @@ ul { max-height: 320px; overflow-y: auto; }
 .stats dt { color: var(--quiet); }
 .stats dd { margin: 0; }
 .gem { display: inline-block; margin: 2px 8px 2px 0; }
+.gem-icon { width: 24px; height: 24px; object-fit: contain; vertical-align: -7px; margin-right: 6px; }
+.gem-icon.big { width: 36px; height: 36px; vertical-align: -12px; }
 .skill-group { border-left: 3px solid var(--accent); padding: 4px 0 4px 10px; margin: 6px 0; }
 .skill-supports { margin: 4px 0 0; padding-left: 22px; }
 .skill-supports li { margin: 4px 0; }

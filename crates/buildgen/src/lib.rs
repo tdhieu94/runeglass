@@ -109,6 +109,9 @@ pub struct GemPick {
     /// Level nhân vật sớm nhất có gem (ước lượng).
     #[serde(default)]
     pub unlock: u32,
+    /// Ảnh gem (máy chủ ảnh poe2db).
+    #[serde(default)]
+    pub icon: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -176,6 +179,7 @@ pub struct SkillInfo {
     pub unlock: u32,
     /// Thuộc tính chính của gem trùng thuộc tính chính của class.
     pub fits_class: bool,
+    pub icon: String,
 }
 
 /// Giai đoạn chơi: quyết định level mục tiêu, kỹ năng/support dùng được và mục tiêu tối ưu.
@@ -274,6 +278,7 @@ pub fn skills_for(class: &str, stage: Option<Stage>) -> Result<Vec<SkillInfo>, G
                 name: g.name.clone(),
                 tags: g.tags.clone(),
                 unlock: g.unlock_level(),
+                icon: g.icon_url(),
                 fits_class: gmax > 0
                     && (0..3).any(|i| g.attributes[i] == gmax && c.attributes[i] == cmax),
             }
@@ -518,6 +523,7 @@ fn pick(g: &Gem) -> GemPick {
         name: g.name.clone(),
         text: g.text.clone(),
         unlock: g.unlock_level(),
+        icon: g.icon_url(),
     }
 }
 
@@ -689,6 +695,16 @@ pub fn support_pool(level: u32) -> Vec<String> {
     ids
 }
 
+/// Ảnh của các gem theo id game (gem không có ảnh thì bỏ qua).
+pub fn gem_icons(ids: &[String]) -> HashMap<String, String> {
+    ids.iter()
+        .filter_map(|id| {
+            let url = gems().get(id)?.icon_url();
+            (!url.is_empty()).then(|| (id.clone(), url))
+        })
+        .collect()
+}
+
 /// Thứ tự cộng điểm liền mạch từ `start` qua các node đã chọn; ưu tiên `prio` nhỏ trước.
 fn connected_order(
     start: usize,
@@ -767,6 +783,7 @@ pub fn apply_optimized(base: &Generated, nodes: &[u32], gem_ids: &[String]) -> G
                     .to_string(),
                 text: String::new(),
                 unlock: 0,
+                icon: String::new(),
             },
         })
         .collect();
@@ -844,6 +861,12 @@ mod tests {
         assert!(graph().nodes.len() > 4000);
         assert!(graph().classes.iter().any(|c| c.name == "Sorceress"));
         assert!(gems().get("Metadata/Items/Gems/SkillGemSpark").is_some());
+        let icons = gem_icons(&["Metadata/Items/Gems/SkillGemSpark".into(), "nope".into()]);
+        assert_eq!(
+            icons["Metadata/Items/Gems/SkillGemSpark"],
+            "https://cdn.poe2db.tw/image/Art/2DArt/SkillIcons/SorceressSpark.webp"
+        );
+        assert_eq!(icons.len(), 1);
     }
 
     #[test]
