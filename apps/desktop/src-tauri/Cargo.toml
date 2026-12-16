@@ -12,6 +12,7 @@ tauri-build = { version = "2.8", features = [] }
 runeglass-parser = { path = "../../../crates/parser" }
 runeglass-trade = { path = "../../../crates/trade" }
 runeglass-gamewin = { path = "../../../crates/gamewin" }
+runeglass-pob = { path = "../../../crates/pob" }
 serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2.13", features = [] }

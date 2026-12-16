@@ -1,0 +1,13 @@
+[package]
+name = "runeglass-pob"
+description = "Decode Path of Building share codes into a build summary"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+base64 = "0.23"
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+roxmltree = "0.21"

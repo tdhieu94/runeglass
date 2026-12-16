@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+	<Build level="88" className="Sorceress" ascendClassName="Stormweaver" mainSocketGroup="1"/>
+	<Skills activeSkillSet="1">
+		<SkillSet id="1">
+			<Skill enabled="true" mainActiveSkill="1">
+				<Gem nameSpec="Spark" skillId="SparkPlayer" gemId="Metadata/Items/Gems/SkillGemSpark" level="19" quality="20" enabled="true"/>
+				<Gem nameSpec="Lightning Infusion" skillId="SupportLightningInfusionPlayer" gemId="Metadata/Items/Gem/SupportGemLightningInfusion" level="1" quality="0" enabled="true"/>
+			</Skill>
+		</SkillSet>
+	</Skills>
+	<Items activeItemSet="1">
+		<Item id="1">Rarity: UNIQUE
+Ingenuity
+Utility Belt
+</Item>
+		<ItemSet id="1">
+			<Slot name="Belt" itemId="1"/>
+		</ItemSet>
+	</Items>
+</PathOfBuilding2>
