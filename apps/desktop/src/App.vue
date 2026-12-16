@@ -132,6 +132,7 @@ function pickRateGame(g: Game) {
   rateGame.value = g;
   rates.value = null;
   loadRates();
+  loadFilters();
 }
 
 const rx = ref({ avoid: "", want: "", min_quantity: null as number | null, min_rarity: null as number | null, min_pack_size: null as number | null });
@@ -153,6 +154,41 @@ async function buildRegex() {
 function rxFromDanger(g: Game) {
   rx.value.avoid = settings.value[dangerKey(g)].join("\n");
   buildRegex();
+}
+
+const lfGame = ref<Game>("poe2");
+const lfFiles = ref<string[]>([]);
+const lfDir = ref("");
+const lf = ref({ source: "", min: 0.1, high: 1 });
+const lfBusy = ref(false);
+const lfResult = ref<string | null>(null);
+const lfError = ref<string | null>(null);
+const lfUnit = computed(() => (lfGame.value === "poe1" ? "chaos" : "divine"));
+
+async function loadFilters(g: Game = lfGame.value) {
+  lfGame.value = g;
+  lfResult.value = null;
+  lfError.value = null;
+  if (lf.value.min === 0.1 || lf.value.min === 20) {
+    lf.value.min = g === "poe1" ? 20 : 0.1;
+    lf.value.high = g === "poe1" ? 150 : 1;
+  }
+  lfDir.value = (await step("filter_dir", () => invoke<string>("filter_dir", { game: g }))) ?? "";
+  lfFiles.value = (await step("filter_list", () => invoke<string[]>("filter_list", { game: g }))) ?? [];
+  if (!lfFiles.value.includes(lf.value.source)) lf.value.source = lfFiles.value[0] ?? "";
+}
+
+async function buildFilter() {
+  lfBusy.value = true;
+  lfError.value = null;
+  lfResult.value = null;
+  try {
+    lfResult.value = await invoke<string>("filter_build", { game: lfGame.value, source: lf.value.source, min: lf.value.min, high: lf.value.high });
+  } catch (e) {
+    lfError.value = String(e);
+  } finally {
+    lfBusy.value = false;
+  }
 }
 
 const converted = computed(() => {
@@ -496,6 +532,33 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
             {{ t.regexLen(rxText.length) }}<template v-if="rxText.length > 50"> · {{ t.regexTooLong }}</template>
           </p>
         </template>
+      </section>
+      <section v-show="tab === 'prices'" class="card wide">
+        <div class="row">
+          <h3>{{ t.lf }}</h3>
+          <span class="tabs">
+            <button v-for="g in (['poe2', 'poe1'] as Game[])" :key="g" :class="{ primary: lfGame === g }" @click="loadFilters(g)">
+              {{ gameLabel(g) }}
+            </button>
+            <button @click="loadFilters()">{{ t.watchRefresh }}</button>
+          </span>
+        </div>
+        <p class="quiet small">{{ t.lfHint }}</p>
+        <p v-if="!settings.price_api_url.trim()" class="quiet">{{ t.ratesNoBackend }}</p>
+        <p v-else-if="!lfFiles.length" class="quiet small">{{ t.lfNone }} {{ lfDir }}</p>
+        <div v-else class="nums">
+          <label>
+            {{ t.lfSource }}
+            <select v-model="lf.source">
+              <option v-for="f in lfFiles" :key="f" :value="f">{{ f }}</option>
+            </select>
+          </label>
+          <label>{{ t.lfMin(lfUnit) }} <input v-model.number="lf.min" type="number" min="0" step="any" /></label>
+          <label>{{ t.lfHigh(lfUnit) }} <input v-model.number="lf.high" type="number" min="0" step="any" /></label>
+          <button class="primary" :disabled="lfBusy || !lf.source" @click="buildFilter">{{ lfBusy ? t.lfBuilding : t.lfBuild }}</button>
+        </div>
+        <p v-if="lfResult" class="small up">✓ {{ t.lfDone(lfResult) }}</p>
+        <p v-if="lfError" class="error small">{{ lfError }}</p>
       </section>
       <section v-show="tab === 'prices'" class="card wide">
         <div class="row">
