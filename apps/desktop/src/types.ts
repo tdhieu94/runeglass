@@ -172,3 +172,9 @@ export interface PobBuild {
   skills: PobSkillGroup[];
   items: PobItem[];
 }
+
+export interface PerfStats {
+  memory_mb: number;
+  cpu_pct: number | null;
+  processes: number;
+}

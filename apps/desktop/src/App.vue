@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { setLang, t } from "./i18n";
-import type { Game, HistoryEntry, League, PobBuild, RateBoard, Settings, UpdateInfo, WatchView, Whisper } from "./types";
+import type { Game, HistoryEntry, League, PerfStats, PobBuild, RateBoard, Settings, UpdateInfo, WatchView, Whisper } from "./types";
 
 const game = ref<Game | null>(null);
 const history = ref<HistoryEntry[]>([]);
@@ -75,6 +75,14 @@ const tabs: { id: Tab; label: () => string }[] = [
   { id: "prices", label: () => t.tabPrices },
   { id: "build", label: () => t.tabBuild },
 ];
+const perfStats = ref<PerfStats | null>(null);
+let perfTimer: number | undefined;
+// Chỉ đo khi tab Tổng quan đang mở và cửa sổ đang hiện, để không tốn CPU khi không cần.
+async function samplePerf() {
+  if (tab.value !== "overview" || document.visibilityState !== "visible") return;
+  perfStats.value = (await invoke<PerfStats | null>("perf_stats").catch(() => null)) ?? perfStats.value;
+}
+const fmtCpu = (p: number | null) => (p === null ? "…" : `${p.toFixed(1)}%`);
 const pobInput = ref("");
 const pobBuild = ref<PobBuild | null>(null);
 const pobBusy = ref(false);
@@ -133,6 +141,8 @@ function pickRateGame(g: Game) {
   rates.value = null;
   loadRates();
   loadFilters();
+  samplePerf();
+  perfTimer = window.setInterval(samplePerf, 5000);
 }
 
 const rx = ref({ avoid: "", want: "", min_quantity: null as number | null, min_rarity: null as number | null, min_pack_size: null as number | null });
@@ -312,6 +322,7 @@ onMounted(async () => {
 onUnmounted(() => {
   unlisten.forEach((u) => u());
   window.clearInterval(watchTimer);
+  window.clearInterval(perfTimer);
 });
 
 async function saveSettings() {
@@ -619,6 +630,11 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
           </ul>
         </section>
       </template>
+      <section v-show="tab === 'overview'" class="card">
+        <h3>{{ t.perf }}</h3>
+        <p v-if="perfStats">{{ t.perfLine(perfStats.memory_mb.toFixed(0), fmtCpu(perfStats.cpu_pct), perfStats.processes) }}</p>
+        <p class="quiet small">{{ t.perfHint }}</p>
+      </section>
       <section v-show="tab === 'overview'" class="card wide">
         <h3>{{ t.history }}</h3>
         <p v-if="!history.length" class="quiet">{{ t.emptyHistory }}</p>
