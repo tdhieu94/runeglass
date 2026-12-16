@@ -2922,7 +2922,7 @@ dependencies = [
 
 [[package]]
 name = "runeglass"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "log",
  "reqwest",
@@ -2948,7 +2948,7 @@ dependencies = [
 
 [[package]]
 name = "runeglass-buildgen"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "runeglass-pob",
  "serde",
@@ -2958,7 +2958,7 @@ dependencies = [
 
 [[package]]
 name = "runeglass-gamewin"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "runeglass-parser",
  "thiserror 2.0.21",
@@ -2967,7 +2967,7 @@ dependencies = [
 
 [[package]]
 name = "runeglass-parser"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2976,7 +2976,7 @@ dependencies = [
 
 [[package]]
 name = "runeglass-pob"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "base64 0.23.1",
  "flate2",
@@ -2988,7 +2988,7 @@ dependencies = [
 
 [[package]]
 name = "runeglass-pobengine"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "futures-util",
  "libloading 0.8.9",
@@ -3003,7 +3003,7 @@ dependencies = [
 
 [[package]]
 name = "runeglass-trade"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "runeglass-parser",
  "serde",
