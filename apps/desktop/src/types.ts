@@ -171,6 +171,15 @@ export interface PobBuild {
   main_skill: string | null;
   skills: PobSkillGroup[];
   items: PobItem[];
+  specs?: { title: string | null }[];
+  active_spec?: number;
+}
+
+export interface PlannerResult {
+  dir: string;
+  files: string[];
+  missing_nodes: number;
+  missing_gems: number;
 }
 
 export interface PerfStats {

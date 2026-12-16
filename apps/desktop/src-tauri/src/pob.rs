@@ -33,3 +33,73 @@ pub async fn import(state: &AppState, input: &str) -> Result<Build, String> {
     *state.build.lock().unwrap() = Some(build.clone());
     Ok(build)
 }
+
+/// Kết quả ghi file Build Planner.
+#[derive(Debug, serde::Serialize)]
+pub struct PlannerResult {
+    pub dir: String,
+    pub files: Vec<String>,
+    pub missing_nodes: usize,
+    pub missing_gems: usize,
+}
+
+/// Ghi build đang import thành file `.build` trong `Documents\My Games\Path of Exile 2\BuildPlanner`,
+/// thư mục mà Build Planner chính thức của PoE2 đọc. Chỉ ghi file; game chỉ hiển thị,
+/// người chơi tự cộng điểm và gắn gem.
+/// `spec`: vị trí cây passive; `None` = xuất mọi cây, mỗi cây một file.
+pub fn planner_export(
+    app: &tauri::AppHandle,
+    state: &AppState,
+    name: &str,
+    spec: Option<usize>,
+) -> Result<PlannerResult, String> {
+    use runeglass_pob::planner;
+    let build = state
+        .build
+        .lock()
+        .unwrap()
+        .clone()
+        .ok_or("chưa import build")?;
+    if build.game != runeglass_pob::PobGame::Poe2 {
+        return Err(planner::PlannerError::NotPoe2.to_string());
+    }
+    if build.specs.is_empty() {
+        return Err(planner::PlannerError::NoTree.to_string());
+    }
+    let name = name.trim();
+    let name = if name.is_empty() { "Build" } else { name };
+    let dir = crate::filters::filter_dir(app, runeglass_parser::Game::Poe2)?.join("BuildPlanner");
+    std::fs::create_dir_all(&dir)
+        .map_err(|e| format!("không tạo được thư mục BuildPlanner: {e}"))?;
+
+    let indexes: Vec<usize> = match spec {
+        Some(i) => vec![i],
+        None => (0..build.specs.len()).collect(),
+    };
+    let mut result = PlannerResult {
+        dir: dir.display().to_string(),
+        files: Vec::new(),
+        missing_nodes: 0,
+        missing_gems: 0,
+    };
+    for i in indexes {
+        let full = if spec.is_none() && build.specs.len() > 1 {
+            let title = build.specs[i]
+                .title
+                .clone()
+                .unwrap_or_else(|| format!("{}", i + 1));
+            format!("{name} - {title}")
+        } else {
+            name.to_string()
+        };
+        let e = planner::export(&build, i, &full).map_err(|e| e.to_string())?;
+        result.missing_nodes += e.missing_nodes;
+        result.missing_gems = result.missing_gems.max(e.missing_gems);
+        let file = planner::file_name(&format!("Runeglass - {full}"));
+        let json = serde_json::to_string_pretty(&e.build).map_err(|e| e.to_string())?;
+        std::fs::write(dir.join(&file), json).map_err(|e| format!("không ghi được {file}: {e}"))?;
+        log::info!("đã ghi Build Planner {file}");
+        result.files.push(file);
+    }
+    Ok(result)
+}

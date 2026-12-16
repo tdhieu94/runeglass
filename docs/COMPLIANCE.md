@@ -19,6 +19,7 @@ chính xác Runeglass đọc gì và gửi gì vào game, để người chơi t
 | Copy `@tên` hoặc `/invite tên` vào clipboard | Khi người dùng bấm nút trong cửa sổ Runeglass | Người chơi tự dán và tự nhấn Enter trong game |
 | Tải mã build từ link pobb.in / pastebin.com / poe.ninja/pob | Chỉ khi người dùng dán link và bấm Import | Không gọi tới máy chủ GGG; mã build được giải mã trên máy |
 | Tạo bản sao loot filter có thêm khối tô sáng theo giá | Chỉ khi người dùng bấm Tạo filter; đọc filter người dùng chọn và ghi file mới `Runeglass - <tên>.filter` trong `Documents\My Games\Path of Exile [2]` | Không sửa thư mục cài game hay file gốc; người chơi tự chọn filter trong menu Options của game |
+| Ghi build thành file cho Build Planner của PoE2 | Chỉ khi người dùng bấm Gửi vào Build Planner; ghi `Runeglass - <tên>.build` (JSON) vào `Documents\My Games\Path of Exile 2\BuildPlanner`, định dạng GGG công bố cho công cụ bên thứ ba ([developer docs](https://www.pathofexile.com/developer/docs/game)) | Game chỉ hiển thị node/gem/trang bị gợi ý; app không cộng điểm passive, không gắn gem, không đụng thư mục cài game |
 | Lưu cài đặt, lịch sử kiểm giá và danh sách theo dõi | Trên máy người dùng (thư mục AppData của Runeglass), không gửi đi đâu | Người dùng biết dữ liệu nào được lưu |
 
 ## Runeglass không bao giờ làm
@@ -35,6 +36,9 @@ RePoE và Data Exports của GGG, rồi phát hành thành gói JSON. Máy ngư�
 
 Cụ thể: workflow `Data pack` chạy mỗi ngày, lấy bản xuất RePoE của PoE2 ([repoe-fork/poe2](https://github.com/repoe-fork/poe2)) và PoE1 ([repoe-fork/repoe-fork.github.io](https://github.com/repoe-fork/repoe-fork.github.io)),
 chạy `tools/datapack/build.py` và mở PR khi patch mới làm dữ liệu thay đổi. Gói được nhúng vào app lúc build.
+
+Bảng tra cây passive PoE2 (`crates/pob/data/poe2_tree.json`) lấy từ bản xuất chính thức của GGG
+[grindinggear/poe2-skilltree-export](https://github.com/grindinggear/poe2-skilltree-export), tạo trong CI bằng `tools/datapack/tree.py`.
 
 ## Client.txt
 

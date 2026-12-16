@@ -7,6 +7,8 @@ use base64::Engine;
 use serde::{Deserialize, Serialize};
 use std::io::Read;
 
+pub mod planner;
+
 /// Giới hạn kích thước XML sau giải nén, tránh mã độc làm tràn bộ nhớ.
 const MAX_XML: u64 = 16 << 20;
 
@@ -36,6 +38,9 @@ pub struct Gem {
     pub quality: u32,
     pub enabled: bool,
     pub support: bool,
+    /// Id gem trong game (BaseItemTypes), ví dụ "Metadata/Items/Gems/SkillGemSpark".
+    #[serde(default)]
+    pub game_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -44,6 +49,25 @@ pub struct SkillGroup {
     pub slot: Option<String>,
     pub enabled: bool,
     pub gems: Vec<Gem>,
+    /// Thứ tự (1-based) của gem active chính trong nhóm, theo PoB.
+    #[serde(default)]
+    pub main_active: usize,
+}
+
+/// Một cây passive (PoB gọi là tree spec / loadout).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct TreeSpec {
+    pub title: Option<String>,
+    /// Id ascendancy nội bộ, ví dụ "Druid1" (chỉ có ở định dạng PoB mới).
+    pub ascendancy_id: Option<String>,
+    /// Hash các node đã lấy.
+    pub nodes: Vec<u32>,
+    /// Node chỉ lấy cho bộ vũ khí 1 hoặc 2.
+    #[serde(default)]
+    pub weapon_sets: std::collections::BTreeMap<u32, u8>,
+    /// Ghi chú tác giả gắn vào node.
+    #[serde(default)]
+    pub notes: std::collections::BTreeMap<u32, String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -63,6 +87,12 @@ pub struct Build {
     pub main_skill: Option<String>,
     pub skills: Vec<SkillGroup>,
     pub items: Vec<BuildItem>,
+    /// Các cây passive; build lưu bởi bản Runeglass cũ không có.
+    #[serde(default)]
+    pub specs: Vec<TreeSpec>,
+    /// Vị trí cây đang dùng trong `specs`.
+    #[serde(default)]
+    pub active_spec: usize,
 }
 
 /// Giải mã base64 + zlib thành XML.
@@ -174,6 +204,9 @@ fn parse_gem(g: roxmltree::Node) -> Gem {
         quality: attr_u32(g, "quality"),
         enabled: attr_bool(g, "enabled"),
         support,
+        game_id: Some(gem_id)
+            .filter(|id| id.starts_with("Metadata/Items/Gem"))
+            .map(String::from),
     }
 }
 
@@ -215,8 +248,10 @@ pub fn parse_xml(xml: &str) -> Result<Build, PobError> {
     if let Some(s) = child(root, "Skills") {
         let set = active_set(s, "SkillSet", "activeSkillSet");
         for sk in set.children().filter(|c| c.has_tag_name("Skill")) {
-            mains.push(attr_u32(sk, "mainActiveSkill").max(1) as usize);
+            let main_active = attr_u32(sk, "mainActiveSkill").max(1) as usize;
+            mains.push(main_active);
             skills.push(SkillGroup {
+                main_active,
                 label: non_empty(sk.attribute("label")),
                 slot: non_empty(sk.attribute("slot")),
                 enabled: attr_bool(sk, "enabled"),
@@ -280,6 +315,8 @@ pub fn parse_xml(xml: &str) -> Result<Build, PobError> {
         }
     }
 
+    let (specs, active_spec) = child(root, "Tree").map(parse_tree).unwrap_or_default();
+
     Ok(Build {
         game,
         level: attr_u32(b, "level"),
@@ -288,7 +325,59 @@ pub fn parse_xml(xml: &str) -> Result<Build, PobError> {
         main_skill,
         skills,
         items,
+        specs,
+        active_spec,
     })
+}
+
+fn parse_spec(sp: roxmltree::Node) -> TreeSpec {
+    let mut spec = TreeSpec {
+        title: non_empty(sp.attribute("title")),
+        ascendancy_id: non_empty(sp.attribute("ascendancyInternalId")),
+        nodes: sp
+            .attribute("nodes")
+            .unwrap_or("")
+            .split(',')
+            .filter_map(|n| n.trim().parse().ok())
+            .collect(),
+        ..Default::default()
+    };
+    for c in sp.children().filter(|c| c.is_element()) {
+        let tag = c.tag_name().name();
+        if let Some(set) = tag
+            .strip_prefix("WeaponSet")
+            .and_then(|n| n.parse::<u8>().ok())
+        {
+            for n in c.attribute("nodes").unwrap_or("").split(',') {
+                if let Ok(id) = n.trim().parse() {
+                    spec.weapon_sets.insert(id, set);
+                }
+            }
+        } else if tag == "Notes" {
+            for note in c.children().filter(|n| n.has_tag_name("Note")) {
+                let Some(id) = note.attribute("nodeId").and_then(|v| v.parse().ok()) else {
+                    continue;
+                };
+                let text = note.text().or(note.attribute("text")).unwrap_or("").trim();
+                if !text.is_empty() {
+                    spec.notes.insert(id, text.to_string());
+                }
+            }
+        }
+    }
+    spec
+}
+
+/// Đọc các cây passive và vị trí cây đang dùng (`activeSpec` là 1-based).
+fn parse_tree(tree: roxmltree::Node) -> (Vec<TreeSpec>, usize) {
+    let specs: Vec<TreeSpec> = tree
+        .children()
+        .filter(|c| c.has_tag_name("Spec"))
+        .map(parse_spec)
+        .collect();
+    let active =
+        (attr_u32(tree, "activeSpec").max(1) as usize - 1).min(specs.len().saturating_sub(1));
+    (specs, active)
 }
 
 /// Giải mã mã chia sẻ PoB thành build.

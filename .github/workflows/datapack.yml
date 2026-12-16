@@ -52,3 +52,37 @@ jobs:
           gh pr create --base main --head "$branch" \
             --title "Data pack ${{ matrix.game }} $version" \
             --body "Cập nhật tự động từ ${{ matrix.repo }} (game version $version)."
+
+  # Bảng tra cây passive PoE2 cho file Build Planner (.build), từ bản xuất chính thức của GGG.
+  tree:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch GGG passive tree export
+        run: git clone --depth 1 https://github.com/grindinggear/poe2-skilltree-export.git "$RUNNER_TEMP/tree"
+      - name: Build tree pack
+        run: |
+          version=$(git -C "$RUNNER_TEMP/tree" log -1 --format=%s)
+          python3 -I tools/datapack/tree.py "$RUNNER_TEMP/tree/data.json" crates/pob/data/poe2_tree.json "$version"
+      - name: Open PR if changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet; then
+            echo "Dữ liệu không đổi."
+            exit 0
+          fi
+          sha=$(git -C "$RUNNER_TEMP/tree" rev-parse --short HEAD)
+          branch="datapack/poe2-tree-$sha"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            echo "Nhánh $branch đã có, bỏ qua."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898729+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -am "Data pack cây passive PoE2 ($sha)"
+          git push origin "$branch"
+          gh pr create --base main --head "$branch" \
+            --title "Data pack cây passive PoE2 ($sha)" \
+            --body "Cập nhật tự động từ https://github.com/grindinggear/poe2-skilltree-export ($sha)."

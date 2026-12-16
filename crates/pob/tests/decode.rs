@@ -106,3 +106,57 @@ fn share_links() {
     assert_eq!(raw_url("https://pobb.in/../x"), None);
     assert_eq!(raw_url("eNrtfQ"), None);
 }
+
+#[test]
+fn poe2_build_planner_export() {
+    use runeglass_pob::planner::{export, file_name, PlannerError};
+    let b = runeglass_pob::parse_xml(&fixture("poe2.xml")).unwrap();
+    assert_eq!(b.specs.len(), 2);
+    assert_eq!(b.active_spec, 1);
+    let spec = &b.specs[1];
+    assert_eq!(spec.title.as_deref(), Some("Endgame"));
+    assert_eq!(spec.weapon_sets.get(&7246), Some(&1));
+    assert_eq!(
+        spec.notes.get(&2857).map(String::as_str),
+        Some("Lấy trước act 3")
+    );
+
+    let e = export(&b, b.active_spec, "Spark Stormweaver").unwrap();
+    // Hash 1 không có trong cây; 70000 là node cluster jewel nên bị bỏ qua, không tính là thiếu.
+    assert_eq!(e.missing_nodes, 1);
+    let json = serde_json::to_value(&e.build).unwrap();
+    assert_eq!(json["ascendancy"], "Sorceress1");
+    assert_eq!(
+        json["passives"],
+        serde_json::json!([
+            "lightning14",
+            {"id": "AscendancySorceress1Notable5", "additional_text": "Lấy trước act 3"},
+            {"id": "AscendancySorceress1Small2", "weapon_set": 1}
+        ])
+    );
+    assert_eq!(
+        json["skills"],
+        serde_json::json!([{
+            "id": "Metadata/Items/Gems/SkillGemSpark",
+            "additional_text": "Level 19, 20% Quality",
+            "support_skills": ["Metadata/Items/Gem/SupportGemLightningInfusion"]
+        }])
+    );
+    assert_eq!(
+        json["inventory_slots"],
+        serde_json::json!([{
+            "inventory_id": "Belt1", "slot_x": 0, "unique_name": "Ingenuity",
+            "additional_text": "Ingenuity\nUtility Belt"
+        }])
+    );
+    assert_eq!(e.missing_gems, 0);
+
+    // Định dạng PoB cũ: không có ascendancyInternalId, tra theo tên ascendancy của build.
+    let old = export(&b, 0, "x").unwrap();
+    assert_eq!(old.build.ascendancy.as_deref(), Some("Sorceress1"));
+    assert_eq!(old.build.passives.len(), 1);
+
+    let p1 = runeglass_pob::parse_xml(&fixture("poe1.xml")).unwrap();
+    assert_eq!(export(&p1, 0, "x").unwrap_err(), PlannerError::NotPoe2);
+    assert_eq!(file_name("Spark Stormweaver"), "Spark Stormweaver.build");
+}

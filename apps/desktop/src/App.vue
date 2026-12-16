@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { setLang, t } from "./i18n";
-import type { Game, HistoryEntry, League, PerfStats, PobBuild, RateBoard, Settings, UpdateInfo, WatchView, Whisper } from "./types";
+import type { Game, HistoryEntry, League, PerfStats, PlannerResult, PobBuild, RateBoard, Settings, UpdateInfo, WatchView, Whisper } from "./types";
 
 const game = ref<Game | null>(null);
 const history = ref<HistoryEntry[]>([]);
@@ -98,6 +98,31 @@ async function importPob() {
     pobError.value = String(e);
   } finally {
     pobBusy.value = false;
+  }
+}
+
+// Build Planner (PoE2): "" = mọi cây, còn lại là vị trí cây.
+const bpName = ref("");
+const bpSpec = ref<string>("");
+const bpResult = ref<PlannerResult | null>(null);
+const bpError = ref<string | null>(null);
+watch(pobBuild, (b) => {
+  bpResult.value = null;
+  bpError.value = null;
+  if (!b) return;
+  bpName.value = [b.ascendancy ?? b.class_name, b.main_skill].filter(Boolean).join(" ");
+  bpSpec.value = String(b.active_spec ?? 0);
+});
+async function exportPlanner() {
+  bpResult.value = null;
+  bpError.value = null;
+  try {
+    bpResult.value = await invoke<PlannerResult>("planner_export", {
+      name: bpName.value,
+      spec: bpSpec.value === "" ? null : Number(bpSpec.value),
+    });
+  } catch (e) {
+    bpError.value = String(e);
   }
 }
 
@@ -652,6 +677,30 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
               <span :class="`rarity-${it.rarity}`">{{ it.name }}</span>
             </li>
           </ul>
+        </section>
+        <section v-show="tab === 'build'" class="card wide">
+          <h3>{{ t.bp }}</h3>
+          <p v-if="pobBuild.game !== 'poe2'" class="quiet">{{ t.bpPoe1 }}</p>
+          <p v-else-if="!pobBuild.specs?.length" class="quiet">{{ t.bpNoTree }}</p>
+          <template v-else>
+            <p class="quiet small">{{ t.bpHint }}</p>
+            <label>{{ t.bpName }} <input v-model="bpName" /></label>
+            <label v-if="pobBuild.specs.length > 1">{{ t.bpSpec }}
+              <select v-model="bpSpec">
+                <option v-for="(sp, i) in pobBuild.specs" :key="i" :value="String(i)">{{ sp.title ?? `#${i + 1}` }}</option>
+                <option value="">{{ t.bpAll }}</option>
+              </select>
+            </label>
+            <div class="tabs">
+              <button class="primary" @click="exportPlanner">{{ t.bpExport }}</button>
+            </div>
+            <template v-if="bpResult">
+              <p class="small up">✓ {{ t.bpDone(bpResult.files.length, bpResult.dir) }}</p>
+              <ul class="small"><li v-for="f in bpResult.files" :key="f" class="mono">{{ f }}</li></ul>
+              <p v-if="bpResult.missing_nodes || bpResult.missing_gems" class="small error">{{ t.bpMissing(bpResult.missing_nodes, bpResult.missing_gems) }}</p>
+            </template>
+            <p v-if="bpError" class="error small">{{ bpError }}</p>
+          </template>
         </section>
         <section v-show="tab === 'build'" class="card">
           <h3>{{ t.pobSkills }}</h3>
