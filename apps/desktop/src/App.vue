@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { setLang, t } from "./i18n";
-import type { Game, HistoryEntry, League, PerfStats, PlannerResult, PobBuild, RateBoard, Settings, UpdateInfo, WatchView, Whisper } from "./types";
+import type { Game, GenBuild, GenClass, GenSkill, HistoryEntry, League, PerfStats, PlannerResult, PobBuild, RateBoard, Settings, UpdateInfo, WatchView, Whisper } from "./types";
 
 const game = ref<Game | null>(null);
 const history = ref<HistoryEntry[]>([]);
@@ -66,7 +66,7 @@ function setDanger(g: Game, text: string) {
     .filter((l) => l);
 }
 const whispers = ref<Whisper[]>([]);
-type Tab = "overview" | "trade" | "maps" | "prices" | "build";
+type Tab = "overview" | "trade" | "maps" | "prices" | "build" | "gen";
 const tab = ref<Tab>("overview");
 const tabs: { id: Tab; label: () => string }[] = [
   { id: "overview", label: () => t.overview },
@@ -74,6 +74,7 @@ const tabs: { id: Tab; label: () => string }[] = [
   { id: "maps", label: () => t.tabMaps },
   { id: "prices", label: () => t.tabPrices },
   { id: "build", label: () => t.tabBuild },
+  { id: "gen", label: () => t.tabGen },
 ];
 const perfStats = ref<PerfStats | null>(null);
 let perfTimer: number | undefined;
@@ -123,6 +124,67 @@ async function exportPlanner() {
     });
   } catch (e) {
     bpError.value = String(e);
+  }
+}
+
+// Trình tạo build: chỉ tính trên máy.
+const genClasses = ref<GenClass[]>([]);
+const genClass = ref("");
+const genAsc = ref("");
+const genSkills = ref<GenSkill[]>([]);
+const genSkill = ref("");
+const genQuery = ref("");
+const genLevel = ref(90);
+const genDefence = ref("");
+const genResult = ref<GenBuild | null>(null);
+const genError = ref<string | null>(null);
+const genSent = ref<string | null>(null);
+const genName = ref("");
+const genAscList = computed(() => genClasses.value.find((c) => c.name === genClass.value)?.ascendancies ?? []);
+const genSkillList = computed(() => {
+  const q = genQuery.value.trim().toLowerCase();
+  return q ? genSkills.value.filter((s) => s.name.toLowerCase().includes(q)) : genSkills.value;
+});
+const genNotables = computed(() => genResult.value?.passives.filter((p) => p.notable) ?? []);
+async function loadGenClasses() {
+  if (genClasses.value.length) return;
+  genClasses.value = (await step("buildgen_classes", () => invoke<GenClass[]>("buildgen_classes"))) ?? [];
+  if (!genClass.value && genClasses.value.length) genClass.value = genClasses.value[0].name;
+}
+watch(genClass, async (c) => {
+  genAsc.value = genAscList.value[0] ?? "";
+  genSkill.value = "";
+  genResult.value = null;
+  genSkills.value = c ? ((await step("buildgen_skills", () => invoke<GenSkill[]>("buildgen_skills", { class: c }))) ?? []) : [];
+});
+watch(tab, (v) => {
+  if (v === "gen") loadGenClasses();
+});
+function genRequest() {
+  return {
+    class: genClass.value,
+    ascendancy: genAsc.value,
+    main_skill: genSkill.value,
+    level: Math.min(100, Math.max(2, Math.round(genLevel.value || 90))),
+    defence: genDefence.value || null,
+  };
+}
+async function runGen() {
+  genError.value = null;
+  genSent.value = null;
+  try {
+    genResult.value = await invoke<GenBuild>("buildgen_generate", { req: genRequest() });
+    genName.value = `${genResult.value.ascendancy} ${genResult.value.main_skill.name}`;
+  } catch (e) {
+    genError.value = String(e);
+  }
+}
+async function sendGen() {
+  genError.value = null;
+  try {
+    genSent.value = await invoke<string>("buildgen_export", { req: genRequest(), name: genName.value });
+  } catch (e) {
+    genError.value = String(e);
   }
 }
 
@@ -710,6 +772,59 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
               <span v-for="(gem, j) in g.gems" :key="j" :class="['gem', gem.support ? 'support' : 'active', gem.enabled ? '' : 'off']">
                 {{ gem.name }} <span class="quiet small">{{ gem.level }}/{{ gem.quality }}</span>
               </span>
+            </li>
+          </ul>
+        </section>
+      </template>
+      <section v-show="tab === 'gen'" class="card wide">
+        <h3>{{ t.gen }}</h3>
+        <p class="quiet small">{{ t.genHint }}</p>
+        <div class="tabs">
+          <label>{{ t.genClass }}
+            <select v-model="genClass"><option v-for="c in genClasses" :key="c.name" :value="c.name">{{ c.name }}</option></select>
+          </label>
+          <label>{{ t.genAsc }}
+            <select v-model="genAsc"><option v-for="a in genAscList" :key="a" :value="a">{{ a }}</option></select>
+          </label>
+          <label>{{ t.genLevel }} <input v-model.number="genLevel" type="number" min="2" max="100" style="width: 4.5em" /></label>
+          <label>{{ t.genDefence }}
+            <select v-model="genDefence">
+              <option value="">{{ t.genAuto }}</option>
+              <option v-for="(label, key) in t.genDefences" :key="key" :value="key">{{ label }}</option>
+            </select>
+          </label>
+        </div>
+        <label>{{ t.genSkill }}
+          <input v-model="genQuery" :placeholder="t.genSearch" />
+          <select v-model="genSkill" size="6" class="full">
+            <option v-for="s in genSkillList" :key="s.id" :value="s.id">{{ s.name }} · {{ s.tags.filter((x) => x !== "grants_active_skill").join(", ") }}</option>
+          </select>
+        </label>
+        <div class="tabs">
+          <button class="primary" :disabled="!genClass || !genAsc || !genSkill" @click="runGen">{{ t.genRun }}</button>
+        </div>
+        <p v-if="genError" class="error small">{{ genError }}</p>
+      </section>
+      <template v-if="genResult">
+        <section v-show="tab === 'gen'" class="card">
+          <h3>{{ genResult.ascendancy }} · {{ genResult.main_skill.name }}</h3>
+          <p class="small">{{ t.genPoints(genResult.passives.length) }} · {{ t.genDefences[genResult.defence] }} · {{ t.pobLevel(genResult.level) }}</p>
+          <p class="small quiet">{{ t.genKeywords }}: {{ genResult.keywords.join(", ") }}</p>
+          <h3>{{ t.genSupports }}</h3>
+          <p><span v-for="s in genResult.supports" :key="s.id" class="gem support">{{ s.name }}</span></p>
+          <h3>{{ t.genAscNodes }}</h3>
+          <ol class="small"><li v-for="(a, i) in genResult.ascendancy_nodes" :key="i">{{ a.name }} <span class="quiet">(~{{ t.pobLevel(a.level) }})</span></li></ol>
+          <h3>{{ t.genSend }}</h3>
+          <label>{{ t.bpName }} <input v-model="genName" /></label>
+          <div class="tabs"><button class="primary" @click="sendGen">{{ t.genSend }}</button></div>
+          <p v-if="genSent" class="small up">✓ {{ t.genSent(genSent) }}</p>
+        </section>
+        <section v-show="tab === 'gen'" class="card">
+          <h3>{{ t.genNotables }}</h3>
+          <ul class="small">
+            <li v-for="n in genNotables" :key="n.id">
+              <span class="quiet">{{ t.pobLevel(n.level) }}</span> · <strong>{{ n.name }}</strong>
+              <div class="quiet">{{ n.stats.join(" · ") }}</div>
             </li>
           </ul>
         </section>

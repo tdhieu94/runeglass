@@ -95,11 +95,28 @@ pub fn planner_export(
         let e = planner::export(&build, i, &full).map_err(|e| e.to_string())?;
         result.missing_nodes += e.missing_nodes;
         result.missing_gems = result.missing_gems.max(e.missing_gems);
-        let file = planner::file_name(&format!("Runeglass - {full}"));
-        let json = serde_json::to_string_pretty(&e.build).map_err(|e| e.to_string())?;
-        std::fs::write(dir.join(&file), json).map_err(|e| format!("không ghi được {file}: {e}"))?;
-        log::info!("đã ghi Build Planner {file}");
-        result.files.push(file);
+        result.files.push(write_planner(&dir, &full, &e.build)?);
     }
     Ok(result)
+}
+
+/// Thư mục Build Planner của PoE2 (tạo nếu chưa có).
+pub fn planner_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    let dir = crate::filters::filter_dir(app, runeglass_parser::Game::Poe2)?.join("BuildPlanner");
+    std::fs::create_dir_all(&dir)
+        .map_err(|e| format!("không tạo được thư mục BuildPlanner: {e}"))?;
+    Ok(dir)
+}
+
+/// Ghi `Runeglass - <tên>.build`, trả về tên file.
+pub fn write_planner(
+    dir: &std::path::Path,
+    name: &str,
+    build: &runeglass_pob::planner::PlannerBuild,
+) -> Result<String, String> {
+    let file = runeglass_pob::planner::file_name(&format!("Runeglass - {name}"));
+    let json = serde_json::to_string_pretty(build).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join(&file), json).map_err(|e| format!("không ghi được {file}: {e}"))?;
+    log::info!("đã ghi Build Planner {file}");
+    Ok(file)
 }

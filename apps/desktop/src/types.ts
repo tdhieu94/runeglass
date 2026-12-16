@@ -187,3 +187,38 @@ export interface PerfStats {
   cpu_pct: number | null;
   processes: number;
 }
+
+export type Defence = "armour" | "evasion" | "energy_shield" | "armour_evasion" | "armour_energy_shield" | "evasion_energy_shield";
+
+export interface GenClass {
+  name: string;
+  ascendancies: string[];
+  defence: Defence;
+}
+
+export interface GenSkill {
+  id: string;
+  name: string;
+  tags: string[];
+}
+
+export interface GenAlloc {
+  id: string;
+  name: string;
+  notable: boolean;
+  stats: string[];
+  level: number;
+}
+
+export interface GenBuild {
+  class: string;
+  ascendancy_id: string;
+  ascendancy: string;
+  level: number;
+  defence: Defence;
+  main_skill: { id: string; name: string };
+  supports: { id: string; name: string }[];
+  passives: GenAlloc[];
+  ascendancy_nodes: GenAlloc[];
+  keywords: string[];
+}

@@ -27,9 +27,12 @@ jobs:
       - name: Fetch RePoE export
         run: |
           git clone --depth 1 --filter=blob:none --sparse ${{ matrix.repo }} "$RUNNER_TEMP/repoe"
-          git -C "$RUNNER_TEMP/repoe" sparse-checkout set --no-cone /version.txt /data/base_items.json
+          git -C "$RUNNER_TEMP/repoe" sparse-checkout set --no-cone /version.txt /data/base_items.json /data/skill_gems.json
       - name: Build pack
         run: python3 -I tools/datapack/build.py ${{ matrix.game }} "$RUNNER_TEMP/repoe" crates/parser/data/${{ matrix.game }}.json
+      - name: Build gem pack (PoE2)
+        if: matrix.game == 'poe2'
+        run: python3 -I tools/datapack/gems.py "$RUNNER_TEMP/repoe" crates/buildgen/data/poe2_gems.json
       - name: Open PR if changed
         env:
           GH_TOKEN: ${{ github.token }}
@@ -63,7 +66,7 @@ jobs:
       - name: Build tree pack
         run: |
           version=$(git -C "$RUNNER_TEMP/tree" log -1 --format=%s)
-          python3 -I tools/datapack/tree.py "$RUNNER_TEMP/tree/data.json" crates/pob/data/poe2_tree.json "$version"
+          python3 -I tools/datapack/tree.py "$RUNNER_TEMP/tree/data.json" crates/pob/data/poe2_tree.json "$version" crates/buildgen/data/poe2_graph.json
       - name: Open PR if changed
         env:
           GH_TOKEN: ${{ github.token }}

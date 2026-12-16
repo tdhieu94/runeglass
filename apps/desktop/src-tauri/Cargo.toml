@@ -10,6 +10,7 @@ tauri-build = { version = "2.8", features = [] }
 
 [dependencies]
 runeglass-parser = { path = "../../../crates/parser" }
+runeglass-buildgen = { path = "../../../crates/buildgen" }
 runeglass-trade = { path = "../../../crates/trade" }
 runeglass-gamewin = { path = "../../../crates/gamewin" }
 runeglass-pob = { path = "../../../crates/pob" }

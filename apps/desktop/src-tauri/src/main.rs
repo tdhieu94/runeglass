@@ -501,6 +501,40 @@ fn planner_export(
     })
 }
 
+/// Class và ascendancy cho trình tạo build (PoE2).
+#[tauri::command]
+fn buildgen_classes() -> Vec<runeglass_buildgen::ClassInfo> {
+    runeglass_buildgen::classes()
+}
+
+#[tauri::command]
+fn buildgen_skills(class: String) -> Result<Vec<runeglass_buildgen::SkillInfo>, String> {
+    runeglass_buildgen::skills_for(&class).map_err(|e| e.to_string())
+}
+
+/// Tạo build tự động; chỉ tính toán trên máy, không gọi mạng.
+#[tauri::command]
+fn buildgen_generate(
+    req: runeglass_buildgen::Request,
+) -> Result<runeglass_buildgen::Generated, String> {
+    runeglass_buildgen::generate(&req).map_err(|e| e.to_string())
+}
+
+/// Tạo lại build theo `req` rồi ghi vào thư mục Build Planner; trả về đường dẫn file.
+#[tauri::command]
+fn buildgen_export(
+    app: AppHandle,
+    req: runeglass_buildgen::Request,
+    name: String,
+) -> Result<String, String> {
+    let b = runeglass_buildgen::generate(&req).map_err(|e| e.to_string())?;
+    let name = name.trim();
+    let name = if name.is_empty() { "Build" } else { name };
+    let dir = pob::planner_dir(&app)?;
+    let file = pob::write_planner(&dir, name, &runeglass_buildgen::to_planner(&b, name))?;
+    Ok(dir.join(file).display().to_string())
+}
+
 #[tauri::command]
 fn filter_list(app: AppHandle, game: Game) -> Result<Vec<String>, String> {
     filters::list(&app, game)
@@ -724,6 +758,10 @@ fn main() {
             pob_get,
             pob_clear,
             planner_export,
+            buildgen_classes,
+            buildgen_skills,
+            buildgen_generate,
+            buildgen_export,
             get_whispers,
             clear_whispers,
             client_log_detect,

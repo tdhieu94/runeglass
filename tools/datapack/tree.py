@@ -5,11 +5,89 @@
   - nodes: hash của node (PoB lưu dạng số) -> id trong bảng PassiveSkills (game dùng trong .build)
   - ascendancies: tên ascendancy -> id nội bộ (ví dụ "Oracle" -> "Druid1")
 
-Cách chạy: python3 -I tools/datapack/tree.py <data.json> <out.json> <nhãn phiên bản>
+Ngoài ra (tham số thứ tư, tuỳ chọn) xuất đồ thị cây cho trình tạo build (crates/buildgen):
+  node (id, tên, loại, ascendancy, chỉ số đã bỏ markup), cạnh, điểm xuất phát của class và ascendancy.
+
+Cách chạy: python3 -I tools/datapack/tree.py <data.json> <out.json> <nhãn phiên bản> [graph.json]
 """
 
 import json
+import re
 import sys
+
+MARKUP = re.compile(r"\[([^\]|]*)\|([^\]]*)\]")
+
+
+def clean(text: str) -> str:
+    """"[Hit|Hits] against you" -> "Hits against you"."""
+    return MARKUP.sub(r"\2", text).replace("[", "").replace("]", "")
+
+
+def kind(node: dict) -> str:
+    if node.get("isAscendancyStart"):
+        return "asc_start"
+    if "classStartIndex" in node:
+        return "class_start"
+    if node.get("isKeystone"):
+        return "keystone"
+    if node.get("isNotable"):
+        return "notable"
+    if node.get("isJewelSocket"):
+        return "jewel"
+    if node.get("isMultipleChoice") or node.get("isGenericAttribute"):
+        return "attribute"
+    return "small"
+
+
+def graph(data: dict, version: str) -> dict:
+    nodes = {}
+    for key, node in data["nodes"].items():
+        if not key.isdigit() or not node.get("id"):
+            continue
+        # Lựa chọn con của node thuộc tính và node đặc biệt không cấp được như node thường.
+        if node.get("isMultipleChoiceOption") or node.get("isBlighted") or node.get("unlockConstraint"):
+            continue
+        nodes[int(key)] = node
+    edges = set()
+    for h, node in nodes.items():
+        for o in node.get("out", []):
+            o = int(o)
+            # Cây ascendancy tách riêng khỏi cây chính.
+            if o in nodes and nodes[o].get("ascendancyId") == node.get("ascendancyId"):
+                edges.add((min(h, o), max(h, o)))
+    adj = {h: [] for h in nodes}
+    for a, b in sorted(edges):
+        adj[a].append(b)
+        adj[b].append(a)
+    out_nodes = []
+    for h in sorted(nodes):
+        node = nodes[h]
+        entry = {"h": h, "id": node["id"], "name": node.get("name", ""), "kind": kind(node)}
+        if node.get("ascendancyId"):
+            entry["asc"] = node["ascendancyId"]
+        stats = [clean(s) for s in node.get("stats", [])]
+        if stats:
+            entry["stats"] = stats
+        entry["adj"] = adj[h]
+        out_nodes.append(entry)
+    classes = []
+    for i, cls in enumerate(data["classes"]):
+        starts = [h for h, n in nodes.items() if i in n.get("classStartIndex", [])]
+        ascs = []
+        for asc in cls.get("ascendancies", []):
+            if not asc.get("name"):
+                continue
+            astart = [h for h, n in nodes.items() if n.get("ascendancyId") == asc["id"] and n.get("isAscendancyStart")]
+            if astart:
+                ascs.append({"id": asc["id"], "name": asc["name"], "start": astart[0]})
+        if starts and ascs:
+            classes.append({
+                "name": cls["name"],
+                "start": starts[0],
+                "attributes": [cls.get("base_str", 0), cls.get("base_dex", 0), cls.get("base_int", 0)],
+                "ascendancies": ascs,
+            })
+    return {"version": version, "classes": classes, "nodes": out_nodes}
 
 
 def main() -> None:
@@ -43,6 +121,15 @@ def main() -> None:
         json.dump(pack, f, ensure_ascii=False, separators=(",", ":"))
         f.write("\n")
     print(f"{len(nodes)} node, {len(ascendancies)} ascendancy -> {out}")
+
+    if len(sys.argv) > 4:
+        g = graph(data, version)
+        if len(g["classes"]) < 6:
+            sys.exit(f"đồ thị cây bất thường: {len(g['classes'])} class")
+        with open(sys.argv[4], "w", encoding="utf-8", newline="\n") as f:
+            json.dump(g, f, ensure_ascii=False, separators=(",", ":"))
+            f.write("\n")
+        print(f"đồ thị: {len(g['nodes'])} node, {len(g['classes'])} class -> {sys.argv[4]}")
 
 
 if __name__ == "__main__":

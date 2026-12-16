@@ -45,6 +45,9 @@ pub enum Passive {
         weapon_set: u8,
         #[serde(skip_serializing_if = "Option::is_none")]
         additional_text: Option<String>,
+        /// Khoảng level hiển thị node trong Build Planner, ví dụ [12, 100].
+        #[serde(skip_serializing_if = "Option::is_none")]
+        level_interval: Option<[u32; 2]>,
     },
 }
 
@@ -157,6 +160,7 @@ fn passives(spec: &TreeSpec, tree: &TreeData, missing: &mut usize) -> Vec<Passiv
                 id: id.clone(),
                 weapon_set,
                 additional_text: note,
+                level_interval: None,
             }
         });
     }
