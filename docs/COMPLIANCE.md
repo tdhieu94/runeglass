@@ -40,7 +40,8 @@ chạy `tools/datapack/build.py` và mở PR khi patch mới làm dữ liệu th
 
 Tính năng "Thông báo mua bán" là tuỳ chọn, **mặc định tắt**, và giải thích ngay trong app dữ liệu được dùng làm gì.
 Khi bật, Runeglass chỉ đọc các dòng mới mà game ghi thêm vào `logs\Client.txt`, nhận dạng whisper (`@From` / `@To`)
-và các mẫu tin nhắn mua bán của trade site, rồi hiển thị chúng. Nội dung log không rời khỏi máy người dùng
+và các mẫu tin nhắn mua bán của trade site, cùng dòng hệ thống "<nhân vật> is now level N" để gợi ý mức loot filter, rồi hiển thị chúng.
+Gợi ý mức filter chỉ là chữ trên màn hình: app không tự tạo filter hay làm gì khác khi nhân vật lên cấp. Nội dung log không rời khỏi máy người dùng
 và chỉ được giữ trong bộ nhớ (danh sách tối đa 100 whisper, mất khi tắt app).
 
 > This product isn't affiliated with or endorsed by Grinding Gear Games in any way.

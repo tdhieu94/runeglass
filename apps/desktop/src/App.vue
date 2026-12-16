@@ -173,6 +173,24 @@ const lf = ref({ source: "", min: 0.1, high: 1 });
 const lfBusy = ref(false);
 const lfResult = ref<string | null>(null);
 const lfError = ref<string | null>(null);
+type Stage = "leveling" | "early_maps" | "mid_maps" | "endgame";
+const stages: Stage[] = ["leveling", "early_maps", "mid_maps", "endgame"];
+const lfStage = ref<Stage | "">("mid_maps");
+const lfLevel = ref<{ character: string; class: string; level: number; stage: Stage } | null>(null);
+
+async function applyStage(st: Stage | "") {
+  lfStage.value = st;
+  if (!st) return;
+  const p = await step("filter_preset", () => invoke<{ min: number; high: number }>("filter_preset", { game: lfGame.value, stage: st }));
+  if (p) {
+    lf.value.min = p.min;
+    lf.value.high = p.high;
+  }
+}
+
+async function loadLevelHint() {
+  lfLevel.value = (await invoke<typeof lfLevel.value>("filter_level_hint", { game: lfGame.value }).catch(() => null)) ?? null;
+}
 const lfUnit = computed(() => (lfGame.value === "poe1" ? "chaos" : "divine"));
 
 async function loadFilters(g: Game = lfGame.value) {
@@ -183,6 +201,8 @@ async function loadFilters(g: Game = lfGame.value) {
     lf.value.min = g === "poe1" ? 20 : 0.1;
     lf.value.high = g === "poe1" ? 150 : 1;
   }
+  loadLevelHint();
+  if (lfStage.value && settings.value.price_api_url.trim()) applyStage(lfStage.value);
   lfDir.value = (await step("filter_dir", () => invoke<string>("filter_dir", { game: g }))) ?? "";
   lfFiles.value = (await step("filter_list", () => invoke<string[]>("filter_list", { game: g }))) ?? [];
   if (!lfFiles.value.includes(lf.value.source)) lf.value.source = lfFiles.value[0] ?? "";
@@ -298,6 +318,7 @@ onMounted(async () => {
   );
   unlisten.push(await listen<string>("price-check-error", (e) => (lastError.value = e.payload)));
   unlisten.push(await listen("watch-changed", () => loadWatch()));
+  unlisten.push(await listen("char-level", () => loadLevelHint()));
   unlisten.push(
     await listen<Whisper>("whisper", (e) => {
       whispers.value = [e.payload, ...whispers.value].slice(0, 100);
@@ -557,17 +578,31 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
         <p class="quiet small">{{ t.lfHint }}</p>
         <p v-if="!settings.price_api_url.trim()" class="quiet">{{ t.ratesNoBackend }}</p>
         <p v-else-if="!lfFiles.length" class="quiet small">{{ t.lfNone }} {{ lfDir }}</p>
-        <div v-else class="nums">
+        <template v-else>
+        <p v-if="lfLevel" class="small">
+          {{ t.lfHint2(lfLevel.character, lfLevel.level, t.lfStages[lfLevel.stage]) }}
+          <button v-if="lfStage !== lfLevel.stage" class="small" @click="applyStage(lfLevel.stage)">{{ t.lfApply }}</button>
+        </p>
+        <p v-else-if="!settings.client_log_enabled" class="quiet small">{{ t.lfHintOff }}</p>
+        <div class="nums">
+          <label>
+            {{ t.lfStage }}
+            <select :value="lfStage" @change="applyStage(($event.target as HTMLSelectElement).value as Stage | '')">
+              <option v-for="st in stages" :key="st" :value="st">{{ t.lfStages[st] }}</option>
+              <option value="">{{ t.lfCustom }}</option>
+            </select>
+          </label>
           <label>
             {{ t.lfSource }}
             <select v-model="lf.source">
               <option v-for="f in lfFiles" :key="f" :value="f">{{ f }}</option>
             </select>
           </label>
-          <label>{{ t.lfMin(lfUnit) }} <input v-model.number="lf.min" type="number" min="0" step="any" /></label>
-          <label>{{ t.lfHigh(lfUnit) }} <input v-model.number="lf.high" type="number" min="0" step="any" /></label>
+          <label>{{ t.lfMin(lfUnit) }} <input v-model.number="lf.min" type="number" min="0" step="any" @input="lfStage = ''" /></label>
+          <label>{{ t.lfHigh(lfUnit) }} <input v-model.number="lf.high" type="number" min="0" step="any" @input="lfStage = ''" /></label>
           <button class="primary" :disabled="lfBusy || !lf.source" @click="buildFilter">{{ lfBusy ? t.lfBuilding : t.lfBuild }}</button>
         </div>
+        </template>
         <p v-if="lfResult" class="small up">✓ {{ t.lfDone(lfResult) }}</p>
         <p v-if="lfError" class="error small">{{ lfError }}</p>
       </section>

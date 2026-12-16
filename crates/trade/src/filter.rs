@@ -66,6 +66,78 @@ fn quote_list(names: &BTreeSet<String>) -> String {
         .join(" ")
 }
 
+/// Mức lọc theo giai đoạn chơi; mức càng cao thì càng chỉ tô sáng đồ đắt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Stage {
+    Leveling,
+    EarlyMaps,
+    MidMaps,
+    Endgame,
+}
+
+impl Stage {
+    /// Ngưỡng (tối thiểu, rất đắt) tính theo divine.
+    fn divine_thresholds(self) -> (f64, f64) {
+        match self {
+            Stage::Leveling => (0.005, 0.25),
+            Stage::EarlyMaps => (0.02, 0.5),
+            Stage::MidMaps => (0.05, 1.0),
+            Stage::Endgame => (0.15, 2.0),
+        }
+    }
+
+    /// Gợi ý mức theo level nhân vật. PoE1 vào map từ ~68, PoE2 từ ~65.
+    pub fn for_level(game: runeglass_parser::Game, level: u32) -> Stage {
+        let maps_from = match game {
+            runeglass_parser::Game::Poe1 => 68,
+            runeglass_parser::Game::Poe2 => 65,
+        };
+        match level {
+            l if l < maps_from => Stage::Leveling,
+            l if l < 80 => Stage::EarlyMaps,
+            l if l < 90 => Stage::MidMaps,
+            _ => Stage::Endgame,
+        }
+    }
+}
+
+/// Giá 1 Divine Orb theo đơn vị primary của bảng.
+fn divine_in_primary(table: &PriceTable) -> f64 {
+    if table.primary == "divine" {
+        return 1.0;
+    }
+    table
+        .entries
+        .iter()
+        .find(|e| e.name == "Divine Orb" && e.base_type.is_none())
+        .map(|e| e.value)
+        .or_else(|| {
+            table
+                .rates
+                .get("divine")
+                .filter(|r| **r > 0.0)
+                .map(|r| 1.0 / r)
+        })
+        .unwrap_or(1.0)
+}
+
+/// Ngưỡng (tối thiểu, rất đắt) theo đơn vị primary, làm tròn cho dễ đọc.
+pub fn stage_thresholds(table: &PriceTable, stage: Stage) -> (f64, f64) {
+    let d = divine_in_primary(table);
+    let (lo, hi) = stage.divine_thresholds();
+    let round = |v: f64| {
+        if v >= 10.0 {
+            v.round()
+        } else if v >= 1.0 {
+            (v * 10.0).round() / 10.0
+        } else {
+            (v * 1000.0).round() / 1000.0
+        }
+    };
+    (round(lo * d), round(hi * d))
+}
+
 /// Sinh các khối filter. `min`, `high` tính theo đơn vị primary của bảng giá.
 pub fn price_blocks(table: &PriceTable, min: f64, high: f64) -> String {
     let ok = |n: &str| !n.is_empty() && !n.contains('"');
@@ -169,6 +241,23 @@ mod tests {
         assert!(!b.contains("Chaos Orb"));
         // Khối "rất đắt" đứng trước "đáng nhặt".
         assert!(b.find("rất đắt").unwrap() < b.find("đáng nhặt").unwrap());
+    }
+
+    #[test]
+    fn stage_thresholds_follow_divine_price() {
+        use runeglass_parser::Game;
+        let t: PriceTable = serde_json::from_str(TABLE).unwrap();
+        // PoE1: Divine = 200 chaos.
+        assert_eq!(stage_thresholds(&t, Stage::Leveling), (1.0, 50.0));
+        assert_eq!(stage_thresholds(&t, Stage::Endgame), (30.0, 400.0));
+        let mut t2 = t.clone();
+        t2.primary = "divine".into();
+        assert_eq!(stage_thresholds(&t2, Stage::MidMaps), (0.05, 1.0));
+        assert_eq!(Stage::for_level(Game::Poe1, 67), Stage::Leveling);
+        assert_eq!(Stage::for_level(Game::Poe1, 68), Stage::EarlyMaps);
+        assert_eq!(Stage::for_level(Game::Poe2, 65), Stage::EarlyMaps);
+        assert_eq!(Stage::for_level(Game::Poe2, 85), Stage::MidMaps);
+        assert_eq!(Stage::for_level(Game::Poe2, 95), Stage::Endgame);
     }
 
     #[test]
