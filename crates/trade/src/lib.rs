@@ -7,6 +7,7 @@ mod ratelimit;
 mod stats;
 
 pub mod filter;
+pub mod icons;
 pub use ninja::{unit_name, PriceEntry, PriceRef, PriceTable, RateBoard, RateRow};
 pub use query::{build_search, default_filters, SearchOptions, StatFilter};
 pub use ratelimit::{RateLimiter, RuleWindow};
@@ -63,6 +64,14 @@ pub fn parse_leagues(json: &str) -> Result<Vec<League>, serde_json::Error> {
             id: e.id,
         })
         .collect())
+}
+
+/// Dữ liệu tĩnh của trade (danh sách currency, rune… kèm ảnh).
+pub fn static_url(game: Game) -> String {
+    match game {
+        Game::Poe1 => format!("{BASE_URL}/api/trade/data/static"),
+        Game::Poe2 => format!("{BASE_URL}/api/trade2/data/static"),
+    }
 }
 
 pub fn leagues_url(game: Game) -> String {

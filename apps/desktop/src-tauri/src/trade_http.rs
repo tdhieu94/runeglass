@@ -15,12 +15,16 @@ pub struct Listing {
     pub amount: f64,
     pub currency: String,
     pub indexed: Option<String>,
+    /// Ảnh item trên CDN của GGG (từ kết quả trade).
+    pub icon: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
 pub struct SearchResult {
     pub total: u64,
     pub listings: Vec<Listing>,
+    /// Ảnh item (lấy từ listing đầu tiên có ảnh).
+    pub icon: Option<String>,
     /// Link mở kết quả trên trade site chính thức.
     pub trade_url: String,
 }
@@ -57,6 +61,14 @@ struct FetchResponse {
 #[derive(Deserialize)]
 struct FetchEntry {
     listing: FetchListing,
+    #[serde(default)]
+    item: Option<FetchItem>,
+}
+
+#[derive(Deserialize)]
+struct FetchItem {
+    #[serde(default)]
+    icon: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -134,6 +146,7 @@ pub async fn search(
         return Ok(SearchResult {
             total: 0,
             listings: vec![],
+            icon: None,
             trade_url,
         });
     }
@@ -150,7 +163,7 @@ pub async fn search(
         return Err(TradeError(format!("trade API trả về {}", resp.status())));
     }
     let fetched: FetchResponse = resp.json().await?;
-    let listings = fetched
+    let listings: Vec<Listing> = fetched
         .result
         .into_iter()
         .flatten()
@@ -160,11 +173,16 @@ pub async fn search(
                 amount: p.amount,
                 currency: p.currency,
                 indexed: e.listing.indexed,
+                icon: e
+                    .item
+                    .and_then(|i| i.icon)
+                    .and_then(|u| runeglass_trade::icons::absolute(&u)),
             })
         })
         .collect();
     Ok(SearchResult {
         total: found.total,
+        icon: listings.iter().find_map(|l| l.icon.clone()),
         listings,
         trade_url,
     })
@@ -235,4 +253,19 @@ pub async fn load_leagues(
     .await?;
     runeglass_trade::parse_leagues(&body)
         .map_err(|e| TradeError(format!("dữ liệu league lỗi: {e}")))
+}
+
+/// Ảnh currency/rune/omen… từ `data/static` của trade (cache 24 giờ như dữ liệu tĩnh khác).
+pub async fn load_icons(
+    state: &AppState,
+    game: Game,
+) -> Result<runeglass_trade::icons::IconIndex, TradeError> {
+    let body = fetch_static(
+        state,
+        &runeglass_trade::static_url(game),
+        &format!("static-{}", game_key(game)),
+    )
+    .await?;
+    runeglass_trade::icons::IconIndex::from_static_json(&body)
+        .map_err(|e| TradeError(format!("dữ liệu ảnh lỗi: {e}")))
 }

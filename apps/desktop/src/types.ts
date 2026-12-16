@@ -44,11 +44,13 @@ export interface Listing {
   amount: number;
   currency: string;
   indexed: string | null;
+  icon: string | null;
 }
 
 export interface SearchResult {
   total: number;
   listings: Listing[];
+  icon: string | null;
   trade_url: string;
 }
 
