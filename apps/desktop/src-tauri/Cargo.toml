@@ -24,3 +24,8 @@ tauri-plugin-updater = { version = "2.14", default-features = false, features = 
 log = "0.4"
 tokio = { version = "1", features = ["time"] }
 reqwest = { version = "0.13", default-features = false, features = ["native-tls", "json", "gzip", "http2", "system-proxy"] }
+
+[target.'cfg(windows)'.dependencies]
+# Cùng phiên bản Tauri đang dùng, để đặt mức bộ nhớ của WebView2.
+webview2-com = "0.39"
+windows-core = "0.62"

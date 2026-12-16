@@ -69,6 +69,8 @@ pub fn copy_item_text(
     Ok((win, text))
 }
 
+pub mod usage;
+
 #[cfg(windows)]
 mod imp;
 #[cfg(windows)]

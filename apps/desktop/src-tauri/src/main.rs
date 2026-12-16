@@ -3,6 +3,7 @@
 
 mod clientlog;
 mod filters;
+mod perf;
 mod pob;
 mod prices;
 mod store;
@@ -46,6 +47,7 @@ pub struct AppState {
     pub whispers: Mutex<Vec<clientlog::Whisper>>,
     /// Build PoB đã import gần nhất.
     pub build: Mutex<Option<runeglass_pob::Build>>,
+    pub perf: perf::PerfSampler,
 }
 
 #[derive(Debug, Clone, Serialize, serde::Deserialize)]
@@ -224,6 +226,7 @@ fn show_overlay_near_cursor(app: &AppHandle, win: &runeglass_gamewin::GameWindow
     };
     let y = (cy - h / 3).clamp(win.client.y, (bottom_edge - h).max(win.client.y));
     let _ = overlay.set_position(PhysicalPosition::new(x, y));
+    perf::set_low_memory(&overlay, false);
     let _ = overlay.show();
 }
 
@@ -231,6 +234,7 @@ fn show_overlay_near_cursor(app: &AppHandle, win: &runeglass_gamewin::GameWindow
 fn hide_overlay(app: AppHandle) {
     if let Some(o) = app.get_webview_window("overlay") {
         let _ = o.hide();
+        perf::set_low_memory(&o, true);
     }
 }
 
@@ -500,6 +504,12 @@ async fn filter_build(
     filters::build(&app, &state, game, &source, min, high).await
 }
 
+/// RAM/CPU của Runeglass (gồm cả các tiến trình WebView2), để người dùng tự theo dõi.
+#[tauri::command]
+fn perf_stats(state: State<'_, AppState>) -> Option<perf::PerfStats> {
+    state.perf.sample()
+}
+
 /// Chỉ đăng ký phím tắt khi cửa sổ game đang ở foreground, để Ctrl+D
 /// không bị "nuốt" trong các ứng dụng khác (trình duyệt, editor…).
 /// Vòng lặp này chỉ đọc tiêu đề cửa sổ foreground, không tương tác với game.
@@ -596,6 +606,7 @@ fn main() {
                 http,
                 whispers: Mutex::new(Vec::new()),
                 build: Mutex::new(build),
+                perf: perf::PerfSampler::default(),
             });
 
             // Tạo cửa sổ SAU khi đã có AppState: nếu để Tauri tạo sẵn từ cấu hình,
@@ -609,6 +620,17 @@ fn main() {
                 if let Ok(hwnd) = overlay.hwnd() {
                     runeglass_gamewin::make_overlay_window(hwnd.0 as isize);
                 }
+            }
+            if let Some(overlay) = app.get_webview_window("overlay") {
+                perf::set_low_memory(&overlay, true);
+            }
+            if let Some(main) = app.get_webview_window("main") {
+                let m = main.clone();
+                main.on_window_event(move |e| {
+                    if let tauri::WindowEvent::Resized(_) = e {
+                        perf::set_low_memory(&m, m.is_minimized().unwrap_or(false));
+                    }
+                });
             }
             watch_game_focus(app.handle().clone());
             watch_client_logs(app.handle().clone());
@@ -630,6 +652,7 @@ fn main() {
             watch_list,
             currency_rates,
             build_stash_regex,
+            perf_stats,
             pob_import,
             filter_list,
             filter_dir,
