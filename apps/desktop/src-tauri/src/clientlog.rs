@@ -69,6 +69,33 @@ pub fn parse_line(game: Game, line: &str) -> Option<Whisper> {
     })
 }
 
+/// Nhân vật lên cấp, từ dòng ": Tên (Class) is now level 68".
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct LevelUp {
+    pub game: Game,
+    pub character: String,
+    pub class: String,
+    pub level: u32,
+}
+
+pub fn parse_level(game: Game, line: &str) -> Option<LevelUp> {
+    let line = line.trim_end_matches(['\r', '\n']);
+    let rest = &line[line.find("] : ")? + 4..];
+    let (who, lvl) = rest.rsplit_once(" is now level ")?;
+    let level = lvl.trim().parse().ok()?;
+    let (character, class) = who.rsplit_once(" (")?;
+    let class = class.strip_suffix(')')?;
+    if character.is_empty() || character.contains(' ') {
+        return None;
+    }
+    Some(LevelUp {
+        game,
+        character: character.to_string(),
+        class: class.to_string(),
+        level,
+    })
+}
+
 /// Nhận dạng các mẫu tin nhắn mua bán tiếng Anh do trade site tạo ra.
 pub fn parse_trade(msg: &str) -> Option<TradeRequest> {
     // Mẫu đổi currency: "Hi, I'd like to buy your 10 Divine Orb for my 1500 Chaos Orb in Standard."
@@ -267,6 +294,34 @@ mod tests {
         assert_eq!(w.player, "Friend");
         assert_eq!(w.message, "hello there");
         assert!(w.trade.is_none());
+    }
+
+    #[test]
+    fn level_up_lines() {
+        let l = parse_level(
+            Game::Poe1,
+            "2026/12/16 09:00:00 1 a [INFO Client 9] : Hieu_Witch (Necromancer) is now level 68\r\n",
+        )
+        .unwrap();
+        assert_eq!(
+            (l.character.as_str(), l.class.as_str(), l.level),
+            ("Hieu_Witch", "Necromancer", 68)
+        );
+        // Chat của người chơi khác giả dạng không khớp (có khoảng trắng trong "tên", hoặc không phải dòng hệ thống).
+        assert_eq!(
+            parse_level(
+                Game::Poe1,
+                "2026/12/16 09:00:00 1 a [INFO Client 9] #Global: x (y) is now level 99"
+            ),
+            None
+        );
+        assert_eq!(
+            parse_level(
+                Game::Poe1,
+                "2026/12/16 09:00:00 1 a [INFO Client 9] : a b (c) is now level 9"
+            ),
+            None
+        );
     }
 
     #[test]

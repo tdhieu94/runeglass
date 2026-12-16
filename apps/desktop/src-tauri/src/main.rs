@@ -48,6 +48,8 @@ pub struct AppState {
     /// Build PoB đã import gần nhất.
     pub build: Mutex<Option<runeglass_pob::Build>>,
     pub perf: perf::PerfSampler,
+    /// Level nhân vật gần nhất đọc được từ Client.txt (chỉ khi người dùng bật).
+    pub levels: Mutex<HashMap<Game, clientlog::LevelUp>>,
 }
 
 #[derive(Debug, Clone, Serialize, serde::Deserialize)]
@@ -393,6 +395,11 @@ fn watch_client_logs(app: AppHandle) {
                     });
                 let Ok(lines) = tail.poll() else { continue };
                 for line in lines {
+                    if let Some(lv) = clientlog::parse_level(game, &line) {
+                        state.levels.lock().unwrap().insert(game, lv.clone());
+                        let _ = app.emit_to("main", "char-level", lv);
+                        continue;
+                    }
                     let Some(w) = clientlog::parse_line(game, &line) else {
                         continue;
                     };
@@ -510,6 +517,47 @@ fn perf_stats(state: State<'_, AppState>) -> Option<perf::PerfStats> {
     state.perf.sample()
 }
 
+#[derive(Serialize)]
+struct StagePreset {
+    min: f64,
+    high: f64,
+}
+
+/// Ngưỡng giá của một mức lọc, quy theo giá Divine hiện tại.
+#[tauri::command]
+async fn filter_preset(
+    state: State<'_, AppState>,
+    game: Game,
+    stage: runeglass_trade::filter::Stage,
+) -> Result<StagePreset, String> {
+    let table = prices::table_for(&state, game)
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or("cần cấu hình backend giá trước")?;
+    let (min, high) = runeglass_trade::filter::stage_thresholds(&table, stage);
+    Ok(StagePreset { min, high })
+}
+
+#[derive(Serialize)]
+struct LevelHint {
+    character: String,
+    class: String,
+    level: u32,
+    stage: runeglass_trade::filter::Stage,
+}
+
+/// Mức lọc gợi ý theo level nhân vật đọc từ Client.txt (None nếu chưa thấy dòng lên cấp).
+#[tauri::command]
+fn filter_level_hint(state: State<'_, AppState>, game: Game) -> Option<LevelHint> {
+    let l = state.levels.lock().unwrap().get(&game).cloned()?;
+    Some(LevelHint {
+        stage: runeglass_trade::filter::Stage::for_level(game, l.level),
+        character: l.character,
+        class: l.class,
+        level: l.level,
+    })
+}
+
 /// Chỉ đăng ký phím tắt khi cửa sổ game đang ở foreground, để Ctrl+D
 /// không bị "nuốt" trong các ứng dụng khác (trình duyệt, editor…).
 /// Vòng lặp này chỉ đọc tiêu đề cửa sổ foreground, không tương tác với game.
@@ -607,6 +655,7 @@ fn main() {
                 whispers: Mutex::new(Vec::new()),
                 build: Mutex::new(build),
                 perf: perf::PerfSampler::default(),
+                levels: Mutex::new(HashMap::new()),
             });
 
             // Tạo cửa sổ SAU khi đã có AppState: nếu để Tauri tạo sẵn từ cấu hình,
@@ -657,6 +706,8 @@ fn main() {
             filter_list,
             filter_dir,
             filter_build,
+            filter_preset,
+            filter_level_hint,
             pob_get,
             pob_clear,
             get_whispers,
