@@ -69,6 +69,21 @@ pub struct Stats {
     pub xml: Option<String>,
 }
 
+/// Kết quả tối ưu build tự tạo bằng PoB.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Optimized {
+    /// Hash node passive sau tối ưu (gồm node ascendancy, không gồm điểm xuất phát).
+    pub nodes: Vec<u32>,
+    /// Gem chính rồi các support (id game).
+    pub gems: Vec<String>,
+    pub before: Stats,
+    pub after: Stats,
+    pub rounds: u32,
+    pub evals: u32,
+    #[serde(default)]
+    pub log: Vec<String>,
+}
+
 /// Thư mục engine đã cài đủ để chạy chưa.
 pub fn installed(dir: &Path) -> bool {
     dir.join("src/Launch.lua").is_file() && dir.join("runtime/lua51.dll").is_file()
@@ -169,6 +184,14 @@ impl Engine {
     /// Tính chỉ số cho build tự tạo: JSON {class, ascendancy_id, level, defence, nodes, gems}.
     pub fn calc_gen(&mut self, req_json: &str) -> Result<Stats, EngineError> {
         self.stats("calc_gen", req_json)
+    }
+}
+
+impl Engine {
+    /// Tối ưu build tự tạo: JSON PobRequest + {weight, seconds, support_pool}.
+    pub fn optimize(&mut self, req_json: &str) -> Result<Optimized, EngineError> {
+        let out = self.call("optimize", req_json)?;
+        serde_json::from_str(&out).map_err(|e| EngineError::Io(format!("kết quả PoB lạ: {e}")))
     }
 }
 

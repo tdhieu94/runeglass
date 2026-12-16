@@ -146,15 +146,79 @@ pub async fn calc_imported(app: &AppHandle) -> Result<Stats, String> {
     with_engine(app, move |e| e.calc_xml(&xml)).await
 }
 
-/// Chỉ số của build tự tạo.
+/// Chỉ số của build tự tạo (đã tối ưu hoặc chưa).
 pub async fn calc_generated(
     app: &AppHandle,
-    req: runeglass_buildgen::Request,
+    b: runeglass_buildgen::Generated,
 ) -> Result<Stats, String> {
-    let b = runeglass_buildgen::generate(&req).map_err(|e| e.to_string())?;
     let json =
         serde_json::to_string(&runeglass_buildgen::pob_request(&b)).map_err(|e| e.to_string())?;
     let mut s = with_engine(app, move |e| e.calc_gen(&json)).await?;
     s.xml = None;
     Ok(s)
+}
+
+/// Mục tiêu tối ưu: trọng số giữa sát thương và phòng thủ.
+#[derive(Debug, Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Goal {
+    Balanced,
+    Offence,
+    Defence,
+}
+
+impl Goal {
+    fn weight(self) -> f64 {
+        match self {
+            Goal::Balanced => 0.5,
+            Goal::Offence => 0.8,
+            Goal::Defence => 0.2,
+        }
+    }
+}
+
+/// Thời gian tối ưu tối đa (giây CPU của PoB).
+const OPTIMIZE_SECONDS: u32 = 20;
+
+#[derive(Serialize)]
+pub struct OptimizeResult {
+    pub build: runeglass_buildgen::Generated,
+    pub before: Stats,
+    pub after: Stats,
+    pub log: Vec<String>,
+}
+
+/// Tối ưu cây passive và support của build tự tạo bằng phép tính của PoB.
+pub async fn optimize_generated(
+    app: &AppHandle,
+    b: runeglass_buildgen::Generated,
+    goal: Goal,
+) -> Result<OptimizeResult, String> {
+    let mut req =
+        serde_json::to_value(runeglass_buildgen::pob_request(&b)).map_err(|e| e.to_string())?;
+    req["weight"] = goal.weight().into();
+    req["seconds"] = OPTIMIZE_SECONDS.into();
+    req["support_pool"] = runeglass_buildgen::support_pool().into();
+    let json = req.to_string();
+    let t = Instant::now();
+    let mut o = with_engine(app, move |e| e.optimize(&json)).await?;
+    log::info!(
+        "tối ưu build {:?}: {} vòng, {} lần tính, {:?}; DPS {:.0} -> {:.0}, EHP {:.0} -> {:.0}",
+        goal,
+        o.rounds,
+        o.evals,
+        t.elapsed(),
+        o.before.dps,
+        o.after.dps,
+        o.before.ehp,
+        o.after.ehp
+    );
+    o.before.xml = None;
+    o.after.xml = None;
+    Ok(OptimizeResult {
+        build: runeglass_buildgen::apply_optimized(&b, &o.nodes, &o.gems),
+        before: o.before,
+        after: o.after,
+        log: o.log,
+    })
 }

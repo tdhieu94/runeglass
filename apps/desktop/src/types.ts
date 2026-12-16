@@ -250,3 +250,10 @@ export interface PobStats {
   skill: string | null;
   ascendancy: string | null;
 }
+
+export interface OptimizeResult {
+  build: GenBuild;
+  before: PobStats;
+  after: PobStats;
+  log: string[];
+}

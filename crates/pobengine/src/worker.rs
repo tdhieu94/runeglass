@@ -87,6 +87,9 @@ pub fn run(dir: &Path) -> i32 {
                 "calc_xml" => lua
                     .call(c"runeglass_calc_xml", &req.arg)
                     .map_err(|e| e.to_string()),
+                "optimize" => lua
+                    .call(c"runeglass_optimize", &req.arg)
+                    .map_err(|e| e.to_string()),
                 "calc_gen" => lua
                     .call(c"runeglass_calc_gen", &req.arg)
                     .map_err(|e| e.to_string()),
