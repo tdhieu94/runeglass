@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { iconFor, loadIcons } from "./icons";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
@@ -397,6 +398,7 @@ async function loadRates() {
   }
   ratesLoading.value = true;
   try {
+    loadIcons(rateGame.value);
     rates.value = await invoke<RateBoard | null>("currency_rates", { game: rateGame.value });
     const names = rates.value?.rows.map((r) => r.name) ?? [];
     if (!names.includes(conv.value.from)) conv.value.from = names[0] ?? "";
@@ -554,6 +556,7 @@ async function step<T>(label: string, fn: () => Promise<T>): Promise<T | undefin
 async function loadWatch() {
   watchLoading.value = true;
   watchList.value = (await step("watch_list", () => invoke<WatchView[]>("watch_list"))) ?? watchList.value;
+  for (const g of new Set(watchList.value.map((w) => w.game))) loadIcons(g);
   watchLoading.value = false;
 }
 
@@ -799,7 +802,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
           </div>
           <ul>
             <li v-for="r in rates.rows" :key="r.name" class="rate-row">
-              <span>{{ r.name }}</span>
+              <span><img v-if="iconFor(rateGame, { name: r.name })" :src="iconFor(rateGame, { name: r.name })" class="item-icon-sm" alt="" />{{ r.name }}</span>
               <strong>{{ fmtPrice(r.value) }} {{ rates.primary }}</strong>
               <span class="quiet">{{ r.secondary_value !== null && rates.secondary ? `${fmtPrice(r.secondary_value)} ${rates.secondary}` : "" }}</span>
             </li>
@@ -890,6 +893,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
         <ul>
           <li v-for="w in watchList" :key="w.id" class="watch-row">
             <span>
+              <img v-if="iconFor(w.game, { name: w.name })" :src="iconFor(w.game, { name: w.name })" class="item-icon-sm" alt="" />
               <span :class="`rarity-${w.rarity}`">{{ w.name }}</span>
               <span class="quiet"> · {{ gameLabel(w.game) }}</span>
             </span>
@@ -1186,6 +1190,7 @@ ul { max-height: 320px; overflow-y: auto; }
 .gem { display: inline-block; margin: 2px 8px 2px 0; }
 .gem-icon { width: 24px; height: 24px; object-fit: contain; vertical-align: -7px; margin-right: 6px; }
 .gem-icon.big { width: 36px; height: 36px; vertical-align: -12px; }
+.item-icon-sm { width: 22px; height: 22px; object-fit: contain; vertical-align: -6px; margin-right: 6px; }
 .skill-group { border-left: 3px solid var(--accent); padding: 4px 0 4px 10px; margin: 6px 0; }
 .skill-supports { margin: 4px 0 0; padding-left: 22px; }
 .skill-supports li { margin: 4px 0; }
