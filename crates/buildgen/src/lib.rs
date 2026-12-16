@@ -88,7 +88,7 @@ pub enum GenError {
     Skill(String),
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Alloc {
     pub hash: u32,
     pub id: String,
@@ -99,13 +99,13 @@ pub struct Alloc {
     pub level: u32,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GemPick {
     pub id: String,
     pub name: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Generated {
     pub class: String,
     pub ascendancy_id: String,
@@ -516,6 +516,16 @@ fn alloc_list(order: &[usize], level_of: impl Fn(usize) -> u32) -> Vec<Alloc> {
         .collect()
 }
 
+/// Điểm passive thứ k (0-based) trong n điểm: có ở khoảng level (k+1) * level / n.
+fn main_level(k: usize, n: usize, level: u32) -> u32 {
+    (((k + 1) * level as usize).div_ceil(n.max(1)) as u32).clamp(2, level)
+}
+
+/// Trial ascendancy trong PoE2: 2 điểm mỗi lần, khoảng level 30 / 45 / 60 / 75.
+fn asc_level(k: usize) -> u32 {
+    [30, 45, 60, 75][(k / 2).min(3)]
+}
+
 pub fn generate(req: &Request) -> Result<Generated, GenError> {
     let g = graph();
     let class = g
@@ -562,11 +572,8 @@ pub fn generate(req: &Request) -> Result<Generated, GenError> {
         },
         true,
     );
-    // Điểm thứ k (0-based) có ở khoảng level (k+1) * level / budget.
     let n_main = main_order.len().max(1);
-    let passives = alloc_list(&main_order, |k| {
-        (((k + 1) * level as usize).div_ceil(n_main) as u32).clamp(2, level)
-    });
+    let passives = alloc_list(&main_order, |k| main_level(k, n_main, level));
 
     let astart = g.index[&asc.start];
     let mut aalloc = HashSet::from([astart]);
@@ -584,8 +591,7 @@ pub fn generate(req: &Request) -> Result<Generated, GenError> {
         |i| g.nodes[i].asc.as_deref() == Some(asc.id.as_str()),
         true,
     );
-    // Trial ascendancy trong PoE2: 2 điểm mỗi lần, khoảng level 30 / 45 / 60 / 75.
-    let ascendancy_nodes = alloc_list(&asc_order, |k| [30, 45, 60, 75][(k / 2).min(3)]);
+    let ascendancy_nodes = alloc_list(&asc_order, asc_level);
 
     Ok(Generated {
         class: class.name.clone(),
@@ -604,6 +610,111 @@ pub fn generate(req: &Request) -> Result<Generated, GenError> {
             .map(|(k, _)| k.clone())
             .collect(),
     })
+}
+
+/// Support có thể thử khi tối ưu bằng PoB: không lineage, mỗi họ chỉ bậc cao nhất.
+/// PoB tự lọc những gem không hợp với kỹ năng chính.
+pub fn support_pool() -> Vec<String> {
+    let mut best: HashMap<&str, &Gem> = HashMap::new();
+    for g in &gems().list {
+        if !g.support || g.lineage {
+            continue;
+        }
+        let e = best.entry(family(&g.id)).or_insert(g);
+        if rank(&g.id) > rank(&e.id) {
+            *e = g;
+        }
+    }
+    let mut ids: Vec<String> = best.into_values().map(|g| g.id.clone()).collect();
+    ids.sort();
+    ids
+}
+
+/// Thứ tự cộng điểm liền mạch từ `start` qua các node đã chọn; ưu tiên `prio` nhỏ trước.
+fn connected_order(
+    start: usize,
+    chosen: &HashSet<usize>,
+    prio: impl Fn(usize) -> usize,
+) -> Vec<usize> {
+    use std::cmp::Reverse;
+    use std::collections::BinaryHeap;
+    let g = graph();
+    let mut inside = HashSet::from([start]);
+    let mut order = Vec::new();
+    let mut heap = BinaryHeap::new();
+    let push =
+        |heap: &mut BinaryHeap<Reverse<(usize, usize)>>, u: usize, inside: &HashSet<usize>| {
+            for &w in &g.adj[u] {
+                if chosen.contains(&w) && !inside.contains(&w) {
+                    heap.push(Reverse((prio(w), w)));
+                }
+            }
+        };
+    push(&mut heap, start, &inside);
+    while let Some(Reverse((_, u))) = heap.pop() {
+        if !inside.insert(u) {
+            continue;
+        }
+        order.push(u);
+        push(&mut heap, u, &inside);
+    }
+    order
+}
+
+/// Áp kết quả tối ưu của PoB (hash node + id gem) vào build: giữ thứ tự cũ cho node còn giữ,
+/// node mới xếp sau; thứ tự luôn liền mạch để Build Planner hiện đúng theo level.
+pub fn apply_optimized(base: &Generated, nodes: &[u32], gem_ids: &[String]) -> Generated {
+    let g = graph();
+    let chosen: HashSet<usize> = nodes
+        .iter()
+        .filter_map(|h| g.index.get(h).copied())
+        .collect();
+    let rank_of = |list: &[Alloc]| -> HashMap<usize, usize> {
+        list.iter()
+            .enumerate()
+            .filter_map(|(k, a)| g.index.get(&a.hash).map(|&i| (i, k)))
+            .collect()
+    };
+    let old_main = rank_of(&base.passives);
+    let old_asc = rank_of(&base.ascendancy_nodes);
+    let class = g.classes.iter().find(|c| c.name == base.class);
+    let asc = class.and_then(|c| c.ascendancies.iter().find(|a| a.id == base.ascendancy_id));
+    let mut out = base.clone();
+    if let (Some(class), Some(asc)) = (class, asc) {
+        let (main_set, asc_set): (HashSet<usize>, HashSet<usize>) =
+            chosen.iter().partition(|&&i| g.nodes[i].asc.is_none());
+        let order = connected_order(g.index[&class.start], &main_set, |i| {
+            old_main.get(&i).copied().unwrap_or(usize::MAX / 2 + i)
+        });
+        let n = order.len();
+        out.passives = alloc_list(&order, |k| main_level(k, n, base.level));
+        let aorder = connected_order(g.index[&asc.start], &asc_set, |i| {
+            old_asc.get(&i).copied().unwrap_or(usize::MAX / 2 + i)
+        });
+        out.ascendancy_nodes = alloc_list(&aorder, asc_level);
+    }
+    let all = gems();
+    let picks: Vec<GemPick> = gem_ids
+        .iter()
+        .map(|id| match all.get(id) {
+            Some(gm) => pick(gm),
+            None => GemPick {
+                id: id.clone(),
+                name: id
+                    .rsplit('/')
+                    .next()
+                    .unwrap_or(id)
+                    .trim_start_matches("SupportGem")
+                    .to_string(),
+            },
+        })
+        .collect();
+    if let Some((main, rest)) = picks.split_first() {
+        if main.id == base.main_skill.id {
+            out.supports = rest.to_vec();
+        }
+    }
+    out
 }
 
 /// Chuyển build đã tạo thành file Build Planner (PoE2).
@@ -774,5 +885,64 @@ mod tests {
                 assert!(b.passives.len() > 60, "{} {}", c.name, a);
             }
         }
+    }
+
+    #[test]
+    fn apply_optimized_keeps_tree_connected() {
+        let b = generate(&Request {
+            class: "Sorceress".into(),
+            ascendancy: "Stormweaver".into(),
+            main_skill: "Metadata/Items/Gems/SkillGemSpark".into(),
+            level: 90,
+            defence: None,
+        })
+        .unwrap();
+        let req = pob_request(&b);
+        // Giữ nguyên: thứ tự và level không đổi.
+        let same = apply_optimized(&b, &req.nodes, &req.gems);
+        let ids = |l: &[Alloc]| l.iter().map(|a| a.hash).collect::<Vec<_>>();
+        assert_eq!(ids(&same.passives), ids(&b.passives));
+        assert_eq!(ids(&same.ascendancy_nodes), ids(&b.ascendancy_nodes));
+        assert_eq!(same.supports.len(), b.supports.len());
+        // Bỏ node cuối, thêm một node kề cây: node mới nằm sau, cây vẫn liền mạch.
+        let g = graph();
+        let mut nodes = req.nodes.clone();
+        let last = b.passives.last().unwrap().hash;
+        nodes.retain(|&h| h != last);
+        let have: HashSet<u32> = nodes.iter().copied().collect();
+        let extra = b.passives[..b.passives.len() - 1]
+            .iter()
+            .flat_map(|a| g.nodes[g.index[&a.hash]].adj.clone())
+            .find(|h| {
+                !have.contains(h)
+                    && *h != last
+                    && g.nodes[g.index[h]].asc.is_none()
+                    && !matches!(g.nodes[g.index[h]].kind, NodeKind::ClassStart)
+            })
+            .unwrap();
+        nodes.push(extra);
+        let gems = vec![
+            b.main_skill.id.clone(),
+            "Metadata/Items/Gems/SupportGemX".into(),
+        ];
+        let o = apply_optimized(&b, &nodes, &gems);
+        assert_eq!(o.passives.len(), b.passives.len());
+        assert_eq!(o.passives.last().unwrap().hash, extra);
+        assert_eq!(o.supports.len(), 1);
+        let start = g
+            .classes
+            .iter()
+            .find(|c| c.name == "Sorceress")
+            .unwrap()
+            .start;
+        let mut seen = HashSet::from([start]);
+        for a in &o.passives {
+            assert!(g.nodes[g.index[&a.hash]]
+                .adj
+                .iter()
+                .any(|h| seen.contains(h)));
+            seen.insert(a.hash);
+        }
+        assert!(support_pool().len() > 50);
     }
 }

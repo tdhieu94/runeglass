@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { setLang, t } from "./i18n";
-import type { EngineStatus, Game, GenBuild, GenClass, GenSkill, HistoryEntry, League, PerfStats, PlannerResult, PobBuild, PobStats, RateBoard, Settings, UpdateInfo, WatchView, Whisper } from "./types";
+import type { EngineStatus, Game, GenBuild, GenClass, GenSkill, HistoryEntry, League, PerfStats, PlannerResult, OptimizeResult, PobBuild, PobStats, RateBoard, Settings, UpdateInfo, WatchView, Whisper } from "./types";
 
 const game = ref<Game | null>(null);
 const history = ref<HistoryEntry[]>([]);
@@ -183,7 +183,7 @@ async function runGen() {
 async function sendGen() {
   genError.value = null;
   try {
-    genSent.value = await invoke<string>("buildgen_export", { req: genRequest(), name: genName.value });
+    genSent.value = await invoke<string>("buildgen_export", { build: genResult.value, name: genName.value });
   } catch (e) {
     genError.value = String(e);
   }
@@ -244,7 +244,7 @@ async function calcGen() {
   genStatsBusy.value = true;
   genStatsError.value = null;
   try {
-    genStats.value = await invoke<PobStats>("buildgen_calc", { req: genRequest() });
+    genStats.value = await invoke<PobStats>("buildgen_calc", { build: genResult.value });
   } catch (e) {
     genStatsError.value = String(e);
   } finally {
@@ -255,9 +255,38 @@ watch(pobBuild, () => {
   pobStats.value = null;
   pobStatsError.value = null;
 });
+// Tối ưu bằng PoB: thay cây passive + support, giữ class/ascendancy/kỹ năng chính.
+type Goal = "balanced" | "offence" | "defence";
+const genGoal = ref<Goal>("balanced");
+const genOpt = ref<OptimizeResult | null>(null);
+const genOptBusy = ref(false);
+let keepStats = false;
+async function optimizeGen() {
+  if (!genResult.value) return;
+  genOptBusy.value = true;
+  genStatsError.value = null;
+  try {
+    const r = await invoke<OptimizeResult>("buildgen_optimize", { build: genResult.value, goal: genGoal.value });
+    keepStats = true;
+    genResult.value = r.build;
+    genStats.value = r.after;
+    genOpt.value = r;
+    genSent.value = null;
+  } catch (e) {
+    genStatsError.value = String(e);
+  } finally {
+    genOptBusy.value = false;
+  }
+}
+const pct = (a: number, b: number) => (a > 0 ? `${b >= a ? "+" : ""}${(((b - a) / a) * 100).toFixed(0)}%` : "");
 watch(genResult, () => {
+  if (keepStats) {
+    keepStats = false;
+    return;
+  }
   genStats.value = null;
   genStatsError.value = null;
+  genOpt.value = null;
 });
 
 async function clearPob() {
@@ -909,6 +938,21 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
             <dt>{{ t.stRes }}</dt><dd>{{ genStats.fire }}% / {{ genStats.cold }}% / {{ genStats.lightning }}% / {{ genStats.chaos }}%</dd>
           </dl>
           <p v-if="genStats" class="quiet small">{{ t.engGenNote }}</p>
+          <div class="tabs">
+            <label>{{ t.optGoal }}
+              <select v-model="genGoal">
+                <option value="balanced">{{ t.optBalanced }}</option>
+                <option value="offence">{{ t.optOffence }}</option>
+                <option value="defence">{{ t.optDefence }}</option>
+              </select>
+            </label>
+            <button class="primary" :disabled="!engReady || genOptBusy || genStatsBusy" @click="optimizeGen">{{ genOptBusy ? t.optBusy : t.optRun }}</button>
+          </div>
+          <template v-if="genOpt">
+            <p class="small up">✓ {{ t.optDone }}</p>
+            <p class="small">{{ t.stDps }}: {{ fmtN(genOpt.before.dps) }} → <strong class="accent">{{ fmtN(genOpt.after.dps) }}</strong> ({{ pct(genOpt.before.dps, genOpt.after.dps) }}) · {{ t.stEhp }}: {{ fmtN(genOpt.before.ehp) }} → <strong>{{ fmtN(genOpt.after.ehp) }}</strong> ({{ pct(genOpt.before.ehp, genOpt.after.ehp) }})</p>
+            <details class="small quiet"><summary>{{ t.optLog }}</summary><ul><li v-for="(l, i) in genOpt.log" :key="i">{{ l }}</li></ul></details>
+          </template>
           <p v-if="genStatsError" class="error small">{{ genStatsError }}</p>
           <h3>{{ t.genSupports }}</h3>
           <p><span v-for="s in genResult.supports" :key="s.id" class="gem support">{{ s.name }}</span></p>

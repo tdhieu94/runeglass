@@ -523,9 +523,19 @@ async fn pob_calc(app: AppHandle) -> Result<runeglass_pobengine::Stats, String> 
 #[tauri::command]
 async fn buildgen_calc(
     app: AppHandle,
-    req: runeglass_buildgen::Request,
+    build: runeglass_buildgen::Generated,
 ) -> Result<runeglass_pobengine::Stats, String> {
-    engine::calc_generated(&app, req).await
+    engine::calc_generated(&app, build).await
+}
+
+/// Tối ưu cây passive + support bằng PoB (tối đa khoảng 20 giây), chỉ tính trên máy.
+#[tauri::command]
+async fn buildgen_optimize(
+    app: AppHandle,
+    build: runeglass_buildgen::Generated,
+    goal: engine::Goal,
+) -> Result<engine::OptimizeResult, String> {
+    engine::optimize_generated(&app, build, goal).await
 }
 
 /// Ghi build thành file cho Build Planner của PoE2 (`spec` = None: mọi cây passive).
@@ -560,18 +570,17 @@ fn buildgen_generate(
     runeglass_buildgen::generate(&req).map_err(|e| e.to_string())
 }
 
-/// Tạo lại build theo `req` rồi ghi vào thư mục Build Planner; trả về đường dẫn file.
+/// Ghi build (đã tạo, có thể đã tối ưu) vào thư mục Build Planner; trả về đường dẫn file.
 #[tauri::command]
 fn buildgen_export(
     app: AppHandle,
-    req: runeglass_buildgen::Request,
+    build: runeglass_buildgen::Generated,
     name: String,
 ) -> Result<String, String> {
-    let b = runeglass_buildgen::generate(&req).map_err(|e| e.to_string())?;
     let name = name.trim();
     let name = if name.is_empty() { "Build" } else { name };
     let dir = pob::planner_dir(&app)?;
-    let file = pob::write_planner(&dir, name, &runeglass_buildgen::to_planner(&b, name))?;
+    let file = pob::write_planner(&dir, name, &runeglass_buildgen::to_planner(&build, name))?;
     Ok(dir.join(file).display().to_string())
 }
 
@@ -814,6 +823,7 @@ fn main() {
             pob_engine_remove,
             pob_calc,
             buildgen_calc,
+            buildgen_optimize,
             planner_export,
             buildgen_classes,
             buildgen_skills,

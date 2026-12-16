@@ -123,3 +123,208 @@ function runeglass_calc_gen(json)
 	s.xml = xml
 	return dkjson.encode(s)
 end
+
+-- ===== Tối ưu build tự tạo bằng phép tính của PoB (Giai đoạn C2) =====
+
+local function out_dps(o)
+	local dps = num(o.CombinedDPS) + (o.Minion and num(o.Minion.CombinedDPS) or 0)
+	if dps <= 0 then dps = num(o.TotalDPS) end
+	return dps
+end
+
+-- Mục tiêu: trung bình có trọng số của log(DPS) và log(EHP), nên tăng 10% DPS
+-- và tăng 10% EHP được tính ngang nhau khi weight = 0.5.
+local function objective(o, w)
+	return w * math.log(out_dps(o) + 1) + (1 - w) * math.log(num(o.TotalEHP) + 1)
+end
+
+local function movable(node)
+	return node.modKey ~= "" and not node.ascendancyName and node.type ~= "ClassStart"
+		and node.type ~= "AscendClassStart" and node.type ~= "Socket"
+end
+
+local function rebuild()
+	build.buildFlag = true
+	runCallback("OnFrame")
+end
+
+-- Node lá (bỏ đi không làm đứt cây) đang được cộng.
+local function leaves(spec)
+	local list = {}
+	for _, node in pairs(spec.allocNodes) do
+		if movable(node) and node.depends and #node.depends == 1 then
+			list[#list + 1] = node
+		end
+	end
+	return list
+end
+
+-- Node chưa cộng, nối được vào cây bằng tối đa `maxDist` điểm.
+local function frontier(spec, maxDist)
+	local list = {}
+	for _, node in pairs(spec.nodes) do
+		if not node.alloc and movable(node) and node.path and #node.path > 0 and #node.path <= maxDist then
+			local ok = true
+			for _, p in ipairs(node.path) do
+				if not movable(p) then ok = false break end
+			end
+			if ok then list[#list + 1] = node end
+		end
+	end
+	return list
+end
+
+local function set_of(list)
+	local s = {}
+	for _, n in ipairs(list) do s[n] = true end
+	return s
+end
+
+-- Đường mới vẫn nối được vào cây sau khi bỏ các lá trong `removed`.
+local function still_attached(path, removed)
+	local last = path[#path]
+	for _, nb in ipairs(last.linked) do
+		if nb.alloc and not removed[nb] then return true end
+	end
+	return false
+end
+
+local function optimize_tree(w, deadline, log)
+	local spec = build.spec
+	local rounds, evals = 0, 0
+	while os.clock() < deadline do
+		rounds = rounds + 1
+		local calcFunc, base = build.calcsTab:GetMiscCalculator()
+		local function eval(override)
+			evals = evals + 1
+			return objective(calcFunc(override, false, nil, false), w)
+		end
+		local b = objective(base, w)
+		-- Mất bao nhiêu khi bỏ từng lá.
+		local ls = leaves(spec)
+		for _, n in ipairs(ls) do
+			n.rg_loss = b - eval({ removeNodes = { [n] = true } })
+		end
+		table.sort(ls, function(x, y) return x.rg_loss < y.rg_loss end)
+		-- Được bao nhiêu mỗi điểm khi thêm từng đường ngắn.
+		local cands = {}
+		for _, n in ipairs(frontier(spec, 3)) do
+			if os.clock() >= deadline then break end
+			local g = eval({ addNodes = set_of(n.path) }) - b
+			if g > 0 then
+				cands[#cands + 1] = { node = n, path = n.path, per = g / #n.path, gain = g }
+			end
+		end
+		table.sort(cands, function(x, y) return x.per > y.per end)
+		-- Đổi: bỏ các lá rẻ nhất, thêm đường tốt nhất có lợi thật (tính lại cả gói).
+		local done = false
+		for ci = 1, math.min(#cands, 8) do
+			if os.clock() >= deadline then break end
+			local c = cands[ci]
+			local removed, rlist, inPath = {}, {}, set_of(c.path)
+			for _, l in ipairs(ls) do
+				if #rlist >= #c.path then break end
+				if not inPath[l] then
+					removed[l] = true
+					rlist[#rlist + 1] = l
+				end
+			end
+			if #rlist == #c.path and still_attached(c.path, removed) then
+				local v = eval({ addNodes = set_of(c.path), removeNodes = removed })
+				if v > b + 1e-4 then
+					for _, l in ipairs(rlist) do spec:DeallocNode(l) end
+					spec:AllocNode(c.node)
+					rebuild()
+					log(string.format("vòng %d: +%s -%d lá (%.4f -> %.4f)", rounds, c.node.dn, #rlist, b, v))
+					done = true
+					break
+				end
+			end
+		end
+		if not done then break end
+	end
+	return rounds, evals
+end
+
+local function gem_family(id)
+	return (id:gsub("Three$", ""):gsub("Two$", ""))
+end
+
+-- Thử thay từng support bằng support khác hợp với kỹ năng chính; giữ nếu tốt hơn.
+local function optimize_supports(w, pool, deadline, log)
+	local group = build.skillsTab.socketGroupList[1]
+	local main = build.calcsTab.mainEnv.player.mainSkill
+	if not group or not main then return 0 end
+	-- Support cho minion chỉ có nghĩa khi kỹ năng chính là minion (PoB vẫn cộng sát thương khi không có minion).
+	local mainGem = group.gemList[1] and group.gemList[1].gemData
+	local minionMain = mainGem and mainGem.tags and mainGem.tags.minion
+	local fits = {}
+	for _, id in ipairs(pool or {}) do
+		local v = data.gemsByGameId[id]
+		local gem = v and (v[1] or select(2, next(v)))
+		if gem and gem.grantedEffect and gem.grantedEffect.support
+			and (minionMain or not (gem.tags and gem.tags.minion))
+			and calcLib.canGrantedEffectSupportActiveSkill(gem.grantedEffect, main) then
+			fits[#fits + 1] = { id = id, gem = gem }
+		end
+	end
+	local evals = 0
+	for slot = 2, #group.gemList do
+		if os.clock() >= deadline then break end
+		local calcFunc, base = build.calcsTab:GetMiscCalculator()
+		local inst = group.gemList[slot]
+		local orig = { gemData = inst.gemData, gemId = inst.gemId, skillId = inst.skillId, nameSpec = inst.nameSpec, level = inst.level }
+		local used = {}
+		for i, g in ipairs(group.gemList) do
+			if i ~= slot and g.gemData then used[gem_family(g.gemData.gameId or "")] = true end
+		end
+		local best, bestV = nil, objective(base, w)
+		for _, f in ipairs(fits) do
+			if os.clock() >= deadline then break end
+			if not used[gem_family(f.id)] and f.gem ~= orig.gemData then
+				inst.gemData = f.gem
+				inst.level = 1
+				evals = evals + 1
+				local v = objective(calcFunc(nil, false, nil, false), w)
+				if v > bestV + 1e-4 then best, bestV = f, v end
+			end
+		end
+		for k, v in pairs(orig) do inst[k] = v end
+		if best then
+			log("support " .. slot .. ": " .. tostring(orig.nameSpec) .. " -> " .. best.gem.name)
+			inst.gemData = best.gem
+			inst.gemId = best.gem.id
+			inst.skillId = best.gem.grantedEffectId
+			inst.nameSpec = best.gem.name
+			build.skillsTab:ProcessSocketGroup(group)
+			rebuild()
+		end
+	end
+	return evals
+end
+
+-- {…PobRequest, weight, seconds, support_pool[]} -> {nodes[], gems[], before, after, rounds, evals, log[]}
+function runeglass_optimize(json)
+	local req = dkjson.decode(json)
+	req.gem_level = req.gem_level or math.min(20, math.max(1, math.floor(req.level / 5)))
+	local w = math.min(1, math.max(0, tonumber(req.weight) or 0.5))
+	local deadline = os.clock() + math.min(120, math.max(1, tonumber(req.seconds) or 20))
+	local lines = {}
+	local function log(s) lines[#lines + 1] = s end
+	loadBuildFromXML(to_xml(req), "runeglass")
+	local before = stats()
+	-- Phần lớn thời gian cho cây passive, phần còn lại cho support.
+	local total = deadline - os.clock()
+	local rounds, evals = optimize_tree(w, os.clock() + total * 0.7, log)
+	evals = evals + optimize_supports(w, req.support_pool, deadline, log)
+	local nodes = {}
+	for id, node in pairs(build.spec.allocNodes) do
+		if node.type ~= "ClassStart" and node.type ~= "AscendClassStart" then nodes[#nodes + 1] = id end
+	end
+	table.sort(nodes)
+	local gems = {}
+	for _, g in ipairs(build.skillsTab.socketGroupList[1].gemList) do
+		gems[#gems + 1] = g.gemData and g.gemData.gameId or g.gemId
+	end
+	return dkjson.encode({ nodes = nodes, gems = gems, before = before, after = stats(), rounds = rounds, evals = evals, log = lines })
+end
