@@ -28,8 +28,11 @@ pub async fn import(state: &AppState, input: &str) -> Result<Build, String> {
         }
         None => input.to_string(),
     };
-    let build = runeglass_pob::parse_code(&code).map_err(|e| e.to_string())?;
+    let xml = runeglass_pob::decode_xml(&code).map_err(|e| e.to_string())?;
+    let build = runeglass_pob::parse_xml(&xml).map_err(|e| e.to_string())?;
     let _ = store::write_json(&state.paths.build_file, &build);
+    // Giữ XML gốc để PoB chạy ngầm tính chỉ số (nếu người dùng đã cài engine).
+    let _ = std::fs::write(&state.paths.build_xml_file, &xml);
     *state.build.lock().unwrap() = Some(build.clone());
     Ok(build)
 }

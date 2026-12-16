@@ -1,0 +1,20 @@
+[package]
+name = "runeglass-pobengine"
+description = "Run Path of Building (PoE2) headless in a worker process to compute build stats"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+libloading = "0.8"
+roxmltree = "0.21"
+sha1_smol = "1"
+reqwest = { version = "0.13", default-features = false, features = ["native-tls", "http2", "system-proxy"] }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+tokio = { version = "1", features = ["time"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["time", "rt-multi-thread", "macros"] }

@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod clientlog;
+mod engine;
 mod filters;
 mod perf;
 mod pob;
@@ -30,6 +31,10 @@ pub struct Paths {
     pub history_file: PathBuf,
     pub watch_file: PathBuf,
     pub build_file: PathBuf,
+    /// XML PoB gốc của build đã import (để PoB chạy ngầm tính chỉ số).
+    pub build_xml_file: PathBuf,
+    /// Thư mục engine Path of Building (tải khi người dùng bấm cài).
+    pub engine_dir: PathBuf,
     pub cache_dir: PathBuf,
 }
 
@@ -50,6 +55,7 @@ pub struct AppState {
     pub perf: perf::PerfSampler,
     /// Level nhân vật gần nhất đọc được từ Client.txt (chỉ khi người dùng bật).
     pub levels: Mutex<HashMap<Game, clientlog::LevelUp>>,
+    pub engine: engine::EngineSlot,
 }
 
 #[derive(Debug, Clone, Serialize, serde::Deserialize)]
@@ -486,6 +492,40 @@ fn pob_get(state: State<'_, AppState>) -> Option<runeglass_pob::Build> {
 fn pob_clear(state: State<'_, AppState>) {
     *state.build.lock().unwrap() = None;
     let _ = std::fs::remove_file(&state.paths.build_file);
+    let _ = std::fs::remove_file(&state.paths.build_xml_file);
+}
+
+#[tauri::command]
+fn pob_engine_status(state: State<'_, AppState>) -> engine::EngineStatus {
+    engine::status(&state)
+}
+
+/// Tải Path of Building về máy (người dùng bấm). Tiến độ qua sự kiện `pob-engine-progress`.
+#[tauri::command]
+async fn pob_engine_install(
+    app: AppHandle,
+) -> Result<runeglass_pobengine::install::Installed, String> {
+    engine::install(&app).await
+}
+
+#[tauri::command]
+fn pob_engine_remove(state: State<'_, AppState>) -> Result<(), String> {
+    engine::remove(&state)
+}
+
+/// DPS/EHP/kháng của build đã import, tính bằng Path of Building trên máy.
+#[tauri::command]
+async fn pob_calc(app: AppHandle) -> Result<runeglass_pobengine::Stats, String> {
+    engine::calc_imported(&app).await
+}
+
+/// DPS/EHP/kháng của build tự tạo (trang bị trắng làm nền).
+#[tauri::command]
+async fn buildgen_calc(
+    app: AppHandle,
+    req: runeglass_buildgen::Request,
+) -> Result<runeglass_pobengine::Stats, String> {
+    engine::calc_generated(&app, req).await
 }
 
 /// Ghi build thành file cho Build Planner của PoE2 (`spec` = None: mọi cây passive).
@@ -630,6 +670,14 @@ fn watch_game_focus(app: AppHandle) {
 }
 
 fn main() {
+    // Chế độ worker: chạy Path of Building ngầm cho app chính (xem crate pobengine).
+    let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
+    if args.len() == 3 && args[1] == runeglass_pobengine::worker::FLAG {
+        std::process::exit(runeglass_pobengine::worker::run(std::path::Path::new(
+            &args[2],
+        )));
+    }
+
     let http = reqwest::Client::builder()
         .user_agent(runeglass_trade::user_agent(env!("CARGO_PKG_VERSION")))
         .timeout(Duration::from_secs(10))
@@ -671,6 +719,8 @@ fn main() {
                 history_file: path.app_data_dir()?.join("history.json"),
                 watch_file: path.app_data_dir()?.join("watchlist.json"),
                 build_file: path.app_data_dir()?.join("build.json"),
+                build_xml_file: path.app_data_dir()?.join("build.xml"),
+                engine_dir: path.app_data_dir()?.join("pob-engine"),
                 cache_dir: path.app_cache_dir()?,
             };
             log::info!(
@@ -703,6 +753,7 @@ fn main() {
                 build: Mutex::new(build),
                 perf: perf::PerfSampler::default(),
                 levels: Mutex::new(HashMap::new()),
+                engine: engine::EngineSlot::default(),
             });
 
             // Tạo cửa sổ SAU khi đã có AppState: nếu để Tauri tạo sẵn từ cấu hình,
@@ -730,6 +781,7 @@ fn main() {
             }
             watch_game_focus(app.handle().clone());
             watch_client_logs(app.handle().clone());
+            engine::reap_idle(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -757,6 +809,11 @@ fn main() {
             filter_level_hint,
             pob_get,
             pob_clear,
+            pob_engine_status,
+            pob_engine_install,
+            pob_engine_remove,
+            pob_calc,
+            buildgen_calc,
             planner_export,
             buildgen_classes,
             buildgen_skills,

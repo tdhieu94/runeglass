@@ -222,3 +222,31 @@ export interface GenBuild {
   ascendancy_nodes: GenAlloc[];
   keywords: string[];
 }
+
+export interface EngineInfo {
+  version: string;
+  files: number;
+  bytes: number;
+}
+
+export interface EngineStatus {
+  installed: EngineInfo | null;
+  running: boolean;
+  installing: boolean;
+}
+
+export interface PobStats {
+  dps: number;
+  life: number;
+  energy_shield: number;
+  mana: number;
+  ehp: number;
+  armour: number;
+  evasion: number;
+  fire: number;
+  cold: number;
+  lightning: number;
+  chaos: number;
+  skill: string | null;
+  ascendancy: string | null;
+}
