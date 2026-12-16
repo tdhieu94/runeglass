@@ -67,21 +67,24 @@ function setDanger(g: Game, text: string) {
     .filter((l) => l);
 }
 const whispers = ref<Whisper[]>([]);
-type Tab = "overview" | "trade" | "maps" | "prices" | "build" | "gen";
+type Tab = "overview" | "trade" | "maps" | "prices" | "build" | "gen" | "settings";
 const tab = ref<Tab>("overview");
-const tabs: { id: Tab; label: () => string }[] = [
-  { id: "overview", label: () => t.overview },
-  { id: "trade", label: () => t.tabTrade },
-  { id: "maps", label: () => t.tabMaps },
-  { id: "prices", label: () => t.tabPrices },
-  { id: "build", label: () => t.tabBuild },
-  { id: "gen", label: () => t.tabGen },
+// Icon menu: nét SVG 24x24 tự vẽ, không dùng ảnh của game.
+const tabs: { id: Tab; label: () => string; sub: () => string; icon: string }[] = [
+  { id: "overview", label: () => t.overview, sub: () => t.subOverview, icon: "M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-3H4zM14 4v3h6V4z" },
+  { id: "trade", label: () => t.tabTrade, sub: () => t.subTrade, icon: "M4 5h16v11H9l-5 4z" },
+  { id: "maps", label: () => t.tabMaps, sub: () => t.subMaps, icon: "M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14" },
+  { id: "prices", label: () => t.tabPrices, sub: () => t.subPrices, icon: "M4 19V9M10 19V5M16 19v-7M22 19H2" },
+  { id: "build", label: () => t.tabBuild, sub: () => t.subBuild, icon: "M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5" },
+  { id: "gen", label: () => t.tabGen, sub: () => t.subGen, icon: "M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6" },
+  { id: "settings", label: () => t.tabSettings, sub: () => t.subSettings, icon: "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" },
 ];
+const current = computed(() => tabs.find((x) => x.id === tab.value)!);
 const perfStats = ref<PerfStats | null>(null);
 let perfTimer: number | undefined;
-// Chỉ đo khi tab Tổng quan đang mở và cửa sổ đang hiện, để không tốn CPU khi không cần.
+// Chỉ đo khi tab Cài đặt đang mở và cửa sổ đang hiện, để không tốn CPU khi không cần.
 async function samplePerf() {
-  if (tab.value !== "overview" || document.visibilityState !== "visible") return;
+  if (tab.value !== "settings" || document.visibilityState !== "visible") return;
   perfStats.value = (await invoke<PerfStats | null>("perf_stats").catch(() => null)) ?? perfStats.value;
 }
 const fmtCpu = (p: number | null) => (p === null ? "…" : `${p.toFixed(1)}%`);
@@ -382,6 +385,7 @@ const unseenWhispers = ref(0);
 function openTab(id: Tab) {
   tab.value = id;
   if (id === "trade") unseenWhispers.value = 0;
+  if (id === "settings") samplePerf();
 }
 const rateGame = ref<Game>("poe2");
 const rates = ref<RateBoard | null>(null);
@@ -637,21 +641,57 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
 <template>
   <div class="layout">
     <aside>
-      <strong class="brand">{{ t.appName }}</strong>
+      <div class="brand">
+        <svg viewBox="0 0 24 24" class="logo" aria-hidden="true"><path d="M12 2l8 5v10l-8 5-8-5V7z" /><path d="M12 7l4 2.5v5L12 17l-4-2.5v-5z" /></svg>
+        <div>
+          <strong>{{ t.appName }}</strong>
+          <span>PoE 1 &amp; 2</span>
+        </div>
+      </div>
       <nav>
         <a v-for="x in tabs" :key="x.id" href="#" :class="{ active: tab === x.id }" @click.prevent="openTab(x.id)">
-          {{ x.label() }}
+          <svg viewBox="0 0 24 24" class="nav-icon" aria-hidden="true"><path :d="x.icon" /></svg>
+          <span>{{ x.label() }}</span>
           <span v-if="x.id === 'trade' && unseenWhispers" class="badge">{{ unseenWhispers }}</span>
         </a>
       </nav>
+      <div class="aside-foot">
+        <span :class="['pill', game ? 'on' : 'off']"><span class="dot" />{{ game ? `${gameLabel(game)} · ${t.gameOn}` : t.gameOff }}</span>
+        <span v-if="appVersion" class="quiet small">v{{ appVersion }}</span>
+      </div>
     </aside>
     <main>
-      <section v-show="tab === 'overview'" class="card">
-        <h3>{{ t.status }}</h3>
-        <p v-if="game"><span class="dot" /> {{ t.gameRunning(gameLabel(game)) }}</p>
-        <p v-else class="quiet">{{ t.gameNotFound }}</p>
-        <p v-if="lastError" class="error">{{ t.lastError }}: {{ lastError }}</p>
-        <div class="leagues">
+      <header class="page-head">
+        <h1>{{ current.label() }}</h1>
+        <p>{{ current.sub() }}</p>
+      </header>
+      <div class="grid">
+      <section v-show="tab === 'overview'" class="card wide hero">
+        <div class="hero-status">
+          <span :class="['big-dot', game ? 'on' : 'off']" />
+          <div>
+            <h3>{{ t.status }}</h3>
+            <p v-if="game">{{ t.gameRunning(gameLabel(game)) }}</p>
+            <p v-else class="quiet">{{ t.gameNotFound }}</p>
+            <p v-if="lastError" class="error small">{{ t.lastError }}: {{ lastError }}</p>
+          </div>
+        </div>
+        <div class="hero-meta">
+          <div><span class="label">{{ t.league }} PoE2</span><strong>{{ settings.league_poe2 || "–" }}</strong></div>
+          <div><span class="label">{{ t.league }} PoE1</span><strong>{{ settings.league_poe1 || "–" }}</strong></div>
+          <div><span class="label">{{ t.priceApi }}</span><strong>{{ settings.price_api_url.trim() ? "✓" : "–" }}</strong></div>
+        </div>
+      </section>
+      <section v-show="tab === 'overview'" class="card wide">
+        <h3>{{ t.hotkeys }}</h3>
+        <div class="keys">
+          <div class="key"><kbd>Ctrl</kbd><kbd>D</kbd><span>{{ t.hkCheck }}</span></div>
+          <div class="key"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>D</kbd><span>{{ t.hkPinned }}</span></div>
+        </div>
+      </section>
+      <section v-show="tab === 'settings'" class="card wide">
+        <h3>{{ t.secGeneral }}</h3>
+        <div class="form-grid">
           <label>
             {{ t.league }} PoE2
             <select v-if="leagues.poe2.length" v-model="settings.league_poe2">
@@ -666,16 +706,11 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
             </select>
             <input v-else v-model="settings.league_poe1" type="text" />
           </label>
-          <p v-if="leaguesLoading" class="quiet small">{{ t.leaguesLoading }}</p>
-          <p v-else-if="leagueError" class="quiet small">
-            {{ t.leagueLoadFailed }} ({{ leagueError }})
-            <a href="#" @click.prevent="loadLeagues">{{ t.retry }}</a>
-          </p>
-          <label>
+          <label class="span2">
             {{ t.priceApi }}
             <input v-model.trim="settings.price_api_url" type="url" placeholder="https://…" />
+            <span class="hint">{{ t.priceApiHint }}</span>
           </label>
-          <p class="quiet small">{{ t.priceApiHint }}</p>
           <label>
             {{ t.language }}
             <select v-model="settings.language">
@@ -683,15 +718,17 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
               <option value="en">English</option>
             </select>
           </label>
+        </div>
+        <p v-if="leaguesLoading" class="quiet small">{{ t.leaguesLoading }}</p>
+        <p v-else-if="leagueError" class="quiet small">
+          {{ t.leagueLoadFailed }} ({{ leagueError }})
+          <a href="#" @click.prevent="loadLeagues">{{ t.retry }}</a>
+        </p>
+        <div class="actions-row">
           <button class="primary" @click="saveSettings">{{ savedNote ? t.saved : t.save }}</button>
         </div>
       </section>
-      <section v-show="tab === 'overview'" class="card">
-        <h3>{{ t.hotkeys }}</h3>
-        <p><kbd>Ctrl+D</kbd> {{ t.hkCheck }}</p>
-        <p><kbd>Ctrl+Alt+D</kbd> {{ t.hkPinned }}</p>
-      </section>
-      <section v-show="tab === 'overview'" class="card wide">
+      <section v-show="tab === 'settings'" class="card">
         <div class="row">
           <h3>{{ t.update }}</h3>
           <span class="quiet small">{{ t.version(appVersion) }}</span>
@@ -776,10 +813,12 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
       <section v-show="tab === 'prices'" class="card wide">
         <div class="row">
           <h3>{{ t.rates }}</h3>
-          <span class="tabs">
-            <button v-for="g in (['poe2', 'poe1'] as Game[])" :key="g" :class="{ primary: rateGame === g }" @click="pickRateGame(g)">
-              {{ gameLabel(g) }}
-            </button>
+          <span class="tools">
+            <span class="seg">
+              <button v-for="g in (['poe2', 'poe1'] as Game[])" :key="g" :class="{ on: rateGame === g }" @click="pickRateGame(g)">
+                {{ gameLabel(g) }}
+              </button>
+            </span>
             <button :disabled="ratesLoading" @click="loadRates">{{ t.watchRefresh }}</button>
           </span>
         </div>
@@ -845,10 +884,12 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
       <section v-show="tab === 'prices'" class="card wide">
         <div class="row">
           <h3>{{ t.lf }}</h3>
-          <span class="tabs">
-            <button v-for="g in (['poe2', 'poe1'] as Game[])" :key="g" :class="{ primary: lfGame === g }" @click="loadFilters(g)">
-              {{ gameLabel(g) }}
-            </button>
+          <span class="tools">
+            <span class="seg">
+              <button v-for="g in (['poe2', 'poe1'] as Game[])" :key="g" :class="{ on: lfGame === g }" @click="loadFilters(g)">
+                {{ gameLabel(g) }}
+              </button>
+            </span>
             <button @click="loadFilters()">{{ t.watchRefresh }}</button>
           </span>
         </div>
@@ -1124,7 +1165,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
         </div>
         <p v-if="engError" class="error small">{{ engError }}</p>
       </section>
-      <section v-show="tab === 'overview'" class="card">
+      <section v-show="tab === 'settings'" class="card">
         <h3>{{ t.perf }}</h3>
         <p v-if="perfStats">{{ t.perfLine(perfStats.memory_mb.toFixed(0), fmtCpu(perfStats.cpu_pct), perfStats.processes) }}</p>
         <p class="quiet small">{{ t.perfHint }}</p>
@@ -1143,65 +1184,112 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
         <div>{{ t.disclaimer }}</div>
         <div v-if="logDir" class="small">{{ t.logAt }}: {{ logDir }}</div>
       </footer>
+      </div>
     </main>
   </div>
 </template>
 
 <style scoped>
-.layout { display: grid; grid-template-columns: 180px 1fr; min-height: 100vh; }
-aside { border-right: 1px solid var(--line); padding: 16px; }
-.brand { color: var(--accent); font-size: 18px; display: block; margin-bottom: 16px; }
-nav a { display: block; padding: 6px 10px; border-radius: 6px; }
-nav a.active { background: rgba(201, 150, 72, 0.15); }
-nav a { color: inherit; text-decoration: none; cursor: pointer; }
-.badge { background: var(--bad); color: #fff; border-radius: 8px; padding: 0 6px; font-size: 11px; margin-left: 6px; }
-main { padding: 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-content: start; }
-.card { border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; background: var(--panel); }
+.layout { display: grid; grid-template-columns: 208px 1fr; height: 100vh; }
+aside { background: var(--side); border-right: 1px solid var(--line); padding: 18px 12px; display: flex; flex-direction: column; gap: 18px; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 0 6px; }
+.brand strong { display: block; color: var(--accent); font-size: 17px; letter-spacing: 0.3px; }
+.brand span { display: block; color: var(--quiet); font-size: 11px; }
+.logo { width: 30px; height: 30px; fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-linejoin: round; }
+nav { display: grid; gap: 2px; }
+nav a { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--r); color: var(--quiet); text-decoration: none; cursor: pointer; position: relative; }
+nav a:hover { background: #17130f; color: var(--ink); }
+nav a.active { background: var(--accent-soft); color: var(--ink); }
+nav a.active::before { content: ""; position: absolute; left: -12px; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); }
+.nav-icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+nav a.active .nav-icon { stroke: var(--accent); }
+.badge { margin-left: auto; background: var(--bad); color: #fff; border-radius: 9px; padding: 0 7px; font-size: 11px; font-weight: 600; }
+.aside-foot { margin-top: auto; display: grid; gap: 6px; padding: 0 6px; }
+.pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--quiet); }
+.pill.on { color: var(--good); border-color: rgba(116, 194, 122, 0.35); }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; display: inline-block; }
+main { overflow-y: auto; padding: 22px 26px 16px; }
+.page-head { margin-bottom: 18px; }
+.page-head h1 { margin: 0; font-size: 22px; font-weight: 600; }
+.page-head p { margin: 4px 0 0; color: var(--quiet); font-size: 13px; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-content: start; }
+.card { border: 1px solid var(--line); border-radius: var(--r-lg); padding: 16px 18px; background: var(--panel); min-width: 0; }
 .card.wide, footer { grid-column: 1 / -1; }
-h3 { margin: 0 0 8px; font-size: 15px; }
-.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--good); }
+.card > * + h3 { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+h3 { margin: 0 0 10px; font-size: 14px; font-weight: 600; }
+.card p { margin: 6px 0; }
+.card label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--quiet); }
+.card label.check { flex-direction: row; align-items: center; gap: 8px; font-size: 14px; color: var(--ink); margin: 4px 0; }
+.hint { font-size: 12px; color: var(--quiet); }
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; }
+.span2 { grid-column: 1 / -1; }
+.actions-row { display: flex; gap: 8px; margin-top: 14px; }
+.hero { display: flex; justify-content: space-between; gap: 24px; align-items: center; flex-wrap: wrap; background: linear-gradient(120deg, #221b14, var(--panel) 60%); }
+.hero-status { display: flex; gap: 14px; align-items: flex-start; }
+.hero-status h3 { margin-bottom: 2px; }
+.hero-status p { margin: 0; }
+.big-dot { width: 12px; height: 12px; border-radius: 50%; margin-top: 4px; flex: none; }
+.big-dot.on { background: var(--good); box-shadow: 0 0 0 4px rgba(116, 194, 122, 0.15); }
+.big-dot.off { background: #5a4f45; box-shadow: 0 0 0 4px rgba(90, 79, 69, 0.2); }
+.hero-meta { display: flex; gap: 24px; }
+.hero-meta div { display: grid; gap: 2px; }
+.label { font-size: 11px; color: var(--quiet); text-transform: uppercase; letter-spacing: 0.5px; }
+.keys { display: flex; gap: 28px; flex-wrap: wrap; }
+.key { display: flex; align-items: center; gap: 4px; }
+.key span { margin-left: 8px; }
+kbd { font-family: inherit; font-size: 12px; border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 6px; padding: 2px 8px; background: var(--panel-2); }
 .error { color: var(--bad); }
-.leagues { display: grid; gap: 6px; margin-top: 8px; }
-kbd { border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; margin-right: 8px; }
-ul { list-style: none; padding: 0; margin: 0; }
-li { padding: 4px 0; border-bottom: 1px solid var(--line); }
-footer { font-size: 12px; text-align: center; }
+ul { list-style: none; padding: 0; margin: 0; max-height: 340px; overflow-y: auto; }
+li { padding: 8px 6px; border-bottom: 1px solid var(--line); }
+li:last-child { border-bottom: none; }
+ul > li:hover { background: rgba(255, 255, 255, 0.02); }
+footer { font-size: 12px; text-align: center; color: var(--quiet); padding: 8px 0; }
 .small { font-size: 12px; }
-ul { max-height: 320px; overflow-y: auto; }
-.row { display: flex; justify-content: space-between; align-items: center; }
+.row { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 6px; }
+.row h3 { margin: 0; }
+.tools { display: flex; gap: 8px; align-items: center; }
+.seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: var(--r); padding: 2px; background: #0d0b0a; }
+.seg button { border: none; background: transparent; padding: 4px 12px; border-radius: 6px; color: var(--quiet); }
+.seg button.on { background: var(--accent-soft); color: var(--accent); }
 .watch-row { display: grid; grid-template-columns: 1fr auto 28px; gap: 12px; align-items: center; }
 .up { color: var(--good); margin-left: 6px; }
 .down { color: var(--bad); margin-left: 6px; }
-.x { border: none; padding: 0 4px; }
+.x { border: none; background: transparent; padding: 0 4px; color: var(--quiet); }
+.x:hover:not(:disabled) { color: var(--bad); background: transparent; }
 .check { display: flex; gap: 8px; align-items: center; }
 .pathrow { display: flex; gap: 6px; }
 .pathrow input { flex: 1; }
 .whisper { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; }
 .actions { display: flex; gap: 6px; }
 .accent { color: var(--accent); }
-.nums { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
-.nums input { width: 70px; margin-left: 4px; }
-.mono { font-family: Consolas, monospace; }
-.full { width: 100%; box-sizing: border-box; }
-.gear-row { display: grid; grid-template-columns: 90px 1fr; gap: 8px; }
-.stats { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 6px 0; }
+.nums { display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-end; margin: 8px 0; }
+.nums input { width: 90px; }
+.mono { font-family: "Cascadia Mono", Consolas, monospace; }
+.full { width: 100%; }
+.gear-row { display: grid; grid-template-columns: 100px 1fr; gap: 8px; }
+.stats { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 10px 0; padding: 10px 12px; background: #13100d; border-radius: var(--r); }
 .stats dt { color: var(--quiet); }
-.stats dd { margin: 0; }
-.gem { display: inline-block; margin: 2px 8px 2px 0; }
+.stats dd { margin: 0; font-variant-numeric: tabular-nums; }
+.gem { display: inline-flex; align-items: center; margin: 2px 10px 2px 0; }
 .gem-icon { width: 24px; height: 24px; object-fit: contain; vertical-align: -7px; margin-right: 6px; }
 .gem-icon.big { width: 36px; height: 36px; vertical-align: -12px; }
 .item-icon-sm { width: 22px; height: 22px; object-fit: contain; vertical-align: -6px; margin-right: 6px; }
-.skill-group { border-left: 3px solid var(--accent); padding: 4px 0 4px 10px; margin: 6px 0; }
-.skill-supports { margin: 4px 0 0; padding-left: 22px; }
-.skill-supports li { margin: 4px 0; }
+.skill-group { border-left: 3px solid var(--accent); padding: 6px 0 6px 12px; margin: 8px 0; background: linear-gradient(90deg, rgba(212, 162, 78, 0.06), transparent 40%); border-radius: 0 var(--r) var(--r) 0; }
+.skill-supports { margin: 6px 0 0; padding-left: 22px; max-height: none; }
+.skill-supports li { margin: 2px 0; border-bottom: none; }
 .gem.active { color: var(--accent); }
-.gem.support { color: #8fb3d9; }
+.gem.support { color: var(--support); }
 .gem.off { text-decoration: line-through; opacity: 0.6; }
-.tabs { display: flex; gap: 6px; }
-.conv { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+.tabs { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; margin: 8px 0; }
+.conv { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 10px 0; padding: 10px 12px; background: #13100d; border-radius: var(--r); }
 .conv input { width: 90px; }
-.rate-row { display: grid; grid-template-columns: 1fr 140px 140px; gap: 12px; }
-.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 8px; }
-.two label { display: grid; gap: 4px; }
-textarea { font: inherit; background: var(--bg, #15120f); color: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 6px; resize: vertical; }
+.rate-row { display: grid; grid-template-columns: 1fr 150px 150px; gap: 12px; align-items: center; font-variant-numeric: tabular-nums; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 10px; }
+textarea { resize: vertical; }
+ol { padding-left: 20px; }
+ol li { border-bottom: none; padding: 4px 0; }
+details summary { cursor: pointer; }
+@media (max-width: 900px) {
+  .grid, .form-grid, .two { grid-template-columns: 1fr; }
+}
 </style>
