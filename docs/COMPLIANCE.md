@@ -23,6 +23,7 @@ chính xác Runeglass đọc gì và gửi gì vào game, để người chơi t
 | Tạo build tự động (PoE2) | Chỉ tính trên máy từ dữ liệu tĩnh (cây passive của GGG, bảng gem RePoE); không gọi mạng. Kết quả hiển thị trong app, hoặc ghi file `.build` khi người dùng bấm Gửi vào Build Planner | Không cộng điểm, không gắn gem, không đọc dữ liệu nhân vật |
 | Tính chỉ số build bằng Path of Building (PoE2) | Chỉ khi người dùng bấm cài: tải PoB (MIT) từ GitHub của PathOfBuildingCommunity theo `manifest.xml`, kiểm SHA-1 từng file, lưu trong thư mục dữ liệu của app. Chỉ khi người dùng bấm Tính chỉ số hoặc Tối ưu: chạy PoB trong tiến trình con (chính Runeglass với `--pob-worker`), tự tắt sau 5 phút rảnh | Chỉ tính toán trên máy; không gọi tới GGG, không đọc/ghi file game, không tương tác với game. Biến `arg` của PoB để trống nên PoB không tự tải build từ mạng |
 | Lưu cài đặt, lịch sử kiểm giá và danh sách theo dõi | Trên máy người dùng (thư mục AppData của Runeglass), không gửi đi đâu | Người dùng biết dữ liệu nào được lưu |
+| Ảnh item (currency, rune, omen, waystone…, ảnh item trong kết quả trade) | Ảnh tải trực tiếp từ máy chủ ảnh chính thức của GGG (`web.poecdn.com`); đường dẫn lấy từ API chính thức (`data/static` của trade, cache 24 giờ, và kết quả tìm kiếm người dùng tự bấm). CSP của app chỉ cho tải ảnh từ host này | Repo và bộ cài không chứa ảnh của game; không dùng ảnh để kiếm tiền hay làm giống giao diện chính thức |
 
 ## Runeglass không bao giờ làm
 

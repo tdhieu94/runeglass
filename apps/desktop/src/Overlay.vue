@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { iconFor, loadIcons } from "./icons";
+import { computed, onMounted, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -13,6 +14,15 @@ const result = ref<SearchResult | null>(null);
 const loading = ref(false);
 const error = ref<string | null>(null);
 const ninja = ref<PriceRef | null>(null);
+// Ảnh item: từ kết quả trade, nếu chưa có thì tra theo tên (currency, rune…).
+const headIcon = computed(() => {
+  const it = item.value;
+  if (!it) return "";
+  return result.value?.icon || iconFor(it.game, { name: it.name }) || iconFor(it.game, { name: it.base_type });
+});
+watch(item, (it) => {
+  if (it) loadIcons(it.game);
+});
 const watched = ref(false);
 const isMap = ref(false);
 const danger = ref<number[]>([]);
@@ -102,6 +112,7 @@ function onLeave() {
 <template>
   <div v-if="item" class="panel" @mouseleave="onLeave">
     <header>
+      <img v-if="headIcon" :src="headIcon" class="item-icon" alt="" />
       <div>
         <div :class="['name', `rarity-${item.rarity}`]">{{ item.name }}</div>
         <div class="quiet small">{{ meta }}</div>
@@ -150,7 +161,7 @@ function onLeave() {
       <strong>{{ t.results(result.total) }}</strong>
       <p v-if="!result.listings.length" class="quiet">{{ t.noResults }}</p>
       <div v-for="(l, i) in result.listings" :key="i" class="listing">
-        <strong>{{ l.amount }} {{ l.currency }}</strong>
+        <strong><img v-if="iconFor(item.game, { id: l.currency })" :src="iconFor(item.game, { id: l.currency })" class="cur-icon" :alt="l.currency" />{{ l.amount }} {{ l.currency }}</strong>
         <span class="quiet small">{{ l.indexed ? new Date(l.indexed).toLocaleString() : "" }}</span>
       </div>
     </section>
@@ -174,6 +185,8 @@ section { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 8px; 
 .error { color: var(--bad); }
 .price { display: flex; gap: 10px; align-items: baseline; font-size: 15px; }
 .ninja strong { color: var(--accent); }
+.item-icon { width: 40px; height: 40px; object-fit: contain; margin-right: 8px; flex: none; }
+.cur-icon { width: 18px; height: 18px; vertical-align: -4px; margin-right: 4px; }
 .mapmods .bad { color: var(--bad); font-weight: 600; }
 .ok { color: var(--good); }
 .watch { margin-top: 6px; font-size: 12px; padding: 2px 8px; }

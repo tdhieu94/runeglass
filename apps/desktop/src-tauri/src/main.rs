@@ -466,6 +466,18 @@ async fn currency_rates(
     Ok(table.map(|t| t.currency_board(40)))
 }
 
+/// Ảnh currency, rune, omen… của game (từ dữ liệu tĩnh của trade chính thức, ảnh trên CDN GGG).
+#[tauri::command]
+async fn item_icons(
+    state: State<'_, AppState>,
+    game: Game,
+) -> Result<runeglass_trade::icons::IconIndex, String> {
+    trade_http::load_icons(&state, game).await.map_err(|e| {
+        log::warn!("tải ảnh {:?} lỗi: {e}", game);
+        e.to_string()
+    })
+}
+
 /// Tạo chuỗi tìm kiếm stash; người chơi tự copy và dán vào game.
 #[tauri::command]
 fn build_stash_regex(spec: runeglass_parser::stashregex::RegexSpec) -> String {
@@ -833,6 +845,7 @@ fn main() {
             watch_list,
             currency_rates,
             build_stash_regex,
+            item_icons,
             perf_stats,
             pob_import,
             filter_list,
