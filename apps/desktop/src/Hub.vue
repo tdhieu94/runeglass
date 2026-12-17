@@ -6,9 +6,9 @@ import { listen } from "@tauri-apps/api/event";
 import { setLang, t } from "./i18n";
 import { iconFor, loadIcons } from "./icons";
 import { guideView } from "./guidePlan";
-import type { Game, GuideState, MapsView, RateBoard, Settings, Whisper } from "./types";
+import type { Game, GuideState, MapsView, RateBoard, Settings, Sheet, Whisper } from "./types";
 
-type HubTab = "rates" | "maps" | "trade" | "build";
+type HubTab = "rates" | "maps" | "trade" | "build" | "sheets";
 const tab = ref<HubTab>("rates");
 const game = ref<Game>("poe2");
 const settings = ref<Settings | null>(null);
@@ -19,6 +19,14 @@ const maps = ref<MapsView | null>(null);
 const whispers = ref<Whisper[]>([]);
 const guide = ref<GuideState | null>(null);
 const note = ref("");
+// Cheat sheet của người chơi (ảnh / ghi chú chữ trong thư mục cheatsheets).
+const sheets = ref<Sheet[]>([]);
+const sheetIdx = ref(0);
+const sheet = computed(() => sheets.value[Math.min(sheetIdx.value, sheets.value.length - 1)] ?? null);
+const sheetLines = computed(() => (sheet.value?.kind === "text" ? sheet.value.data.split(/\r?\n/) : []));
+async function loadSheets() {
+  sheets.value = await invoke<Sheet[]>("sheets_list").catch(() => []);
+}
 const now = ref(localNow());
 let timer: number | undefined;
 const unlisten: (() => void)[] = [];
@@ -96,6 +104,7 @@ function close() {
 function refresh() {
   loadRates();
   loadMaps();
+  if (tab.value === "sheets") loadSheets();
 }
 
 onMounted(async () => {
@@ -114,6 +123,7 @@ onMounted(async () => {
       }
     }),
     await listen("hub-shown", refresh),
+    await listen("sheets-changed", loadSheets),
     await listen<MapsView>("maps-update", (e) => {
       if (e.payload.game === game.value) maps.value = e.payload;
     }),
@@ -143,8 +153,8 @@ onUnmounted(() => {
       <button class="x" :title="t.hubClose" @click="close">✕</button>
     </header>
     <nav>
-      <button v-for="x in (['rates', 'maps', 'trade', 'build'] as HubTab[])" :key="x" :class="{ on: tab === x }" @click="tab = x">
-        {{ x === "rates" ? t.hubRates : x === "maps" ? t.hubMaps : x === "trade" ? t.hubTrade : t.hubBuild }}
+      <button v-for="x in (['rates', 'maps', 'trade', 'build', 'sheets'] as HubTab[])" :key="x" :class="{ on: tab === x }" @click="tab = x; x === 'sheets' && loadSheets()">
+        {{ x === "rates" ? t.hubRates : x === "maps" ? t.hubMaps : x === "trade" ? t.hubTrade : x === "build" ? t.hubBuild : t.hubSheets }}
         <span v-if="x === 'trade' && trades.length" class="count">{{ trades.length }}</span>
       </button>
     </nav>
@@ -198,6 +208,22 @@ onUnmounted(() => {
             <button class="small" @click="copy(`@${w.player} `)">{{ t.hubReply }}</button>
           </div>
         </div>
+      </template>
+
+      <template v-else-if="tab === 'sheets'">
+        <p v-if="!sheets.length" class="quiet small">{{ t.sheetsEmpty }}</p>
+        <template v-else>
+          <div class="chips">
+            <button v-for="(x, i) in sheets" :key="x.file" :class="{ on: sheet?.file === x.file }" @click="sheetIdx = i">{{ x.name }}</button>
+          </div>
+          <img v-if="sheet?.kind === 'image'" :src="sheet.data" class="sheet-img" alt="" />
+          <div v-else-if="sheet" class="sheet-text">
+            <template v-for="(l, i) in sheetLines" :key="i">
+              <button v-if="l.trim()" class="line" :title="t.sheetsCopyLine" @click="copy(l.trim())">{{ l }}</button>
+              <div v-else class="gap" />
+            </template>
+          </div>
+        </template>
       </template>
 
       <template v-else>
@@ -260,5 +286,12 @@ nav button:hover:not(:disabled) { background: transparent; color: var(--ink); }
 .quiet { color: var(--quiet); }
 .small { font-size: 11px; }
 .error { color: var(--bad); }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+.chips button { font-size: 11px; padding: 2px 8px; }
+.chips button.on { border-color: var(--accent); color: var(--accent); }
+.sheet-img { width: 100%; border-radius: var(--r); }
+.sheet-text .line { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 2px 4px; font-size: 12px; white-space: pre-wrap; border-radius: 4px; }
+.sheet-text .line:hover { background: var(--accent-soft); }
+.sheet-text .gap { height: 6px; }
 footer { padding: 6px 14px 10px; font-size: 11px; border-top: 1px solid var(--line); }
 </style>
