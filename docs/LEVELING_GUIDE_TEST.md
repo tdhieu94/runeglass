@@ -11,3 +11,12 @@ Chuẩn bị: bật đọc Client.txt ở tab **Mua bán** (đúng đường d�
 7. Vào khu vực cao hơn mình ≥ 4 level: khung hiện cảnh báo màu đỏ.
 8. Bấm **Bỏ build** ở Tổng quan: khung báo chưa chọn build. Tắt mở lại app: build đang theo vẫn được giữ (nếu chưa bỏ).
 9. Cửa sổ chính mở ra mặc định to hơn (1180×780).
+
+## Lộ trình act (1.4.x)
+
+10. Không cần chọn build: bấm **Hiện khung** ở Tổng quan, khung vẫn hiện mục "Act N · đã đi x/y khu vực" và 3 khu vực tiếp theo (tên, level, ⛩ waypoint, ☠ boss).
+11. Vào một khu vực cốt truyện mới: thanh tiến độ tăng, khu vực đó biến khỏi danh sách "tiếp theo". Ở Tổng quan, khu vực đó được tô sáng trong danh sách của act; khu vực đang đứng có viền vàng.
+12. Khu vực tiếp theo cao hơn level nhân vật ≥ 3: dòng đó hiện "thấp hơn N lv" màu đỏ.
+13. Sang act mới (vào khu vực G3_…): khung tự chuyển sang Act 3. Về hideout thì vẫn giữ act cao nhất đã vào.
+14. Tắt mở lại app khi chưa lên cấp: tiến độ vẫn là của nhân vật đang chơi gần nhất. Đổi sang nhân vật khác và lên 1 level: tiến độ tách riêng cho nhân vật đó.
+15. Bấm **Đặt lại lộ trình**: tiến độ nhân vật hiện tại về 0.

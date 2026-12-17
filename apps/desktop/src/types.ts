@@ -297,6 +297,8 @@ export interface GuideState {
   plan: GenBuild | null;
   character: CharLevel | null;
   area: GuideArea | null;
+  /** Khu vực cốt truyện nhân vật hiện tại đã vào. */
+  visited: string[];
   visible: boolean;
 }
 

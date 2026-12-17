@@ -5,6 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { setLang, t } from "./i18n";
+import { routeView } from "./actRoute";
 import type { EngineStatus, Game, GenBuild, GenClass, GenSkill, HistoryEntry, League, PerfStats, PlannerResult, OptimizeResult, PobBuild, PobStats, Suggestion, RateBoard, Settings, UpdateInfo, WatchView, Whisper, GuideState, MapsView, MapRun } from "./types";
 
 const game = ref<Game | null>(null);
@@ -207,6 +208,10 @@ watch(
     if (on) msTimer = window.setInterval(() => (nowLocal.value = localNow()), 1000);
   },
 );
+const route = computed(() => routeView(guide.value?.visited ?? [], guide.value?.area?.id ?? null));
+async function resetRoute() {
+  await step("guide_reset_route", () => invoke("guide_reset_route"));
+}
 const guideFollowing = computed(() => {
   const p = guide.value?.plan;
   const g = genResult.value;
@@ -770,10 +775,9 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
         <div class="row">
           <h3>{{ t.guideTitle }}</h3>
           <span class="tools">
-            <template v-if="guide?.plan">
-              <button :class="{ primary: !guide.visible }" @click="showGuide(!guide.visible)">{{ guide.visible ? t.guideHide : t.guideShow }}</button>
-              <button @click="clearGuide">{{ t.guideClear }}</button>
-            </template>
+            <button v-if="guide" :class="{ primary: !guide.visible }" @click="showGuide(!guide.visible)">{{ guide.visible ? t.guideHide : t.guideShow }}</button>
+            <button v-if="guide?.visited.length" @click="resetRoute">{{ t.routeReset }}</button>
+            <button v-if="guide?.plan" @click="clearGuide">{{ t.guideClear }}</button>
             <button v-else @click="openTab('gen')">{{ t.tabGen }}</button>
           </span>
         </div>
@@ -789,7 +793,19 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
           </div>
         </div>
         <p v-else class="quiet">{{ t.guideNoPlan }}</p>
-        <p v-if="guide?.plan && !settings.client_log_enabled" class="small error">{{ t.guideNeedLog }}</p>
+        <div class="route-sum">
+          <div class="row">
+            <strong>{{ t.routeAct(route.act.act, route.done, route.total) }}</strong>
+            <span v-if="route.here" class="quiet small">{{ t.routeHere }}: {{ route.here.name }}</span>
+          </div>
+          <div class="zones">
+            <span v-for="a in route.act.areas" :key="a.id" :class="['zone', route.marks.get(a.id)]" :title="`lv ${a.level}`">
+              {{ a.name }}<small> {{ a.level }}</small>
+            </span>
+          </div>
+          <p class="quiet small">{{ t.routeHint }}</p>
+        </div>
+        <p v-if="!settings.client_log_enabled" class="small error">{{ t.guideNeedLog }}</p>
       </section>
       <section v-show="tab === 'overview'" class="card wide">
         <h3>{{ t.hotkeys }}</h3>
@@ -1449,6 +1465,12 @@ footer { font-size: 12px; text-align: center; color: var(--quiet); padding: 8px 
 .ms-timer { margin-left: auto; font-size: 20px; font-variant-numeric: tabular-nums; color: var(--good); }
 .ms-row { display: grid; grid-template-columns: 90px 1fr auto 70px; gap: 12px; align-items: center; font-variant-numeric: tabular-nums; }
 .ms-row strong { text-align: right; }
+.route-sum { margin-top: 12px; }
+.route-sum .zones { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0 4px; }
+.route-sum .zone { font-size: 12px; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--line); color: var(--quiet); }
+.route-sum .zone small { opacity: 0.7; }
+.route-sum .zone.done { color: inherit; border-color: var(--line-strong); background: var(--accent-soft); }
+.route-sum .zone.here { color: var(--accent); border-color: var(--accent); }
 .guide-sum { display: flex; gap: 12px; align-items: center; padding: 10px 12px; background: #13100d; border-radius: var(--r); }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 10px; }
 textarea { resize: vertical; }
