@@ -58,3 +58,16 @@ select option { background: #15120f; }
 .rarity-magic { color: var(--magic); }
 .rarity-rare { color: var(--rare); }
 .rarity-unique { color: var(--unique); }
+
+/* Thông báo bản app / dữ liệu game mới, dưới tiêu đề trang. */
+.notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--accent-soft);
+}

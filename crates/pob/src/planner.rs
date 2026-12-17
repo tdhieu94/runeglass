@@ -18,11 +18,24 @@ pub struct TreeData {
     pub nodes: HashMap<u32, String>,
 }
 
+static TREE_OVERRIDE: OnceLock<String> = OnceLock::new();
+
+/// Dùng bản đồ cây passive mới hơn (tải lúc chạy) thay bản nhúng. Gọi trước lần dùng đầu
+/// tiên; JSON hỏng thì vẫn dùng bản nhúng.
+pub fn set_tree_override(json: String) {
+    let _ = TREE_OVERRIDE.set(json);
+}
+
 pub fn tree_data() -> &'static TreeData {
     static DATA: OnceLock<TreeData> = OnceLock::new();
     DATA.get_or_init(|| {
-        serde_json::from_str(include_str!("../data/poe2_tree.json"))
-            .expect("data/poe2_tree.json hỏng")
+        TREE_OVERRIDE
+            .get()
+            .and_then(|s| serde_json::from_str(s).ok())
+            .unwrap_or_else(|| {
+                serde_json::from_str(include_str!("../data/poe2_tree.json"))
+                    .expect("data/poe2_tree.json hỏng")
+            })
     })
 }
 

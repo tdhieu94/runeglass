@@ -16,7 +16,15 @@ export interface RouteAct {
   areas: RouteArea[];
 }
 
-export const ROUTE: RouteAct[] = (acts as { acts: RouteAct[] }).acts;
+export let ROUTE: RouteAct[] = (acts as { acts: RouteAct[] }).acts;
+
+/** Dùng lộ trình tải về lúc chạy (mới hơn bản nhúng) nếu app có. Gọi trước khi dựng giao diện. */
+export function setRoute(data: unknown) {
+  const list = (data as { acts?: RouteAct[] } | null)?.acts;
+  if (Array.isArray(list) && list.length && list.every((a) => typeof a.act === "number" && Array.isArray(a.areas))) {
+    ROUTE = list;
+  }
+}
 
 /** G2_3a -> G2_3: biến thể của cùng khu vực (khớp canonical() trong acts.py). */
 export function canonicalArea(id: string): string {

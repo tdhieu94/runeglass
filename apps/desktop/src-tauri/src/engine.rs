@@ -80,6 +80,29 @@ pub async fn install(app: &AppHandle) -> Result<Installed, String> {
     r
 }
 
+/// Lúc mở app: nếu PoB có bản mới thì tự cập nhật (chỉ tải các file đã đổi).
+pub fn update_on_start(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let (dir, http) = {
+            let state = app.state::<AppState>();
+            (state.paths.engine_dir.clone(), state.http.clone())
+        };
+        match install::update_available(&http, &dir).await {
+            Ok(Some(v)) => {
+                log::info!("PoB có bản mới ({v}), tự cập nhật");
+                match install(&app).await {
+                    Ok(i) => {
+                        let _ = app.emit_to("main", "pob-engine-updated", &i);
+                    }
+                    Err(e) => log::warn!("tự cập nhật PoB lỗi: {e}"),
+                }
+            }
+            Ok(None) => {}
+            Err(e) => log::warn!("không kiểm tra được bản PoB mới: {e}"),
+        }
+    });
+}
+
 pub fn remove(state: &AppState) -> Result<(), String> {
     stop(state);
     install::remove(&state.paths.engine_dir).map_err(|e| e.to_string())

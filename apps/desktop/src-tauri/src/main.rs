@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod clientlog;
+mod datapack;
 mod dock;
 mod engine;
 mod filters;
@@ -46,6 +47,8 @@ pub struct Paths {
     pub guide_progress_file: PathBuf,
     /// Lịch sử các lượt map đọc từ Client.txt.
     pub maps_file: PathBuf,
+    /// Gói dữ liệu game tải về lúc chạy.
+    pub datapack_dir: PathBuf,
     pub cache_dir: PathBuf,
 }
 
@@ -71,6 +74,7 @@ pub struct AppState {
     pub maps: Mutex<maps::Trackers>,
     /// Text Ctrl+C của món đồ kiểm giá gần nhất (chỉ trong RAM), để so sánh với build khi người dùng bấm.
     pub last_item: Mutex<Option<(Game, String)>>,
+    pub datapack: datapack::DataSlot,
 }
 
 #[derive(Debug, Clone, Serialize, serde::Deserialize)]
@@ -95,6 +99,8 @@ pub struct Settings {
     pub show_dock: bool,
     /// Ctrl+D sao chép bản mô tả nâng cao (Ctrl+Alt+C) để đọc tier và khoảng roll của mod.
     pub mod_tiers: bool,
+    /// Mở app thì tải gói dữ liệu game mới (từ GitHub của Runeglass) nếu có.
+    pub data_update: bool,
 }
 
 impl Default for Settings {
@@ -112,6 +118,7 @@ impl Default for Settings {
             map_danger_poe2: mapwarn::default_patterns(Game::Poe2),
             show_dock: true,
             mod_tiers: true,
+            data_update: true,
         }
     }
 }
@@ -869,6 +876,7 @@ fn main() {
                 sheets_dir: path.app_data_dir()?.join("cheatsheets"),
                 guide_progress_file: path.app_data_dir()?.join("guide_progress.json"),
                 maps_file: path.app_data_dir()?.join("maps.json"),
+                datapack_dir: path.app_data_dir()?.join("datapack"),
                 cache_dir: path.app_cache_dir()?,
             };
             log::info!(
@@ -893,6 +901,7 @@ fn main() {
                 store::read_json(&paths.guide_progress_file).unwrap_or_default();
             let map_runs: maps::Trackers = store::read_json(&paths.maps_file).unwrap_or_default();
             log::info!("settings: {:?}; lịch sử: {} mục", settings, history.len());
+            let datapack_active = datapack::apply(&paths.datapack_dir);
             app.manage(AppState {
                 paths,
                 settings: Mutex::new(settings),
@@ -914,6 +923,10 @@ fn main() {
                 },
                 maps: Mutex::new(map_runs),
                 last_item: Mutex::new(None),
+                datapack: datapack::DataSlot {
+                    active: datapack_active,
+                    ..Default::default()
+                },
             });
 
             // Tạo cửa sổ SAU khi đã có AppState: nếu để Tauri tạo sẵn từ cấu hình,
@@ -947,9 +960,13 @@ fn main() {
             watch_game_focus(app.handle().clone());
             watch_client_logs(app.handle().clone());
             engine::reap_idle(app.handle().clone());
+            datapack::check_on_start(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            datapack::datapack_check,
+            datapack::datapack_status,
+            datapack::datapack_acts,
             hide_overlay,
             guide::guide_get,
             guide::guide_set,
