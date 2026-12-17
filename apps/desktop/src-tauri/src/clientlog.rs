@@ -234,6 +234,8 @@ pub struct Tail {
     pub path: PathBuf,
     offset: u64,
     partial: Vec<u8>,
+    /// Chưa đọc lại phần cuối file (level, khu vực gần nhất) sau khi mở.
+    pub backfill: bool,
 }
 
 impl Tail {
@@ -244,7 +246,32 @@ impl Tail {
             path,
             offset,
             partial: Vec::new(),
+            backfill: true,
         }
+    }
+
+    /// Các dòng hoàn chỉnh trong `max_bytes` cuối file trước điểm bắt đầu đọc, để biết
+    /// level và khu vực hiện tại ngay khi vừa bật (không phải đợi đổi khu vực).
+    pub fn recent_lines(&self, max_bytes: u64) -> Vec<String> {
+        use std::io::{Read, Seek, SeekFrom};
+        let start = self.offset.saturating_sub(max_bytes);
+        let Ok(mut f) = std::fs::File::open(&self.path) else {
+            return Vec::new();
+        };
+        if f.seek(SeekFrom::Start(start)).is_err() {
+            return Vec::new();
+        }
+        let mut buf = Vec::new();
+        if f.take(self.offset - start).read_to_end(&mut buf).is_err() {
+            return Vec::new();
+        }
+        let text = String::from_utf8_lossy(&buf);
+        let mut lines: Vec<String> = text.split('\n').map(str::to_string).collect();
+        // Dòng đầu có thể bị cắt giữa chừng.
+        if start > 0 && !lines.is_empty() {
+            lines.remove(0);
+        }
+        lines
     }
 
     /// Trả về các dòng hoàn chỉnh mới xuất hiện kể từ lần đọc trước.
