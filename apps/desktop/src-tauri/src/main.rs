@@ -5,6 +5,7 @@ mod clientlog;
 mod engine;
 mod filters;
 mod guide;
+mod maps;
 mod perf;
 mod pob;
 mod prices;
@@ -38,6 +39,8 @@ pub struct Paths {
     pub engine_dir: PathBuf,
     /// Build đang theo trong hướng dẫn leveling.
     pub guide_file: PathBuf,
+    /// Lịch sử các lượt map đọc từ Client.txt.
+    pub maps_file: PathBuf,
     pub cache_dir: PathBuf,
 }
 
@@ -60,6 +63,7 @@ pub struct AppState {
     pub levels: Mutex<HashMap<Game, clientlog::LevelUp>>,
     pub engine: engine::EngineSlot,
     pub guide: guide::GuideSlot,
+    pub maps: Mutex<maps::Trackers>,
 }
 
 #[derive(Debug, Clone, Serialize, serde::Deserialize)]
@@ -420,8 +424,9 @@ fn watch_client_logs(app: AppHandle) {
                     }
                     if let Some(a) = clientlog::parse_area(&line) {
                         if game == Game::Poe2 {
-                            guide::on_area_line(&app, a);
+                            guide::on_area_line(&app, a.clone());
                         }
+                        maps::on_area_line(&app, game, &line, a);
                         continue;
                     }
                     let Some(w) = clientlog::parse_line(game, &line) else {
@@ -794,6 +799,7 @@ fn main() {
                 build_xml_file: path.app_data_dir()?.join("build.xml"),
                 engine_dir: path.app_data_dir()?.join("pob-engine"),
                 guide_file: path.app_data_dir()?.join("guide.json"),
+                maps_file: path.app_data_dir()?.join("maps.json"),
                 cache_dir: path.app_cache_dir()?,
             };
             log::info!(
@@ -814,6 +820,7 @@ fn main() {
             let build: Option<runeglass_pob::Build> = store::read_json(&paths.build_file);
             let guide_plan: Option<runeglass_buildgen::Generated> =
                 store::read_json(&paths.guide_file);
+            let map_runs: maps::Trackers = store::read_json(&paths.maps_file).unwrap_or_default();
             log::info!("settings: {:?}; lịch sử: {} mục", settings, history.len());
             app.manage(AppState {
                 paths,
@@ -833,6 +840,7 @@ fn main() {
                     plan: Mutex::new(guide_plan),
                     ..Default::default()
                 },
+                maps: Mutex::new(map_runs),
             });
 
             // Tạo cửa sổ SAU khi đã có AppState: nếu để Tauri tạo sẵn từ cấu hình,
@@ -874,6 +882,8 @@ fn main() {
             guide::guide_set,
             guide::guide_clear,
             guide::guide_show,
+            maps::maps_get,
+            maps::maps_clear,
             get_settings,
             set_settings,
             get_history,

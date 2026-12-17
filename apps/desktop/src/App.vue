@@ -5,7 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { setLang, t } from "./i18n";
-import type { EngineStatus, Game, GenBuild, GenClass, GenSkill, HistoryEntry, League, PerfStats, PlannerResult, OptimizeResult, PobBuild, PobStats, Suggestion, RateBoard, Settings, UpdateInfo, WatchView, Whisper, GuideState } from "./types";
+import type { EngineStatus, Game, GenBuild, GenClass, GenSkill, HistoryEntry, League, PerfStats, PlannerResult, OptimizeResult, PobBuild, PobStats, Suggestion, RateBoard, Settings, UpdateInfo, WatchView, Whisper, GuideState, MapsView, MapRun } from "./types";
 
 const game = ref<Game | null>(null);
 const history = ref<HistoryEntry[]>([]);
@@ -149,6 +149,63 @@ const genLevel = ref(90);
 const genDefence = ref("");
 const genResult = ref<GenBuild | null>(null);
 const guide = ref<GuideState | null>(null);
+// Phiên farm map (đọc từ Client.txt qua backend).
+const msGame = ref<Game>("poe2");
+const ms = ref<MapsView | null>(null);
+const msRange = ref<"today" | "week" | "all">("today");
+const nowLocal = ref(localNow());
+let msTimer: number | undefined;
+function localNow() {
+  // Đồng hồ log là giờ máy không kèm múi giờ; quy cùng hệ để so sánh.
+  return Math.floor(Date.now() / 1000) - new Date().getTimezoneOffset() * 60;
+}
+const dayOf = (secs: number) => new Date(secs * 1000).toISOString().slice(0, 10).replace(/-/g, "/");
+async function loadMaps(g: Game = msGame.value) {
+  msGame.value = g;
+  ms.value = (await step("maps_get", () => invoke<MapsView>("maps_get", { game: g }))) ?? null;
+}
+async function clearMaps() {
+  await step("maps_clear", () => invoke("maps_clear", { game: msGame.value }));
+}
+const msRuns = computed<MapRun[]>(() => {
+  const runs = ms.value?.runs ?? [];
+  if (msRange.value === "all") return runs;
+  const today = dayOf(nowLocal.value);
+  const from = msRange.value === "today" ? today : dayOf(nowLocal.value - 6 * 86400);
+  return runs.filter((r) => dayOf(r.started) >= from);
+});
+const msActiveSecs = computed(() => {
+  const a = ms.value?.active;
+  const since = ms.value?.active_since;
+  return a && since !== null && since !== undefined ? a.in_map + Math.max(0, nowLocal.value - since) : 0;
+});
+const msStats = computed(() => {
+  const runs = msRuns.value;
+  const inMap = runs.reduce((t, r) => t + r.in_map, 0) + (ms.value?.active && runs.some((r) => r.seed === ms.value?.active?.seed) ? msActiveSecs.value - ms.value.active.in_map : 0);
+  const days = new Set(runs.map((r) => dayOf(r.started)));
+  const idle = (ms.value?.idle_by_day ?? []).filter(([d]) => days.has(d)).reduce((t, [, s]) => t + s, 0);
+  const done = runs.filter((r) => r.in_map > 0);
+  const total = inMap + idle;
+  return {
+    count: runs.length,
+    avg: done.length ? done.reduce((t, r) => t + r.in_map, 0) / done.length : 0,
+    rate: total > 60 ? (runs.length * 3600) / total : 0,
+    share: total ? (100 * inMap) / total : 0,
+  };
+});
+const fmtDur = (s: number) => {
+  s = Math.round(s);
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
+  return h ? `${h}:${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}` : `${m}:${String(x).padStart(2, "0")}`;
+};
+const fmtClock = (secs: number) => new Date(secs * 1000).toISOString().slice(11, 16);
+watch(
+  () => tab.value === "maps" && !!ms.value?.active,
+  (on) => {
+    window.clearInterval(msTimer);
+    if (on) msTimer = window.setInterval(() => (nowLocal.value = localNow()), 1000);
+  },
+);
 const guideFollowing = computed(() => {
   const p = guide.value?.plan;
   const g = genResult.value;
@@ -402,6 +459,7 @@ function openTab(id: Tab) {
   tab.value = id;
   if (id === "trade") unseenWhispers.value = 0;
   if (id === "settings") samplePerf();
+  if (id === "maps") nowLocal.value = localNow();
 }
 const rateGame = ref<Game>("poe2");
 const rates = ref<RateBoard | null>(null);
@@ -617,6 +675,12 @@ onMounted(async () => {
   unlisten.push(await listen<{ done: number; total: number }>("pob-engine-progress", (e) => (engProgress.value = e.payload)));
   unlisten.push(await listen("char-level", () => loadLevelHint()));
   unlisten.push(await listen<GuideState>("guide-state", (e) => (guide.value = e.payload)));
+  unlisten.push(
+    await listen<MapsView>("maps-update", (e) => {
+      if (e.payload.game === msGame.value) ms.value = e.payload;
+    }),
+  );
+  loadMaps();
   guide.value = (await step("guide_get", () => invoke<GuideState>("guide_get"))) ?? null;
   unlisten.push(
     await listen<Whisper>("whisper", (e) => {
@@ -643,6 +707,7 @@ onUnmounted(() => {
   unlisten.forEach((u) => u());
   window.clearInterval(watchTimer);
   window.clearInterval(perfTimer);
+  window.clearInterval(msTimer);
 });
 
 async function saveSettings() {
@@ -842,6 +907,49 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
             </li>
           </ul>
         </template>
+      </section>
+      <section v-show="tab === 'maps'" class="card wide">
+        <div class="row">
+          <h3>{{ t.msTitle }}</h3>
+          <span class="tools">
+            <span class="seg">
+              <button v-for="r in (['today', 'week', 'all'] as const)" :key="r" :class="{ on: msRange === r }" @click="msRange = r">
+                {{ r === "today" ? t.msToday : r === "week" ? t.msWeek : t.msAll }}
+              </button>
+            </span>
+            <span class="seg">
+              <button v-for="g in (['poe2', 'poe1'] as Game[])" :key="g" :class="{ on: msGame === g }" @click="loadMaps(g)">{{ gameLabel(g) }}</button>
+            </span>
+          </span>
+        </div>
+        <p class="quiet small">{{ t.msHint }}</p>
+        <p v-if="!settings.client_log_enabled" class="small error">{{ t.msNeedLog }}</p>
+        <div class="tiles">
+          <div class="tile"><span class="label">{{ t.msCount }}</span><strong>{{ msStats.count }}</strong></div>
+          <div class="tile"><span class="label">{{ t.msAvg }}</span><strong>{{ msStats.avg ? fmtDur(msStats.avg) : "–" }}</strong></div>
+          <div class="tile"><span class="label">{{ t.msRate }}</span><strong>{{ msStats.rate ? msStats.rate.toFixed(1) : "–" }}</strong></div>
+          <div class="tile"><span class="label">{{ t.msShare }}</span><strong>{{ msStats.share ? `${msStats.share.toFixed(0)}%` : "–" }}</strong></div>
+        </div>
+        <div v-if="ms?.active" class="ms-active">
+          <span class="big-dot on" />
+          <div>
+            <span class="label">{{ t.msNow }}</span>
+            <div><strong>{{ ms.active.name }}</strong> <span class="quiet">· lv {{ ms.active.level }}</span></div>
+          </div>
+          <strong class="ms-timer">{{ fmtDur(msActiveSecs) }}</strong>
+        </div>
+        <p v-if="!msRuns.length" class="quiet">{{ t.msEmpty }}</p>
+        <ul v-else>
+          <li v-for="r in msRuns.slice(0, 100)" :key="`${r.id}-${r.seed}-${r.started}`" class="ms-row">
+            <span class="quiet">{{ msRange === "today" ? "" : dayOf(r.started).slice(5) + " " }}{{ fmtClock(r.started) }}</span>
+            <span>{{ r.name }} <span class="quiet small">· lv {{ r.level }}</span></span>
+            <span class="quiet small">{{ r.entries > 1 ? t.msPortals(r.entries) : "" }}</span>
+            <strong :class="{ up: ms?.active?.seed === r.seed && ms?.active?.id === r.id }">{{ fmtDur(ms?.active?.seed === r.seed && ms?.active?.id === r.id ? msActiveSecs : r.in_map) }}</strong>
+          </li>
+        </ul>
+        <div v-if="ms?.runs.length" class="actions-row">
+          <button class="small" @click="clearMaps">{{ t.msClear }}</button>
+        </div>
       </section>
       <section v-show="tab === 'maps'" class="card wide">
         <h3>{{ t.mapWarn }}</h3>
@@ -1331,6 +1439,13 @@ footer { font-size: 12px; text-align: center; color: var(--quiet); padding: 8px 
 .conv { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 10px 0; padding: 10px 12px; background: #13100d; border-radius: var(--r); }
 .conv input { width: 90px; }
 .rate-row { display: grid; grid-template-columns: 1fr 150px 150px; gap: 12px; align-items: center; font-variant-numeric: tabular-nums; }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 10px 0; }
+.tile { background: #13100d; border-radius: var(--r); padding: 10px 12px; display: grid; gap: 2px; }
+.tile strong { font-size: 20px; font-variant-numeric: tabular-nums; }
+.ms-active { display: flex; align-items: center; gap: 12px; padding: 10px 12px; margin-bottom: 8px; border: 1px solid rgba(116, 194, 122, 0.3); border-radius: var(--r); }
+.ms-timer { margin-left: auto; font-size: 20px; font-variant-numeric: tabular-nums; color: var(--good); }
+.ms-row { display: grid; grid-template-columns: 90px 1fr auto 70px; gap: 12px; align-items: center; font-variant-numeric: tabular-nums; }
+.ms-row strong { text-align: right; }
 .guide-sum { display: flex; gap: 12px; align-items: center; padding: 10px 12px; background: #13100d; border-radius: var(--r); }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 10px; }
 textarea { resize: vertical; }

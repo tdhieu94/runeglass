@@ -298,3 +298,23 @@ export interface GuideState {
   area: GuideArea | null;
   visible: boolean;
 }
+
+export interface MapRun {
+  game: Game;
+  id: string;
+  name: string;
+  level: number;
+  seed: number;
+  started: number;
+  last: number;
+  in_map: number;
+  entries: number;
+}
+
+export interface MapsView {
+  game: Game;
+  runs: MapRun[];
+  idle_by_day: [string, number][];
+  active: MapRun | null;
+  active_since: number | null;
+}

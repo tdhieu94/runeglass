@@ -59,7 +59,7 @@ pub fn on_area_line(app: &AppHandle, line: crate::clientlog::AreaLine) {
     use crate::clientlog::{is_safe_area, AreaLine};
     let state = app.state::<AppState>();
     match line {
-        AreaLine::Generating(id, level) => {
+        AreaLine::Generating(id, level, _) => {
             *state.guide.pending.lock().unwrap() = Some((id, level));
         }
         AreaLine::Name(name) => {
