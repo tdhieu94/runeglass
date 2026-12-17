@@ -844,6 +844,8 @@ fn main() {
             tauri_plugin_log::Builder::new()
                 .level(log::LevelFilter::Info)
                 .max_file_size(1_000_000)
+                // Bỏ các đích mặc định (stdout + LogDir) để mỗi dòng chỉ ghi một lần.
+                .clear_targets()
                 .target(tauri_plugin_log::Target::new(
                     tauri_plugin_log::TargetKind::LogDir { file_name: None },
                 ))

@@ -720,7 +720,10 @@ onMounted(async () => {
   unlisten.push(await listen<DataStatus>("datapack-status", (e) => (dataStatus.value = e.payload)));
   unlisten.push(await listen<FilterAutoBuilt>("filter-auto-built", (e) => (filterAuto.value = e.payload)));
   unlisten.push(await listen("pob-engine-updated", () => loadEngine()));
-  dataStatus.value = await invoke<DataStatus>("datapack_status").catch(() => null);
+  // Không chờ: đọc phiên bản dữ liệu chạy nền, giao diện tải tiếp.
+  invoke<DataStatus>("datapack_status")
+    .then((d) => (dataStatus.value = d))
+    .catch(() => {});
   unlisten.push(await listen<GuideState>("guide-state", (e) => (guide.value = e.payload)));
   unlisten.push(
     await listen<MapsView>("maps-update", (e) => {
@@ -747,6 +750,7 @@ onMounted(async () => {
   appVersion.value = (await step("version", () => getVersion())) ?? "";
   // Bản app mới (updater đã ký): kiểm tra một lần lúc mở, người dùng vẫn tự bấm cài.
   if (settings.value.data_update) checkUpdate();
+  invoke("log_ui", { level: "info", message: "giao diện chính đã tải xong phần đầu" }).catch(() => {});
   await loadLeagues();
   await loadWatch();
   loadRates();

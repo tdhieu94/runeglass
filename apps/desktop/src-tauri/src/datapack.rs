@@ -299,15 +299,20 @@ pub async fn datapack_check(app: AppHandle) -> DataStatus {
 // passive) mất vài trăm ms trên máy chậm, chạy trên luồng chính sẽ làm cửa sổ đứng.
 #[tauri::command]
 pub async fn datapack_status(app: AppHandle) -> DataStatus {
-    tauri::async_runtime::spawn_blocking(move || status(&app.state::<AppState>(), None))
-        .await
-        .unwrap_or_else(|e| DataStatus {
-            active: Vec::new(),
-            pending: Vec::new(),
-            checked: 0,
-            error: Some(e.to_string()),
-            versions: Vec::new(),
-        })
+    tauri::async_runtime::spawn_blocking(move || {
+        let t = std::time::Instant::now();
+        let s = status(&app.state::<AppState>(), None);
+        log::info!("đọc phiên bản dữ liệu trong {:?}", t.elapsed());
+        s
+    })
+    .await
+    .unwrap_or_else(|e| DataStatus {
+        active: Vec::new(),
+        pending: Vec::new(),
+        checked: 0,
+        error: Some(e.to_string()),
+        versions: Vec::new(),
+    })
 }
 
 /// Lộ trình act tải về (nếu có), để giao diện dùng thay bản nhúng.
