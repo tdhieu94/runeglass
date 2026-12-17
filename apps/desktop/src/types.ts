@@ -65,6 +65,7 @@ export interface Settings {
   trade_notify: boolean;
   map_danger_poe1: string[];
   map_danger_poe2: string[];
+  show_dock: boolean;
 }
 
 export interface TradeRequest {

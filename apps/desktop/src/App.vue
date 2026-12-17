@@ -57,6 +57,7 @@ const settings = ref<Settings>({
   trade_notify: true,
   map_danger_poe1: [],
   map_danger_poe2: [],
+  show_dock: true,
 });
 const dangerKey = (g: Game): "map_danger_poe1" | "map_danger_poe2" => (g === "poe1" ? "map_danger_poe1" : "map_danger_poe2");
 const dangerText = (g: Game) => settings.value[dangerKey(g)].join("\n");
@@ -829,6 +830,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
             </select>
           </label>
         </div>
+        <label class="check"><input v-model="settings.show_dock" type="checkbox" /> {{ t.dockSetting }}</label>
         <p v-if="leaguesLoading" class="quiet small">{{ t.leaguesLoading }}</p>
         <p v-else-if="leagueError" class="quiet small">
           {{ t.leagueLoadFailed }} ({{ leagueError }})

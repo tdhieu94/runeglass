@@ -68,6 +68,22 @@
         "resizable": false,
         "shadow": false,
         "focus": false
+      },
+      {
+        "label": "dock",
+        "create": false,
+        "title": "Runeglass Dock",
+        "url": "dock.html",
+        "width": 44,
+        "height": 44,
+        "visible": false,
+        "transparent": true,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "shadow": false,
+        "focus": false
       }
     ],
     "security": {
