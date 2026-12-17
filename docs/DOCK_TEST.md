@@ -7,3 +7,8 @@
 5. Kéo/đổi kích thước cửa sổ game: icon đi theo trong khoảng 1 giây.
 6. Cài đặt → bỏ chọn "Hiện icon Runeglass…" → Lưu: icon ẩn ngay; chọn lại thì hiện.
 7. Phím tắt cũ (Ctrl+Alt+H, Ctrl+Alt+G) vẫn dùng được.
+
+## Sửa lỗi nhấp nháy (1.4.x)
+
+- Bấm icon nhiều lần liên tiếp, bấm các nút trong menu icon: icon không nhấp nháy, vẫn bấm được.
+- Bấm vào cửa sổ chính (Alt+Tab ra Runeglass): icon ẩn như trước; quay lại game thì icon hiện lại.

@@ -75,8 +75,8 @@ pub mod usage;
 mod imp;
 #[cfg(windows)]
 pub use imp::{
-    clipboard_sequence, cursor_pos, foreground_game, make_overlay_window, read_clipboard_text,
-    send_copy, write_clipboard_text,
+    clipboard_sequence, cursor_pos, foreground_game, foreground_is_own, make_overlay_window,
+    read_clipboard_text, send_copy, write_clipboard_text,
 };
 
 #[cfg(not(windows))]
@@ -84,6 +84,9 @@ mod stub {
     use super::*;
     pub fn foreground_game() -> Option<GameWindow> {
         None
+    }
+    pub fn foreground_is_own() -> bool {
+        false
     }
     pub fn send_copy(_advanced: bool) -> Result<(), GameWinError> {
         Err(GameWinError::Unsupported)

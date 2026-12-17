@@ -755,6 +755,21 @@ fn watch_game_focus(app: AppHandle) {
         let mut rect = None;
         loop {
             let win = runeglass_gamewin::foreground_game();
+            // Người chơi vừa bấm icon dock/overlay của Runeglass: coi như vẫn đang ở game,
+            // không ẩn icon (nếu ẩn rồi hiện lại khi game lấy lại focus thì icon nhấp nháy).
+            // Cửa sổ chính thì không tính: người chơi đã rời game sang Runeglass.
+            let main_focused = app
+                .get_webview_window("main")
+                .and_then(|m| m.is_focused().ok())
+                .unwrap_or(false);
+            if win.is_none()
+                && current.is_some()
+                && !main_focused
+                && runeglass_gamewin::foreground_is_own()
+            {
+                std::thread::sleep(Duration::from_millis(300));
+                continue;
+            }
             let now = win.map(|w| w.game);
             // Icon bám cửa sổ game: đặt lại khi game hiện/ẩn hoặc cửa sổ game đổi vị trí/kích thước.
             if win.map(|w| w.client) != rect {
