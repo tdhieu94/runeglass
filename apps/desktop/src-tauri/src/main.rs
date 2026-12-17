@@ -4,6 +4,7 @@
 mod clientlog;
 mod engine;
 mod filters;
+mod guide;
 mod perf;
 mod pob;
 mod prices;
@@ -35,6 +36,8 @@ pub struct Paths {
     pub build_xml_file: PathBuf,
     /// Thư mục engine Path of Building (tải khi người dùng bấm cài).
     pub engine_dir: PathBuf,
+    /// Build đang theo trong hướng dẫn leveling.
+    pub guide_file: PathBuf,
     pub cache_dir: PathBuf,
 }
 
@@ -56,6 +59,7 @@ pub struct AppState {
     /// Level nhân vật gần nhất đọc được từ Client.txt (chỉ khi người dùng bật).
     pub levels: Mutex<HashMap<Game, clientlog::LevelUp>>,
     pub engine: engine::EngineSlot,
+    pub guide: guide::GuideSlot,
 }
 
 #[derive(Debug, Clone, Serialize, serde::Deserialize)]
@@ -132,6 +136,11 @@ fn price_check_shortcut() -> Shortcut {
 
 fn pinned_check_shortcut() -> Shortcut {
     Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyD)
+}
+
+/// Bật/tắt khung hướng dẫn leveling (chỉ hiện/ẩn cửa sổ của Runeglass).
+fn guide_shortcut() -> Shortcut {
+    Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyG)
 }
 
 /// Lấy bảng stat của game; lần đầu thì tải (hoặc đọc cache), tối đa 3 giây.
@@ -404,6 +413,15 @@ fn watch_client_logs(app: AppHandle) {
                     if let Some(lv) = clientlog::parse_level(game, &line) {
                         state.levels.lock().unwrap().insert(game, lv.clone());
                         let _ = app.emit_to("main", "char-level", lv);
+                        if game == Game::Poe2 {
+                            guide::broadcast(&app);
+                        }
+                        continue;
+                    }
+                    if let Some(a) = clientlog::parse_area(&line) {
+                        if game == Game::Poe2 {
+                            guide::on_area_line(&app, a);
+                        }
                         continue;
                     }
                     let Some(w) = clientlog::parse_line(game, &line) else {
@@ -709,6 +727,7 @@ fn watch_game_focus(app: AppHandle) {
                 if now.is_some() && current.is_none() {
                     let _ = gs.register(price_check_shortcut());
                     let _ = gs.register(pinned_check_shortcut());
+                    let _ = gs.register(guide_shortcut());
                 } else if now.is_none() {
                     let _ = gs.unregister_all();
                 }
@@ -755,7 +774,9 @@ fn main() {
                     if event.state() != ShortcutState::Pressed {
                         return;
                     }
-                    if shortcut == &pinned_check_shortcut() {
+                    if shortcut == &guide_shortcut() {
+                        guide::toggle(app);
+                    } else if shortcut == &pinned_check_shortcut() {
                         run_price_check(app.clone(), true);
                     } else if shortcut == &price_check_shortcut() {
                         run_price_check(app.clone(), false);
@@ -772,6 +793,7 @@ fn main() {
                 build_file: path.app_data_dir()?.join("build.json"),
                 build_xml_file: path.app_data_dir()?.join("build.xml"),
                 engine_dir: path.app_data_dir()?.join("pob-engine"),
+                guide_file: path.app_data_dir()?.join("guide.json"),
                 cache_dir: path.app_cache_dir()?,
             };
             log::info!(
@@ -790,6 +812,8 @@ fn main() {
             let watchlist: Vec<watch::WatchItem> =
                 store::read_json(&paths.watch_file).unwrap_or_default();
             let build: Option<runeglass_pob::Build> = store::read_json(&paths.build_file);
+            let guide_plan: Option<runeglass_buildgen::Generated> =
+                store::read_json(&paths.guide_file);
             log::info!("settings: {:?}; lịch sử: {} mục", settings, history.len());
             app.manage(AppState {
                 paths,
@@ -805,6 +829,10 @@ fn main() {
                 perf: perf::PerfSampler::default(),
                 levels: Mutex::new(HashMap::new()),
                 engine: engine::EngineSlot::default(),
+                guide: guide::GuideSlot {
+                    plan: Mutex::new(guide_plan),
+                    ..Default::default()
+                },
             });
 
             // Tạo cửa sổ SAU khi đã có AppState: nếu để Tauri tạo sẵn từ cấu hình,
@@ -813,14 +841,19 @@ fn main() {
                 tauri::WebviewWindowBuilder::from_config(app.handle(), &cfg)?.build()?;
             }
 
-            #[cfg(windows)]
-            if let Some(overlay) = app.get_webview_window("overlay") {
-                if let Ok(hwnd) = overlay.hwnd() {
+            for label in ["overlay", guide::LABEL] {
+                let Some(w) = app.get_webview_window(label) else {
+                    continue;
+                };
+                #[cfg(windows)]
+                if let Ok(hwnd) = w.hwnd() {
                     runeglass_gamewin::make_overlay_window(hwnd.0 as isize);
                 }
+                perf::set_low_memory(&w, true);
             }
-            if let Some(overlay) = app.get_webview_window("overlay") {
-                perf::set_low_memory(&overlay, true);
+            // Khung leveling chỉ để xem: chuột đi xuyên qua, không chặn thao tác trong game.
+            if let Some(g) = app.get_webview_window(guide::LABEL) {
+                let _ = g.set_ignore_cursor_events(true);
             }
             if let Some(main) = app.get_webview_window("main") {
                 let m = main.clone();
@@ -837,6 +870,10 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             hide_overlay,
+            guide::guide_get,
+            guide::guide_set,
+            guide::guide_clear,
+            guide::guide_show,
             get_settings,
             set_settings,
             get_history,

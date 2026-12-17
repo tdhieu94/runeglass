@@ -96,6 +96,55 @@ pub fn parse_level(game: Game, line: &str) -> Option<LevelUp> {
     })
 }
 
+/// Khu vực nhân vật vừa vào, ghép từ hai dòng game tự ghi:
+/// `Generating level 12 area "G1_4" with seed 123` (id + level khu vực) và
+/// `[SCENE] Set Source [Clearfell]` hoặc `: You have entered Clearfell.` (tên).
+#[derive(Debug, Clone, PartialEq, Default, Serialize)]
+pub struct Area {
+    pub id: String,
+    pub name: String,
+    pub level: u32,
+    /// Thị trấn hoặc hideout (không có quái).
+    pub safe: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum AreaLine {
+    /// Bắt đầu tạo khu vực mới: (id, level khu vực).
+    Generating(String, u32),
+    /// Tên khu vực vừa vào.
+    Name(String),
+}
+
+pub fn parse_area(line: &str) -> Option<AreaLine> {
+    let line = line.trim_end_matches(['\r', '\n']);
+    let rest = &line[line.find("] ")? + 2..];
+    if let Some(r) = rest.strip_prefix("Generating level ") {
+        let (lvl, r) = r.split_once(" area \"")?;
+        let (id, _) = r.split_once('"')?;
+        return Some(AreaLine::Generating(
+            id.to_string(),
+            lvl.trim().parse().ok()?,
+        ));
+    }
+    let name = if let Some(r) = rest.strip_prefix("[SCENE] Set Source [") {
+        r.strip_suffix(']')?
+    } else {
+        rest.strip_prefix(": You have entered ")?
+            .strip_suffix('.')?
+    };
+    let name = name.trim();
+    if name.is_empty() || name.starts_with('(') {
+        return None;
+    }
+    Some(AreaLine::Name(name.to_string()))
+}
+
+pub fn is_safe_area(id: &str) -> bool {
+    let id = id.to_ascii_lowercase();
+    id.contains("town") || id.starts_with("hideout") || id.contains("_hideout")
+}
+
 /// Nhận dạng các mẫu tin nhắn mua bán tiếng Anh do trade site tạo ra.
 pub fn parse_trade(msg: &str) -> Option<TradeRequest> {
     // Mẫu đổi currency: "Hi, I'd like to buy your 10 Divine Orb for my 1500 Chaos Orb in Standard."
@@ -322,6 +371,33 @@ mod tests {
             ),
             None
         );
+    }
+
+    #[test]
+    fn area_lines() {
+        assert_eq!(
+            parse_area("2026/12/17 10:00:00 1 a [DEBUG Client 9] Generating level 12 area \"G1_4\" with seed 2934\r\n"),
+            Some(AreaLine::Generating("G1_4".into(), 12))
+        );
+        assert_eq!(
+            parse_area("2026/12/17 10:00:01 1 a [INFO Client 9] [SCENE] Set Source [Clearfell]"),
+            Some(AreaLine::Name("Clearfell".into()))
+        );
+        assert_eq!(
+            parse_area(
+                "2026/12/15 22:12:00 1 a [INFO Client 9] : You have entered Lioneye's Watch."
+            ),
+            Some(AreaLine::Name("Lioneye's Watch".into()))
+        );
+        assert_eq!(
+            parse_area("2026/12/17 10:00:01 1 a [INFO Client 9] [SCENE] Set Source [(null)]"),
+            None
+        );
+        assert_eq!(
+            parse_area("2026/12/17 10:00:01 1 a [INFO Client 9] #Global: You have entered X."),
+            None
+        );
+        assert!(is_safe_area("G1_town") && is_safe_area("HideoutFelled") && !is_safe_area("G1_4"));
     }
 
     #[test]
