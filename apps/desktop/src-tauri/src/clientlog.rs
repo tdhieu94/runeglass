@@ -110,8 +110,8 @@ pub struct Area {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum AreaLine {
-    /// Bắt đầu tạo khu vực mới: (id, level khu vực).
-    Generating(String, u32),
+    /// Bắt đầu tạo khu vực mới: (id, level khu vực, seed của instance).
+    Generating(String, u32, u64),
     /// Tên khu vực vừa vào.
     Name(String),
 }
@@ -121,10 +121,16 @@ pub fn parse_area(line: &str) -> Option<AreaLine> {
     let rest = &line[line.find("] ")? + 2..];
     if let Some(r) = rest.strip_prefix("Generating level ") {
         let (lvl, r) = r.split_once(" area \"")?;
-        let (id, _) = r.split_once('"')?;
+        let (id, r) = r.split_once('"')?;
+        let seed = r
+            .trim_start()
+            .strip_prefix("with seed ")
+            .and_then(|x| x.trim().parse().ok())
+            .unwrap_or(0);
         return Some(AreaLine::Generating(
             id.to_string(),
             lvl.trim().parse().ok()?,
+            seed,
         ));
     }
     let name = if let Some(r) = rest.strip_prefix("[SCENE] Set Source [") {
@@ -140,9 +146,34 @@ pub fn parse_area(line: &str) -> Option<AreaLine> {
     Some(AreaLine::Name(name.to_string()))
 }
 
+/// Map (PoE1 và PoE2 đều đặt id khu vực map bắt đầu bằng "Map").
+pub fn is_map_area(id: &str) -> bool {
+    id.starts_with("Map") && !is_safe_area(id)
+}
+
+/// Thời điểm ở đầu dòng log ("2026/12/17 10:00:00"), đổi ra giây (giờ máy, không múi giờ).
+pub fn line_time(line: &str) -> Option<i64> {
+    let t = line.get(..19)?;
+    let num = |a: usize, b: usize| t.get(a..b)?.parse::<i64>().ok();
+    let (y, mo, d) = (num(0, 4)?, num(5, 7)?, num(8, 10)?);
+    let (h, mi, se) = (num(11, 13)?, num(14, 16)?, num(17, 19)?);
+    if !(1..=12).contains(&mo) || !(1..=31).contains(&d) {
+        return None;
+    }
+    // Số ngày kể từ 1970-01-01 (thuật toán days_from_civil).
+    let y2 = if mo <= 2 { y - 1 } else { y };
+    let era = y2.div_euclid(400);
+    let yoe = y2 - era * 400;
+    let mp = (mo + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146097 + doe - 719468;
+    Some(days * 86400 + h * 3600 + mi * 60 + se)
+}
+
 pub fn is_safe_area(id: &str) -> bool {
     let id = id.to_ascii_lowercase();
-    id.contains("town") || id.starts_with("hideout") || id.contains("_hideout")
+    id.contains("town") || id.contains("hideout")
 }
 
 /// Nhận dạng các mẫu tin nhắn mua bán tiếng Anh do trade site tạo ra.
@@ -377,7 +408,7 @@ mod tests {
     fn area_lines() {
         assert_eq!(
             parse_area("2026/12/17 10:00:00 1 a [DEBUG Client 9] Generating level 12 area \"G1_4\" with seed 2934\r\n"),
-            Some(AreaLine::Generating("G1_4".into(), 12))
+            Some(AreaLine::Generating("G1_4".into(), 12, 2934))
         );
         assert_eq!(
             parse_area("2026/12/17 10:00:01 1 a [INFO Client 9] [SCENE] Set Source [Clearfell]"),
@@ -398,6 +429,13 @@ mod tests {
             None
         );
         assert!(is_safe_area("G1_town") && is_safe_area("HideoutFelled") && !is_safe_area("G1_4"));
+        assert!(is_map_area("MapBluff") && !is_map_area("G1_4") && !is_map_area("MapHideout"));
+        assert_eq!(line_time("1970/01/02 00:00:10 x"), Some(86410));
+        assert_eq!(
+            line_time("2026/12/17 10:00:00 x").unwrap()
+                - line_time("2026/12/16 23:59:00 x").unwrap(),
+            36060
+        );
     }
 
     #[test]
