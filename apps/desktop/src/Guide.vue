@@ -5,12 +5,16 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { setLang, t } from "./i18n";
 import { areaGap, guideView } from "./guidePlan";
+import { routeView } from "./actRoute";
 import type { GuideState, Settings } from "./types";
 
 const st = ref<GuideState | null>(null);
 const level = computed(() => st.value?.character?.level ?? 1);
 const view = computed(() => (st.value?.plan ? guideView(st.value.plan, level.value) : null));
 const gap = computed(() => areaGap(st.value?.area ?? null, level.value));
+const route = computed(() => routeView(st.value?.visited ?? [], st.value?.area?.id ?? null));
+/** Level nhân vật thấp hơn khu vực bao nhiêu (chỉ khi đáng lo). */
+const under = (areaLevel: number) => (areaLevel - level.value >= 3 ? areaLevel - level.value : 0);
 
 onMounted(async () => {
   invoke<Settings>("get_settings")
@@ -44,6 +48,22 @@ onMounted(async () => {
       <div v-if="gap !== null && gap >= 4" class="warn">{{ t.guideAreaHigh(gap) }}</div>
       <div v-else-if="gap !== null && gap <= -6" class="soft">{{ t.guideAreaLow(-gap) }}</div>
     </div>
+
+    <section class="route">
+      <h4>{{ t.routeAct(route.act.act, route.done, route.total) }}</h4>
+      <div class="bar"><span :style="{ width: `${route.total ? (100 * route.done) / route.total : 0}%` }" /></div>
+      <div v-for="a in route.next" :key="a.id" class="zone">
+        <span>{{ a.name }}</span>
+        <span v-if="a.wp" class="ico" :title="t.routeWp">⛩</span>
+        <span v-if="a.boss" class="ico boss" :title="t.routeBoss">☠</span>
+        <span :class="['lv', { warn: under(a.level) }]">
+          {{ t.guideAt(a.level) }}<template v-if="under(a.level)"> · {{ t.routeUnder(under(a.level)) }}</template>
+        </span>
+      </div>
+      <p v-if="!route.next.length" class="quiet small">
+        {{ route.nextAct ? t.routeActDone(route.nextAct.act) : t.routeAllDone }}
+      </p>
+    </section>
 
     <p v-if="!st?.plan" class="quiet small">{{ t.guideNoPlan }}</p>
     <template v-else-if="view">
@@ -86,7 +106,7 @@ onMounted(async () => {
 <style scoped>
 .panel {
   margin: 6px; padding: 12px 14px; border: 1px solid var(--line-strong); border-top: 3px solid var(--accent);
-  border-radius: var(--r-lg); background: rgba(16, 14, 12, 0.88); max-height: 440px; overflow: hidden;
+  border-radius: var(--r-lg); background: rgba(16, 14, 12, 0.88); max-height: 548px; overflow: hidden;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); font-size: 13px;
 }
 header { display: flex; justify-content: space-between; gap: 8px; }
@@ -109,6 +129,10 @@ h4 { margin: 0 0 4px; font-size: 11px; font-weight: 600; text-transform: upperca
 .lv { margin-left: auto; font-size: 11px; color: var(--quiet); }
 .bar { height: 4px; background: var(--line); border-radius: 2px; margin: 2px 0 6px; overflow: hidden; }
 .bar span { display: block; height: 100%; background: var(--accent); }
+.zone { display: flex; align-items: center; gap: 6px; padding: 1px 0; }
+.ico { font-size: 11px; color: var(--quiet); }
+.ico.boss { color: var(--bad); }
+.lv.warn { color: var(--bad); }
 .node { display: flex; gap: 6px; padding: 1px 0; }
 .node.due { color: var(--accent); }
 .node.asc { color: #c9a2e6; }

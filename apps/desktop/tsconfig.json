@@ -6,6 +6,7 @@
     "strict": true,
     "jsx": "preserve",
     "skipLibCheck": true,
+    "resolveJsonModule": true,
     "noEmit": true,
     "types": ["vite/client"]
   },
