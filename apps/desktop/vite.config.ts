@@ -2,7 +2,7 @@ import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
 import { resolve } from "node:path";
 
-// Hai trang: cửa sổ desktop (index.html) và overlay (overlay.html).
+// Ba trang: cửa sổ desktop (index.html), overlay kiểm giá (overlay.html), khung leveling (guide.html).
 export default defineConfig({
   plugins: [vue()],
   clearScreen: false,
@@ -13,6 +13,7 @@ export default defineConfig({
       input: {
         main: resolve(__dirname, "index.html"),
         overlay: resolve(__dirname, "overlay.html"),
+        guide: resolve(__dirname, "guide.html"),
       },
     },
   },

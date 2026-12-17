@@ -277,3 +277,24 @@ export interface GemPick {
   unlock: number;
   icon: string;
 }
+
+export interface CharLevel {
+  game: Game;
+  character: string;
+  class: string;
+  level: number;
+}
+
+export interface GuideArea {
+  id: string;
+  name: string;
+  level: number;
+  safe: boolean;
+}
+
+export interface GuideState {
+  plan: GenBuild | null;
+  character: CharLevel | null;
+  area: GuideArea | null;
+  visible: boolean;
+}

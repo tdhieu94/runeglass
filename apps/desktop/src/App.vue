@@ -5,7 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { setLang, t } from "./i18n";
-import type { EngineStatus, Game, GenBuild, GenClass, GenSkill, HistoryEntry, League, PerfStats, PlannerResult, OptimizeResult, PobBuild, PobStats, Suggestion, RateBoard, Settings, UpdateInfo, WatchView, Whisper } from "./types";
+import type { EngineStatus, Game, GenBuild, GenClass, GenSkill, HistoryEntry, League, PerfStats, PlannerResult, OptimizeResult, PobBuild, PobStats, Suggestion, RateBoard, Settings, UpdateInfo, WatchView, Whisper, GuideState } from "./types";
 
 const game = ref<Game | null>(null);
 const history = ref<HistoryEntry[]>([]);
@@ -148,6 +148,22 @@ const genQuery = ref("");
 const genLevel = ref(90);
 const genDefence = ref("");
 const genResult = ref<GenBuild | null>(null);
+const guide = ref<GuideState | null>(null);
+const guideFollowing = computed(() => {
+  const p = guide.value?.plan;
+  const g = genResult.value;
+  return !!p && !!g && p.ascendancy_id === g.ascendancy_id && p.main_skill.id === g.main_skill.id && p.level === g.level;
+});
+async function followGen() {
+  if (!genResult.value) return;
+  await step("guide_set", () => invoke("guide_set", { plan: genResult.value }));
+}
+async function showGuide(show: boolean) {
+  await step("guide_show", () => invoke("guide_show", { show }));
+}
+async function clearGuide() {
+  await step("guide_clear", () => invoke("guide_clear"));
+}
 const genError = ref<string | null>(null);
 const genSent = ref<string | null>(null);
 const genName = ref("");
@@ -600,6 +616,8 @@ onMounted(async () => {
   unlisten.push(await listen<{ done: number; total: number }>("buildgen-suggest-progress", (e) => (genSuggestProgress.value = e.payload)));
   unlisten.push(await listen<{ done: number; total: number }>("pob-engine-progress", (e) => (engProgress.value = e.payload)));
   unlisten.push(await listen("char-level", () => loadLevelHint()));
+  unlisten.push(await listen<GuideState>("guide-state", (e) => (guide.value = e.payload)));
+  guide.value = (await step("guide_get", () => invoke<GuideState>("guide_get"))) ?? null;
   unlisten.push(
     await listen<Whisper>("whisper", (e) => {
       whispers.value = [e.payload, ...whispers.value].slice(0, 100);
@@ -683,10 +701,36 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
         </div>
       </section>
       <section v-show="tab === 'overview'" class="card wide">
+        <div class="row">
+          <h3>{{ t.guideTitle }}</h3>
+          <span class="tools">
+            <template v-if="guide?.plan">
+              <button :class="{ primary: !guide.visible }" @click="showGuide(!guide.visible)">{{ guide.visible ? t.guideHide : t.guideShow }}</button>
+              <button @click="clearGuide">{{ t.guideClear }}</button>
+            </template>
+            <button v-else @click="openTab('gen')">{{ t.tabGen }}</button>
+          </span>
+        </div>
+        <p class="quiet small">{{ t.guideHint }}</p>
+        <div v-if="guide?.plan" class="guide-sum">
+          <img v-if="guide.plan.main_skill.icon" :src="guide.plan.main_skill.icon" class="gem-icon big" alt="" />
+          <div>
+            <strong>{{ guide.plan.ascendancy }} · {{ guide.plan.main_skill.name }}</strong>
+            <div class="quiet small">
+              {{ guide.character ? `${guide.character.character} · ${t.guideLevel(guide.character.level)}` : t.guideNoLevel }}
+              <template v-if="guide.area"> · {{ guide.area.name }}</template>
+            </div>
+          </div>
+        </div>
+        <p v-else class="quiet">{{ t.guideNoPlan }}</p>
+        <p v-if="guide?.plan && !settings.client_log_enabled" class="small error">{{ t.guideNeedLog }}</p>
+      </section>
+      <section v-show="tab === 'overview'" class="card wide">
         <h3>{{ t.hotkeys }}</h3>
         <div class="keys">
           <div class="key"><kbd>Ctrl</kbd><kbd>D</kbd><span>{{ t.hkCheck }}</span></div>
           <div class="key"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>D</kbd><span>{{ t.hkPinned }}</span></div>
+          <div class="key"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>G</kbd><span>{{ t.guideTitle }}</span></div>
         </div>
       </section>
       <section v-show="tab === 'settings'" class="card wide">
@@ -1075,6 +1119,9 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
       <template v-if="genResult">
         <section v-show="tab === 'gen'" class="card">
           <h3>{{ genResult.ascendancy }} · {{ genResult.main_skill.name }}</h3>
+          <div class="tabs">
+            <button :class="{ primary: !guideFollowing }" :disabled="guideFollowing" @click="followGen">{{ guideFollowing ? `✓ ${t.guideFollowing}` : t.guideFollow }}</button>
+          </div>
           <p class="small">{{ t.genPoints(genResult.passives.length) }} · {{ t.genDefences[genResult.defence] }} · {{ t.pobLevel(genResult.level) }}</p>
           <p class="small quiet">{{ t.genKeywords }}: {{ genResult.keywords.join(", ") }}</p>
           <div class="tabs">
@@ -1284,6 +1331,7 @@ footer { font-size: 12px; text-align: center; color: var(--quiet); padding: 8px 
 .conv { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 10px 0; padding: 10px 12px; background: #13100d; border-radius: var(--r); }
 .conv input { width: 90px; }
 .rate-row { display: grid; grid-template-columns: 1fr 150px 150px; gap: 12px; align-items: center; font-variant-numeric: tabular-nums; }
+.guide-sum { display: flex; gap: 12px; align-items: center; padding: 10px 12px; background: #13100d; border-radius: var(--r); }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 10px; }
 textarea { resize: vertical; }
 ol { padding-left: 20px; }
