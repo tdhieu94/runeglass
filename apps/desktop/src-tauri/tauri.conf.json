@@ -52,6 +52,22 @@
         "resizable": false,
         "shadow": false,
         "focus": false
+      },
+      {
+        "label": "hub",
+        "create": false,
+        "title": "Runeglass Hub",
+        "url": "hub.html",
+        "width": 400,
+        "height": 560,
+        "visible": false,
+        "transparent": true,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "shadow": false,
+        "focus": false
       }
     ],
     "security": {

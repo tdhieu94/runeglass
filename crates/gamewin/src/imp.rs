@@ -1,12 +1,13 @@
 use super::{game_from_title, GameWinError, GameWindow, Rect};
 use std::mem::size_of;
 use std::ptr::null_mut;
-use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
+use windows_sys::Win32::Foundation::{GlobalFree, HWND, POINT, RECT};
 use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
 use windows_sys::Win32::System::DataExchange::{
-    CloseClipboard, GetClipboardData, GetClipboardSequenceNumber, OpenClipboard,
+    CloseClipboard, EmptyClipboard, GetClipboardData, GetClipboardSequenceNumber, OpenClipboard,
+    SetClipboardData,
 };
-use windows_sys::Win32::System::Memory::{GlobalLock, GlobalUnlock};
+use windows_sys::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
 use windows_sys::Win32::System::Ole::CF_UNICODETEXT;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP,
@@ -125,6 +126,37 @@ pub fn read_clipboard_text() -> Option<String> {
         })();
         CloseClipboard();
         result
+    }
+}
+
+/// Ghi chữ vào clipboard (người chơi tự dán vào game bằng Ctrl+V).
+pub fn write_clipboard_text(text: &str) -> bool {
+    let wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+    unsafe {
+        if OpenClipboard(null_mut()) == 0 {
+            return false;
+        }
+        let ok = (|| {
+            let mem = GlobalAlloc(GMEM_MOVEABLE, wide.len() * 2);
+            if mem.is_null() {
+                return false;
+            }
+            let ptr = GlobalLock(mem) as *mut u16;
+            if ptr.is_null() {
+                GlobalFree(mem);
+                return false;
+            }
+            std::ptr::copy_nonoverlapping(wide.as_ptr(), ptr, wide.len());
+            GlobalUnlock(mem);
+            EmptyClipboard();
+            if SetClipboardData(CF_UNICODETEXT as u32, mem).is_null() {
+                GlobalFree(mem);
+                return false;
+            }
+            true
+        })();
+        CloseClipboard();
+        ok
     }
 }
 

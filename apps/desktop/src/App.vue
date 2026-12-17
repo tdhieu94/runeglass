@@ -796,6 +796,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
           <div class="key"><kbd>Ctrl</kbd><kbd>D</kbd><span>{{ t.hkCheck }}</span></div>
           <div class="key"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>D</kbd><span>{{ t.hkPinned }}</span></div>
           <div class="key"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>G</kbd><span>{{ t.guideTitle }}</span></div>
+          <div class="key"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>H</kbd><span>{{ t.hubKey }}</span></div>
         </div>
       </section>
       <section v-show="tab === 'settings'" class="card wide">
