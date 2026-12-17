@@ -9,6 +9,7 @@ use crate::{store, AppState};
 use runeglass_buildgen::Generated;
 use runeglass_parser::Game;
 use serde::Serialize;
+use std::collections::BTreeMap;
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, State};
 
@@ -21,6 +22,47 @@ pub struct GuideSlot {
     pub area: Mutex<Option<Area>>,
     /// id khu vực đang tạo, chờ dòng tên khu vực.
     pub pending: Mutex<Option<(String, u32)>>,
+    /// Khu vực cốt truyện đã vào, theo tên nhân vật (lưu guide_progress.json).
+    pub visited: Mutex<Visited>,
+}
+
+/// Tiến độ lộ trình: tên nhân vật -> id khu vực cốt truyện đã vào (theo thứ tự lần đầu vào).
+/// `last` là nhân vật thấy gần nhất, dùng khi app vừa mở chưa đọc được dòng lên cấp nào.
+#[derive(Default, Serialize, serde::Deserialize)]
+pub struct Visited {
+    #[serde(default)]
+    pub last: String,
+    #[serde(default)]
+    pub chars: BTreeMap<String, Vec<String>>,
+}
+
+/// Khu vực cốt truyện PoE2: id dạng G<act>_… (không gồm thị trấn).
+fn is_campaign(id: &str) -> bool {
+    id.starts_with('G') && id[1..].starts_with(|c: char| c.is_ascii_digit())
+}
+
+fn current_character(app: &AppHandle) -> String {
+    let state = app.state::<AppState>();
+    let seen = state
+        .levels
+        .lock()
+        .unwrap()
+        .get(&Game::Poe2)
+        .map(|l| l.character.clone());
+    seen.unwrap_or_else(|| state.guide.visited.lock().unwrap().last.clone())
+}
+
+/// Gọi khi Client.txt báo nhân vật PoE2 lên cấp: ghi nhớ nhân vật đang chơi.
+pub fn on_level(app: &AppHandle, character: &str) {
+    let state = app.state::<AppState>();
+    {
+        let mut v = state.guide.visited.lock().unwrap();
+        if v.last != character {
+            v.last = character.to_string();
+            let _ = store::write_json(&state.paths.guide_progress_file, &*v);
+        }
+    }
+    broadcast(app);
 }
 
 #[derive(Clone, Serialize)]
@@ -28,6 +70,8 @@ pub struct GuideState {
     pub plan: Option<Generated>,
     pub character: Option<LevelUp>,
     pub area: Option<Area>,
+    /// Khu vực cốt truyện nhân vật hiện tại đã vào.
+    pub visited: Vec<String>,
     pub visible: bool,
 }
 
@@ -36,10 +80,19 @@ pub fn snapshot(app: &AppHandle) -> GuideState {
     let character = state.levels.lock().unwrap().get(&Game::Poe2).cloned();
     let plan = state.guide.plan.lock().unwrap().clone();
     let area = state.guide.area.lock().unwrap().clone();
+    let visited = {
+        let v = state.guide.visited.lock().unwrap();
+        let who = character
+            .as_ref()
+            .map(|c| c.character.as_str())
+            .unwrap_or(v.last.as_str());
+        v.chars.get(who).cloned().unwrap_or_default()
+    };
     GuideState {
         plan,
         character,
         area,
+        visited,
         visible: app
             .get_webview_window(LABEL)
             .and_then(|w| w.is_visible().ok())
@@ -70,6 +123,15 @@ pub fn on_area_line(app: &AppHandle, line: crate::clientlog::AreaLine) {
                 .take()
                 .unwrap_or_default();
             let safe = is_safe_area(&id);
+            if !safe && is_campaign(&id) {
+                let who = current_character(app);
+                let mut visited = state.guide.visited.lock().unwrap();
+                let list = visited.chars.entry(who).or_default();
+                if !list.contains(&id) {
+                    list.push(id.clone());
+                    let _ = store::write_json(&state.paths.guide_progress_file, &*visited);
+                }
+            }
             *state.guide.area.lock().unwrap() = Some(Area {
                 id,
                 name,
@@ -149,4 +211,30 @@ pub fn guide_clear(app: AppHandle, state: State<'_, AppState>) {
 #[tauri::command]
 pub fn guide_show(app: AppHandle, show: bool) {
     set_visible(&app, show);
+}
+
+/// Xoá tiến độ lộ trình của nhân vật hiện tại (bắt đầu lại từ Act 1).
+#[tauri::command]
+pub fn guide_reset_route(app: AppHandle, state: State<'_, AppState>) {
+    let who = current_character(&app);
+    {
+        let mut visited = state.guide.visited.lock().unwrap();
+        visited.chars.remove(&who);
+        let _ = store::write_json(&state.paths.guide_progress_file, &*visited);
+    }
+    broadcast(&app);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_campaign;
+
+    #[test]
+    fn campaign_ids() {
+        assert!(is_campaign("G1_1"));
+        assert!(is_campaign("G4_8b"));
+        assert!(!is_campaign("MapHideout"));
+        assert!(!is_campaign("G_Endgame_Town"));
+        assert!(!is_campaign("G"));
+    }
 }

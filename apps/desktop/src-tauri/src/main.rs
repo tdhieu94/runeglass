@@ -41,6 +41,7 @@ pub struct Paths {
     pub engine_dir: PathBuf,
     /// Build đang theo trong hướng dẫn leveling.
     pub guide_file: PathBuf,
+    pub guide_progress_file: PathBuf,
     /// Lịch sử các lượt map đọc từ Client.txt.
     pub maps_file: PathBuf,
     pub cache_dir: PathBuf,
@@ -427,9 +428,9 @@ fn watch_client_logs(app: AppHandle) {
                 for line in lines {
                     if let Some(lv) = clientlog::parse_level(game, &line) {
                         state.levels.lock().unwrap().insert(game, lv.clone());
-                        let _ = app.emit_to("main", "char-level", lv);
+                        let _ = app.emit_to("main", "char-level", &lv);
                         if game == Game::Poe2 {
-                            guide::broadcast(&app);
+                            guide::on_level(&app, &lv.character);
                         }
                         continue;
                     }
@@ -820,6 +821,7 @@ fn main() {
                 build_xml_file: path.app_data_dir()?.join("build.xml"),
                 engine_dir: path.app_data_dir()?.join("pob-engine"),
                 guide_file: path.app_data_dir()?.join("guide.json"),
+                guide_progress_file: path.app_data_dir()?.join("guide_progress.json"),
                 maps_file: path.app_data_dir()?.join("maps.json"),
                 cache_dir: path.app_cache_dir()?,
             };
@@ -841,6 +843,8 @@ fn main() {
             let build: Option<runeglass_pob::Build> = store::read_json(&paths.build_file);
             let guide_plan: Option<runeglass_buildgen::Generated> =
                 store::read_json(&paths.guide_file);
+            let guide_visited: guide::Visited =
+                store::read_json(&paths.guide_progress_file).unwrap_or_default();
             let map_runs: maps::Trackers = store::read_json(&paths.maps_file).unwrap_or_default();
             log::info!("settings: {:?}; lịch sử: {} mục", settings, history.len());
             app.manage(AppState {
@@ -859,6 +863,7 @@ fn main() {
                 engine: engine::EngineSlot::default(),
                 guide: guide::GuideSlot {
                     plan: Mutex::new(guide_plan),
+                    visited: Mutex::new(guide_visited),
                     ..Default::default()
                 },
                 maps: Mutex::new(map_runs),
@@ -903,6 +908,7 @@ fn main() {
             guide::guide_set,
             guide::guide_clear,
             guide::guide_show,
+            guide::guide_reset_route,
             hub::hub_show,
             dock::dock_expand,
             dock::dock_action,
