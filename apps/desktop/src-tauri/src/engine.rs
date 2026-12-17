@@ -146,6 +146,25 @@ pub async fn calc_imported(app: &AppHandle) -> Result<Stats, String> {
     with_engine(app, move |e| e.calc_xml(&xml)).await
 }
 
+/// So sánh món đồ kiểm giá gần nhất với đồ đang mặc trong build đã import.
+pub async fn compare_last_item(
+    app: &AppHandle,
+) -> Result<runeglass_pobengine::ItemCompare, String> {
+    let state = app.state::<AppState>();
+    let (game, text) = state
+        .last_item
+        .lock()
+        .unwrap()
+        .clone()
+        .ok_or_else(|| "chưa có món đồ nào (bấm Ctrl+D trên món đồ trước)".to_string())?;
+    if game != runeglass_parser::Game::Poe2 {
+        return Err("so sánh đồ hiện chỉ hỗ trợ PoE2".into());
+    }
+    let xml = std::fs::read_to_string(&state.paths.build_xml_file)
+        .map_err(|_| "chưa import build PoB (tab Build)".to_string())?;
+    with_engine(app, move |e| e.compare_item(&xml, &text)).await
+}
+
 /// Chỉ số của build tự tạo (đã tối ưu hoặc chưa).
 pub async fn calc_generated(
     app: &AppHandle,

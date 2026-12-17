@@ -21,7 +21,7 @@ mod modline;
 mod pseudo;
 pub mod stashregex;
 
-pub use modline::{ModKind, ModLine};
+pub use modline::{Affix, AffixKind, ModKind, ModLine};
 pub use pseudo::{pseudo_stats, PseudoStat};
 
 const SEPARATOR: &str = "--------";
@@ -301,7 +301,21 @@ pub fn parse_item(text: &str, game: Game) -> Result<ParsedItem, ParseError> {
         if !looks_like_mods {
             continue;
         }
-        item.mods.extend(section.iter().map(|l| ModLine::parse(l)));
+        // Bản mô tả nâng cao: dòng `{ … }` là tiêu đề affix cho các dòng mod theo sau;
+        // dòng nằm gọn trong ngoặc là chú thích (reminder text), bỏ qua.
+        let mut affix = None;
+        for l in section {
+            if let Some(a) = Affix::parse_header(l) {
+                affix = Some(a);
+                continue;
+            }
+            if l.starts_with('(') && l.ends_with(')') {
+                continue;
+            }
+            let mut m = ModLine::parse(l);
+            m.affix = affix.clone();
+            item.mods.push(m);
+        }
     }
 
     Ok(item)

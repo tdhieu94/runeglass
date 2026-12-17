@@ -11,8 +11,8 @@ local function num(v)
 	return type(v) == "number" and v == v and v or 0
 end
 
-local function stats()
-	local o = build.calcsTab.mainOutput or {}
+local function stats(output)
+	local o = output or build.calcsTab.mainOutput or {}
 	local dps = num(o.FullDPS)
 	if dps <= 0 then dps = num(o.CombinedDPS) end
 	if dps <= 0 then dps = num(o.TotalDPS) end
@@ -38,6 +38,43 @@ end
 function runeglass_calc_xml(xml)
 	loadBuildFromXML(xml, "runeglass")
 	return dkjson.encode(stats())
+end
+
+-- XML build đang nạp: so sánh nhiều món đồ liên tiếp không phải nạp lại build.
+local loadedXml
+
+-- So sánh một món đồ (text Ctrl+C của game) với đồ đang mặc trong build đã import.
+-- {xml, item} -> {item, base: chỉ số hiện tại, slots: [{slot, equipped, stats}]}.
+function runeglass_compare_item(json)
+	local req = dkjson.decode(json)
+	if req.xml ~= loadedXml then
+		loadBuildFromXML(req.xml, "runeglass")
+		loadedXml = req.xml
+	end
+	local item = new("Item"):Item((req.item:gsub("\r\n", "\n")))
+	assert(item.base, "PoB không nhận ra món đồ này")
+	local itemsTab = build.itemsTab
+	local calcFunc, calcBase = build.calcsTab:GetMiscCalculator()
+	local weaponSet = build.calcsTab.mainEnv and build.calcsTab.mainEnv.weaponSet or itemsTab.activeItemSet.weaponSet
+	local slots = {}
+	for _, slot in ipairs(itemsTab.orderedSlots) do
+		local name = slot.slotName
+		if not name:match("^Jewel") and not slot.inactive and itemsTab:IsItemValidForSlot(item, name)
+			and (not slot.weaponSet or slot.weaponSet == weaponSet) and (slot.weaponSet or slot.shown()) then
+			local cur = itemsTab.items[slot.selItemId]
+			local output = calcFunc({ repSlotName = name, repItem = item })
+			slots[#slots + 1] = {
+				slot = slot.label or name,
+				equipped = cur and cur.name or nil,
+				stats = stats(output),
+			}
+		end
+	end
+	return dkjson.encode({
+		item = item.name,
+		base = stats(calcBase),
+		slots = slots,
+	})
 end
 
 local function esc(s)

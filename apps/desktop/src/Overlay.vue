@@ -5,13 +5,17 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { setLang, t } from "./i18n";
-import type { ParsedItem, PriceCheckEvent, PriceRef, SearchResult, Settings, StatFilter } from "./types";
+import type { ItemCompare, ModLine, ParsedItem, PobStats, PriceCheckEvent, PriceRef, SearchResult, Settings, StatFilter } from "./types";
 
 const item = ref<ParsedItem | null>(null);
 const filters = ref<StatFilter[]>([]);
 const pinned = ref(false);
 const result = ref<SearchResult | null>(null);
 const loading = ref(false);
+// So với đồ đang mặc (PoB trên máy, chỉ chạy khi người dùng bấm).
+const compare = ref<ItemCompare | null>(null);
+const comparing = ref(false);
+const compareError = ref<string | null>(null);
 const error = ref<string | null>(null);
 const ninja = ref<PriceRef | null>(null);
 // Ảnh item: từ kết quả trade, nếu chưa có thì tra theo tên (currency, rune…).
@@ -27,6 +31,32 @@ const watched = ref(false);
 const isMap = ref(false);
 const danger = ref<number[]>([]);
 let checkId = 0;
+
+// Tier và khoảng roll (bản mô tả nâng cao). PoE2: tier càng cao càng tốt; PoE1: T1 là tốt nhất.
+const hasAffix = computed(() => !!item.value?.mods.some((m) => m.affix || m.ranges?.length));
+const affixCount = computed(() => {
+  const mods = item.value?.mods ?? [];
+  const count = (k: string) => new Set(mods.filter((m) => m.affix?.kind === k).map((m) => m.affix?.name || m.text)).size;
+  return { prefix: count("prefix"), suffix: count("suffix") };
+});
+const maxAffix = computed(() => (item.value?.rarity === "magic" ? 1 : item.value?.rarity === "rare" ? 3 : 0));
+/** Roll trong khoảng: 0..1 (trung bình các giá trị), null nếu không có khoảng. */
+function rollOf(m: ModLine): number | null {
+  if (!m.ranges?.length) return null;
+  let sum = 0;
+  m.ranges.forEach(([lo, hi], i) => {
+    const v = m.values[i] ?? lo;
+    // Khoảng âm (-10--5): giá trị càng gần hi càng "lớn".
+    sum += hi === lo ? 1 : Math.min(1, Math.max(0, (v - lo) / (hi - lo)));
+  });
+  return sum / m.ranges.length;
+}
+function badge(m: ModLine): string {
+  const a = m.affix;
+  if (!a) return "";
+  const k = a.kind === "prefix" ? "P" : a.kind === "suffix" ? "S" : a.kind === "implicit" ? "I" : a.kind === "unique" ? "U" : "";
+  return a.tier ? `${k} T${a.tier}` : k;
+}
 
 const fmt = (n: number) => (n >= 100 ? n.toFixed(0) : n >= 1 ? n.toFixed(1) : n.toPrecision(2));
 
@@ -52,6 +82,8 @@ onMounted(async () => {
     danger.value = e.payload.danger;
     result.value = null;
     error.value = null;
+    compare.value = null;
+    compareError.value = null;
     ninja.value = null;
     watched.value = false;
     loadNinja(e.payload.item);
@@ -87,6 +119,48 @@ async function addWatch() {
 }
 
 // Tìm giá chỉ chạy khi người dùng bấm nút: không có request nền tự động.
+async function runCompare() {
+  comparing.value = true;
+  compareError.value = null;
+  try {
+    compare.value = await invoke<ItemCompare>("compare_item");
+  } catch (e) {
+    compareError.value = String(e);
+  } finally {
+    comparing.value = false;
+  }
+}
+
+interface Delta {
+  label: string;
+  text: string;
+  good: boolean;
+}
+/** Thay đổi đáng kể giữa chỉ số hiện tại và khi mặc món mới. */
+function deltas(base: PobStats, next: PobStats): Delta[] {
+  const out: Delta[] = [];
+  const pct = (label: string, a: number, b: number) => {
+    if (a <= 0 && b <= 0) return;
+    const d = a > 0 ? ((b - a) / a) * 100 : 100;
+    if (Math.abs(d) >= 0.5) out.push({ label, text: `${d > 0 ? "+" : ""}${d.toFixed(1)}%`, good: d > 0 });
+  };
+  const abs = (label: string, a: number, b: number, unit = "") => {
+    const d = Math.round(b - a);
+    if (d !== 0) out.push({ label, text: `${d > 0 ? "+" : ""}${d}${unit}`, good: d > 0 });
+  };
+  pct("DPS", base.dps, next.dps);
+  pct("EHP", base.ehp, next.ehp);
+  abs(t.cmpLife, base.life, next.life);
+  abs("ES", base.energy_shield, next.energy_shield);
+  abs("Armour", base.armour, next.armour);
+  abs("Evasion", base.evasion, next.evasion);
+  abs(t.cmpFire, base.fire, next.fire, "%");
+  abs(t.cmpCold, base.cold, next.cold, "%");
+  abs(t.cmpLightning, base.lightning, next.lightning, "%");
+  abs(t.cmpChaos, base.chaos, next.chaos, "%");
+  return out;
+}
+
 async function search() {
   if (!item.value) return;
   loading.value = true;
@@ -139,6 +213,37 @@ function onLeave() {
       </div>
     </section>
 
+    <section v-if="hasAffix && !isMap" class="tiers">
+      <div class="row quiet small">
+        <span>{{ t.modTiers }}</span>
+        <span v-if="maxAffix">{{ t.affixSlots(affixCount.prefix, affixCount.suffix, maxAffix) }}</span>
+      </div>
+      <div v-for="(m, i) in item.mods" :key="i" class="tier-line">
+        <span :class="['badge', m.affix?.kind]" :title="m.affix?.name">{{ badge(m) }}</span>
+        <span class="txt">{{ m.text }}</span>
+        <span v-if="rollOf(m) !== null" class="roll" :title="m.ranges?.map((r) => `${r[0]}–${r[1]}`).join(', ')">
+          <span :style="{ width: `${Math.round(100 * (rollOf(m) ?? 0))}%` }" />
+        </span>
+      </div>
+      <div class="quiet small">{{ item.game === "poe2" ? t.tierHintPoe2 : t.tierHintPoe1 }}</div>
+    </section>
+
+    <section v-if="item.game === 'poe2' && !isMap" class="compare">
+      <button v-if="!compare" :disabled="comparing" @click="runCompare">{{ comparing ? t.cmpRunning : t.cmpButton }}</button>
+      <p v-if="compareError" class="error small">{{ compareError }}</p>
+      <template v-if="compare">
+        <div class="quiet small">{{ t.cmpTitle }}</div>
+        <p v-if="!compare.slots.length" class="quiet small">{{ t.cmpNoSlot }}</p>
+        <div v-for="s in compare.slots" :key="s.slot" class="cmp-slot">
+          <div class="small"><strong>{{ s.slot }}</strong> <span class="quiet">{{ s.equipped ? t.cmpReplacing(s.equipped) : t.cmpEmpty }}</span></div>
+          <div class="deltas">
+            <span v-for="d in deltas(compare.base, s.stats)" :key="d.label" :class="d.good ? 'up' : 'down'">{{ d.label }} {{ d.text }}</span>
+            <span v-if="!deltas(compare.base, s.stats).length" class="quiet small">{{ t.cmpSame }}</span>
+          </div>
+        </div>
+      </template>
+    </section>
+
     <section v-if="filters.length">
       <div class="quiet small">{{ t.filters }}</div>
       <label v-for="f in filters" :key="f.id" class="filter">
@@ -189,6 +294,19 @@ section { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px
 .ninja strong { color: var(--accent); }
 .item-icon { width: 40px; height: 40px; object-fit: contain; margin-right: 8px; flex: none; }
 .cur-icon { width: 18px; height: 18px; vertical-align: -4px; margin-right: 4px; }
+.tiers .row { display: flex; justify-content: space-between; }
+.tier-line { display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 1px 0; }
+.tier-line .txt { flex: 1; }
+.badge { min-width: 38px; font-size: 10px; text-align: center; padding: 0 4px; border-radius: 6px; border: 1px solid var(--line-strong); color: var(--quiet); }
+.badge.prefix { border-color: #6fa8dc; color: #9cc4ea; }
+.badge.suffix { border-color: #c9a2e6; color: #d8bdf0; }
+.roll { width: 44px; height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
+.roll span { display: block; height: 100%; background: var(--accent); }
+.compare button { width: 100%; }
+.cmp-slot { padding: 4px 0; border-top: 1px solid var(--line); }
+.deltas { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; }
+.deltas .up { color: var(--good); }
+.deltas .down { color: var(--bad); }
 .mapmods .bad { color: var(--bad); font-weight: 600; }
 .ok { color: var(--good); }
 .watch { margin-top: 6px; font-size: 12px; padding: 2px 8px; }
