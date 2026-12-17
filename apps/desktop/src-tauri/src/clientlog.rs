@@ -277,45 +277,69 @@ impl Tail {
     }
 }
 
-/// Các vị trí cài đặt phổ biến của Client.txt (bản standalone, Steam, Epic).
-pub fn candidate_paths(game: Game) -> Vec<PathBuf> {
-    let (folder, epic) = match game {
-        Game::Poe1 => ("Path of Exile", "PathOfExile"),
-        Game::Poe2 => ("Path of Exile 2", "PathOfExile2"),
-    };
+/// Thư mục cha thường chứa bản cài game (bản standalone, Steam, Epic) trên các ổ đĩa.
+fn install_roots() -> Vec<PathBuf> {
     let mut out = Vec::new();
-    for drive in ["C", "D", "E", "F", "G"] {
-        let d = format!("{drive}:\\");
-        out.push(
-            Path::new(&d)
-                .join("Program Files (x86)\\Grinding Gear Games")
-                .join(folder),
-        );
-        out.push(
-            Path::new(&d)
-                .join("Program Files\\Grinding Gear Games")
-                .join(folder),
-        );
-        out.push(
-            Path::new(&d)
-                .join("Program Files (x86)\\Steam\\steamapps\\common")
-                .join(folder),
-        );
-        out.push(
-            Path::new(&d)
-                .join("SteamLibrary\\steamapps\\common")
-                .join(folder),
-        );
-        out.push(Path::new(&d).join("Program Files\\Epic Games").join(epic));
-        out.push(Path::new(&d).join("Grinding Gear Games").join(folder));
+    for drive in ["C", "D", "E", "F", "G", "H"] {
+        let d = PathBuf::from(format!("{drive}:\\"));
+        for sub in [
+            "Program Files (x86)\\Grinding Gear Games",
+            "Program Files\\Grinding Gear Games",
+            "Grinding Gear Games",
+            "Program Files (x86)\\Steam\\steamapps\\common",
+            "Program Files\\Steam\\steamapps\\common",
+            "SteamLibrary\\steamapps\\common",
+            "Steam\\steamapps\\common",
+            "Program Files\\Epic Games",
+            "Epic Games",
+            "Games",
+        ] {
+            out.push(d.join(sub));
+        }
     }
-    out.into_iter()
-        .map(|p| p.join("logs").join("Client.txt"))
-        .collect()
+    out
 }
 
+/// Tên thư mục cài có phải của game này không. Bản cài của GGG có thể có hậu tố,
+/// ví dụ "Path of Exile 2 - poe2_production".
+fn is_game_folder(game: Game, name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    match game {
+        Game::Poe2 => n.starts_with("path of exile 2") || n.starts_with("pathofexile2"),
+        Game::Poe1 => {
+            (n.starts_with("path of exile") && !n.starts_with("path of exile 2"))
+                || (n.starts_with("pathofexile") && !n.starts_with("pathofexile2"))
+        }
+    }
+}
+
+/// Các Client.txt tìm được ở những nơi cài đặt phổ biến.
+pub fn candidate_paths(game: Game) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for root in install_roots() {
+        let Ok(rd) = std::fs::read_dir(&root) else {
+            continue;
+        };
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            if is_game_folder(game, &name) {
+                out.push(e.path().join("logs").join("Client.txt"));
+            }
+        }
+    }
+    out
+}
+
+/// Client.txt của game, ưu tiên file vừa được ghi gần nhất (nếu cài nhiều bản).
 pub fn detect(game: Game) -> Option<PathBuf> {
-    candidate_paths(game).into_iter().find(|p| p.is_file())
+    candidate_paths(game)
+        .into_iter()
+        .filter_map(|p| {
+            let t = std::fs::metadata(&p).ok()?.modified().ok()?;
+            Some((t, p))
+        })
+        .max_by_key(|(t, _)| *t)
+        .map(|(_, p)| p)
 }
 
 #[cfg(test)]
@@ -323,6 +347,20 @@ mod tests {
     use super::*;
 
     const P1: &str = "2026/12/15 22:10:01 123456789 cff945b9 [INFO Client 1234] @From <GUILD> Seller_Name: Hi, I would like to buy your Tabula Rasa Simple Robe listed for 12 chaos in Settlers (stash tab \"~price 12 chaos\"; position: left 5, top 3)\r\n";
+
+    #[test]
+    fn game_folders() {
+        assert!(is_game_folder(
+            Game::Poe2,
+            "Path of Exile 2 - poe2_production"
+        ));
+        assert!(is_game_folder(Game::Poe2, "Path of Exile 2"));
+        assert!(is_game_folder(Game::Poe2, "PathOfExile2"));
+        assert!(!is_game_folder(Game::Poe1, "Path of Exile 2"));
+        assert!(is_game_folder(Game::Poe1, "Path of Exile"));
+        assert!(is_game_folder(Game::Poe1, "PathOfExile"));
+        assert!(!is_game_folder(Game::Poe2, "Path of Exile"));
+    }
 
     #[test]
     fn parses_incoming_trade_whisper() {
