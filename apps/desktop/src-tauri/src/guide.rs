@@ -36,10 +36,7 @@ pub struct Visited {
     pub chars: BTreeMap<String, Vec<String>>,
 }
 
-/// Khu vực cốt truyện PoE2: id dạng G<act>_… (không gồm thị trấn).
-fn is_campaign(id: &str) -> bool {
-    id.starts_with('G') && id[1..].starts_with(|c: char| c.is_ascii_digit())
-}
+use crate::clientlog::is_campaign;
 
 fn current_character(app: &AppHandle) -> String {
     let state = app.state::<AppState>();
@@ -141,6 +138,37 @@ pub fn on_area_line(app: &AppHandle, line: crate::clientlog::AreaLine) {
             broadcast(app);
         }
     }
+}
+
+/// Gộp lịch sử đọc lại từ Client.txt (lúc vừa bật đọc log): khu vực đã đi trước đó
+/// được tính vào lộ trình, khu vực hiện tại hiện ngay. Ghi file một lần.
+pub fn apply_history(app: &AppHandle, h: &crate::clientlog::History) {
+    use crate::clientlog::is_safe_area;
+    let state = app.state::<AppState>();
+    {
+        let mut v = state.guide.visited.lock().unwrap();
+        for (who, ids) in &h.visited {
+            let list = v.chars.entry(who.clone()).or_default();
+            for id in ids {
+                if !list.contains(id) {
+                    list.push(id.clone());
+                }
+            }
+        }
+        if let Some(lv) = &h.level {
+            v.last = lv.character.clone();
+        }
+        let _ = store::write_json(&state.paths.guide_progress_file, &*v);
+    }
+    if let Some((id, level, name)) = &h.area {
+        *state.guide.area.lock().unwrap() = Some(Area {
+            id: id.clone(),
+            name: name.clone(),
+            level: *level,
+            safe: is_safe_area(id),
+        });
+    }
+    broadcast(app);
 }
 
 /// Đặt khung ở góc trên bên phải vùng client của cửa sổ game (nếu thấy game).

@@ -20,3 +20,4 @@ Chuẩn bị: bật đọc Client.txt ở tab **Mua bán** (đúng đường d�
 13. Sang act mới (vào khu vực G3_…): khung tự chuyển sang Act 3. Về hideout thì vẫn giữ act cao nhất đã vào.
 14. Tắt mở lại app khi chưa lên cấp: tiến độ vẫn là của nhân vật đang chơi gần nhất. Đổi sang nhân vật khác và lên 1 level: tiến độ tách riêng cho nhân vật đó.
 15. Bấm **Đặt lại lộ trình**: tiến độ nhân vật hiện tại về 0.
+16. Đã chơi một đoạn khi CHƯA bật đọc Client.txt, rồi mới bật (hoặc mở lại app): ngay sau khi bấm Lưu, khung hiện đúng level, khu vực đang đứng, và các khu vực cốt truyện đã đi trước đó đều được tính vào tiến độ (không cần đổi vùng).

@@ -7,8 +7,9 @@
 
 use runeglass_parser::Game;
 use serde::Serialize;
+use std::collections::BTreeMap;
 use std::io::{Read, Seek, SeekFrom};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Mỗi lần đọc tối đa từng này byte mới; nếu log tăng nhanh hơn thì bỏ phần cũ.
 const MAX_CHUNK: u64 = 1 << 20;
@@ -176,6 +177,75 @@ pub fn is_safe_area(id: &str) -> bool {
     id.contains("town") || id.contains("hideout")
 }
 
+/// Khu vực cốt truyện PoE2: id dạng G<act>_… (không gồm thị trấn).
+pub fn is_campaign(id: &str) -> bool {
+    id.starts_with('G') && id[1..].starts_with(|c: char| c.is_ascii_digit())
+}
+
+/// Những gì đọc lại được từ lịch sử Client.txt: level, khu vực gần nhất và các khu vực
+/// cốt truyện từng vào theo nhân vật. Chỉ dùng để hiển thị.
+#[derive(Debug, Default)]
+pub struct History {
+    pub level: Option<LevelUp>,
+    /// (id, level khu vực, tên) của khu vực vào gần nhất.
+    pub area: Option<(String, u32, String)>,
+    pub visited: BTreeMap<String, Vec<String>>,
+    pending: Option<(String, u32)>,
+}
+
+impl History {
+    /// `fallback` là nhân vật dùng cho các khu vực vào trước dòng lên cấp đầu tiên.
+    pub fn feed(&mut self, game: Game, line: &str, fallback: &str) {
+        if let Some(lv) = parse_level(game, line) {
+            self.level = Some(lv);
+            return;
+        }
+        if game != Game::Poe2 {
+            return;
+        }
+        match parse_area(line) {
+            Some(AreaLine::Generating(id, level, _)) => self.pending = Some((id, level)),
+            Some(AreaLine::Name(name)) => {
+                let (id, level) = self.pending.take().unwrap_or_default();
+                if !is_safe_area(&id) && is_campaign(&id) {
+                    let who = self
+                        .level
+                        .as_ref()
+                        .map(|l| l.character.as_str())
+                        .unwrap_or(fallback);
+                    if !who.is_empty() {
+                        let list = self.visited.entry(who.to_string()).or_default();
+                        if !list.contains(&id) {
+                            list.push(id.clone());
+                        }
+                    }
+                }
+                self.area = Some((id, level, name));
+            }
+            None => {}
+        }
+    }
+}
+
+/// Đọc lại toàn bộ file từ đầu tới `end` (đọc tuần tự, không giữ cả file trong bộ nhớ).
+pub fn scan_history(path: &Path, end: u64, game: Game, fallback: &str) -> History {
+    use std::io::BufRead;
+    let mut h = History::default();
+    let Ok(f) = std::fs::File::open(path) else {
+        return h;
+    };
+    let mut r = std::io::BufReader::with_capacity(1 << 16, f.take(end));
+    let mut buf = Vec::new();
+    loop {
+        buf.clear();
+        match r.read_until(b'\n', &mut buf) {
+            Ok(0) | Err(_) => break,
+            Ok(_) => h.feed(game, &String::from_utf8_lossy(&buf), fallback),
+        }
+    }
+    h
+}
+
 /// Nhận dạng các mẫu tin nhắn mua bán tiếng Anh do trade site tạo ra.
 pub fn parse_trade(msg: &str) -> Option<TradeRequest> {
     // Mẫu đổi currency: "Hi, I'd like to buy your 10 Divine Orb for my 1500 Chaos Orb in Standard."
@@ -250,28 +320,9 @@ impl Tail {
         }
     }
 
-    /// Các dòng hoàn chỉnh trong `max_bytes` cuối file trước điểm bắt đầu đọc, để biết
-    /// level và khu vực hiện tại ngay khi vừa bật (không phải đợi đổi khu vực).
-    pub fn recent_lines(&self, max_bytes: u64) -> Vec<String> {
-        use std::io::{Read, Seek, SeekFrom};
-        let start = self.offset.saturating_sub(max_bytes);
-        let Ok(mut f) = std::fs::File::open(&self.path) else {
-            return Vec::new();
-        };
-        if f.seek(SeekFrom::Start(start)).is_err() {
-            return Vec::new();
-        }
-        let mut buf = Vec::new();
-        if f.take(self.offset - start).read_to_end(&mut buf).is_err() {
-            return Vec::new();
-        }
-        let text = String::from_utf8_lossy(&buf);
-        let mut lines: Vec<String> = text.split('\n').map(str::to_string).collect();
-        // Dòng đầu có thể bị cắt giữa chừng.
-        if start > 0 && !lines.is_empty() {
-            lines.remove(0);
-        }
-        lines
+    /// Vị trí bắt đầu đọc (cuối file lúc mở).
+    pub fn offset(&self) -> u64 {
+        self.offset
     }
 
     /// Trả về các dòng hoàn chỉnh mới xuất hiện kể từ lần đọc trước.
@@ -532,6 +583,33 @@ mod tests {
         // File bị tạo lại ngắn hơn: đọc từ đầu.
         std::fs::write(&p, "fresh\n").unwrap();
         assert_eq!(t.poll().unwrap(), vec!["fresh\n"]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn history_counts_zones_before_enabling() {
+        let log = "\
+2026/12/17 13:00:00 1 a [DEBUG Client 1] Generating level 1 area \"G1_1\" with seed 5
+2026/12/17 13:00:01 1 a [INFO Client 1] [SCENE] Set Source [(null)]
+2026/12/17 13:00:01 1 a [INFO Client 1] [SCENE] Set Source [The Riverbank]
+2026/12/17 13:05:00 1 a [INFO Client 1] : Shin_MonkS (Monk) is now level 2
+2026/12/17 13:10:00 1 a [DEBUG Client 1] Generating level 3 area \"G1_2\" with seed 7
+2026/12/17 13:10:01 1 a [INFO Client 1] [SCENE] Set Source [Clearfell]
+2026/12/17 13:20:00 1 a [DEBUG Client 1] Generating level 15 area \"G1_town\" with seed 1
+2026/12/17 13:20:01 1 a [INFO Client 1] [SCENE] Set Source [Clearfell Encampment]
+";
+        let dir = std::env::temp_dir().join(format!("rg-hist-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("Client.txt");
+        std::fs::write(&p, log).unwrap();
+        let h = scan_history(&p, log.len() as u64, Game::Poe2, "Shin_MonkS");
+        assert_eq!(h.level.as_ref().unwrap().level, 2);
+        assert_eq!(h.visited["Shin_MonkS"], vec!["G1_1", "G1_2"]);
+        let (id, lvl, name) = h.area.unwrap();
+        assert_eq!(
+            (id.as_str(), lvl, name.as_str()),
+            ("G1_town", 15, "Clearfell Encampment")
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 }

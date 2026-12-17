@@ -433,22 +433,19 @@ fn watch_client_logs(app: AppHandle) {
                         log::info!("bắt đầu đọc {path}");
                         clientlog::Tail::open_at_end(PathBuf::from(path))
                     });
-                // Vừa bật/đổi đường dẫn: đọc lại phần cuối file để khung leveling biết ngay
-                // level và khu vực hiện tại (chỉ dùng cho hiển thị, không tạo whisper hay lượt map).
+                // Vừa bật/đổi đường dẫn: đọc lại toàn bộ file để biết level, khu vực hiện tại
+                // và các khu vực cốt truyện đã đi (chỉ dùng cho hiển thị, không tạo whisper
+                // hay lượt map).
                 if tail.backfill {
                     tail.backfill = false;
-                    for line in tail.recent_lines(512 * 1024) {
-                        if let Some(lv) = clientlog::parse_level(game, &line) {
-                            state.levels.lock().unwrap().insert(game, lv.clone());
-                            let _ = app.emit_to("main", "char-level", &lv);
-                            if game == Game::Poe2 {
-                                guide::on_level(&app, &lv.character);
-                            }
-                        } else if game == Game::Poe2 {
-                            if let Some(a) = clientlog::parse_area(&line) {
-                                guide::on_area_line(&app, a);
-                            }
-                        }
+                    let fallback = state.guide.visited.lock().unwrap().last.clone();
+                    let h = clientlog::scan_history(&tail.path, tail.offset(), game, &fallback);
+                    if let Some(lv) = &h.level {
+                        state.levels.lock().unwrap().insert(game, lv.clone());
+                        let _ = app.emit_to("main", "char-level", lv);
+                    }
+                    if game == Game::Poe2 {
+                        guide::apply_history(&app, &h);
                     }
                 }
                 let Ok(lines) = tail.poll() else { continue };
