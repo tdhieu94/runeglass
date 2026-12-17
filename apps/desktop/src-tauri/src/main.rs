@@ -5,6 +5,7 @@ mod clientlog;
 mod engine;
 mod filters;
 mod guide;
+mod hub;
 mod maps;
 mod perf;
 mod pob;
@@ -145,6 +146,11 @@ fn pinned_check_shortcut() -> Shortcut {
 /// Bật/tắt khung hướng dẫn leveling (chỉ hiện/ẩn cửa sổ của Runeglass).
 fn guide_shortcut() -> Shortcut {
     Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyG)
+}
+
+/// Bật/tắt overlay trung tâm (chỉ hiện/ẩn cửa sổ của Runeglass).
+fn hub_shortcut() -> Shortcut {
+    Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyH)
 }
 
 /// Lấy bảng stat của game; lần đầu thì tải (hoặc đọc cache), tối đa 3 giây.
@@ -449,7 +455,7 @@ fn watch_client_logs(app: AppHandle) {
                         list.insert(0, w.clone());
                         list.truncate(WHISPERS_MAX);
                     }
-                    let _ = app.emit_to("main", "whisper", w);
+                    let _ = app.emit("whisper", w);
                 }
             }
         }
@@ -733,6 +739,7 @@ fn watch_game_focus(app: AppHandle) {
                     let _ = gs.register(price_check_shortcut());
                     let _ = gs.register(pinned_check_shortcut());
                     let _ = gs.register(guide_shortcut());
+                    let _ = gs.register(hub_shortcut());
                 } else if now.is_none() {
                     let _ = gs.unregister_all();
                 }
@@ -779,7 +786,9 @@ fn main() {
                     if event.state() != ShortcutState::Pressed {
                         return;
                     }
-                    if shortcut == &guide_shortcut() {
+                    if shortcut == &hub_shortcut() {
+                        hub::toggle(app);
+                    } else if shortcut == &guide_shortcut() {
                         guide::toggle(app);
                     } else if shortcut == &pinned_check_shortcut() {
                         run_price_check(app.clone(), true);
@@ -849,7 +858,7 @@ fn main() {
                 tauri::WebviewWindowBuilder::from_config(app.handle(), &cfg)?.build()?;
             }
 
-            for label in ["overlay", guide::LABEL] {
+            for label in ["overlay", guide::LABEL, hub::LABEL] {
                 let Some(w) = app.get_webview_window(label) else {
                     continue;
                 };
@@ -882,6 +891,8 @@ fn main() {
             guide::guide_set,
             guide::guide_clear,
             guide::guide_show,
+            hub::hub_show,
+            hub::copy_text,
             maps::maps_get,
             maps::maps_clear,
             get_settings,

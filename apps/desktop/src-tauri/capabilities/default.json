@@ -2,6 +2,6 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Quyền tối thiểu cho cửa sổ chính, overlay và khung leveling",
-  "windows": ["main", "overlay", "guide"],
+  "windows": ["main", "overlay", "guide", "hub"],
   "permissions": ["core:default", "opener:allow-open-url"]
 }

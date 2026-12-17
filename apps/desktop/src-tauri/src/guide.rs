@@ -50,8 +50,7 @@ pub fn snapshot(app: &AppHandle) -> GuideState {
 /// Gửi trạng thái mới cho khung leveling và cửa sổ chính.
 pub fn broadcast(app: &AppHandle) {
     let s = snapshot(app);
-    let _ = app.emit_to(LABEL, "guide-state", s.clone());
-    let _ = app.emit_to("main", "guide-state", s);
+    let _ = app.emit("guide-state", s);
 }
 
 /// Ghi nhận một dòng khu vực từ Client.txt PoE2.
