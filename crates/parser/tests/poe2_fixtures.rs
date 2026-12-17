@@ -98,3 +98,28 @@ fn waystone_danger_mods() {
         vec![1]
     );
 }
+
+#[test]
+fn rare_ring_advanced_matches_plain() {
+    use runeglass_parser::AffixKind;
+    let adv = parse_item(&fixture("rare_ring_advanced.txt"), Game::Poe2).unwrap();
+    let plain = parse_item(&fixture("rare_ring.txt"), Game::Poe2).unwrap();
+    assert_eq!(adv.mods.len(), plain.mods.len());
+    for (a, p) in adv.mods.iter().zip(&plain.mods) {
+        assert_eq!(a.text, p.text);
+        assert_eq!(a.template, p.template);
+        assert_eq!(a.values, p.values);
+        assert_eq!(a.kind, p.kind);
+    }
+    assert_eq!(
+        adv.mods[0].affix.as_ref().unwrap().kind,
+        AffixKind::Implicit
+    );
+    let life = &adv.mods[4];
+    let affix = life.affix.as_ref().unwrap();
+    assert_eq!((affix.kind, affix.tier), (AffixKind::Prefix, Some(7)));
+    assert_eq!(affix.name, "Virile");
+    assert_eq!(life.ranges, vec![[60.0, 69.0]]);
+    assert_eq!(adv.mods[1].affix.as_ref().unwrap().kind, AffixKind::Suffix);
+    assert_eq!(pseudo_stats(&adv), pseudo_stats(&plain));
+}

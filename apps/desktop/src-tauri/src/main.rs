@@ -88,6 +88,8 @@ pub struct Settings {
     pub map_danger_poe2: Vec<String>,
     /// Hiện icon Runeglass bám cạnh cửa sổ game.
     pub show_dock: bool,
+    /// Ctrl+D sao chép bản mô tả nâng cao (Ctrl+Alt+C) để đọc tier và khoảng roll của mod.
+    pub mod_tiers: bool,
 }
 
 impl Default for Settings {
@@ -104,6 +106,7 @@ impl Default for Settings {
             map_danger_poe1: mapwarn::default_patterns(Game::Poe1),
             map_danger_poe2: mapwarn::default_patterns(Game::Poe2),
             show_dock: true,
+            mod_tiers: true,
         }
     }
 }
@@ -180,15 +183,16 @@ fn stat_index(app: &AppHandle, game: Game) -> Arc<StatIndex> {
 /// Một lần nhấn phím = một lần Ctrl+C + một lần đọc clipboard (xem crate gamewin).
 fn run_price_check(app: AppHandle, pinned: bool) {
     std::thread::spawn(move || {
-        let (win, text) = match runeglass_gamewin::copy_item_text(false, Duration::from_millis(300))
-        {
-            Ok(v) => v,
-            Err(e) => {
-                log::warn!("copy item lỗi: {e}");
-                let _ = app.emit_to("main", "price-check-error", e.to_string());
-                return;
-            }
-        };
+        let advanced = app.state::<AppState>().settings.lock().unwrap().mod_tiers;
+        let (win, text) =
+            match runeglass_gamewin::copy_item_text(advanced, Duration::from_millis(300)) {
+                Ok(v) => v,
+                Err(e) => {
+                    log::warn!("copy item lỗi: {e}");
+                    let _ = app.emit_to("main", "price-check-error", e.to_string());
+                    return;
+                }
+            };
         let item = match parse_item(&text, win.game) {
             Ok(item) => item,
             Err(e) => {
