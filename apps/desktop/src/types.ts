@@ -358,6 +358,14 @@ export interface DataStatus {
   pending: string[];
   checked: number;
   error: string | null;
+  versions: DataVersion[];
+}
+
+export interface DataVersion {
+  key: string;
+  version: string;
+  downloaded: boolean;
+  next: string | null;
 }
 
 export interface FilterAutoBuilt {

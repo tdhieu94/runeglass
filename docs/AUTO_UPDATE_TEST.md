@@ -12,3 +12,4 @@ Bản build từ CI (artifact `runeglass-nsis`), Windows 10/11.
 8. Filter đã tuỳ biến (STYLE khác DEFAULT, hoặc tên khác NeverSink): mở lại app vẫn tạo lại bản Runeglass với giá mới, nhưng giữ nội dung gốc của bạn.
 9. Có bản app mới: thanh vàng "Có bản mới …" kèm nút **Cài và khởi động lại**.
 10. Tắt ô tự cập nhật: mở lại app không tải gì (log không có dòng tải dữ liệu / NeverSink), không tự tạo lại filter.
+11. Cài đặt → thẻ **Tự cập nhật theo bản vá game** có bảng phiên bản: Game PoE2/PoE1, Gem, Cây passive, Lộ trình act, Path of Building (nếu đã cài), NeverSink (nếu đã tải). Mỗi dòng ghi "bản tải về" hoặc "bản đóng gói"; dữ liệu mới tải hiện "→ <bản mới> khi mở lại app". Tổng quan hiện "Dữ liệu PoE2 / PoE1" cạnh league; so với số phiên bản game trong màn hình đăng nhập để biết app đã theo kịp bản vá chưa.

@@ -43,6 +43,108 @@ pub struct DataStatus {
     pub pending: Vec<String>,
     pub checked: u64,
     pub error: Option<String>,
+    /// Phiên bản dữ liệu game đang dùng, để người dùng so với bản vá của game.
+    pub versions: Vec<DataVersion>,
+}
+
+#[derive(Clone, Serialize)]
+pub struct DataVersion {
+    /// poe2, poe1, gems, tree, acts, pob, neversink_poe2, neversink_poe1.
+    pub key: String,
+    pub version: String,
+    /// Đang dùng bản tải về (true) hay bản đóng gói trong app (false).
+    pub downloaded: bool,
+    /// Bản mới đã tải, dùng khi mở lại app.
+    pub next: Option<String>,
+}
+
+/// "gameVersion" hoặc "version" trong một file dữ liệu.
+fn json_version(s: &str) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_str(s).ok()?;
+    v.get("gameVersion")
+        .or_else(|| v.get("version"))
+        .and_then(|x| x.as_str())
+        .map(str::to_string)
+}
+
+fn versions(state: &AppState) -> Vec<DataVersion> {
+    let dir = &state.paths.datapack_dir;
+    let active = &state.datapack.active;
+    let pending = state.datapack.pending.lock().unwrap().clone();
+    let acts_bundled = include_str!("../../src/data/poe2_acts.json");
+    let acts = if active.iter().any(|n| n == "poe2_acts.json") {
+        read(dir, "poe2_acts.json").and_then(|s| json_version(&s))
+    } else {
+        json_version(acts_bundled)
+    };
+    let rows: [(&str, &str, Option<String>); 5] = [
+        (
+            "poe2",
+            "poe2.json",
+            runeglass_parser::bases::data_pack(Game::Poe2).map(|d| d.game_version.clone()),
+        ),
+        (
+            "poe1",
+            "poe1.json",
+            runeglass_parser::bases::data_pack(Game::Poe1).map(|d| d.game_version.clone()),
+        ),
+        (
+            "gems",
+            "poe2_gems.json",
+            Some(runeglass_buildgen::data::gems().version.clone()),
+        ),
+        (
+            "tree",
+            "poe2_graph.json",
+            Some(runeglass_buildgen::data::graph().version.clone()),
+        ),
+        ("acts", "poe2_acts.json", acts),
+    ];
+    let mut out: Vec<DataVersion> = rows
+        .into_iter()
+        .filter_map(|(key, file, version)| {
+            let version = version?;
+            let next = pending
+                .iter()
+                .any(|p| p == file)
+                .then(|| read(dir, file).and_then(|s| json_version(&s)))
+                .flatten()
+                .filter(|n| *n != version);
+            Some(DataVersion {
+                key: key.into(),
+                version,
+                downloaded: active.iter().any(|n| n == file),
+                next,
+            })
+        })
+        .collect();
+    if let Some(i) = runeglass_pobengine::install::installed(&state.paths.engine_dir) {
+        out.push(DataVersion {
+            key: "pob".into(),
+            version: i.version,
+            downloaded: true,
+            next: None,
+        });
+    }
+    for (game, key) in [("poe2", "neversink_poe2"), ("poe1", "neversink_poe1")] {
+        let Ok(rd) = std::fs::read_dir(dir.join("filters").join(game)) else {
+            continue;
+        };
+        let newest = rd
+            .filter_map(|e| e.ok())
+            .filter_map(|e| std::fs::read_to_string(e.path()).ok())
+            .filter_map(|t| crate::filters::ns_version(&t).map(str::to_string))
+            .max();
+        if let Some(v) = newest {
+            out.push(DataVersion {
+                key: key.into(),
+                version: v,
+                downloaded: true,
+                next: None,
+            });
+        }
+    }
+    out
 }
 
 fn read(dir: &Path, name: &str) -> Option<String> {
@@ -137,6 +239,7 @@ fn status(state: &AppState, error: Option<String>) -> DataStatus {
         pending: state.datapack.pending.lock().unwrap().clone(),
         checked: tags.checked,
         error,
+        versions: versions(state),
     }
 }
 
