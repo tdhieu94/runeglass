@@ -46,6 +46,7 @@ async function checkData() {
     dataBusy.value = false;
   }
 }
+const dataVersion = (key: string) => dataStatus.value?.versions.find((v) => v.key === key) ?? null;
 const dataChecked = computed(() =>
   dataStatus.value?.checked ? new Date(dataStatus.value.checked * 1000).toLocaleString() : null,
 );
@@ -818,6 +819,8 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
         <div class="hero-meta">
           <div><span class="label">{{ t.league }} PoE2</span><strong>{{ settings.league_poe2 || "–" }}</strong></div>
           <div><span class="label">{{ t.league }} PoE1</span><strong>{{ settings.league_poe1 || "–" }}</strong></div>
+          <div v-if="dataVersion('poe2')"><span class="label">{{ t.dataVersionOf("PoE2") }}</span><strong>{{ dataVersion("poe2")!.version }}</strong></div>
+          <div v-if="dataVersion('poe1')"><span class="label">{{ t.dataVersionOf("PoE1") }}</span><strong>{{ dataVersion("poe1")!.version }}</strong></div>
           <div><span class="label">{{ t.priceApi }}</span><strong>{{ settings.price_api_url.trim() ? "✓" : "–" }}</strong></div>
         </div>
       </section>
@@ -949,6 +952,17 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
         <p class="quiet small">{{ t.dataHint }}</p>
         <p v-if="dataStatus?.pending.length" class="small up">{{ t.dataPending }}</p>
         <p v-else-if="dataStatus?.active.length" class="small">{{ t.dataActive(dataStatus.active.length) }}</p>
+        <table v-if="dataStatus?.versions.length" class="versions small">
+          <tr v-for="v in dataStatus.versions" :key="v.key">
+            <td>{{ t.dataKey(v.key) }}</td>
+            <td><strong>{{ v.version }}</strong></td>
+            <td class="quiet">
+              <span v-if="v.next" class="up">{{ t.dataNext(v.next) }}</span>
+              <span v-else-if="v.key === 'pob' || v.key.startsWith('neversink')" />
+              <span v-else>{{ v.downloaded ? t.dataDownloaded : t.dataBundled }}</span>
+            </td>
+          </tr>
+        </table>
         <p v-if="dataChecked" class="quiet small">{{ t.dataChecked(dataChecked) }}</p>
         <p v-if="dataStatus?.error" class="error small">{{ dataStatus.error }}</p>
         <div class="actions-row">
@@ -1492,6 +1506,8 @@ h3 { margin: 0 0 10px; font-size: 14px; font-weight: 600; }
 .big-dot.off { background: #5a4f45; box-shadow: 0 0 0 4px rgba(90, 79, 69, 0.2); }
 .hero-meta { display: flex; gap: 24px; }
 .hero-meta div { display: grid; gap: 2px; }
+.versions { border-collapse: collapse; margin: 4px 0 8px; }
+.versions td { padding: 3px 12px 3px 0; }
 .label { font-size: 11px; color: var(--quiet); text-transform: uppercase; letter-spacing: 0.5px; }
 .keys { display: flex; gap: 28px; flex-wrap: wrap; }
 .key { display: flex; align-items: center; gap: 4px; }
