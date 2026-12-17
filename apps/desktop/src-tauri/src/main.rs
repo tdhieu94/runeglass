@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod clientlog;
+mod dock;
 mod engine;
 mod filters;
 mod guide;
@@ -85,6 +86,8 @@ pub struct Settings {
     /// Cụm từ đánh dấu mod map/waystone nguy hiểm (mỗi mục một cụm).
     pub map_danger_poe1: Vec<String>,
     pub map_danger_poe2: Vec<String>,
+    /// Hiện icon Runeglass bám cạnh cửa sổ game.
+    pub show_dock: bool,
 }
 
 impl Default for Settings {
@@ -100,6 +103,7 @@ impl Default for Settings {
             trade_notify: true,
             map_danger_poe1: mapwarn::default_patterns(Game::Poe1),
             map_danger_poe2: mapwarn::default_patterns(Game::Poe2),
+            show_dock: true,
         }
     }
 }
@@ -282,6 +286,7 @@ fn set_settings(
         e.to_string()
     })?;
     *state.settings.lock().unwrap() = settings.clone();
+    dock::on_game_focus(&app, runeglass_gamewin::foreground_game().as_ref());
     let _ = app.emit("settings-changed", settings);
     Ok(())
 }
@@ -731,8 +736,15 @@ fn filter_level_hint(state: State<'_, AppState>, game: Game) -> Option<LevelHint
 fn watch_game_focus(app: AppHandle) {
     std::thread::spawn(move || {
         let mut current: Option<Game> = None;
+        let mut rect = None;
         loop {
-            let now = runeglass_gamewin::foreground_game().map(|w| w.game);
+            let win = runeglass_gamewin::foreground_game();
+            let now = win.map(|w| w.game);
+            // Icon bám cửa sổ game: đặt lại khi game hiện/ẩn hoặc cửa sổ game đổi vị trí/kích thước.
+            if win.map(|w| w.client) != rect {
+                rect = win.map(|w| w.client);
+                dock::on_game_focus(&app, win.as_ref());
+            }
             if now != current {
                 let gs = app.global_shortcut();
                 if now.is_some() && current.is_none() {
@@ -858,7 +870,7 @@ fn main() {
                 tauri::WebviewWindowBuilder::from_config(app.handle(), &cfg)?.build()?;
             }
 
-            for label in ["overlay", guide::LABEL, hub::LABEL] {
+            for label in ["overlay", guide::LABEL, hub::LABEL, dock::LABEL] {
                 let Some(w) = app.get_webview_window(label) else {
                     continue;
                 };
@@ -892,6 +904,8 @@ fn main() {
             guide::guide_clear,
             guide::guide_show,
             hub::hub_show,
+            dock::dock_expand,
+            dock::dock_action,
             hub::copy_text,
             maps::maps_get,
             maps::maps_clear,
