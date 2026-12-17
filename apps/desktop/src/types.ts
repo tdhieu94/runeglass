@@ -1,10 +1,19 @@
 export type Game = "poe1" | "poe2";
 
+export interface Affix {
+  kind: "prefix" | "suffix" | "implicit" | "unique" | "other";
+  name?: string;
+  tier?: number;
+}
+
 export interface ModLine {
   text: string;
   template: string;
   values: number[];
   kind: string;
+  /** Khoảng roll [min, max] cho từng giá trị (chỉ khi sao chép bản nâng cao). */
+  ranges?: [number, number][];
+  affix?: Affix;
 }
 
 export interface ParsedItem {
@@ -66,6 +75,7 @@ export interface Settings {
   map_danger_poe1: string[];
   map_danger_poe2: string[];
   show_dock: boolean;
+  mod_tiers: boolean;
 }
 
 export interface TradeRequest {

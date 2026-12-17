@@ -5,7 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { setLang, t } from "./i18n";
-import type { ParsedItem, PriceCheckEvent, PriceRef, SearchResult, Settings, StatFilter } from "./types";
+import type { ModLine, ParsedItem, PriceCheckEvent, PriceRef, SearchResult, Settings, StatFilter } from "./types";
 
 const item = ref<ParsedItem | null>(null);
 const filters = ref<StatFilter[]>([]);
@@ -27,6 +27,32 @@ const watched = ref(false);
 const isMap = ref(false);
 const danger = ref<number[]>([]);
 let checkId = 0;
+
+// Tier và khoảng roll (bản mô tả nâng cao). PoE2: tier càng cao càng tốt; PoE1: T1 là tốt nhất.
+const hasAffix = computed(() => !!item.value?.mods.some((m) => m.affix || m.ranges?.length));
+const affixCount = computed(() => {
+  const mods = item.value?.mods ?? [];
+  const count = (k: string) => new Set(mods.filter((m) => m.affix?.kind === k).map((m) => m.affix?.name || m.text)).size;
+  return { prefix: count("prefix"), suffix: count("suffix") };
+});
+const maxAffix = computed(() => (item.value?.rarity === "magic" ? 1 : item.value?.rarity === "rare" ? 3 : 0));
+/** Roll trong khoảng: 0..1 (trung bình các giá trị), null nếu không có khoảng. */
+function rollOf(m: ModLine): number | null {
+  if (!m.ranges?.length) return null;
+  let sum = 0;
+  m.ranges.forEach(([lo, hi], i) => {
+    const v = m.values[i] ?? lo;
+    // Khoảng âm (-10--5): giá trị càng gần hi càng "lớn".
+    sum += hi === lo ? 1 : Math.min(1, Math.max(0, (v - lo) / (hi - lo)));
+  });
+  return sum / m.ranges.length;
+}
+function badge(m: ModLine): string {
+  const a = m.affix;
+  if (!a) return "";
+  const k = a.kind === "prefix" ? "P" : a.kind === "suffix" ? "S" : a.kind === "implicit" ? "I" : a.kind === "unique" ? "U" : "";
+  return a.tier ? `${k} T${a.tier}` : k;
+}
 
 const fmt = (n: number) => (n >= 100 ? n.toFixed(0) : n >= 1 ? n.toFixed(1) : n.toPrecision(2));
 
@@ -139,6 +165,21 @@ function onLeave() {
       </div>
     </section>
 
+    <section v-if="hasAffix && !isMap" class="tiers">
+      <div class="row quiet small">
+        <span>{{ t.modTiers }}</span>
+        <span v-if="maxAffix">{{ t.affixSlots(affixCount.prefix, affixCount.suffix, maxAffix) }}</span>
+      </div>
+      <div v-for="(m, i) in item.mods" :key="i" class="tier-line">
+        <span :class="['badge', m.affix?.kind]" :title="m.affix?.name">{{ badge(m) }}</span>
+        <span class="txt">{{ m.text }}</span>
+        <span v-if="rollOf(m) !== null" class="roll" :title="m.ranges?.map((r) => `${r[0]}–${r[1]}`).join(', ')">
+          <span :style="{ width: `${Math.round(100 * (rollOf(m) ?? 0))}%` }" />
+        </span>
+      </div>
+      <div class="quiet small">{{ item.game === "poe2" ? t.tierHintPoe2 : t.tierHintPoe1 }}</div>
+    </section>
+
     <section v-if="filters.length">
       <div class="quiet small">{{ t.filters }}</div>
       <label v-for="f in filters" :key="f.id" class="filter">
@@ -189,6 +230,14 @@ section { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px
 .ninja strong { color: var(--accent); }
 .item-icon { width: 40px; height: 40px; object-fit: contain; margin-right: 8px; flex: none; }
 .cur-icon { width: 18px; height: 18px; vertical-align: -4px; margin-right: 4px; }
+.tiers .row { display: flex; justify-content: space-between; }
+.tier-line { display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 1px 0; }
+.tier-line .txt { flex: 1; }
+.badge { min-width: 38px; font-size: 10px; text-align: center; padding: 0 4px; border-radius: 6px; border: 1px solid var(--line-strong); color: var(--quiet); }
+.badge.prefix { border-color: #6fa8dc; color: #9cc4ea; }
+.badge.suffix { border-color: #c9a2e6; color: #d8bdf0; }
+.roll { width: 44px; height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
+.roll span { display: block; height: 100%; background: var(--accent); }
 .mapmods .bad { color: var(--bad); font-weight: 600; }
 .ok { color: var(--good); }
 .watch { margin-top: 6px; font-size: 12px; padding: 2px 8px; }
