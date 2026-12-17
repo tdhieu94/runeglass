@@ -5,13 +5,17 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { setLang, t } from "./i18n";
-import type { ModLine, ParsedItem, PriceCheckEvent, PriceRef, SearchResult, Settings, StatFilter } from "./types";
+import type { ItemCompare, ModLine, ParsedItem, PobStats, PriceCheckEvent, PriceRef, SearchResult, Settings, StatFilter } from "./types";
 
 const item = ref<ParsedItem | null>(null);
 const filters = ref<StatFilter[]>([]);
 const pinned = ref(false);
 const result = ref<SearchResult | null>(null);
 const loading = ref(false);
+// So với đồ đang mặc (PoB trên máy, chỉ chạy khi người dùng bấm).
+const compare = ref<ItemCompare | null>(null);
+const comparing = ref(false);
+const compareError = ref<string | null>(null);
 const error = ref<string | null>(null);
 const ninja = ref<PriceRef | null>(null);
 // Ảnh item: từ kết quả trade, nếu chưa có thì tra theo tên (currency, rune…).
@@ -78,6 +82,8 @@ onMounted(async () => {
     danger.value = e.payload.danger;
     result.value = null;
     error.value = null;
+    compare.value = null;
+    compareError.value = null;
     ninja.value = null;
     watched.value = false;
     loadNinja(e.payload.item);
@@ -113,6 +119,48 @@ async function addWatch() {
 }
 
 // Tìm giá chỉ chạy khi người dùng bấm nút: không có request nền tự động.
+async function runCompare() {
+  comparing.value = true;
+  compareError.value = null;
+  try {
+    compare.value = await invoke<ItemCompare>("compare_item");
+  } catch (e) {
+    compareError.value = String(e);
+  } finally {
+    comparing.value = false;
+  }
+}
+
+interface Delta {
+  label: string;
+  text: string;
+  good: boolean;
+}
+/** Thay đổi đáng kể giữa chỉ số hiện tại và khi mặc món mới. */
+function deltas(base: PobStats, next: PobStats): Delta[] {
+  const out: Delta[] = [];
+  const pct = (label: string, a: number, b: number) => {
+    if (a <= 0 && b <= 0) return;
+    const d = a > 0 ? ((b - a) / a) * 100 : 100;
+    if (Math.abs(d) >= 0.5) out.push({ label, text: `${d > 0 ? "+" : ""}${d.toFixed(1)}%`, good: d > 0 });
+  };
+  const abs = (label: string, a: number, b: number, unit = "") => {
+    const d = Math.round(b - a);
+    if (d !== 0) out.push({ label, text: `${d > 0 ? "+" : ""}${d}${unit}`, good: d > 0 });
+  };
+  pct("DPS", base.dps, next.dps);
+  pct("EHP", base.ehp, next.ehp);
+  abs(t.cmpLife, base.life, next.life);
+  abs("ES", base.energy_shield, next.energy_shield);
+  abs("Armour", base.armour, next.armour);
+  abs("Evasion", base.evasion, next.evasion);
+  abs(t.cmpFire, base.fire, next.fire, "%");
+  abs(t.cmpCold, base.cold, next.cold, "%");
+  abs(t.cmpLightning, base.lightning, next.lightning, "%");
+  abs(t.cmpChaos, base.chaos, next.chaos, "%");
+  return out;
+}
+
 async function search() {
   if (!item.value) return;
   loading.value = true;
@@ -180,6 +228,22 @@ function onLeave() {
       <div class="quiet small">{{ item.game === "poe2" ? t.tierHintPoe2 : t.tierHintPoe1 }}</div>
     </section>
 
+    <section v-if="item.game === 'poe2' && !isMap" class="compare">
+      <button v-if="!compare" :disabled="comparing" @click="runCompare">{{ comparing ? t.cmpRunning : t.cmpButton }}</button>
+      <p v-if="compareError" class="error small">{{ compareError }}</p>
+      <template v-if="compare">
+        <div class="quiet small">{{ t.cmpTitle }}</div>
+        <p v-if="!compare.slots.length" class="quiet small">{{ t.cmpNoSlot }}</p>
+        <div v-for="s in compare.slots" :key="s.slot" class="cmp-slot">
+          <div class="small"><strong>{{ s.slot }}</strong> <span class="quiet">{{ s.equipped ? t.cmpReplacing(s.equipped) : t.cmpEmpty }}</span></div>
+          <div class="deltas">
+            <span v-for="d in deltas(compare.base, s.stats)" :key="d.label" :class="d.good ? 'up' : 'down'">{{ d.label }} {{ d.text }}</span>
+            <span v-if="!deltas(compare.base, s.stats).length" class="quiet small">{{ t.cmpSame }}</span>
+          </div>
+        </div>
+      </template>
+    </section>
+
     <section v-if="filters.length">
       <div class="quiet small">{{ t.filters }}</div>
       <label v-for="f in filters" :key="f.id" class="filter">
@@ -238,6 +302,11 @@ section { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px
 .badge.suffix { border-color: #c9a2e6; color: #d8bdf0; }
 .roll { width: 44px; height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
 .roll span { display: block; height: 100%; background: var(--accent); }
+.compare button { width: 100%; }
+.cmp-slot { padding: 4px 0; border-top: 1px solid var(--line); }
+.deltas { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; }
+.deltas .up { color: var(--good); }
+.deltas .down { color: var(--bad); }
 .mapmods .bad { color: var(--bad); font-weight: 600; }
 .ok { color: var(--good); }
 .watch { margin-top: 6px; font-size: 12px; padding: 2px 8px; }

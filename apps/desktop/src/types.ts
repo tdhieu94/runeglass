@@ -268,6 +268,18 @@ export interface PobStats {
   ascendancy: string | null;
 }
 
+export interface SlotCompare {
+  slot: string;
+  equipped: string | null;
+  stats: PobStats;
+}
+
+export interface ItemCompare {
+  item: string;
+  base: PobStats;
+  slots: SlotCompare[];
+}
+
 export interface OptimizeResult {
   build: GenBuild;
   before: PobStats;
