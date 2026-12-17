@@ -207,6 +207,25 @@ watch(
     if (on) msTimer = window.setInterval(() => (nowLocal.value = localNow()), 1000);
   },
 );
+const sheetCount = ref(0);
+const noteTitle = ref("");
+const noteText = ref("");
+const noteMsg = ref("");
+async function loadSheetCount() {
+  sheetCount.value = ((await invoke<unknown[]>("sheets_list").catch(() => [])) ?? []).length;
+}
+async function openSheets() {
+  await step("sheets_open_folder", () => invoke("sheets_open_folder"));
+}
+async function saveNote() {
+  const file = await step("sheets_save_note", () => invoke<string>("sheets_save_note", { title: noteTitle.value, text: noteText.value }));
+  if (file) {
+    noteMsg.value = t.sheetsSaved(file);
+    noteTitle.value = "";
+    noteText.value = "";
+    loadSheetCount();
+  }
+}
 const guideFollowing = computed(() => {
   const p = guide.value?.plan;
   const g = genResult.value;
@@ -683,6 +702,7 @@ onMounted(async () => {
   );
   loadMaps();
   guide.value = (await step("guide_get", () => invoke<GuideState>("guide_get"))) ?? null;
+  loadSheetCount();
   unlisten.push(
     await listen<Whisper>("whisper", (e) => {
       whispers.value = [e.payload, ...whispers.value].slice(0, 100);
@@ -790,6 +810,24 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
         </div>
         <p v-else class="quiet">{{ t.guideNoPlan }}</p>
         <p v-if="guide?.plan && !settings.client_log_enabled" class="small error">{{ t.guideNeedLog }}</p>
+      </section>
+      <section v-show="tab === 'overview'" class="card wide">
+        <div class="row">
+          <h3>{{ t.sheetsTitle }}</h3>
+          <span class="tools">
+            <span class="quiet small">{{ t.sheetsCount(sheetCount) }}</span>
+            <button @click="openSheets">{{ t.sheetsOpen }}</button>
+          </span>
+        </div>
+        <p class="quiet small">{{ t.sheetsHint }}</p>
+        <div class="note-form">
+          <input v-model="noteTitle" :placeholder="t.sheetsNoteTitle" />
+          <textarea v-model="noteText" rows="4" :placeholder="t.sheetsNoteText" />
+          <div class="row">
+            <span class="quiet small">{{ noteMsg }}</span>
+            <button class="primary" :disabled="!noteTitle.trim() || !noteText.trim()" @click="saveNote">{{ t.sheetsSave }}</button>
+          </div>
+        </div>
       </section>
       <section v-show="tab === 'overview'" class="card wide">
         <h3>{{ t.hotkeys }}</h3>
@@ -1449,6 +1487,8 @@ footer { font-size: 12px; text-align: center; color: var(--quiet); padding: 8px 
 .ms-timer { margin-left: auto; font-size: 20px; font-variant-numeric: tabular-nums; color: var(--good); }
 .ms-row { display: grid; grid-template-columns: 90px 1fr auto 70px; gap: 12px; align-items: center; font-variant-numeric: tabular-nums; }
 .ms-row strong { text-align: right; }
+.note-form { display: grid; gap: 6px; margin-top: 8px; }
+.note-form textarea { width: 100%; resize: vertical; font-family: inherit; }
 .guide-sum { display: flex; gap: 12px; align-items: center; padding: 10px 12px; background: #13100d; border-radius: var(--r); }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 10px; }
 textarea { resize: vertical; }

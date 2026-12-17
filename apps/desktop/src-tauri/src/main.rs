@@ -11,6 +11,7 @@ mod maps;
 mod perf;
 mod pob;
 mod prices;
+mod sheets;
 mod store;
 mod trade_http;
 mod update;
@@ -41,6 +42,7 @@ pub struct Paths {
     pub engine_dir: PathBuf,
     /// Build đang theo trong hướng dẫn leveling.
     pub guide_file: PathBuf,
+    pub sheets_dir: PathBuf,
     /// Lịch sử các lượt map đọc từ Client.txt.
     pub maps_file: PathBuf,
     pub cache_dir: PathBuf,
@@ -820,6 +822,7 @@ fn main() {
                 build_xml_file: path.app_data_dir()?.join("build.xml"),
                 engine_dir: path.app_data_dir()?.join("pob-engine"),
                 guide_file: path.app_data_dir()?.join("guide.json"),
+                sheets_dir: path.app_data_dir()?.join("cheatsheets"),
                 maps_file: path.app_data_dir()?.join("maps.json"),
                 cache_dir: path.app_cache_dir()?,
             };
@@ -903,6 +906,9 @@ fn main() {
             guide::guide_set,
             guide::guide_clear,
             guide::guide_show,
+            sheets::sheets_list,
+            sheets::sheets_save_note,
+            sheets::sheets_open_folder,
             hub::hub_show,
             dock::dock_expand,
             dock::dock_action,

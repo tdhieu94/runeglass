@@ -29,6 +29,7 @@ chính xác Runeglass đọc gì và gửi gì vào game, để người chơi t
 | Lưu cài đặt, lịch sử kiểm giá và danh sách theo dõi | Trên máy người dùng (thư mục AppData của Runeglass), không gửi đi đâu | Người dùng biết dữ liệu nào được lưu |
 | Ảnh skill/gem trong tab Build và Tạo build | Tải từ máy chủ ảnh của poe2db (`cdn.poe2db.tw`, bên thứ ba) khi hiển thị, theo lựa chọn của Hieu vì GGG không có nguồn công khai cho ảnh gem; đường dẫn dựng từ tên file ảnh trong dữ liệu RePoE. CSP chỉ thêm đúng host này | Repo và bộ cài không chứa ảnh của game; không gọi tới GGG |
 | Ảnh item (currency, rune, omen, waystone…, ảnh item trong kết quả trade) | Ảnh tải trực tiếp từ máy chủ ảnh chính thức của GGG (`web.poecdn.com`); đường dẫn lấy từ API chính thức (`data/static` của trade, cache 24 giờ, và kết quả tìm kiếm người dùng tự bấm). CSP của app chỉ cho tải ảnh từ host này | Repo và bộ cài không chứa ảnh của game; không dùng ảnh để kiếm tiền hay làm giống giao diện chính thức |
+| Cheat sheet (ảnh, ghi chú chữ) trong overlay trung tâm | Chỉ đọc file người chơi tự đặt trong thư mục `cheatsheets` của Runeglass (AppData), không đọc file game. Bấm một dòng chữ chỉ ghi vào clipboard; người chơi tự dán | Một lần bấm = một lần copy, không gửi phím vào game |
 
 ## Runeglass không bao giờ làm
 

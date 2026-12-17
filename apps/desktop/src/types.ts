@@ -319,3 +319,10 @@ export interface MapsView {
   active: MapRun | null;
   active_since: number | null;
 }
+
+export interface Sheet {
+  name: string;
+  file: string;
+  kind: "image" | "text";
+  data: string;
+}
