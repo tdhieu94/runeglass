@@ -15,8 +15,22 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     GetClientRect, GetCursorPos, GetForegroundWindow, GetWindowLongPtrW, GetWindowTextW,
-    SetWindowLongPtrW, GWL_EXSTYLE, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    GetWindowThreadProcessId, SetWindowLongPtrW, GWL_EXSTYLE, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
+
+/// Cửa sổ đang ở foreground có thuộc chính tiến trình Runeglass không
+/// (ví dụ người chơi vừa bấm icon dock hoặc overlay).
+pub fn foreground_is_own() -> bool {
+    unsafe {
+        let hwnd: HWND = GetForegroundWindow();
+        if hwnd.is_null() {
+            return false;
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, &mut pid);
+        pid != 0 && pid == windows_sys::Win32::System::Threading::GetCurrentProcessId()
+    }
+}
 
 pub fn foreground_game() -> Option<GameWindow> {
     unsafe {
