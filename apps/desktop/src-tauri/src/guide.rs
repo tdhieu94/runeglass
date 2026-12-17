@@ -213,7 +213,7 @@ pub fn toggle(app: &AppHandle) {
 }
 
 #[tauri::command]
-pub fn guide_get(app: AppHandle) -> GuideState {
+pub async fn guide_get(app: AppHandle) -> GuideState {
     snapshot(&app)
 }
 

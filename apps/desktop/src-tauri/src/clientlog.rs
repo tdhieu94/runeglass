@@ -227,15 +227,27 @@ impl History {
     }
 }
 
-/// Đọc lại toàn bộ file từ đầu tới `end` (đọc tuần tự, không giữ cả file trong bộ nhớ).
+/// Đọc lại tối đa phần này ở cuối file khi vừa bật (Client.txt có thể lên tới vài GB).
+pub const HISTORY_MAX: u64 = 200 * 1024 * 1024;
+
+/// Đọc lại file tới `end` (tối đa `HISTORY_MAX` cuối, đọc tuần tự, không giữ cả file
+/// trong bộ nhớ).
 pub fn scan_history(path: &Path, end: u64, game: Game, fallback: &str) -> History {
     use std::io::BufRead;
     let mut h = History::default();
-    let Ok(f) = std::fs::File::open(path) else {
+    let Ok(mut f) = std::fs::File::open(path) else {
         return h;
     };
-    let mut r = std::io::BufReader::with_capacity(1 << 16, f.take(end));
+    let start = end.saturating_sub(HISTORY_MAX);
+    if f.seek(SeekFrom::Start(start)).is_err() {
+        return h;
+    }
+    let mut r = std::io::BufReader::with_capacity(1 << 16, f.take(end - start));
     let mut buf = Vec::new();
+    if start > 0 {
+        // Dòng đầu có thể bị cắt giữa chừng.
+        let _ = r.read_until(b'\n', &mut buf);
+    }
     loop {
         buf.clear();
         match r.read_until(b'\n', &mut buf) {
