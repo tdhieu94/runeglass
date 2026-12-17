@@ -21,16 +21,34 @@ pub struct BaseType {
 
 static POE1: OnceLock<DataPack> = OnceLock::new();
 static POE2: OnceLock<DataPack> = OnceLock::new();
+static OVERRIDE_POE1: OnceLock<String> = OnceLock::new();
+static OVERRIDE_POE2: OnceLock<String> = OnceLock::new();
+
+/// Dùng gói dữ liệu mới hơn (tải lúc chạy) thay cho bản nhúng. Gọi trước lần dùng đầu
+/// tiên; JSON hỏng thì vẫn dùng bản nhúng.
+pub fn set_override(game: Game, json: String) {
+    let slot = match game {
+        Game::Poe1 => &OVERRIDE_POE1,
+        Game::Poe2 => &OVERRIDE_POE2,
+    };
+    let _ = slot.set(json);
+}
+
+fn load(over: &OnceLock<String>, bundled: &str) -> DataPack {
+    over.get()
+        .and_then(|s| serde_json::from_str(s).ok())
+        .unwrap_or_else(|| serde_json::from_str(bundled).expect("gói dữ liệu nhúng hợp lệ"))
+}
 
 /// Gói dữ liệu của game.
 pub fn data_pack(game: Game) -> Option<&'static DataPack> {
     match game {
-        Game::Poe2 => Some(POE2.get_or_init(|| {
-            serde_json::from_str(include_str!("../data/poe2.json")).expect("poe2.json hợp lệ")
-        })),
-        Game::Poe1 => Some(POE1.get_or_init(|| {
-            serde_json::from_str(include_str!("../data/poe1.json")).expect("poe1.json hợp lệ")
-        })),
+        Game::Poe2 => {
+            Some(POE2.get_or_init(|| load(&OVERRIDE_POE2, include_str!("../data/poe2.json"))))
+        }
+        Game::Poe1 => {
+            Some(POE1.get_or_init(|| load(&OVERRIDE_POE1, include_str!("../data/poe1.json"))))
+        }
     }
 }
 

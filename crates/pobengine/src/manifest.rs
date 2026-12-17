@@ -151,6 +151,17 @@ pub fn parse(xml: &str, branch: &str) -> Result<Manifest, EngineError> {
 }
 
 /// SHA-1 dạng hex của nội dung file.
+/// Dấu vân tay của cả bộ file: đổi khi PoB đổi bất kỳ file nào (kể cả khi số phiên bản
+/// chưa tăng), dùng để biết bản đã cài còn mới không.
+pub fn fingerprint(m: &Manifest) -> String {
+    let mut s = sha1_smol::Sha1::new();
+    for f in &m.files {
+        s.update(f.path.as_bytes());
+        s.update(f.sha1.as_bytes());
+    }
+    s.digest().to_string()
+}
+
 pub fn sha1_hex(bytes: &[u8]) -> String {
     sha1_smol::Sha1::from(bytes).digest().to_string()
 }

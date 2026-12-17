@@ -6,7 +6,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { setLang, t } from "./i18n";
 import { routeView } from "./actRoute";
-import type { EngineStatus, Game, GenBuild, GenClass, GenSkill, HistoryEntry, League, PerfStats, PlannerResult, OptimizeResult, PobBuild, PobStats, Suggestion, RateBoard, Settings, UpdateInfo, WatchView, Whisper, GuideState, MapsView, MapRun } from "./types";
+import type { EngineStatus, Game, GenBuild, GenClass, GenSkill, HistoryEntry, League, PerfStats, PlannerResult, OptimizeResult, PobBuild, PobStats, Suggestion, RateBoard, Settings, UpdateInfo, WatchView, Whisper, GuideState, MapsView, MapRun, DataStatus, FilterAutoBuilt } from "./types";
 
 const game = ref<Game | null>(null);
 const history = ref<HistoryEntry[]>([]);
@@ -22,7 +22,7 @@ const updateInfo = ref<UpdateInfo | null>(null);
 const updateBusy = ref<"" | "check" | "install">("");
 const updateError = ref<string | null>(null);
 
-// Chỉ kiểm tra khi người dùng bấm, không chạy ngầm.
+// Kiểm tra khi người dùng bấm, và một lần lúc mở app nếu bật tự cập nhật theo bản vá.
 async function checkUpdate() {
   updateBusy.value = "check";
   updateError.value = null;
@@ -34,6 +34,21 @@ async function checkUpdate() {
     updateBusy.value = "";
   }
 }
+
+const dataStatus = ref<DataStatus | null>(null);
+const dataBusy = ref(false);
+const filterAuto = ref<FilterAutoBuilt | null>(null);
+async function checkData() {
+  dataBusy.value = true;
+  try {
+    dataStatus.value = await invoke<DataStatus>("datapack_check");
+  } finally {
+    dataBusy.value = false;
+  }
+}
+const dataChecked = computed(() =>
+  dataStatus.value?.checked ? new Date(dataStatus.value.checked * 1000).toLocaleString() : null,
+);
 
 async function installUpdate() {
   updateBusy.value = "install";
@@ -60,6 +75,7 @@ const settings = ref<Settings>({
   map_danger_poe2: [],
   show_dock: true,
   mod_tiers: true,
+  data_update: true,
 });
 const dangerKey = (g: Game): "map_danger_poe1" | "map_danger_poe2" => (g === "poe1" ? "map_danger_poe1" : "map_danger_poe2");
 const dangerText = (g: Game) => settings.value[dangerKey(g)].join("\n");
@@ -700,6 +716,10 @@ onMounted(async () => {
   unlisten.push(await listen<{ done: number; total: number }>("buildgen-suggest-progress", (e) => (genSuggestProgress.value = e.payload)));
   unlisten.push(await listen<{ done: number; total: number }>("pob-engine-progress", (e) => (engProgress.value = e.payload)));
   unlisten.push(await listen("char-level", () => loadLevelHint()));
+  unlisten.push(await listen<DataStatus>("datapack-status", (e) => (dataStatus.value = e.payload)));
+  unlisten.push(await listen<FilterAutoBuilt>("filter-auto-built", (e) => (filterAuto.value = e.payload)));
+  unlisten.push(await listen("pob-engine-updated", () => loadEngine()));
+  dataStatus.value = await invoke<DataStatus>("datapack_status").catch(() => null);
   unlisten.push(await listen<GuideState>("guide-state", (e) => (guide.value = e.payload)));
   unlisten.push(
     await listen<MapsView>("maps-update", (e) => {
@@ -724,6 +744,8 @@ onMounted(async () => {
   history.value = (await step("get_history", () => invoke<HistoryEntry[]>("get_history"))) ?? [];
   logDir.value = (await step("log_dir", () => invoke<string>("log_dir"))) ?? "";
   appVersion.value = (await step("version", () => getVersion())) ?? "";
+  // Bản app mới (updater đã ký): kiểm tra một lần lúc mở, người dùng vẫn tự bấm cài.
+  if (settings.value.data_update) checkUpdate();
   await loadLeagues();
   await loadWatch();
   loadRates();
@@ -775,6 +797,13 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
         <h1>{{ current.label() }}</h1>
         <p>{{ current.sub() }}</p>
       </header>
+      <div v-if="updateInfo?.available || dataStatus?.pending.length" class="notice">
+        <span v-if="updateInfo?.available">{{ t.updateAvailable(updateInfo.available) }}</span>
+        <span v-else>{{ t.dataPending }}</span>
+        <button v-if="updateInfo?.available" class="primary" :disabled="!!updateBusy" @click="installUpdate">
+          {{ updateBusy === "install" ? t.updateInstalling : t.updateInstall }}
+        </button>
+      </div>
       <div class="grid">
       <section v-show="tab === 'overview'" class="card wide hero">
         <div class="hero-status">
@@ -913,6 +942,18 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
           </button>
         </div>
         <p v-if="updateError" class="error small">{{ updateError }}</p>
+      </section>
+      <section v-show="tab === 'settings'" class="card">
+        <h3>{{ t.dataTitle }}</h3>
+        <label class="check"><input v-model="settings.data_update" type="checkbox" @change="saveSettings" /> {{ t.dataAuto }}</label>
+        <p class="quiet small">{{ t.dataHint }}</p>
+        <p v-if="dataStatus?.pending.length" class="small up">{{ t.dataPending }}</p>
+        <p v-else-if="dataStatus?.active.length" class="small">{{ t.dataActive(dataStatus.active.length) }}</p>
+        <p v-if="dataChecked" class="quiet small">{{ t.dataChecked(dataChecked) }}</p>
+        <p v-if="dataStatus?.error" class="error small">{{ dataStatus.error }}</p>
+        <div class="actions-row">
+          <button :disabled="dataBusy" @click="checkData">{{ dataBusy ? t.updateChecking : t.dataCheck }}</button>
+        </div>
       </section>
       <section v-show="tab === 'trade'" class="card wide">
         <h3>{{ t.clientLog }}</h3>
@@ -1133,6 +1174,10 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
         </div>
         </template>
         <p v-if="lfResult" class="small up">✓ {{ t.lfDone(lfResult) }}</p>
+        <p v-if="filterAuto && filterAuto.game === lfGame" class="small up">
+          ✓ {{ t.lfAuto(filterAuto.path, filterAuto.version) }}
+        </p>
+        <p class="quiet small">{{ t.lfAutoHint }}</p>
         <p v-if="lfError" class="error small">{{ lfError }}</p>
       </section>
       <section v-show="tab === 'prices'" class="card wide">

@@ -63,11 +63,33 @@ pub struct Graph {
     pub adj: Vec<Vec<usize>>,
 }
 
+static GRAPH_OVERRIDE: OnceLock<String> = OnceLock::new();
+static GEMS_OVERRIDE: OnceLock<String> = OnceLock::new();
+
+/// Dùng dữ liệu cây passive / gem mới hơn (tải lúc chạy) thay bản nhúng. Gọi trước lần
+/// dùng đầu tiên; JSON hỏng thì vẫn dùng bản nhúng.
+pub fn set_graph_override(json: String) {
+    let _ = GRAPH_OVERRIDE.set(json);
+}
+
+pub fn set_gems_override(json: String) {
+    let _ = GEMS_OVERRIDE.set(json);
+}
+
+fn load<T: serde::de::DeserializeOwned>(over: &OnceLock<String>, bundled: &str, name: &str) -> T {
+    over.get()
+        .and_then(|s| serde_json::from_str(s).ok())
+        .unwrap_or_else(|| serde_json::from_str(bundled).unwrap_or_else(|_| panic!("{name} hỏng")))
+}
+
 pub fn graph() -> &'static Graph {
     static G: OnceLock<Graph> = OnceLock::new();
     G.get_or_init(|| {
-        let f: GraphFile = serde_json::from_str(include_str!("../data/poe2_graph.json"))
-            .expect("data/poe2_graph.json hỏng");
+        let f: GraphFile = load(
+            &GRAPH_OVERRIDE,
+            include_str!("../data/poe2_graph.json"),
+            "data/poe2_graph.json",
+        );
         let index: HashMap<u32, usize> =
             f.nodes.iter().enumerate().map(|(i, n)| (n.h, i)).collect();
         let adj = f
@@ -169,8 +191,11 @@ impl Gems {
 pub fn gems() -> &'static Gems {
     static G: OnceLock<Gems> = OnceLock::new();
     G.get_or_init(|| {
-        let f: GemFile = serde_json::from_str(include_str!("../data/poe2_gems.json"))
-            .expect("data/poe2_gems.json hỏng");
+        let f: GemFile = load(
+            &GEMS_OVERRIDE,
+            include_str!("../data/poe2_gems.json"),
+            "data/poe2_gems.json",
+        );
         let by_id = f
             .gems
             .iter()

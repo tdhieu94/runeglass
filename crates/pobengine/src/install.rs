@@ -18,6 +18,9 @@ pub struct Installed {
     pub version: String,
     pub files: usize,
     pub bytes: u64,
+    /// `manifest::fingerprint` của bộ file đã cài (bản cài cũ không có).
+    #[serde(default)]
+    pub fingerprint: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -92,6 +95,19 @@ fn write(base: &Path, rel: &str, bytes: &[u8]) -> Result<(), EngineError> {
 }
 
 /// Cài hoặc cập nhật engine vào `dir`. `progress` được gọi sau mỗi file.
+/// Bản PoB mới hơn bản đã cài? Trả về phiên bản mới nếu có (chỉ tải manifest).
+pub async fn update_available(
+    http: &reqwest::Client,
+    dir: &Path,
+) -> Result<Option<String>, EngineError> {
+    let Some(cur) = installed(dir) else {
+        return Ok(None);
+    };
+    let m = fetch_manifest(http).await?;
+    let fp = manifest::fingerprint(&m);
+    Ok((cur.fingerprint.as_deref() != Some(fp.as_str())).then_some(m.version))
+}
+
 pub async fn install(
     http: &reqwest::Client,
     dir: &Path,
@@ -137,6 +153,7 @@ pub async fn install(
         progress(Progress { done, total });
     }
     let info = Installed {
+        fingerprint: Some(manifest::fingerprint(&m)),
         version: m.version,
         files: total,
         bytes,

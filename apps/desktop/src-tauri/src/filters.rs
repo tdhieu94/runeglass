@@ -2,9 +2,16 @@
 //! Chỉ đọc/ghi file .filter trong thư mục Documents\My Games\Path of Exile [2]
 //! (nơi game đọc filter của người dùng), không đụng tới thư mục cài game.
 //! File gốc giữ nguyên; bản mới tên "Runeglass - <tên gốc>".
+//!
+//! Tự cập nhật theo bản vá: nếu filter gốc là bản NeverSink chuẩn (tên và STYLE đúng như
+//! trên GitHub của NeverSink), app tải bản mới nhất từ GitHub vào AppData (KHÔNG ghi đè
+//! file của người dùng) và dùng nó làm nguồn. Mỗi lần mở app, bản Runeglass được tạo lại
+//! với lựa chọn lần trước, giá mới và NeverSink mới.
 
 use crate::{prices, AppState};
 use runeglass_parser::Game;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
 
@@ -42,6 +49,210 @@ fn safe_name(name: &str) -> bool {
         && name.to_lowercase().ends_with(".filter")
 }
 
+/// Lựa chọn tạo filter gần nhất theo game (filter_last.json), để tự tạo lại khi mở app.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LastBuild {
+    pub source: String,
+    pub min: f64,
+    pub high: f64,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct LastFile {
+    #[serde(default)]
+    games: BTreeMap<String, LastBuild>,
+}
+
+fn game_key(game: Game) -> &'static str {
+    match game {
+        Game::Poe1 => "poe1",
+        Game::Poe2 => "poe2",
+    }
+}
+
+fn last_file(state: &AppState) -> PathBuf {
+    state.paths.datapack_dir.join("filter_last.json")
+}
+
+pub fn last_build(state: &AppState, game: Game) -> Option<LastBuild> {
+    let f: LastFile = crate::store::read_json(&last_file(state))?;
+    f.games.get(game_key(game)).cloned()
+}
+
+fn save_last(state: &AppState, game: Game, last: LastBuild) {
+    let path = last_file(state);
+    let mut f: LastFile = crate::store::read_json(&path).unwrap_or_default();
+    f.games.insert(game_key(game).into(), last);
+    let _ = crate::store::write_json(&path, &f);
+}
+
+/// "# VERSION:  1.0.1a" trong phần đầu filter NeverSink.
+pub fn ns_version(text: &str) -> Option<&str> {
+    text.lines()
+        .take(20)
+        .find_map(|l| l.strip_prefix("# VERSION:"))
+        .map(str::trim)
+}
+
+fn ns_style(text: &str) -> Option<&str> {
+    text.lines()
+        .take(20)
+        .find_map(|l| l.strip_prefix("# STYLE:"))
+        .map(str::trim)
+}
+
+fn ns_repo(game: Game) -> &'static str {
+    match game {
+        Game::Poe1 => "NeverSinkDev/NeverSink-Filter",
+        Game::Poe2 => "NeverSinkDev/NeverSink-Filter-for-PoE2",
+    }
+}
+
+/// Đường dẫn trong repo NeverSink của một file filter chuẩn, ví dụ
+/// "NeverSink's filter 2 - 1-REGULAR (darkmode) .filter" -> "(STYLE) DARKMODE/…".
+pub fn ns_repo_path(game: Game, name: &str) -> Option<String> {
+    let prefix = match game {
+        Game::Poe1 => "NeverSink's filter - ",
+        Game::Poe2 => "NeverSink's filter 2 - ",
+    };
+    let rest = name.strip_prefix(prefix)?.strip_suffix(".filter")?;
+    if rest.is_empty() || !safe_name(name) {
+        return None;
+    }
+    match rest.rfind(" (") {
+        Some(i) => {
+            let style = rest[i + 2..].trim_end().strip_suffix(')')?;
+            if style.is_empty() || !style.chars().all(|c| c.is_ascii_alphanumeric()) {
+                return None;
+            }
+            Some(format!("(STYLE) {}/{name}", style.to_ascii_uppercase()))
+        }
+        None => Some(name.to_string()),
+    }
+}
+
+/// Filter gốc có phải bản NeverSink chuẩn (chưa tuỳ biến qua FilterBlade) không.
+fn is_stock(game: Game, name: &str, text: &str) -> bool {
+    let Some(path) = ns_repo_path(game, name) else {
+        return false;
+    };
+    let style = ns_style(text).unwrap_or("");
+    let expected = if path.starts_with("(STYLE) ") {
+        path[8..path.find('/').unwrap_or(8)].to_string()
+    } else {
+        "DEFAULT".to_string()
+    };
+    ns_version(text).is_some() && style.eq_ignore_ascii_case(&expected)
+}
+
+fn stock_cache(state: &AppState, game: Game, name: &str) -> PathBuf {
+    state
+        .paths
+        .datapack_dir
+        .join("filters")
+        .join(game_key(game))
+        .join(name)
+}
+
+/// Tải bản NeverSink mới nhất của filter `name` về AppData. Trả về phiên bản đã tải.
+async fn refresh_stock(state: &AppState, game: Game, name: &str) -> Result<String, String> {
+    let repo_path = ns_repo_path(game, name).ok_or("không phải filter NeverSink chuẩn")?;
+    let url = format!(
+        "https://raw.githubusercontent.com/{}/main/{}",
+        ns_repo(game),
+        repo_path
+            .split('/')
+            .map(|p| p
+                .replace(' ', "%20")
+                .replace('\'', "%27")
+                .replace('(', "%28")
+                .replace(')', "%29"))
+            .collect::<Vec<_>>()
+            .join("/")
+    );
+    let resp = state
+        .http
+        .get(&url)
+        .timeout(std::time::Duration::from_secs(60))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        return Err(format!("HTTP {}", resp.status()));
+    }
+    let text = resp.text().await.map_err(|e| e.to_string())?;
+    let version = ns_version(&text).ok_or("file tải về không phải filter NeverSink")?;
+    let path = stock_cache(state, game, name);
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(&path, &text).map_err(|e| e.to_string())?;
+    Ok(version.to_string())
+}
+
+/// Nội dung nguồn để tạo filter: bản NeverSink mới hơn trong AppData nếu filter gốc là
+/// bản chuẩn và đã cũ, không thì chính file gốc.
+fn source_text(state: &AppState, game: Game, name: &str, original: String) -> String {
+    if !is_stock(game, name, &original) {
+        return original;
+    }
+    let Ok(cached) = std::fs::read_to_string(stock_cache(state, game, name)) else {
+        return original;
+    };
+    match (ns_version(&original), ns_version(&cached)) {
+        (Some(a), Some(b)) if a != b => {
+            log::info!("dùng NeverSink {b} mới tải thay cho bản {a} trong Documents");
+            cached
+        }
+        _ => original,
+    }
+}
+
+#[derive(Clone, Serialize)]
+pub struct AutoBuilt {
+    pub game: Game,
+    pub path: String,
+    /// Phiên bản NeverSink dùng làm nguồn (nếu là NeverSink).
+    pub version: Option<String>,
+}
+
+/// Lúc mở app: tải NeverSink mới (nếu filter gốc là bản chuẩn) rồi tạo lại bản Runeglass
+/// với lựa chọn lần trước và giá mới. Chỉ ghi file .filter, không đụng tới game.
+pub fn update_on_start(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let state = app.state::<AppState>();
+        for game in [Game::Poe2, Game::Poe1] {
+            let Some(last) = last_build(&state, game) else {
+                continue;
+            };
+            if ns_repo_path(game, &last.source).is_some() {
+                match refresh_stock(&state, game, &last.source).await {
+                    Ok(v) => log::info!("NeverSink mới nhất cho {}: {v}", last.source),
+                    Err(e) => log::warn!("không tải được NeverSink mới: {e}"),
+                }
+            }
+            match build(&app, &state, game, &last.source, last.min, last.high).await {
+                Ok(path) => {
+                    let version = std::fs::read_to_string(&path)
+                        .ok()
+                        .and_then(|t| ns_version(&t).map(str::to_string));
+                    let _ = tauri::Emitter::emit_to(
+                        &app,
+                        "main",
+                        "filter-auto-built",
+                        AutoBuilt {
+                            game,
+                            path,
+                            version,
+                        },
+                    );
+                }
+                Err(e) => log::warn!("không tự tạo lại filter {}: {e}", last.source),
+            }
+        }
+    });
+}
+
 pub async fn build(
     app: &AppHandle,
     state: &AppState,
@@ -63,6 +274,7 @@ pub async fn build(
     let dir = filter_dir(app, game)?;
     let original = std::fs::read_to_string(dir.join(source))
         .map_err(|e| format!("không đọc được filter: {e}"))?;
+    let original = source_text(state, game, source, original);
     let original = match game {
         Game::Poe2 => {
             let (text, n) = runeglass_trade::filter::fix_poe2_classes(&original);
@@ -78,6 +290,15 @@ pub async fn build(
     let target = dir.join(format!("{PREFIX}{source}"));
     std::fs::write(&target, out).map_err(|e| format!("không ghi được filter: {e}"))?;
     log::info!("đã tạo filter {:?}", target);
+    save_last(
+        state,
+        game,
+        LastBuild {
+            source: source.to_string(),
+            min,
+            high,
+        },
+    );
     Ok(target.display().to_string())
 }
 
@@ -91,5 +312,39 @@ mod tests {
         assert!(!safe_name("..\\x.filter"));
         assert!(!safe_name("C:\\a.filter"));
         assert!(!safe_name("a.txt"));
+    }
+
+    #[test]
+    fn neversink_paths() {
+        assert_eq!(
+            ns_repo_path(Game::Poe2, "NeverSink's filter 2 - 1-REGULAR.filter").as_deref(),
+            Some("NeverSink's filter 2 - 1-REGULAR.filter")
+        );
+        assert_eq!(
+            ns_repo_path(
+                Game::Poe2,
+                "NeverSink's filter 2 - 1-REGULAR (darkmode) .filter"
+            )
+            .as_deref(),
+            Some("(STYLE) DARKMODE/NeverSink's filter 2 - 1-REGULAR (darkmode) .filter")
+        );
+        assert_eq!(
+            ns_repo_path(Game::Poe1, "NeverSink's filter 2 - 1-REGULAR.filter"),
+            None
+        );
+        assert_eq!(ns_repo_path(Game::Poe2, "My filter.filter"), None);
+        let head = "#===\n# VERSION:  1.0.1a\n# TYPE:     1-REGULAR\n# STYLE:    DEFAULT\n";
+        assert_eq!(ns_version(head), Some("1.0.1a"));
+        assert!(is_stock(
+            Game::Poe2,
+            "NeverSink's filter 2 - 1-REGULAR.filter",
+            head
+        ));
+        let custom = head.replace("DEFAULT", "CUSTOM");
+        assert!(!is_stock(
+            Game::Poe2,
+            "NeverSink's filter 2 - 1-REGULAR.filter",
+            &custom
+        ));
     }
 }

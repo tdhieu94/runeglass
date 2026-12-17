@@ -76,6 +76,7 @@ export interface Settings {
   map_danger_poe2: string[];
   show_dock: boolean;
   mod_tiers: boolean;
+  data_update: boolean;
 }
 
 export interface TradeRequest {
@@ -349,4 +350,18 @@ export interface Sheet {
   file: string;
   kind: "image" | "text";
   data: string;
+}
+
+/** Gói dữ liệu game tải lúc chạy (datapack.rs). */
+export interface DataStatus {
+  active: string[];
+  pending: string[];
+  checked: number;
+  error: string | null;
+}
+
+export interface FilterAutoBuilt {
+  game: Game;
+  path: string;
+  version: string | null;
 }
