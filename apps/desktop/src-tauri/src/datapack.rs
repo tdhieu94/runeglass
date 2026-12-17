@@ -10,7 +10,7 @@ use runeglass_parser::Game;
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::path::Path;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager};
 
 const RAW_BASE: &str = "https://raw.githubusercontent.com/tdhieu94/runeglass/main/";
 
@@ -251,7 +251,9 @@ pub struct DataSlot {
 
 async fn check(app: &AppHandle) -> DataStatus {
     let state = app.state::<AppState>();
+    let t = std::time::Instant::now();
     let r = fetch(&state.http, &state.paths.datapack_dir).await;
+    log::info!("kiểm tra gói dữ liệu xong trong {:?}", t.elapsed());
     let error = match r {
         Ok(changed) => {
             if !changed.is_empty() {
@@ -293,14 +295,30 @@ pub async fn datapack_check(app: AppHandle) -> DataStatus {
     check(&app).await
 }
 
+// Các lệnh dưới đây là async để chạy ngoài luồng giao diện: đọc/parse dữ liệu (gem, cây
+// passive) mất vài trăm ms trên máy chậm, chạy trên luồng chính sẽ làm cửa sổ đứng.
 #[tauri::command]
-pub fn datapack_status(state: State<'_, AppState>) -> DataStatus {
-    status(&state, None)
+pub async fn datapack_status(app: AppHandle) -> DataStatus {
+    tauri::async_runtime::spawn_blocking(move || {
+        let t = std::time::Instant::now();
+        let s = status(&app.state::<AppState>(), None);
+        log::info!("đọc phiên bản dữ liệu trong {:?}", t.elapsed());
+        s
+    })
+    .await
+    .unwrap_or_else(|e| DataStatus {
+        active: Vec::new(),
+        pending: Vec::new(),
+        checked: 0,
+        error: Some(e.to_string()),
+        versions: Vec::new(),
+    })
 }
 
 /// Lộ trình act tải về (nếu có), để giao diện dùng thay bản nhúng.
 #[tauri::command]
-pub fn datapack_acts(state: State<'_, AppState>) -> Option<serde_json::Value> {
+pub async fn datapack_acts(app: AppHandle) -> Option<serde_json::Value> {
+    let state = app.state::<AppState>();
     if !state.datapack.active.iter().any(|n| n == "poe2_acts.json") {
         return None;
     }

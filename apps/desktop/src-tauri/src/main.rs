@@ -446,7 +446,14 @@ fn watch_client_logs(app: AppHandle) {
                 if tail.backfill {
                     tail.backfill = false;
                     let fallback = state.guide.visited.lock().unwrap().last.clone();
+                    let t = std::time::Instant::now();
                     let h = clientlog::scan_history(&tail.path, tail.offset(), game, &fallback);
+                    log::info!(
+                        "đọc lại lịch sử Client.txt {:?} ({} MB) trong {:?}",
+                        game,
+                        tail.offset() / 1_048_576,
+                        t.elapsed()
+                    );
                     if let Some(lv) = &h.level {
                         state.levels.lock().unwrap().insert(game, lv.clone());
                         let _ = app.emit_to("main", "char-level", lv);
@@ -574,8 +581,8 @@ fn pob_clear(state: State<'_, AppState>) {
 }
 
 #[tauri::command]
-fn pob_engine_status(state: State<'_, AppState>) -> engine::EngineStatus {
-    engine::status(&state)
+async fn pob_engine_status(app: AppHandle) -> engine::EngineStatus {
+    engine::status(&app.state::<AppState>())
 }
 
 /// Tải Path of Building về máy (người dùng bấm). Tiến độ qua sự kiện `pob-engine-progress`.
@@ -587,8 +594,8 @@ async fn pob_engine_install(
 }
 
 #[tauri::command]
-fn pob_engine_remove(state: State<'_, AppState>) -> Result<(), String> {
-    engine::remove(&state)
+async fn pob_engine_remove(app: AppHandle) -> Result<(), String> {
+    engine::remove(&app.state::<AppState>())
 }
 
 /// So sánh món đồ vừa kiểm giá với đồ đang mặc trong build đã import (PoE2, PoB trên máy).
@@ -837,6 +844,8 @@ fn main() {
             tauri_plugin_log::Builder::new()
                 .level(log::LevelFilter::Info)
                 .max_file_size(1_000_000)
+                // Bỏ các đích mặc định (stdout + LogDir) để mỗi dòng chỉ ghi một lần.
+                .clear_targets()
                 .target(tauri_plugin_log::Target::new(
                     tauri_plugin_log::TargetKind::LogDir { file_name: None },
                 ))

@@ -30,7 +30,13 @@ pub struct EngineStatus {
 pub fn status(state: &AppState) -> EngineStatus {
     EngineStatus {
         installed: install::installed(&state.paths.engine_dir),
-        running: state.engine.inner.lock().unwrap().is_some(),
+        // PoB đang tính (giữ khoá) thì coi như đang chạy, không chờ.
+        running: state
+            .engine
+            .inner
+            .try_lock()
+            .map(|g| g.is_some())
+            .unwrap_or(true),
         installing: *state.engine.installing.lock().unwrap(),
     }
 }
