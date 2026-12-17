@@ -90,6 +90,9 @@ pub fn run(dir: &Path) -> i32 {
                 "optimize" => lua
                     .call(c"runeglass_optimize", &req.arg)
                     .map_err(|e| e.to_string()),
+                "compare_item" => lua
+                    .call(c"runeglass_compare_item", &req.arg)
+                    .map_err(|e| e.to_string()),
                 "calc_gen" => lua
                     .call(c"runeglass_calc_gen", &req.arg)
                     .map_err(|e| e.to_string()),

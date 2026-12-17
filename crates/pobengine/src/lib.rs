@@ -84,6 +84,26 @@ pub struct Optimized {
     pub log: Vec<String>,
 }
 
+/// Chỉ số khi thay món đồ vào một ô trang bị.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SlotCompare {
+    /// Tên ô theo PoB, ví dụ "Ring 1", "Body Armour".
+    pub slot: String,
+    /// Món đang mặc ở ô đó (None = ô trống).
+    #[serde(default)]
+    pub equipped: Option<String>,
+    pub stats: Stats,
+}
+
+/// So sánh một món đồ với đồ đang mặc trong build đã import.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ItemCompare {
+    pub item: String,
+    pub base: Stats,
+    #[serde(default)]
+    pub slots: Vec<SlotCompare>,
+}
+
 /// Thư mục engine đã cài đủ để chạy chưa.
 pub fn installed(dir: &Path) -> bool {
     dir.join("src/Launch.lua").is_file() && dir.join("runtime/lua51.dll").is_file()
@@ -188,6 +208,13 @@ impl Engine {
 }
 
 impl Engine {
+    /// So sánh món đồ (text Ctrl+C của game) với đồ đang mặc trong build XML.
+    pub fn compare_item(&mut self, xml: &str, item_text: &str) -> Result<ItemCompare, EngineError> {
+        let arg = serde_json::json!({ "xml": xml, "item": item_text }).to_string();
+        let out = self.call("compare_item", &arg)?;
+        serde_json::from_str(&out).map_err(|e| EngineError::Io(format!("kết quả PoB lạ: {e}")))
+    }
+
     /// Tối ưu build tự tạo: JSON PobRequest + {weight, seconds, support_pool}.
     pub fn optimize(&mut self, req_json: &str) -> Result<Optimized, EngineError> {
         let out = self.call("optimize", req_json)?;

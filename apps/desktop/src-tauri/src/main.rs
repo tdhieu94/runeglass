@@ -67,6 +67,8 @@ pub struct AppState {
     pub engine: engine::EngineSlot,
     pub guide: guide::GuideSlot,
     pub maps: Mutex<maps::Trackers>,
+    /// Text Ctrl+C của món đồ kiểm giá gần nhất (chỉ trong RAM), để so sánh với build khi người dùng bấm.
+    pub last_item: Mutex<Option<(Game, String)>>,
 }
 
 #[derive(Debug, Clone, Serialize, serde::Deserialize)]
@@ -194,6 +196,7 @@ fn run_price_check(app: AppHandle, pinned: bool) {
                     return;
                 }
             };
+        *app.state::<AppState>().last_item.lock().unwrap() = Some((win.game, text.clone()));
         let item = match parse_item(&text, win.game) {
             Ok(item) => item,
             Err(e) => {
@@ -564,6 +567,12 @@ fn pob_engine_remove(state: State<'_, AppState>) -> Result<(), String> {
     engine::remove(&state)
 }
 
+/// So sánh món đồ vừa kiểm giá với đồ đang mặc trong build đã import (PoE2, PoB trên máy).
+#[tauri::command]
+async fn compare_item(app: AppHandle) -> Result<runeglass_pobengine::ItemCompare, String> {
+    engine::compare_last_item(&app).await
+}
+
 /// DPS/EHP/kháng của build đã import, tính bằng Path of Building trên máy.
 #[tauri::command]
 async fn pob_calc(app: AppHandle) -> Result<runeglass_pobengine::Stats, String> {
@@ -871,6 +880,7 @@ fn main() {
                     ..Default::default()
                 },
                 maps: Mutex::new(map_runs),
+                last_item: Mutex::new(None),
             });
 
             // Tạo cửa sổ SAU khi đã có AppState: nếu để Tauri tạo sẵn từ cấu hình,
@@ -947,6 +957,7 @@ fn main() {
             pob_engine_install,
             pob_engine_remove,
             pob_calc,
+            compare_item,
             buildgen_calc,
             buildgen_optimize,
             buildgen_suggest,
