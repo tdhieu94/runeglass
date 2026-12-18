@@ -12,6 +12,7 @@
 //! Kết quả chỉ là gợi ý để người chơi xem hoặc gửi vào Build Planner; không tương tác với game.
 
 pub mod data;
+pub mod guidebook;
 
 use data::{gems, graph, Gem, NodeKind};
 use serde::{Deserialize, Serialize};

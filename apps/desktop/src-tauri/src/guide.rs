@@ -6,6 +6,7 @@
 
 use crate::clientlog::{Area, LevelUp};
 use crate::{store, AppState};
+use runeglass_buildgen::guidebook::{self, BuildFile, GuideBook};
 use runeglass_buildgen::Generated;
 use runeglass_parser::Game;
 use serde::Serialize;
@@ -24,6 +25,17 @@ pub struct GuideSlot {
     pub pending: Mutex<Option<(String, u32)>>,
     /// Khu vực cốt truyện đã vào, theo tên nhân vật (lưu guide_progress.json).
     pub visited: Mutex<Visited>,
+    /// Build guide nhiều giai đoạn người dùng đang theo (ưu tiên hơn `plan`).
+    pub book: Mutex<SavedBook>,
+}
+
+/// Guide đã nhập và giai đoạn người dùng ghim (None = tự chọn theo act).
+#[derive(Default, Clone, Serialize, serde::Deserialize)]
+pub struct SavedBook {
+    #[serde(default)]
+    pub book: Option<GuideBook>,
+    #[serde(default)]
+    pub pinned: Option<usize>,
 }
 
 /// Tiến độ lộ trình: tên nhân vật -> id khu vực cốt truyện đã vào (theo thứ tự lần đầu vào).
@@ -70,6 +82,9 @@ pub struct GuideState {
     /// Khu vực cốt truyện nhân vật hiện tại đã vào.
     pub visited: Vec<String>,
     pub visible: bool,
+    pub book: Option<GuideBook>,
+    /// Giai đoạn người dùng ghim; None = tự chọn theo act đang chơi.
+    pub pinned: Option<usize>,
 }
 
 pub fn snapshot(app: &AppHandle) -> GuideState {
@@ -85,7 +100,10 @@ pub fn snapshot(app: &AppHandle) -> GuideState {
             .unwrap_or(v.last.as_str());
         v.chars.get(who).cloned().unwrap_or_default()
     };
+    let saved = state.guide.book.lock().unwrap().clone();
     GuideState {
+        book: saved.book,
+        pinned: saved.pinned,
         plan,
         character,
         area,
@@ -249,6 +267,50 @@ pub fn guide_reset_route(app: AppHandle, state: State<'_, AppState>) {
         let mut visited = state.guide.visited.lock().unwrap();
         visited.chars.remove(&who);
         let _ = store::write_json(&state.paths.guide_progress_file, &*visited);
+    }
+    broadcast(&app);
+}
+
+/// Nhập guide từ các file .build người dùng chọn (nội dung đọc ở giao diện).
+#[tauri::command]
+pub fn guidebook_import(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    files: Vec<BuildFile>,
+    title: String,
+) -> Result<GuideBook, String> {
+    let book = guidebook::import(&files, &title).map_err(|e| e.to_string())?;
+    log::info!(
+        "nhập guide {:?}: {} giai đoạn, {} gem/node không tra được",
+        book.title,
+        book.stages.len(),
+        book.unknown
+    );
+    let saved = SavedBook {
+        book: Some(book.clone()),
+        pinned: None,
+    };
+    store::write_json(&state.paths.guidebook_file, &saved).map_err(|e| e.to_string())?;
+    *state.guide.book.lock().unwrap() = saved;
+    broadcast(&app);
+    Ok(book)
+}
+
+#[tauri::command]
+pub fn guidebook_clear(app: AppHandle, state: State<'_, AppState>) {
+    let _ = std::fs::remove_file(&state.paths.guidebook_file);
+    *state.guide.book.lock().unwrap() = SavedBook::default();
+    broadcast(&app);
+}
+
+/// Ghim một giai đoạn (ví dụ khi đã vào endgame), hoặc None để tự chọn theo act.
+#[tauri::command]
+pub fn guidebook_pin(app: AppHandle, state: State<'_, AppState>, stage: Option<usize>) {
+    {
+        let mut saved = state.guide.book.lock().unwrap();
+        let n = saved.book.as_ref().map(|b| b.stages.len()).unwrap_or(0);
+        saved.pinned = stage.filter(|&i| i < n);
+        let _ = store::write_json(&state.paths.guidebook_file, &*saved);
     }
     broadcast(&app);
 }

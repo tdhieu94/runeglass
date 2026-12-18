@@ -5,6 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { setLang, t } from "./i18n";
+import { isEndgameArea, pickStage, slotName, stageView } from "./guideBook";
 import { routeView } from "./actRoute";
 import type { EngineStatus, Game, GenBuild, GenClass, GenSkill, HistoryEntry, League, PerfStats, PlannerResult, OptimizeResult, PobBuild, PobStats, Suggestion, RateBoard, Settings, UpdateInfo, WatchView, Whisper, GuideState, MapsView, MapRun, DataStatus, FilterAutoBuilt } from "./types";
 
@@ -246,6 +247,43 @@ async function saveNote() {
   }
 }
 const route = computed(() => routeView(guide.value?.visited ?? [], guide.value?.area?.id ?? null));
+// Build guide nhiều giai đoạn (file .build tải từ trang guide).
+const bookMsg = ref("");
+const bookFolderInput = ref<HTMLInputElement | null>(null);
+const bookFilesInput = ref<HTMLInputElement | null>(null);
+const bookStageIdx = computed(() => {
+  const b = guide.value?.book;
+  if (!b) return -1;
+  const lv = guide.value?.character?.level ?? 1;
+  return pickStage(b, route.value.act.act, isEndgameArea(guide.value?.area?.id ?? null, lv), guide.value?.pinned ?? null);
+});
+const bookView = computed(() => (guide.value?.book ? stageView(guide.value.book, bookStageIdx.value) : null));
+async function onBookFiles(e: Event) {
+  const input = e.target as HTMLInputElement;
+  const list = [...(input.files ?? [])].filter((f) => f.name.toLowerCase().endsWith(".build"));
+  input.value = "";
+  if (!list.length) {
+    bookMsg.value = t.bookNone;
+    return;
+  }
+  const files = await Promise.all(list.map(async (f) => ({ name: f.name, text: await f.text() })));
+  const rel = (list[0] as File & { webkitRelativePath?: string }).webkitRelativePath ?? "";
+  const title = rel.includes("/") ? rel.split("/")[0] : "";
+  bookMsg.value = "";
+  try {
+    const book = await invoke<{ stages: unknown[]; unknown: number }>("guidebook_import", { files, title });
+    bookMsg.value = t.bookImported(book.stages.length) + (book.unknown ? ` ${t.bookUnknown(book.unknown)}` : "");
+  } catch (err) {
+    bookMsg.value = String(err);
+  }
+}
+async function pinStage(stage: number | null) {
+  await step("guidebook_pin", () => invoke("guidebook_pin", { stage }));
+}
+async function clearBook() {
+  await step("guidebook_clear", () => invoke("guidebook_clear"));
+  bookMsg.value = "";
+}
 async function resetRoute() {
   await step("guide_reset_route", () => invoke("guide_reset_route"));
 }
@@ -830,12 +868,83 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
       </section>
       <section v-show="tab === 'overview'" class="card wide">
         <div class="row">
+          <h3>{{ t.bookTitle }}</h3>
+          <span class="tools">
+            <button v-if="guide" :class="{ primary: !guide.visible }" @click="showGuide(!guide.visible)">{{ guide.visible ? t.guideHide : t.guideShow }}</button>
+            <button :class="{ primary: !guide?.book }" @click="bookFolderInput?.click()">{{ t.bookPickFolder }}</button>
+            <button @click="bookFilesInput?.click()">{{ t.bookPickFiles }}</button>
+            <button v-if="guide?.book" @click="clearBook">{{ t.bookClear }}</button>
+          </span>
+        </div>
+        <input ref="bookFolderInput" type="file" webkitdirectory multiple hidden @change="onBookFiles" />
+        <input ref="bookFilesInput" type="file" accept=".build" multiple hidden @change="onBookFiles" />
+        <p class="quiet small">{{ t.bookHint }}</p>
+        <p v-if="bookMsg" class="small">{{ bookMsg }}</p>
+        <template v-if="guide?.book && bookView">
+          <div class="guide-sum">
+            <div>
+              <strong>{{ guide.book.title }}</strong>
+              <div class="quiet small">
+                {{ guide.book.ascendancy }}<template v-if="guide.book.author"> · {{ t.bookBy(guide.book.author) }}</template>
+                · {{ guide.character ? `${guide.character.character} · ${t.guideLevel(guide.character.level)}` : t.guideNoLevel }}
+                <template v-if="guide.area"> · {{ guide.area.name }}</template>
+              </div>
+              <div v-if="guide.book.link" class="quiet small">{{ guide.book.link }}</div>
+            </div>
+          </div>
+          <div class="stage-chips">
+            <button :class="{ primary: guide.pinned === null }" @click="pinStage(null)">{{ t.bookAuto }}</button>
+            <button
+              v-for="(s, i) in guide.book.stages"
+              :key="i"
+              :class="['chip', { current: i === bookStageIdx, pinned: guide.pinned === i }]"
+              @click="pinStage(i)"
+            >{{ s.title }}</button>
+          </div>
+          <p class="quiet small">{{ t.bookPinHint }}</p>
+          <div class="book-grid">
+            <div>
+              <h4>{{ t.bookGems }}</h4>
+              <p v-if="bookView.dropped.length" class="small error">{{ t.bookDropped }}: {{ bookView.dropped.join(", ") }}</p>
+              <div v-for="k in bookView.skills" :key="k.id" class="book-skill">
+                <div>
+                  <img v-if="k.icon" :src="k.icon" class="gem-icon" alt="" />
+                  <strong>{{ k.name }}</strong>
+                  <span v-if="k.isNew" class="pill on small">{{ t.guideNew }}</span>
+                </div>
+                <div class="small sups">
+                  <span v-for="g in k.supports" :key="g.id" :class="{ fresh: !k.isNew && k.newSupports.has(g.id) }">{{ g.name }}</span>
+                </div>
+              </div>
+            </div>
+            <div>
+              <h4>{{ t.bookPassives(bookView.passives, bookView.passivesAdded) }}</h4>
+              <p class="quiet small">{{ bookView.prev ? t.bookNewNodes : t.bookAllNodes }}</p>
+              <div class="small">
+                <span v-for="n in bookView.newNodes" :key="n.id" :class="['node-chip', n.kind]">{{ n.name }}</span>
+              </div>
+              <h4>{{ t.bookGear }}</h4>
+              <div v-for="i in bookView.items" :key="i.slot" :class="['book-item', { changed: i.changed }]">
+                <div>
+                  <span class="quiet">{{ slotName(i.slot) }}:</span> <strong>{{ i.unique || i.base }}</strong>
+                  <span v-if="i.changed" class="pill on small">{{ t.guideNew }}</span>
+                  <span v-if="i.from" class="quiet small"> · {{ t.bookFrom(i.from) }}</span>
+                </div>
+                <div v-for="l in i.lines" :key="l" class="quiet small">{{ l }}</div>
+              </div>
+            </div>
+          </div>
+        </template>
+        <p v-else-if="!bookMsg" class="quiet">{{ t.bookNone }}</p>
+      </section>
+      <section v-show="tab === 'overview'" class="card wide">
+        <div class="row">
           <h3>{{ t.guideTitle }}</h3>
           <span class="tools">
             <button v-if="guide" :class="{ primary: !guide.visible }" @click="showGuide(!guide.visible)">{{ guide.visible ? t.guideHide : t.guideShow }}</button>
             <button v-if="guide?.visited.length" @click="resetRoute">{{ t.routeReset }}</button>
             <button v-if="guide?.plan" @click="clearGuide">{{ t.guideClear }}</button>
-            <button v-else @click="openTab('gen')">{{ t.tabGen }}</button>
+            <button v-else-if="!guide?.book" @click="openTab('gen')">{{ t.tabGen }}</button>
           </span>
         </div>
         <p class="quiet small">{{ t.guideHint }}</p>
@@ -849,7 +958,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
             </div>
           </div>
         </div>
-        <p v-else class="quiet">{{ t.guideNoPlan }}</p>
+        <p v-else-if="!guide?.book" class="quiet">{{ t.guideNoPlan }}</p>
         <div class="route-sum">
           <div class="row">
             <strong>{{ t.routeAct(route.act.act, route.done, route.total) }}</strong>
@@ -1578,6 +1687,21 @@ footer { font-size: 12px; text-align: center; color: var(--quiet); padding: 8px 
 .route-sum .zone small { opacity: 0.7; }
 .route-sum .zone.done { color: inherit; border-color: var(--line-strong); background: var(--accent-soft); }
 .route-sum .zone.here { color: var(--accent); border-color: var(--accent); }
+.stage-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.stage-chips .chip.current { border-color: var(--accent); color: var(--accent); }
+.stage-chips .chip.pinned { background: rgba(200, 160, 80, 0.15); }
+.book-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 8px; }
+.book-grid h4 { margin: 10px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--quiet); }
+.book-skill { padding: 3px 0; }
+.book-skill .gem-icon { width: 20px; height: 20px; vertical-align: middle; margin-right: 6px; }
+.book-skill .sups { margin-left: 26px; color: var(--support); }
+.book-skill .sups span:not(:last-child)::after { content: " · "; color: var(--quiet); }
+.book-skill .sups .fresh { color: var(--good); font-weight: 600; }
+.node-chip { display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px; border: 1px solid var(--line-strong); border-radius: 10px; }
+.node-chip.keystone { border-color: var(--accent); color: var(--accent); }
+.node-chip.ascendancy { border-color: #c9a2e6; color: #c9a2e6; }
+.book-item { padding: 3px 0; }
+.book-item.changed strong { color: var(--good); }
 .guide-sum { display: flex; gap: 12px; align-items: center; padding: 10px 12px; background: #13100d; border-radius: var(--r); }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 10px; }
 textarea { resize: vertical; }

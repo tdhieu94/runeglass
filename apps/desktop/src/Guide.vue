@@ -6,6 +6,7 @@ import { listen } from "@tauri-apps/api/event";
 import { setLang, t } from "./i18n";
 import { areaGap, guideView } from "./guidePlan";
 import { routeView } from "./actRoute";
+import { isEndgameArea, pickStage, slotName, stageView } from "./guideBook";
 import type { GuideState, Settings } from "./types";
 
 const st = ref<GuideState | null>(null);
@@ -13,6 +14,20 @@ const level = computed(() => st.value?.character?.level ?? 1);
 const view = computed(() => (st.value?.plan ? guideView(st.value.plan, level.value) : null));
 const gap = computed(() => areaGap(st.value?.area ?? null, level.value));
 const route = computed(() => routeView(st.value?.visited ?? [], st.value?.area?.id ?? null));
+const book = computed(() => st.value?.book ?? null);
+const stageIdx = computed(() =>
+  book.value
+    ? pickStage(book.value, route.value.act.act, isEndgameArea(st.value?.area?.id ?? null, level.value), st.value?.pinned ?? null)
+    : -1,
+);
+const sv = computed(() => (book.value ? stageView(book.value, stageIdx.value) : null));
+/** Đồ cần đổi ở giai đoạn này (tối đa 3), giai đoạn đầu thì là vũ khí. */
+const gearNow = computed(() => {
+  const v = sv.value;
+  if (!v) return [];
+  const list = v.prev ? v.items.filter((i) => i.changed) : v.items.filter((i) => /^(Weapon|Offhand)/.test(i.slot));
+  return list.slice(0, v.skills.length > 9 ? 2 : 3);
+});
 /** Level nhân vật thấp hơn khu vực bao nhiêu (chỉ khi đáng lo). */
 const under = (areaLevel: number) => (areaLevel - level.value >= 3 ? areaLevel - level.value : 0);
 
@@ -36,7 +51,11 @@ onMounted(async () => {
           <span v-if="st?.character" class="quiet"> · {{ st.character.character }}</span>
         </div>
       </div>
-      <div v-if="st?.plan" class="plan quiet">
+      <div v-if="book && sv" class="plan quiet">
+        {{ book.ascendancy }}<br /><span class="stage">{{ sv.stage.title }}</span>
+        <span v-if="st?.pinned !== null && st?.pinned !== undefined"> · {{ t.bookPinned }}</span>
+      </div>
+      <div v-else-if="st?.plan" class="plan quiet">
         {{ st.plan.ascendancy }}<br />{{ st.plan.main_skill.name }}
       </div>
     </header>
@@ -52,7 +71,7 @@ onMounted(async () => {
     <section class="route">
       <h4>{{ t.routeAct(route.act.act, route.done, route.total) }}</h4>
       <div class="bar"><span :style="{ width: `${route.total ? (100 * route.done) / route.total : 0}%` }" /></div>
-      <div v-for="a in route.next" :key="a.id" class="zone">
+      <div v-for="a in route.next.slice(0, book ? 1 : 3)" :key="a.id" class="zone">
         <span>{{ a.name }}</span>
         <span v-if="a.wp" class="ico" :title="t.routeWp">⛩</span>
         <span v-if="a.boss" class="ico boss" :title="t.routeBoss">☠</span>
@@ -65,7 +84,41 @@ onMounted(async () => {
       </p>
     </section>
 
-    <p v-if="!st?.plan" class="quiet small">{{ t.guideNoPlan }}</p>
+    <template v-if="book && sv">
+      <p v-if="sv.dropped.length" class="drop small">{{ t.bookDropped }}: {{ sv.dropped.join(", ") }}</p>
+      <section>
+        <h4>{{ t.bookGems }}</h4>
+        <div v-for="k in sv.skills" :key="k.id" class="skill">
+          <div class="gem main">
+            <img v-if="k.icon" :src="k.icon" alt="" />
+            <span>{{ k.name }}</span>
+            <span v-if="k.isNew" class="tag new">{{ t.guideNew }}</span>
+          </div>
+          <div v-if="k.supports.length" class="sups">
+            <span v-for="g in k.supports" :key="g.id" :class="{ fresh: !k.isNew && k.newSupports.has(g.id) }">{{ g.name }}</span>
+          </div>
+        </div>
+      </section>
+      <section>
+        <h4>{{ t.bookPassives(sv.passives, sv.passivesAdded) }}</h4>
+        <div v-for="n in sv.newNodes.slice(0, 4)" :key="n.id" :class="['node', n.kind === 'ascendancy' ? 'asc' : 'due']">
+          <span>★ {{ n.name }}</span>
+        </div>
+        <div v-if="sv.newNodes.length > 4" class="quiet small">+{{ sv.newNodes.length - 4 }}</div>
+      </section>
+      <section v-if="gearNow.length">
+        <h4>{{ sv.prev ? t.bookGearNew : t.bookGear }}</h4>
+        <div v-for="i in gearNow" :key="i.slot" class="item">
+          <div>
+            <span class="quiet">{{ slotName(i.slot) }}:</span> <span class="base">{{ i.unique || i.base }}</span>
+            <span v-if="i.from && i.from > level" class="lv">{{ t.bookFrom(i.from) }}</span>
+          </div>
+          <div v-for="l in i.lines.slice(0, 2)" :key="l" class="stat">{{ l }}</div>
+        </div>
+      </section>
+      <p v-if="sv.next" class="quiet small next">{{ t.bookNext(sv.next.title) }}</p>
+    </template>
+    <p v-else-if="!st?.plan" class="quiet small">{{ t.bookNone }}</p>
     <template v-else-if="view">
       <section>
         <h4>{{ t.guideReady }}</h4>
@@ -106,7 +159,7 @@ onMounted(async () => {
 <style scoped>
 .panel {
   margin: 6px; padding: 12px 14px; border: 1px solid var(--line-strong); border-top: 3px solid var(--accent);
-  border-radius: var(--r-lg); background: rgba(16, 14, 12, 0.88); max-height: 548px; overflow: hidden;
+  border-radius: var(--r-lg); background: rgba(16, 14, 12, 0.88); max-height: 848px; overflow: hidden;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); font-size: 13px;
 }
 header { display: flex; justify-content: space-between; gap: 8px; }
@@ -137,6 +190,19 @@ h4 { margin: 0 0 4px; font-size: 11px; font-weight: 600; text-transform: upperca
 .node.due { color: var(--accent); }
 .node.asc { color: #c9a2e6; }
 .small { font-size: 12px; }
+.stage { color: var(--accent); }
+.drop { color: var(--bad); margin: 8px 0 0; }
+.skill { padding: 0 0 1px; font-size: 12.5px; }
+.skill .gem { padding: 0; }
+.skill .gem img { width: 18px; height: 18px; }
+.sups { margin-left: 24px; font-size: 11px; line-height: 1.3; color: var(--support); }
+.sups span:not(:last-child)::after { content: " · "; color: var(--quiet); }
+.sups .fresh { color: var(--good); font-weight: 600; }
+.item { padding: 2px 0; font-size: 12px; }
+.item .base { color: var(--text, #e8e2d6); font-weight: 600; }
+.item .lv { margin-left: 6px; }
+.stat { margin-left: 10px; color: var(--quiet); font-size: 11.5px; }
+.next { margin: 8px 0 0; }
 footer { margin-top: 10px; font-size: 11px; text-align: right; }
 .quiet { color: var(--quiet); }
 </style>
