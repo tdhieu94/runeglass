@@ -45,6 +45,8 @@ pub struct Paths {
     pub guide_file: PathBuf,
     pub sheets_dir: PathBuf,
     pub guide_progress_file: PathBuf,
+    /// Build guide nhiều giai đoạn (đọc từ các file .build người dùng chọn).
+    pub guidebook_file: PathBuf,
     /// Lịch sử các lượt map đọc từ Client.txt.
     pub maps_file: PathBuf,
     /// Gói dữ liệu game tải về lúc chạy.
@@ -884,6 +886,7 @@ fn main() {
                 guide_file: path.app_data_dir()?.join("guide.json"),
                 sheets_dir: path.app_data_dir()?.join("cheatsheets"),
                 guide_progress_file: path.app_data_dir()?.join("guide_progress.json"),
+                guidebook_file: path.app_data_dir()?.join("guidebook.json"),
                 maps_file: path.app_data_dir()?.join("maps.json"),
                 datapack_dir: path.app_data_dir()?.join("datapack"),
                 cache_dir: path.app_cache_dir()?,
@@ -908,6 +911,8 @@ fn main() {
                 store::read_json(&paths.guide_file);
             let guide_visited: guide::Visited =
                 store::read_json(&paths.guide_progress_file).unwrap_or_default();
+            let guidebook: guide::SavedBook =
+                store::read_json(&paths.guidebook_file).unwrap_or_default();
             let map_runs: maps::Trackers = store::read_json(&paths.maps_file).unwrap_or_default();
             log::info!("settings: {:?}; lịch sử: {} mục", settings, history.len());
             let datapack_active = datapack::apply(&paths.datapack_dir);
@@ -928,6 +933,7 @@ fn main() {
                 guide: guide::GuideSlot {
                     plan: Mutex::new(guide_plan),
                     visited: Mutex::new(guide_visited),
+                    book: Mutex::new(guidebook),
                     ..Default::default()
                 },
                 maps: Mutex::new(map_runs),
@@ -985,6 +991,9 @@ fn main() {
             sheets::sheets_save_note,
             sheets::sheets_open_folder,
             guide::guide_reset_route,
+            guide::guidebook_import,
+            guide::guidebook_clear,
+            guide::guidebook_pin,
             hub::hub_show,
             dock::dock_expand,
             dock::dock_action,

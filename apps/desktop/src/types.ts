@@ -323,6 +323,54 @@ export interface GuideState {
   /** Khu vực cốt truyện nhân vật hiện tại đã vào. */
   visited: string[];
   visible: boolean;
+  /** Build guide nhiều giai đoạn đang theo (ưu tiên hơn plan). */
+  book: GuideBook | null;
+  /** Giai đoạn đã ghim; null = tự chọn theo act. */
+  pinned: number | null;
+}
+
+export interface GuideBookGem {
+  id: string;
+  name: string;
+  icon: string;
+}
+
+export interface GuideBookSkill extends GuideBookGem {
+  note: string | null;
+  supports: GuideBookGem[];
+}
+
+export interface GuideBookNode {
+  id: string;
+  name: string;
+  kind: "notable" | "keystone" | "ascendancy";
+}
+
+export interface GuideBookItem {
+  slot: string;
+  unique: string | null;
+  base: string;
+  lines: string[];
+  from: number | null;
+}
+
+export interface GuideBookStage {
+  title: string;
+  acts: number[];
+  endgame: boolean;
+  skills: GuideBookSkill[];
+  passive_ids: string[];
+  key_nodes: GuideBookNode[];
+  items: GuideBookItem[];
+}
+
+export interface GuideBook {
+  title: string;
+  author: string;
+  link: string;
+  ascendancy: string;
+  stages: GuideBookStage[];
+  unknown: number;
 }
 
 export interface MapRun {
