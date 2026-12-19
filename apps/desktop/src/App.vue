@@ -79,6 +79,8 @@ const settings = ref<Settings>({
   show_dock: true,
   mod_tiers: true,
   data_update: true,
+  item_fit_auto: true,
+  pob_keep_warm: true,
 });
 const dangerKey = (g: Game): "map_danger_poe1" | "map_danger_poe2" => (g === "poe1" ? "map_danger_poe1" : "map_danger_poe2");
 const dangerText = (g: Game) => settings.value[dangerKey(g)].join("\n");
@@ -878,6 +880,7 @@ onMounted(async () => {
     .then((d) => (dataStatus.value = d))
     .catch(() => {});
   unlisten.push(await listen<GuideState>("guide-state", (e) => (guide.value = e.payload)));
+  unlisten.push(await listen<PobBuild>("pob-build-changed", (e) => (pobBuild.value = e.payload)));
   unlisten.push(
     await listen<MapsView>("maps-update", (e) => {
       if (e.payload.game === msGame.value) ms.value = e.payload;
@@ -1147,6 +1150,8 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
         </div>
         <label class="check"><input v-model="settings.show_dock" type="checkbox" /> {{ t.dockSetting }}</label>
         <label class="check"><input v-model="settings.mod_tiers" type="checkbox" /> {{ t.modTiersSetting }}</label>
+        <label class="check"><input v-model="settings.item_fit_auto" type="checkbox" /> {{ t.fitAutoSetting }}</label>
+        <label class="check"><input v-model="settings.pob_keep_warm" type="checkbox" /> {{ t.fitWarmSetting }}</label>
         <p v-if="leaguesLoading" class="quiet small">{{ t.leaguesLoading }}</p>
         <p v-else-if="leagueError" class="quiet small">
           {{ t.leagueLoadFailed }} ({{ leagueError }})

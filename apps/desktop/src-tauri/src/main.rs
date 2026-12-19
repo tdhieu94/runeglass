@@ -103,6 +103,10 @@ pub struct Settings {
     pub mod_tiers: bool,
     /// Mở app thì tải gói dữ liệu game mới (từ GitHub của Runeglass) nếu có.
     pub data_update: bool,
+    /// Ctrl+D trên đồ PoE2 thì tự xem món đó có hợp build đã import không (PoB trên máy).
+    pub item_fit_auto: bool,
+    /// Giữ PoB chạy khi cửa sổ game đang ở trước, để so đồ nhanh (tốn thêm RAM).
+    pub pob_keep_warm: bool,
 }
 
 impl Default for Settings {
@@ -121,6 +125,8 @@ impl Default for Settings {
             show_dock: true,
             mod_tiers: true,
             data_update: true,
+            item_fit_auto: true,
+            pob_keep_warm: true,
         }
     }
 }
@@ -612,6 +618,20 @@ async fn pob_calc(app: AppHandle) -> Result<runeglass_pobengine::Stats, String> 
     engine::calc_imported(&app).await
 }
 
+/// Món đồ vừa Ctrl+D có hợp build đã import không (PoE2, PoB trên máy).
+#[tauri::command]
+async fn item_fit(app: AppHandle) -> Result<engine::ItemFit, String> {
+    engine::item_fit(&app).await
+}
+
+/// "Đã mặc món này": thay món vừa Ctrl+D vào một ô của build đã lưu.
+#[tauri::command]
+async fn equip_item(app: AppHandle, slot: String) -> Result<runeglass_pob::Build, String> {
+    let build = engine::equip_last_item(&app, slot).await?;
+    let _ = app.emit_to("main", "pob-build-changed", &build);
+    Ok(build)
+}
+
 /// Chấm điểm build đã import (PoE2) và xếp việc nên sửa.
 #[tauri::command]
 async fn build_score(app: AppHandle) -> Result<engine::BuildScore, String> {
@@ -1058,6 +1078,8 @@ fn main() {
             pob_engine_remove,
             pob_calc,
             build_score,
+            item_fit,
+            equip_item,
             slot_weights,
             slot_trade,
             compare_item,

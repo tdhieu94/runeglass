@@ -64,15 +64,16 @@ function runeglass_compare_item(json)
 			local cur = itemsTab.items[slot.selItemId]
 			local output = calcFunc({ repSlotName = name, repItem = item })
 			slots[#slots + 1] = {
-				slot = slot.label or name,
+				slot = name,
+				label = slot.label or name,
 				equipped = cur and cur.name or nil,
-				stats = stats(output),
+				stats = runeglass_extended(output),
 			}
 		end
 	end
 	return dkjson.encode({
 		item = item.name,
-		base = stats(calcBase),
+		base = runeglass_extended(calcBase),
 		slots = slots,
 	})
 end
@@ -382,7 +383,8 @@ local function short(o)
 end
 
 -- Chỉ số mở rộng để chấm điểm: phòng thủ theo loại sát thương, duy trì mana/máu, Spirit, thuộc tính.
-local function extended(o)
+-- (Toàn cục để runeglass_compare_item, định nghĩa phía trên, gọi được.)
+function runeglass_extended(o)
 	local s = stats(o)
 	s.level = build.characterLevel
 	s.max_hit = {
@@ -415,7 +417,7 @@ function runeglass_report(xml)
 	loadedXml = xml
 	local itemsTab = build.itemsTab
 	local calcFunc, base = build.calcsTab:GetMiscCalculator()
-	local report = extended(base)
+	local report = runeglass_extended(base)
 	local weaponSet = build.calcsTab.mainEnv and build.calcsTab.mainEnv.weaponSet or itemsTab.activeItemSet.weaponSet
 	-- Ô vũ khí phụ trống vì đang cầm vũ khí hai tay: không tính là ô trống.
 	local w1slot = itemsTab.slots["Weapon 1"]
@@ -541,4 +543,26 @@ function runeglass_slot_weights(json)
 		end
 	end
 	return dkjson.encode({ slots = out })
+end
+
+-- ===== "Đã mặc món này": thay món vào một ô của build đã lưu =====
+
+-- {xml, item, slot} -> XML build mới (PoB tự ghi), để app lưu lại thay bản cũ.
+function runeglass_equip_item(json)
+	local req = dkjson.decode(json)
+	loadBuildFromXML(req.xml, "runeglass")
+	local itemsTab = build.itemsTab
+	local slot = itemsTab.slots[req.slot]
+	assert(slot, "PoB không có ô " .. tostring(req.slot))
+	local item = new("Item"):Item((req.item:gsub("\r\n", "\n")))
+	assert(item.base, "PoB không nhận ra món đồ này")
+	assert(itemsTab:IsItemValidForSlot(item, req.slot), "món này không mặc được ở ô " .. req.slot)
+	itemsTab:AddItem(item, true)
+	slot:SetSelItemId(item.id)
+	itemsTab:PopulateSlots()
+	build.buildFlag = true
+	local xml = build:SaveDB("runeglass")
+	assert(xml, "PoB không ghi được build")
+	loadedXml = nil
+	return xml
 end
