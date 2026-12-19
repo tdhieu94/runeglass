@@ -172,7 +172,32 @@ end
 
 -- Mục tiêu: trung bình có trọng số của log(DPS) và log(EHP), nên tăng 10% DPS
 -- và tăng 10% EHP được tính ngang nhau khi weight = 0.5.
+-- Khi gợi ý cho build đã import: chỉ số gốc; một thay đổi làm hỏng thứ đang ổn bị loại,
+-- và chỉ giữ thay đổi tăng mục tiêu ít nhất 0,005 (khoảng 0,5% DPS/EHP), khỏi đổi vặt.
+local guard = nil
+local GUARD_KEYS = {
+	"FireResist", "ColdResist", "LightningResist", "Str", "Dex", "Int", "ReqStr", "ReqDex", "ReqInt",
+	"SpiritUnreserved", "ManaRegenRecovery", "ManaLeechRate", "ManaPerSecondCost",
+}
+local function mana_ok(o)
+	return num(o.ManaRegenRecovery) + num(o.ManaLeechRate) >= num(o.ManaPerSecondCost)
+end
+-- Kháng tụt dưới mức cũ (tối đa 75), thiếu thuộc tính, dùng quá Spirit, hết mana.
+local function breaks(o)
+	if not guard then return false end
+	for _, k in ipairs({ "FireResist", "ColdResist", "LightningResist" }) do
+		if num(o[k]) < math.min(num(guard[k]), 75) - 0.5 then return true end
+	end
+	for _, a in ipairs({ "Str", "Dex", "Int" }) do
+		if num(o[a]) < num(o["Req" .. a]) and num(guard[a]) >= num(guard["Req" .. a]) then return true end
+	end
+	if num(o.SpiritUnreserved) < 0 and num(guard.SpiritUnreserved) >= 0 then return true end
+	if mana_ok(guard) and not mana_ok(o) then return true end
+	return false
+end
+
 local function objective(o, w)
+	if breaks(o) then return -math.huge end
 	return w * math.log(out_dps(o) + 1) + (1 - w) * math.log(num(o.TotalEHP) + 1)
 end
 
@@ -227,10 +252,11 @@ local function still_attached(path, removed)
 	return false
 end
 
-local function optimize_tree(w, deadline, log)
+-- `steps` (tuỳ chọn): ghi lại từng lần đổi để hiện cho người dùng; dừng sau `maxSteps` lần.
+local function optimize_tree(w, deadline, log, steps, maxSteps)
 	local spec = build.spec
 	local rounds, evals = 0, 0
-	while os.clock() < deadline do
+	while os.clock() < deadline and not (steps and maxSteps and #steps >= maxSteps) do
 		rounds = rounds + 1
 		local calcFunc, base = build.calcsTab:GetMiscCalculator()
 		local function eval(override)
@@ -269,10 +295,16 @@ local function optimize_tree(w, deadline, log)
 			end
 			if #rlist == #c.path and still_attached(c.path, removed) then
 				local v = eval({ addNodes = set_of(c.path), removeNodes = removed })
-				if v > b + 1e-4 then
+				if v > b + (guard and 0.005 or 1e-4) then
 					for _, l in ipairs(rlist) do spec:DeallocNode(l) end
 					spec:AllocNode(c.node)
 					rebuild()
+					if steps then
+						local add, rem = {}, {}
+						for _, n in ipairs(c.path) do add[#add + 1] = n.dn end
+						for _, n in ipairs(rlist) do rem[#rem + 1] = n.dn end
+						steps[#steps + 1] = { kind = "passive", add = add, remove = rem, after = stats() }
+					end
 					log(string.format("vòng %d: +%s -%d lá (%.4f -> %.4f)", rounds, c.node.dn, #rlist, b, v))
 					done = true
 					break
@@ -289,12 +321,19 @@ local function gem_family(id)
 end
 
 -- Thử thay từng support bằng support khác hợp với kỹ năng chính; giữ nếu tốt hơn.
-local function optimize_supports(w, pool, deadline, log)
-	local group = build.skillsTab.socketGroupList[1]
+local function optimize_supports(w, pool, deadline, log, group, steps)
+	group = group or build.skillsTab.socketGroupList[1]
 	local main = build.calcsTab.mainEnv.player.mainSkill
 	if not group or not main then return 0 end
+	-- Gem kỹ năng (không phải support) đầu tiên của nhóm.
+	local mainGem
+	for _, g in ipairs(group.gemList) do
+		if g.gemData and not (g.gemData.grantedEffect and g.gemData.grantedEffect.support) then
+			mainGem = g.gemData
+			break
+		end
+	end
 	-- Support cho minion chỉ có nghĩa khi kỹ năng chính là minion (PoB vẫn cộng sát thương khi không có minion).
-	local mainGem = group.gemList[1] and group.gemList[1].gemData
 	local minionMain = mainGem and mainGem.tags and mainGem.tags.minion
 	local fits = {}
 	for _, id in ipairs(pool or {}) do
@@ -307,10 +346,12 @@ local function optimize_supports(w, pool, deadline, log)
 		end
 	end
 	local evals = 0
-	for slot = 2, #group.gemList do
+	for slot = 1, #group.gemList do
 		if os.clock() >= deadline then break end
-		local calcFunc, base = build.calcsTab:GetMiscCalculator()
 		local inst = group.gemList[slot]
+		local isSupport = inst.gemData and inst.gemData.grantedEffect and inst.gemData.grantedEffect.support
+		if not isSupport or inst.enabled == false then goto continue end
+		local calcFunc, base = build.calcsTab:GetMiscCalculator()
 		local orig = { gemData = inst.gemData, gemId = inst.gemId, skillId = inst.skillId, nameSpec = inst.nameSpec, level = inst.level }
 		local used = {}
 		for i, g in ipairs(group.gemList) do
@@ -324,7 +365,7 @@ local function optimize_supports(w, pool, deadline, log)
 				inst.level = 1
 				evals = evals + 1
 				local v = objective(calcFunc(nil, false, nil, false), w)
-				if v > bestV + 1e-4 then best, bestV = f, v end
+				if v > bestV + (guard and 0.005 or 1e-4) then best, bestV = f, v end
 			end
 		end
 		for k, v in pairs(orig) do inst[k] = v end
@@ -336,7 +377,11 @@ local function optimize_supports(w, pool, deadline, log)
 			inst.nameSpec = best.gem.name
 			build.skillsTab:ProcessSocketGroup(group)
 			rebuild()
+			if steps then
+				steps[#steps + 1] = { kind = "support", from = orig.gemData and orig.gemData.name or tostring(orig.nameSpec), to = best.gem.name, after = stats() }
+			end
 		end
+		::continue::
 	end
 	return evals
 end
@@ -365,6 +410,37 @@ function runeglass_optimize(json)
 		gems[#gems + 1] = g.gemData and g.gemData.gameId or g.gemId
 	end
 	return dkjson.encode({ nodes = nodes, gems = gems, before = before, after = stats(), rounds = rounds, evals = evals, log = lines })
+end
+
+-- ===== Gợi ý chỉnh build đã import (passive + support) =====
+
+-- {xml, weight, seconds, support_pool[], max_steps} -> {before, after, steps[], xml}
+-- Đổi lần lượt trên bản sao trong bộ nhớ; không ghi gì ra đĩa.
+function runeglass_suggest_build(json)
+	local req = dkjson.decode(json)
+	local w = math.min(1, math.max(0, tonumber(req.weight) or 0.5))
+	local deadline = os.clock() + math.min(120, math.max(1, tonumber(req.seconds) or 20))
+	local maxSteps = math.max(1, tonumber(req.max_steps) or 8)
+	loadBuildFromXML(req.xml, "runeglass")
+	local before = stats()
+	guard = {}
+	for _, k in ipairs(GUARD_KEYS) do guard[k] = num(build.calcsTab.mainOutput[k]) end
+	local steps, lines = {}, {}
+	local function log(s) lines[#lines + 1] = s end
+	local total = deadline - os.clock()
+	local ok, err = pcall(function()
+		optimize_tree(w, os.clock() + total * 0.7, log, steps, maxSteps)
+		local group = build.mainSocketGroup and build.skillsTab.socketGroupList[build.mainSocketGroup]
+		optimize_supports(w, req.support_pool, deadline, log, group, steps)
+	end)
+	guard = nil
+	if not ok then error(err) end
+	return dkjson.encode({
+		before = before,
+		after = stats(),
+		steps = steps,
+		xml = #steps > 0 and build:SaveDB("runeglass") or nil,
+	})
 end
 
 -- ===== Chấm điểm build đã import =====
