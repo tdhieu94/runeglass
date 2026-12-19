@@ -5,17 +5,21 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { setLang, t } from "./i18n";
-import type { ItemCompare, ModLine, ParsedItem, PobStats, PriceCheckEvent, PriceRef, SearchResult, Settings, StatFilter } from "./types";
+import type { FitSlot, ItemFit, ModLine, ParsedItem, PobStats, PriceCheckEvent, PriceRef, SearchResult, Settings, StatFilter } from "./types";
 
 const item = ref<ParsedItem | null>(null);
 const filters = ref<StatFilter[]>([]);
 const pinned = ref(false);
 const result = ref<SearchResult | null>(null);
 const loading = ref(false);
-// So với đồ đang mặc (PoB trên máy, chỉ chạy khi người dùng bấm).
-const compare = ref<ItemCompare | null>(null);
-const comparing = ref(false);
-const compareError = ref<string | null>(null);
+// Hợp build? PoB tính build khi thay món vào từng ô (tự chạy khi Ctrl+D nếu bật trong Cài đặt).
+const fitData = ref<ItemFit | null>(null);
+const fitBusy = ref(false);
+const fitError = ref<string | null>(null);
+const hasBuild = ref(false);
+const settings = ref<Settings | null>(null);
+const equipMsg = ref<string | null>(null);
+let fitId = 0;
 const error = ref<string | null>(null);
 const ninja = ref<PriceRef | null>(null);
 // Ảnh item: từ kết quả trade, nếu chưa có thì tra theo tên (currency, rune…).
@@ -71,9 +75,15 @@ const meta = computed(() => {
 
 onMounted(async () => {
   invoke<Settings>("get_settings")
-    .then((s) => setLang(s.language))
+    .then((s) => {
+      settings.value = s;
+      setLang(s.language);
+    })
     .catch(() => {});
-  await listen<Settings>("settings-changed", (e) => setLang(e.payload.language));
+  await listen<Settings>("settings-changed", (e) => {
+    settings.value = e.payload;
+    setLang(e.payload.language);
+  });
   await listen<PriceCheckEvent>("price-check", (e) => {
     item.value = e.payload.item;
     filters.value = e.payload.filters;
@@ -82,9 +92,12 @@ onMounted(async () => {
     danger.value = e.payload.danger;
     result.value = null;
     error.value = null;
-    compare.value = null;
-    compareError.value = null;
+    fitData.value = null;
+    fitError.value = null;
+    equipMsg.value = null;
+    fitId++;
     ninja.value = null;
+    checkFit(e.payload.item, e.payload.is_map);
     watched.value = false;
     loadNinja(e.payload.item);
     invoke<string[]>("watch_ids")
@@ -118,16 +131,84 @@ async function addWatch() {
   }
 }
 
-// Tìm giá chỉ chạy khi người dùng bấm nút: không có request nền tự động.
-async function runCompare() {
-  comparing.value = true;
-  compareError.value = null;
+// Chỉ đồ mặc được: bỏ qua currency, gem, map, đồ PoE1.
+const fitApplies = (it: ParsedItem, map: boolean) =>
+  it.game === "poe2" && !map && ["normal", "magic", "rare", "unique"].includes(it.rarity) && !/Gem|Waystone|Tablet|Currency|Rune|Soul Core|Talisman|Relic|Quest/i.test(it.item_class);
+async function checkFit(it: ParsedItem, map: boolean) {
+  if (!fitApplies(it, map)) return;
+  hasBuild.value = !!(await invoke("pob_get").catch(() => null));
+  if (hasBuild.value && (settings.value?.item_fit_auto ?? true)) runFit();
+}
+async function runFit() {
+  const id = ++fitId;
+  fitBusy.value = true;
+  fitError.value = null;
   try {
-    compare.value = await invoke<ItemCompare>("compare_item");
+    const r = await invoke<ItemFit>("item_fit");
+    if (id === fitId) fitData.value = r;
   } catch (e) {
-    compareError.value = String(e);
+    if (id === fitId) fitError.value = String(e);
   } finally {
-    comparing.value = false;
+    if (id === fitId) fitBusy.value = false;
+  }
+}
+const slotLabel = (s: string) => t.scSlots[s] ?? s;
+const bestSlot = computed<FitSlot | null>(() => {
+  const f = fitData.value;
+  return f && f.best !== null ? f.slots[f.best] ?? null : null;
+});
+const otherSlots = computed(() => (fitData.value?.slots ?? []).filter((s) => s !== bestSlot.value));
+// Id stat của trade -> số băm (explicit/implicit/fractured… cùng một stat).
+const hashOf = (id: string) => id.replace(/^[a-z]+\./, "");
+interface ModTag {
+  text: string;
+  tag: "need" | "useful" | "extra";
+}
+// Nhãn từng dòng mod theo dòng cần tìm của ô lợi nhất. Dòng không khớp stat trade nào thì không gắn nhãn.
+const modTags = computed<ModTag[]>(() => {
+  const w = bestSlot.value?.weights;
+  if (!w || !item.value) return [];
+  const gains = new Map<string, number>();
+  for (const m of w.mods) if (m.gain > 0) gains.set(hashOf(m.id), Math.max(gains.get(hashOf(m.id)) ?? 0, m.gain));
+  const top = Math.max(0, ...gains.values());
+  const out: ModTag[] = [];
+  for (const m of item.value.mods) {
+    const f = filters.value.find((x) => x.label === m.text && !x.id.startsWith("pseudo."));
+    if (!f) continue;
+    const g = gains.get(hashOf(f.id));
+    out.push({ text: m.text, tag: g === undefined ? "extra" : g >= top * 0.5 ? "need" : "useful" });
+  }
+  return out;
+});
+// Dòng "Cần" của ô mà món này không có (tối đa 3).
+const missing = computed(() => {
+  const w = bestSlot.value?.weights;
+  if (!w) return [];
+  const have = new Set(filters.value.filter((f) => !f.id.startsWith("pseudo.")).map((f) => hashOf(f.id)));
+  const top = Math.max(0, ...w.mods.map((m) => m.gain));
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const m of [...w.mods].sort((a, b) => b.gain - a.gain)) {
+    if (m.gain < top * 0.5 || have.has(hashOf(m.id)) || seen.has(m.text)) continue;
+    seen.add(m.text);
+    out.push(m.text);
+    if (out.length >= 3) break;
+  }
+  return out;
+});
+function warnText(w: FitSlot["fit"]["warnings"][number]): string {
+  if (w.kind === "resist") return t.fitResist(t.scEl[w.element] ?? w.element, Math.round(w.from), Math.round(w.to));
+  if (w.kind === "attribute") return t.fitAttr(t.scAttr[w.attr] ?? w.attr, Math.round(w.have), Math.round(w.need));
+  return t.fitSpirit(Math.round(w.over));
+}
+async function equip(slot: string) {
+  equipMsg.value = null;
+  try {
+    await invoke("equip_item", { slot });
+    equipMsg.value = t.fitEquipped;
+    runFit();
+  } catch (e) {
+    fitError.value = String(e);
   }
 }
 
@@ -161,6 +242,7 @@ function deltas(base: PobStats, next: PobStats): Delta[] {
   return out;
 }
 
+// Tìm giá chỉ chạy khi người dùng bấm nút: không có request nền tự động.
 async function search() {
   if (!item.value) return;
   loading.value = true;
@@ -228,19 +310,43 @@ function onLeave() {
       <div class="quiet small">{{ item.game === "poe2" ? t.tierHintPoe2 : t.tierHintPoe1 }}</div>
     </section>
 
-    <section v-if="item.game === 'poe2' && !isMap" class="compare">
-      <button v-if="!compare" :disabled="comparing" @click="runCompare">{{ comparing ? t.cmpRunning : t.cmpButton }}</button>
-      <p v-if="compareError" class="error small">{{ compareError }}</p>
-      <template v-if="compare">
-        <div class="quiet small">{{ t.cmpTitle }}</div>
-        <p v-if="!compare.slots.length" class="quiet small">{{ t.cmpNoSlot }}</p>
-        <div v-for="s in compare.slots" :key="s.slot" class="cmp-slot">
-          <div class="small"><strong>{{ s.slot }}</strong> <span class="quiet">{{ s.equipped ? t.cmpReplacing(s.equipped) : t.cmpEmpty }}</span></div>
-          <div class="deltas">
-            <span v-for="d in deltas(compare.base, s.stats)" :key="d.label" :class="d.good ? 'up' : 'down'">{{ d.label }} {{ d.text }}</span>
-            <span v-if="!deltas(compare.base, s.stats).length" class="quiet small">{{ t.cmpSame }}</span>
+    <section v-if="fitApplies(item, isMap)" class="fit">
+      <div class="quiet small">{{ t.fit }}</div>
+      <p v-if="!hasBuild" class="quiet small">{{ t.fitNoBuild }}</p>
+      <button v-else-if="!fitData && !fitBusy" @click="runFit">{{ t.fitRun }}</button>
+      <p v-if="fitBusy" class="quiet small">{{ t.fitRunning }}</p>
+      <p v-if="fitError" class="error small">{{ fitError }}</p>
+      <template v-if="fitData">
+        <p v-if="!fitData.slots.length" class="quiet small">{{ t.cmpNoSlot }}</p>
+        <template v-if="bestSlot">
+          <div class="fit-head">
+            <span :class="['verdict', bestSlot.fit.verdict]">{{ t.fitVerdict[bestSlot.fit.verdict] }}</span>
+            <span class="small">{{ t.fitFor(slotLabel(bestSlot.slot)) }} · {{ t.fitPoints(bestSlot.fit.delta) }}</span>
           </div>
+          <div class="small quiet">{{ bestSlot.equipped ? t.cmpReplacing(bestSlot.equipped) : t.cmpEmpty }}</div>
+          <div class="deltas">
+            <span v-for="d in deltas(fitData.base, bestSlot.stats)" :key="d.label" :class="d.good ? 'up' : 'down'">{{ d.label }} {{ d.text }}</span>
+            <span v-if="!deltas(fitData.base, bestSlot.stats).length" class="quiet small">{{ t.cmpSame }}</span>
+          </div>
+          <p v-for="(w, i) in bestSlot.fit.warnings" :key="i" class="small down warn-line">⚠ {{ warnText(w) }}</p>
+          <div v-if="modTags.length" class="fit-mods">
+            <div v-for="m in modTags" :key="m.text" class="fit-mod">
+              <span :class="['chip', m.tag]">{{ m.tag === "need" ? t.fitNeed : m.tag === "useful" ? t.fitUseful : t.fitExtra }}</span>
+              <span class="small">{{ m.text }}</span>
+            </div>
+          </div>
+          <p v-if="missing.length" class="small">{{ t.fitMissing }} <span class="quiet">{{ missing.join(" · ") }}</span></p>
+          <p v-if="maxAffix && hasAffix && (affixCount.prefix < maxAffix || affixCount.suffix < maxAffix)" class="small quiet">
+            {{ t.fitOpen(maxAffix - affixCount.prefix, maxAffix - affixCount.suffix) }}
+          </p>
+          <button @click="equip(bestSlot.slot)">{{ t.fitEquip(slotLabel(bestSlot.slot)) }}</button>
+        </template>
+        <div v-for="s in otherSlots" :key="s.slot" class="cmp-slot small">
+          <span :class="['verdict', 'mini', s.fit.verdict]">{{ t.fitVerdict[s.fit.verdict] }}</span>
+          {{ t.fitFor(slotLabel(s.slot)) }} · {{ t.fitPoints(s.fit.delta) }}
+          <a href="#" @click.prevent="equip(s.slot)">{{ t.fitEquip(slotLabel(s.slot)) }}</a>
         </div>
+        <p v-if="equipMsg" class="small up">{{ equipMsg }}</p>
       </template>
     </section>
 
@@ -302,7 +408,20 @@ section { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px
 .badge.suffix { border-color: #c9a2e6; color: #d8bdf0; }
 .roll { width: 44px; height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
 .roll span { display: block; height: 100%; background: var(--accent); }
-.compare button { width: 100%; }
+.fit button { width: 100%; margin-top: 6px; }
+.fit-head { display: flex; align-items: center; gap: 8px; margin: 4px 0 2px; }
+.verdict { font-weight: 700; padding: 1px 8px; border-radius: 4px; font-size: 13px; }
+.verdict.mini { font-size: 11px; padding: 0 5px; font-weight: 600; }
+.verdict.upgrade { background: rgba(116, 194, 122, 0.2); color: var(--good); }
+.verdict.same { background: rgba(212, 162, 78, 0.18); color: var(--accent); }
+.verdict.worse { background: rgba(229, 128, 106, 0.2); color: var(--bad); }
+.warn-line { margin: 2px 0; }
+.fit-mods { margin: 6px 0 4px; }
+.fit-mod { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 6px; align-items: center; padding: 1px 0; }
+.chip { font-size: 10.5px; text-align: center; border-radius: 4px; padding: 0 4px; }
+.chip.need { background: rgba(116, 194, 122, 0.18); color: var(--good); }
+.chip.useful { background: rgba(212, 162, 78, 0.14); color: var(--accent); }
+.chip.extra { background: rgba(255, 255, 255, 0.06); color: #9a8f80; }
 .cmp-slot { padding: 4px 0; border-top: 1px solid var(--line); }
 .deltas { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; }
 .deltas .up { color: var(--good); }

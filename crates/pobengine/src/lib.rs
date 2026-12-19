@@ -228,6 +228,24 @@ impl Engine {
         self.call("slot_weights", &arg)
     }
 
+    /// So sánh món đồ, trả JSON thô với chỉ số mở rộng (`runeglass_buildscore::Report`) cho
+    /// build hiện tại (`base`) và cho từng ô mặc được (`slots[].stats`).
+    pub fn compare_item_raw(&mut self, xml: &str, item_text: &str) -> Result<String, EngineError> {
+        let arg = serde_json::json!({ "xml": xml, "item": item_text }).to_string();
+        self.call("compare_item", &arg)
+    }
+
+    /// Thay món đồ (text Ctrl+C) vào ô `slot` của build XML; trả XML mới do PoB ghi.
+    pub fn equip_item(
+        &mut self,
+        xml: &str,
+        item_text: &str,
+        slot: &str,
+    ) -> Result<String, EngineError> {
+        let arg = serde_json::json!({ "xml": xml, "item": item_text, "slot": slot }).to_string();
+        self.call("equip_item", &arg)
+    }
+
     /// Tối ưu build tự tạo: JSON PobRequest + {weight, seconds, support_pool}.
     pub fn optimize(&mut self, req_json: &str) -> Result<Optimized, EngineError> {
         let out = self.call("optimize", req_json)?;

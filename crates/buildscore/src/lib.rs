@@ -7,6 +7,7 @@
 use serde::{Deserialize, Serialize};
 use std::sync::OnceLock;
 
+pub mod fit;
 pub mod weights;
 
 /// Kháng nguyên tố tối đa mặc định.
