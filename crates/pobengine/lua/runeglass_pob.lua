@@ -365,3 +365,77 @@ function runeglass_optimize(json)
 	end
 	return dkjson.encode({ nodes = nodes, gems = gems, before = before, after = stats(), rounds = rounds, evals = evals, log = lines })
 end
+
+-- ===== Chấm điểm build đã import =====
+
+-- Các ô trang bị chính được chấm (bỏ jewel, flask, charm).
+local REPORT_SLOTS = {
+	["Weapon 1"] = true, ["Weapon 2"] = true, Helmet = true, ["Body Armour"] = true, Gloves = true,
+	Boots = true, Amulet = true, ["Ring 1"] = true, ["Ring 2"] = true, Belt = true,
+}
+
+local function short(o)
+	local dps = num(o.FullDPS)
+	if dps <= 0 then dps = num(o.CombinedDPS) end
+	if dps <= 0 then dps = num(o.TotalDPS) end
+	return { dps = dps, ehp = num(o.TotalEHP) }
+end
+
+-- Chỉ số mở rộng để chấm điểm: phòng thủ theo loại sát thương, duy trì mana/máu, Spirit, thuộc tính.
+local function extended(o)
+	local s = stats(o)
+	s.level = build.characterLevel
+	s.max_hit = {
+		physical = num(o.PhysicalMaximumHitTaken),
+		fire = num(o.FireMaximumHitTaken),
+		cold = num(o.ColdMaximumHitTaken),
+		lightning = num(o.LightningMaximumHitTaken),
+		chaos = num(o.ChaosMaximumHitTaken),
+	}
+	s.spirit = num(o.Spirit)
+	s.spirit_unreserved = num(o.SpiritUnreserved)
+	s.mana_regen = num(o.ManaRegenRecovery)
+	s.mana_leech = num(o.ManaLeechRate)
+	s.mana_cost_per_sec = num(o.ManaPerSecondCost)
+	s.life_regen = num(o.LifeRegenRecovery)
+	s.life_leech = num(o.LifeLeechRate)
+	s.life_recoup = num(o.LifeRecoup)
+	s.es_recharge = num(o.EnergyShieldRecharge)
+	s.attributes = {
+		str = num(o.Str), dex = num(o.Dex), int = num(o.Int),
+		req_str = num(o.ReqStr), req_dex = num(o.ReqDex), req_int = num(o.ReqInt),
+	}
+	return s
+end
+
+-- XML build -> {stats mở rộng, slots: [{slot, item, rarity, without: {dps, ehp}}]}.
+-- without = chỉ số khi tháo món ở ô đó (ô trống: bằng chỉ số hiện tại).
+function runeglass_report(xml)
+	loadBuildFromXML(xml, "runeglass")
+	loadedXml = xml
+	local itemsTab = build.itemsTab
+	local calcFunc, base = build.calcsTab:GetMiscCalculator()
+	local report = extended(base)
+	local weaponSet = build.calcsTab.mainEnv and build.calcsTab.mainEnv.weaponSet or itemsTab.activeItemSet.weaponSet
+	-- Ô vũ khí phụ trống vì đang cầm vũ khí hai tay: không tính là ô trống.
+	local w1slot = itemsTab.slots["Weapon 1"]
+	local w1 = w1slot and itemsTab.items[w1slot.selItemId]
+	local twoHanded = w1 and w1.base and w1.base.type and not (data.weaponTypeInfo[w1.base.type] or {}).oneHand
+	local slots = {}
+	for _, slot in ipairs(itemsTab.orderedSlots) do
+		local name = slot.slotName
+		if REPORT_SLOTS[name] and not slot.inactive and (not slot.weaponSet or slot.weaponSet == weaponSet) then
+			local cur = itemsTab.items[slot.selItemId]
+			if not (name == "Weapon 2" and not cur and twoHanded) then
+				slots[#slots + 1] = {
+					slot = name,
+					item = cur and cur.name or nil,
+					rarity = cur and cur.rarity or nil,
+					without = cur and short(calcFunc({ repSlotName = name, repItem = nil })) or short(base),
+				}
+			end
+		end
+	end
+	report.slots = slots
+	return dkjson.encode(report)
+end

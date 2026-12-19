@@ -612,6 +612,12 @@ async fn pob_calc(app: AppHandle) -> Result<runeglass_pobengine::Stats, String> 
     engine::calc_imported(&app).await
 }
 
+/// Chấm điểm build đã import (PoE2) và xếp việc nên sửa.
+#[tauri::command]
+async fn build_score(app: AppHandle) -> Result<engine::BuildScore, String> {
+    engine::score_imported(&app).await
+}
+
 /// DPS/EHP/kháng của build tự tạo (trang bị trắng làm nền).
 #[tauri::command]
 async fn buildgen_calc(
@@ -1028,6 +1034,7 @@ fn main() {
             pob_engine_install,
             pob_engine_remove,
             pob_calc,
+            build_score,
             compare_item,
             buildgen_calc,
             buildgen_optimize,

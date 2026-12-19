@@ -215,6 +215,11 @@ impl Engine {
         serde_json::from_str(&out).map_err(|e| EngineError::Io(format!("kết quả PoB lạ: {e}")))
     }
 
+    /// Số liệu để chấm điểm build XML (JSON, xem `runeglass_buildscore::Report`).
+    pub fn report(&mut self, xml: &str) -> Result<String, EngineError> {
+        self.call("report", xml)
+    }
+
     /// Tối ưu build tự tạo: JSON PobRequest + {weight, seconds, support_pool}.
     pub fn optimize(&mut self, req_json: &str) -> Result<Optimized, EngineError> {
         let out = self.call("optimize", req_json)?;

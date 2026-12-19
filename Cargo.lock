@@ -2928,6 +2928,7 @@ dependencies = [
  "log",
  "reqwest",
  "runeglass-buildgen",
+ "runeglass-buildscore",
  "runeglass-gamewin",
  "runeglass-parser",
  "runeglass-pob",
@@ -2955,6 +2956,14 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "runeglass-buildscore"
+version = "1.3.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -2995,6 +3004,7 @@ dependencies = [
  "libloading 0.8.9",
  "reqwest",
  "roxmltree",
+ "runeglass-buildscore",
  "serde",
  "serde_json",
  "sha1_smol",

@@ -7,7 +7,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { setLang, t } from "./i18n";
 import { isEndgameArea, pickStage, slotName, stageView } from "./guideBook";
 import { routeView } from "./actRoute";
-import type { EngineStatus, Game, GenBuild, GenClass, GenSkill, HistoryEntry, League, PerfStats, PlannerResult, OptimizeResult, PobBuild, PobStats, Suggestion, RateBoard, Settings, UpdateInfo, WatchView, Whisper, GuideState, MapsView, MapRun, DataStatus, FilterAutoBuilt } from "./types";
+import type { BuildScore, ScoreSuggestion, EngineStatus, Game, GenBuild, GenClass, GenSkill, HistoryEntry, League, PerfStats, PlannerResult, OptimizeResult, PobBuild, PobStats, Suggestion, RateBoard, Settings, UpdateInfo, WatchView, Whisper, GuideState, MapsView, MapRun, DataStatus, FilterAutoBuilt } from "./types";
 
 const game = ref<Game | null>(null);
 const history = ref<HistoryEntry[]>([]);
@@ -452,6 +452,56 @@ async function calcPob() {
     pobStatsBusy.value = false;
   }
 }
+// Chấm điểm build đã import: PoB tính, crate buildscore chấm 6 mục và xếp việc nên sửa.
+const score = ref<BuildScore | null>(null);
+const scoreBusy = ref(false);
+const scoreError = ref<string | null>(null);
+async function runScore() {
+  scoreBusy.value = true;
+  scoreError.value = null;
+  try {
+    score.value = await invoke<BuildScore>("build_score");
+  } catch (e) {
+    scoreError.value = String(e);
+  } finally {
+    scoreBusy.value = false;
+  }
+}
+const pobSlotName = (s: string) => t.scSlots[s] ?? s;
+function todoText(x: ScoreSuggestion): string {
+  switch (x.kind) {
+    case "resist":
+      return t.scResist(t.scEl[x.element], Math.round(x.value), Math.round(x.missing));
+    case "chaos":
+      return t.scChaos(Math.round(x.value), Math.round(x.target));
+    case "ehp":
+      return t.scEhp(fmtN(x.value), fmtN(x.target));
+    case "dps":
+      return t.scDps(fmtN(x.value), fmtN(x.target));
+    case "weak_hit":
+      return t.scWeakHit(t.scEl[x.damage] ?? x.damage, fmtN(x.value), fmtN(x.average));
+    case "mana":
+      return t.scMana(x.cost.toFixed(0), x.supply.toFixed(0));
+    case "spirit":
+      return t.scSpirit(Math.round(x.over));
+    case "attribute":
+      return t.scAttrLine(t.scAttr[x.attr], Math.round(x.have), Math.round(x.need));
+    case "recovery":
+      return t.scRecovery;
+    case "empty_slot":
+      return t.scEmpty(pobSlotName(x.slot));
+    case "weak_slot":
+      return t.scWeakSlot(pobSlotName(x.slot), x.item, x.loss_pct);
+  }
+}
+const scoreTodos = computed(() => (score.value?.score.suggestions ?? []).slice(0, 5));
+// Nhân vật trong Client.txt đã lên level cao hơn build import từ 5 trở lên: nhắc dán lại mã PoB.
+const scoreStale = computed(() => {
+  const built = score.value?.report.level ?? pobBuild.value?.level;
+  const now = guide.value?.character?.level;
+  return built && now && now >= built + 5 ? { built, now } : null;
+});
+const scoreClass = (v: number) => (v >= 80 ? "up" : v >= 50 ? "mid" : "down");
 async function calcGen() {
   genStatsBusy.value = true;
   genStatsError.value = null;
@@ -466,6 +516,8 @@ async function calcGen() {
 watch(pobBuild, () => {
   pobStats.value = null;
   pobStatsError.value = null;
+  score.value = null;
+  scoreError.value = null;
 });
 // Tối ưu bằng PoB: thay cây passive + support, giữ class/ascendancy/kỹ năng chính.
 type Goal = "balanced" | "offence" | "defence";
@@ -1369,6 +1421,42 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
             </li>
           </ul>
         </section>
+        <section v-show="tab === 'build'" class="card wide score">
+          <h3>{{ t.sc }}</h3>
+          <p v-if="pobBuild.game !== 'poe2'" class="quiet">{{ t.scPoe2 }}</p>
+          <template v-else>
+            <p class="quiet small">{{ t.scHint }}</p>
+            <div class="tabs">
+              <button class="primary" :disabled="!engReady || scoreBusy" @click="runScore">{{ scoreBusy ? t.scRunning : t.scRun }}</button>
+            </div>
+            <p v-if="!engReady" class="quiet small">{{ t.engNeed }}</p>
+            <p v-if="scoreError" class="error small">{{ scoreError }}</p>
+            <p v-if="scoreStale" class="small warn">{{ t.scStale(scoreStale.built, scoreStale.now) }}</p>
+            <template v-if="score">
+              <div class="score-head">
+                <span :class="['score-total', scoreClass(score.score.total)]">{{ Math.round(score.score.total) }}</span>
+                <span>
+                  <strong>{{ t.scTotal }}</strong>
+                  <span v-if="score.previous" class="quiet small"> · {{ t.scPrev(Math.round(score.previous.total), score.score.total - score.previous.total) }}</span>
+                </span>
+              </div>
+              <div v-for="c in score.score.categories" :key="c.key" class="score-row">
+                <span class="small">{{ t.scCats[c.key] }}</span>
+                <span class="score-bar"><span :class="scoreClass(c.score)" :style="{ width: `${c.score}%` }" /></span>
+                <span class="small mono">{{ Math.round(c.score) }}</span>
+              </div>
+              <h4>{{ t.scTodo }}</h4>
+              <p v-if="!scoreTodos.length" class="quiet small">{{ t.scNone }}</p>
+              <ol v-else class="score-todo">
+                <li v-for="(x, i) in scoreTodos" :key="i">
+                  <span>{{ todoText(x) }}</span>
+                  <span v-if="x.gain > 0" class="small up">{{ t.scGain(x.gain) }}</span>
+                </li>
+              </ol>
+              <p class="quiet small">{{ t.scBench(score.score.bench.level, fmtN(score.score.bench.dps), fmtN(score.score.bench.ehp), score.score.bench.version) }}</p>
+            </template>
+          </template>
+        </section>
         <section v-show="tab === 'build'" class="card wide">
           <h3>{{ t.bp }}</h3>
           <p v-if="pobBuild.game !== 'poe2'" class="quiet">{{ t.bpPoe1 }}</p>
@@ -1642,6 +1730,21 @@ footer { font-size: 12px; text-align: center; color: var(--quiet); padding: 8px 
 .watch-row { display: grid; grid-template-columns: 1fr auto 28px; gap: 12px; align-items: center; }
 .up { color: var(--good); margin-left: 6px; }
 .down { color: var(--bad); margin-left: 6px; }
+.mid { color: var(--accent); }
+.warn { color: var(--accent); }
+.score-head { display: flex; align-items: center; gap: 12px; margin: 10px 0; }
+.score-total { font-size: 34px; font-weight: 700; line-height: 1; margin-left: 0; }
+.score-row { display: grid; grid-template-columns: 280px minmax(0, 1fr) 32px; max-width: 760px; align-items: center; gap: 10px; padding: 3px 0; }
+.score-row .mono { text-align: right; }
+.score-bar { display: block; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.score-bar > span { display: block; height: 100%; margin: 0; }
+.score-bar > .up { background: var(--good); }
+.score-bar > .mid { background: var(--accent); }
+.score-bar > .down { background: var(--bad); }
+.score h4 { margin: 14px 0 6px; }
+.score-todo { margin: 0 0 8px; padding-left: 20px; }
+.score-todo li { padding: 3px 0; }
+.score-todo li .up { white-space: nowrap; }
 .x { border: none; background: transparent; padding: 0 4px; color: var(--quiet); }
 .x:hover:not(:disabled) { color: var(--bad); background: transparent; }
 .check { display: flex; gap: 8px; align-items: center; }

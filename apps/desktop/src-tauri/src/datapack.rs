@@ -22,6 +22,10 @@ const FILES: &[(&str, &str)] = &[
     ("poe2_gems.json", "crates/buildgen/data/poe2_gems.json"),
     ("poe2_tree.json", "crates/pob/data/poe2_tree.json"),
     ("poe2_acts.json", "apps/desktop/src/data/poe2_acts.json"),
+    (
+        "buildscore_bench.json",
+        "crates/buildscore/data/benchmarks.json",
+    ),
 ];
 
 const ETAGS: &str = "etags.json";
@@ -167,6 +171,7 @@ pub fn apply(dir: &Path) -> Vec<String> {
             "poe2_graph.json" => runeglass_buildgen::data::set_graph_override(json),
             "poe2_gems.json" => runeglass_buildgen::data::set_gems_override(json),
             "poe2_tree.json" => runeglass_pob::planner::set_tree_override(json),
+            "buildscore_bench.json" => runeglass_buildscore::set_benchmarks_override(json),
             // Lộ trình act do giao diện đọc qua lệnh datapack_acts.
             _ => {}
         }

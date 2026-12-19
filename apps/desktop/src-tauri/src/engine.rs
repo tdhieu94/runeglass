@@ -175,6 +175,74 @@ pub async fn calc_imported(app: &AppHandle) -> Result<Stats, String> {
     with_engine(app, move |e| e.calc_xml(&xml)).await
 }
 
+/// Một lần chấm điểm, lưu để so với lần sau.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ScorePoint {
+    pub at: u64,
+    pub total: f64,
+    pub level: u32,
+    pub dps: f64,
+    pub ehp: f64,
+    #[serde(default)]
+    pub skill: Option<String>,
+    #[serde(default)]
+    pub ascendancy: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct BuildScore {
+    pub score: runeglass_buildscore::Score,
+    pub report: runeglass_buildscore::Report,
+    /// Lần chấm trước của cùng build (cùng ascendancy và kỹ năng chính).
+    pub previous: Option<ScorePoint>,
+    pub at: u64,
+}
+
+const SCORE_HISTORY_MAX: usize = 30;
+
+/// Chấm điểm build đã import bằng PoB trên máy; lưu lại để lần sau thấy tiến hay lùi.
+pub async fn score_imported(app: &AppHandle) -> Result<BuildScore, String> {
+    let state = app.state::<AppState>();
+    let xml = std::fs::read_to_string(&state.paths.build_xml_file)
+        .map_err(|_| "chưa import build PoB (hoặc cần import lại)".to_string())?;
+    let json = with_engine(app, move |e| e.report(&xml)).await?;
+    let report: runeglass_buildscore::Report =
+        serde_json::from_str(&json).map_err(|e| format!("kết quả PoB lạ: {e}"))?;
+    let score = runeglass_buildscore::score(&report);
+    let at = crate::store::now_secs();
+    let file = state
+        .paths
+        .build_xml_file
+        .with_file_name("score_history.json");
+    let mut hist: Vec<ScorePoint> = crate::store::read_json(&file).unwrap_or_default();
+    let previous = hist
+        .iter()
+        .rev()
+        .find(|p| p.skill == report.skill && p.ascendancy == report.ascendancy)
+        .cloned();
+    hist.push(ScorePoint {
+        at,
+        total: score.total,
+        level: report.level,
+        dps: report.dps,
+        ehp: report.ehp,
+        skill: report.skill.clone(),
+        ascendancy: report.ascendancy.clone(),
+    });
+    let excess = hist.len().saturating_sub(SCORE_HISTORY_MAX);
+    hist.drain(..excess);
+    if let Err(e) = crate::store::write_json(&file, &hist) {
+        log::warn!("không lưu được lịch sử điểm build: {e}");
+    }
+    log::info!("chấm điểm build: {} (level {})", score.total, report.level);
+    Ok(BuildScore {
+        score,
+        report,
+        previous,
+        at,
+    })
+}
+
 /// So sánh món đồ kiểm giá gần nhất với đồ đang mặc trong build đã import.
 pub async fn compare_last_item(
     app: &AppHandle,

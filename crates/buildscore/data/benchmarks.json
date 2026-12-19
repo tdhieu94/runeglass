@@ -1,0 +1,17 @@
+{
+  "version": "tam-2026-12-19",
+  "note": "Mốc tạm, ước lượng tay theo level; chưa có số chuẩn công khai. Sửa file này trên nhánh main, app tự tải bản mới.",
+  "points": [
+    { "level": 1, "dps": 30, "ehp": 150, "chaos": 0 },
+    { "level": 10, "dps": 150, "ehp": 600, "chaos": 0 },
+    { "level": 20, "dps": 600, "ehp": 1200, "chaos": 0 },
+    { "level": 30, "dps": 2000, "ehp": 2000, "chaos": 0 },
+    { "level": 40, "dps": 5000, "ehp": 3000, "chaos": 0 },
+    { "level": 50, "dps": 12000, "ehp": 4500, "chaos": 0 },
+    { "level": 60, "dps": 30000, "ehp": 6500, "chaos": 0 },
+    { "level": 70, "dps": 80000, "ehp": 9000, "chaos": 0 },
+    { "level": 80, "dps": 200000, "ehp": 14000, "chaos": 15 },
+    { "level": 90, "dps": 600000, "ehp": 22000, "chaos": 25 },
+    { "level": 100, "dps": 1500000, "ehp": 30000, "chaos": 30 }
+  ]
+}
