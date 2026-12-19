@@ -243,6 +243,70 @@ pub async fn score_imported(app: &AppHandle) -> Result<BuildScore, String> {
     })
 }
 
+/// Hệ số DPS/EHP khi đo giá trị dòng mod: "balanced" như PoB mặc định, hoặc nghiêng một phía.
+fn weight_goal(goal: &str) -> (f64, f64) {
+    match goal {
+        "offence" => (1.0, 0.2),
+        "defence" => (0.3, 1.0),
+        _ => (1.0, 0.5),
+    }
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct WeightsCache {
+    key: String,
+    weights: runeglass_buildscore::weights::Weights,
+}
+
+fn weights_key(xml: &str, goal: &str) -> String {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    xml.hash(&mut h);
+    format!("{goal}-{:016x}-{}", h.finish(), env!("CARGO_PKG_VERSION"))
+}
+
+/// Trọng số dòng mod cho từng ô của build đã import. Lưu theo build + mục tiêu, nên lần sau có ngay;
+/// `refresh` = tính lại (ví dụ sau khi PoB cập nhật).
+pub async fn slot_weights(
+    app: &AppHandle,
+    goal: String,
+    refresh: bool,
+) -> Result<runeglass_buildscore::weights::Weights, String> {
+    let state = app.state::<AppState>();
+    let xml = std::fs::read_to_string(&state.paths.build_xml_file)
+        .map_err(|_| "chưa import build PoB (tab Build)".to_string())?;
+    let file = state
+        .paths
+        .build_xml_file
+        .with_file_name("slot_weights.json");
+    let key = weights_key(&xml, &goal);
+    if !refresh {
+        if let Some(c) = crate::store::read_json::<WeightsCache>(&file).filter(|c| c.key == key) {
+            return Ok(c.weights);
+        }
+    }
+    let (dps, ehp) = weight_goal(&goal);
+    let t = Instant::now();
+    let json = with_engine(app, move |e| e.slot_weights(&xml, dps, ehp)).await?;
+    let weights: runeglass_buildscore::weights::Weights =
+        serde_json::from_str(&json).map_err(|e| format!("kết quả PoB lạ: {e}"))?;
+    log::info!(
+        "tính dòng cần tìm cho {} ô trong {:?}",
+        weights.slots.len(),
+        t.elapsed()
+    );
+    if let Err(e) = crate::store::write_json(
+        &file,
+        &WeightsCache {
+            key,
+            weights: weights.clone(),
+        },
+    ) {
+        log::warn!("không lưu được dòng cần tìm: {e}");
+    }
+    Ok(weights)
+}
+
 /// So sánh món đồ kiểm giá gần nhất với đồ đang mặc trong build đã import.
 pub async fn compare_last_item(
     app: &AppHandle,

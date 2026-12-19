@@ -93,6 +93,9 @@ pub fn run(dir: &Path) -> i32 {
                 "compare_item" => lua
                     .call(c"runeglass_compare_item", &req.arg)
                     .map_err(|e| e.to_string()),
+                "slot_weights" => lua
+                    .call(c"runeglass_slot_weights", &req.arg)
+                    .map_err(|e| e.to_string()),
                 "report" => lua
                     .call(c"runeglass_report", &req.arg)
                     .map_err(|e| e.to_string()),

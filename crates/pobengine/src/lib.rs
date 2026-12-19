@@ -220,6 +220,14 @@ impl Engine {
         self.call("report", xml)
     }
 
+    /// Trọng số dòng mod cho từng ô đồ (JSON, xem `runeglass_buildscore::weights::Weights`).
+    /// `dps`, `ehp`: hệ số của Full DPS và EHP trong phép đo (PoB mặc định 1 và 0,5).
+    pub fn slot_weights(&mut self, xml: &str, dps: f64, ehp: f64) -> Result<String, EngineError> {
+        let arg =
+            serde_json::json!({ "xml": xml, "dps": dps, "ehp": ehp, "limit": 16 }).to_string();
+        self.call("slot_weights", &arg)
+    }
+
     /// Tối ưu build tự tạo: JSON PobRequest + {weight, seconds, support_pool}.
     pub fn optimize(&mut self, req_json: &str) -> Result<Optimized, EngineError> {
         let out = self.call("optimize", req_json)?;

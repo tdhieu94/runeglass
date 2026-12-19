@@ -188,6 +188,32 @@ pub async fn search(
     })
 }
 
+/// Gửi truy vấn tìm đồ có sẵn (ví dụ Weighted Sum theo build) tới trade API chính thức, trả về
+/// link trang trade để mở trong trình duyệt. Một lần gọi khi người dùng bấm nút, theo rate limit.
+pub async fn search_query(
+    state: &AppState,
+    game: Game,
+    body: &serde_json::Value,
+) -> Result<String, TradeError> {
+    let league = state.settings.lock().unwrap().league(game).to_string();
+    wait_for(state, SEARCH_POLICY).await;
+    let resp = state
+        .http
+        .post(search_url(game, &league))
+        .json(body)
+        .send()
+        .await?;
+    update_limits(state, &resp);
+    if !resp.status().is_success() {
+        let status = resp.status();
+        let text = resp.text().await.unwrap_or_default();
+        log::warn!("trade API từ chối truy vấn: {status} {text}");
+        return Err(TradeError(format!("trade API trả về {status}")));
+    }
+    let found: SearchResponse = resp.json().await?;
+    Ok(trade_site_url(game, &league, &found.id))
+}
+
 const DATA_POLICY: &str = "trade-data-request-limit";
 /// Dữ liệu tĩnh (stat, league) chỉ đổi khi có patch; cache 24 giờ.
 const STATIC_TTL: std::time::Duration = std::time::Duration::from_secs(24 * 3600);

@@ -618,6 +618,29 @@ async fn build_score(app: AppHandle) -> Result<engine::BuildScore, String> {
     engine::score_imported(&app).await
 }
 
+/// Dòng mod cần tìm cho từng ô đồ của build đã import (PoB tính, lưu theo build).
+#[tauri::command]
+async fn slot_weights(
+    app: AppHandle,
+    goal: String,
+    refresh: bool,
+) -> Result<runeglass_buildscore::weights::Weights, String> {
+    engine::slot_weights(&app, goal, refresh).await
+}
+
+/// Tìm trên trade đồ cho một ô theo trọng số của build; trả về link trang trade.
+#[tauri::command]
+async fn slot_trade(
+    app: AppHandle,
+    slot: runeglass_buildscore::weights::SlotWeights,
+    max_level: Option<u32>,
+) -> Result<String, String> {
+    let body = runeglass_buildscore::weights::trade_query(&slot, max_level);
+    trade_http::search_query(&app.state::<AppState>(), Game::Poe2, &body)
+        .await
+        .map_err(|e| e.to_string())
+}
+
 /// DPS/EHP/kháng của build tự tạo (trang bị trắng làm nền).
 #[tauri::command]
 async fn buildgen_calc(
@@ -1035,6 +1058,8 @@ fn main() {
             pob_engine_remove,
             pob_calc,
             build_score,
+            slot_weights,
+            slot_trade,
             compare_item,
             buildgen_calc,
             buildgen_optimize,

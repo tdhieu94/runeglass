@@ -2,12 +2,13 @@
 import { iconFor, loadIcons } from "./icons";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { setLang, t } from "./i18n";
 import { isEndgameArea, pickStage, slotName, stageView } from "./guideBook";
 import { routeView } from "./actRoute";
-import type { BuildScore, ScoreSuggestion, EngineStatus, Game, GenBuild, GenClass, GenSkill, HistoryEntry, League, PerfStats, PlannerResult, OptimizeResult, PobBuild, PobStats, Suggestion, RateBoard, Settings, UpdateInfo, WatchView, Whisper, GuideState, MapsView, MapRun, DataStatus, FilterAutoBuilt } from "./types";
+import type { BuildScore, ScoreSuggestion, SlotWeights, EngineStatus, Game, GenBuild, GenClass, GenSkill, HistoryEntry, League, PerfStats, PlannerResult, OptimizeResult, PobBuild, PobStats, Suggestion, RateBoard, Settings, UpdateInfo, WatchView, Whisper, GuideState, MapsView, MapRun, DataStatus, FilterAutoBuilt } from "./types";
 
 const game = ref<Game | null>(null);
 const history = ref<HistoryEntry[]>([]);
@@ -502,6 +503,66 @@ const scoreStale = computed(() => {
   return built && now && now >= built + 5 ? { built, now } : null;
 });
 const scoreClass = (v: number) => (v >= 80 ? "up" : v >= 50 ? "mid" : "down");
+// Dòng mod cần tìm cho từng ô: PoB đo giá trị từng dòng; lưu theo build nên lần sau có ngay.
+const swGoal = ref("balanced");
+const swSlots = ref<SlotWeights[] | null>(null);
+const swBusy = ref(false);
+const swError = ref<string | null>(null);
+const swTrading = ref<string | null>(null);
+const swCopied = ref<string | null>(null);
+async function runWeights(refresh: boolean) {
+  swBusy.value = true;
+  swError.value = null;
+  try {
+    swSlots.value = (await invoke<{ slots: SlotWeights[] }>("slot_weights", { goal: swGoal.value, refresh })).slots;
+  } catch (e) {
+    swError.value = String(e);
+  } finally {
+    swBusy.value = false;
+  }
+}
+interface SwLine {
+  text: string;
+  gain: number;
+  need: boolean;
+}
+// Gộp dòng cùng chữ (explicit/implicit), nhãn Cần = ít nhất một nửa giá trị dòng tốt nhất (như crate buildscore).
+function swLines(s: SlotWeights): SwLine[] {
+  const out: SwLine[] = [];
+  for (const m of s.mods) {
+    if (m.gain <= 0) continue;
+    const old = out.find((l) => l.text === m.text);
+    if (old) old.gain = Math.max(old.gain, m.gain);
+    else out.push({ text: m.text, gain: m.gain, need: false });
+  }
+  out.sort((a, b) => b.gain - a.gain);
+  const top = out[0]?.gain ?? 0;
+  for (const l of out) l.need = l.gain >= top * 0.5;
+  return out.slice(0, 8);
+}
+// Level tối đa khi tìm trade: level nhân vật (Client.txt) hoặc level trong build.
+const swMaxLevel = computed(() => Math.max(guide.value?.character?.level ?? 0, pobBuild.value?.level ?? 0) || null);
+async function tradeSlot(s: SlotWeights) {
+  swTrading.value = s.slot;
+  swError.value = null;
+  try {
+    const url = await invoke<string>("slot_trade", { slot: s, maxLevel: swMaxLevel.value });
+    await openUrl(url);
+  } catch (e) {
+    swError.value = String(e);
+  } finally {
+    swTrading.value = null;
+  }
+}
+async function copySlot(s: SlotWeights) {
+  const lines = swLines(s).map((l) => `${l.need ? t.swNeed : t.swUseful}: ${l.text}`);
+  await navigator.clipboard.writeText(`${pobSlotName(s.slot)}\n${lines.join("\n")}`);
+  swCopied.value = s.slot;
+  window.setTimeout(() => (swCopied.value = null), 1500);
+}
+// Thứ tự ưu tiên chỉ số tác giả guide ghi cho ô này (giai đoạn đang theo), để đối chiếu.
+const BOOK_SLOT: Record<string, string> = { "Weapon 1": "Weapon1", "Weapon 2": "Offhand1", Helmet: "Helm1", "Body Armour": "BodyArmour1", Gloves: "Gloves1", Boots: "Boots1", Belt: "Belt1", Amulet: "Amulet1", "Ring 1": "Ring1", "Ring 2": "Ring2" };
+const guideLines = (slot: string) => bookView.value?.items.find((i) => i.slot === BOOK_SLOT[slot])?.lines ?? [];
 async function calcGen() {
   genStatsBusy.value = true;
   genStatsError.value = null;
@@ -518,6 +579,8 @@ watch(pobBuild, () => {
   pobStatsError.value = null;
   score.value = null;
   scoreError.value = null;
+  swSlots.value = null;
+  swError.value = null;
 });
 // Tối ưu bằng PoB: thay cây passive + support, giữ class/ascendancy/kỹ năng chính.
 type Goal = "balanced" | "offence" | "defence";
@@ -1457,6 +1520,43 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
             </template>
           </template>
         </section>
+        <section v-show="tab === 'build'" v-if="pobBuild.game === 'poe2'" class="card wide weights">
+          <h3>{{ t.sw }}</h3>
+          <p class="quiet small">{{ t.swHint }}</p>
+          <div class="tabs">
+            <label>{{ t.swGoal }}
+              <select v-model="swGoal" @change="swSlots && runWeights(false)">
+                <option v-for="g in ['balanced', 'offence', 'defence']" :key="g" :value="g">{{ t.swGoals[g] }}</option>
+              </select>
+            </label>
+            <button class="primary" :disabled="!engReady || swBusy" @click="runWeights(false)">{{ swBusy ? t.swRunning : t.swRun }}</button>
+            <button v-if="swSlots" :disabled="!engReady || swBusy" @click="runWeights(true)">{{ t.swRefresh }}</button>
+          </div>
+          <p v-if="!engReady" class="quiet small">{{ t.engNeed }}</p>
+          <p v-if="swError" class="error small">{{ swError }}</p>
+          <div v-if="swSlots" class="sw-grid">
+            <div v-for="s in swSlots" :key="s.slot" class="sw-slot">
+              <div class="sw-head">
+                <strong>{{ pobSlotName(s.slot) }}</strong>
+                <span class="quiet small">{{ s.item ?? `${t.swEmpty} · ${s.base}` }}</span>
+              </div>
+              <p v-if="!swLines(s).length" class="quiet small">{{ t.swNone }}</p>
+              <ul v-else class="sw-lines">
+                <li v-for="l in swLines(s)" :key="l.text">
+                  <span :class="['chip', l.need ? 'need' : 'useful']">{{ l.need ? t.swNeed : t.swUseful }}</span>
+                  <span class="small">{{ l.text }}</span>
+                  <span class="sw-bar"><span :style="{ width: `${(100 * l.gain) / swLines(s)[0].gain}%` }" /></span>
+                </li>
+              </ul>
+              <p v-if="guideLines(s.slot).length" class="quiet small">{{ t.swGuide }} {{ guideLines(s.slot).join(" · ") }}</p>
+              <div class="tabs">
+                <button :disabled="!swLines(s).length || swTrading === s.slot" @click="tradeSlot(s)">{{ swTrading === s.slot ? t.swTrading : t.swTrade }}</button>
+                <button :disabled="!swLines(s).length" @click="copySlot(s)">{{ swCopied === s.slot ? t.swCopied : t.swCopy }}</button>
+              </div>
+            </div>
+          </div>
+          <p v-if="swSlots && swMaxLevel" class="quiet small">{{ t.swLevel(swMaxLevel) }}</p>
+        </section>
         <section v-show="tab === 'build'" class="card wide">
           <h3>{{ t.bp }}</h3>
           <p v-if="pobBuild.game !== 'poe2'" class="quiet">{{ t.bpPoe1 }}</p>
@@ -1745,6 +1845,16 @@ footer { font-size: 12px; text-align: center; color: var(--quiet); padding: 8px 
 .score-todo { margin: 0 0 8px; padding-left: 20px; }
 .score-todo li { padding: 3px 0; }
 .score-todo li .up { white-space: nowrap; }
+.sw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; margin-top: 10px; }
+.sw-slot { border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 10px 12px; }
+.sw-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; margin-bottom: 6px; }
+.sw-lines { list-style: none; margin: 0 0 6px; padding: 0; }
+.sw-lines li { display: grid; grid-template-columns: 56px minmax(0, 1fr) 60px; align-items: center; gap: 8px; padding: 2px 0; }
+.sw-bar { display: block; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.sw-bar > span { display: block; height: 100%; background: var(--accent); }
+.chip { font-size: 11px; text-align: center; border-radius: 4px; padding: 1px 4px; }
+.chip.need { background: rgba(116, 194, 122, 0.18); color: var(--good); }
+.chip.useful { background: rgba(255, 255, 255, 0.06); color: var(--muted, #b9ad9c); }
 .x { border: none; background: transparent; padding: 0 4px; color: var(--quiet); }
 .x:hover:not(:disabled) { color: var(--bad); background: transparent; }
 .check { display: flex; gap: 8px; align-items: center; }

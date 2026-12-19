@@ -7,6 +7,8 @@
 use serde::{Deserialize, Serialize};
 use std::sync::OnceLock;
 
+pub mod weights;
+
 /// Kháng nguyên tố tối đa mặc định.
 pub const RES_CAP: f64 = 75.0;
 
