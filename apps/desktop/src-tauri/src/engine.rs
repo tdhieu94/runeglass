@@ -159,8 +159,15 @@ pub fn reap_idle(app: AppHandle) {
     std::thread::spawn(move || loop {
         std::thread::sleep(Duration::from_secs(30));
         let state = app.state::<AppState>();
+        // Đang chơi (cửa sổ game ở trước) và bật "giữ PoB chạy": không tắt, để Ctrl+D so đồ nhanh.
+        let keep = state.settings.lock().unwrap().pob_keep_warm
+            && runeglass_gamewin::foreground_game().is_some();
         let mut slot = state.engine.inner.lock().unwrap();
-        if matches!(&*slot, Some((_, last)) if last.elapsed() > IDLE) {
+        if keep {
+            if let Some((_, last)) = slot.as_mut() {
+                *last = Instant::now();
+            }
+        } else if matches!(&*slot, Some((_, last)) if last.elapsed() > IDLE) {
             log::info!("engine PoB rảnh {} phút, tắt", IDLE.as_secs() / 60);
             *slot = None;
         }
@@ -305,6 +312,133 @@ pub async fn slot_weights(
         log::warn!("không lưu được dòng cần tìm: {e}");
     }
     Ok(weights)
+}
+
+#[derive(serde::Deserialize)]
+struct RawSlot {
+    slot: String,
+    #[serde(default)]
+    equipped: Option<String>,
+    stats: runeglass_buildscore::Report,
+}
+
+#[derive(serde::Deserialize)]
+struct RawCompare {
+    item: String,
+    base: runeglass_buildscore::Report,
+    #[serde(default)]
+    slots: Vec<RawSlot>,
+}
+
+#[derive(Serialize)]
+pub struct FitSlot {
+    pub slot: String,
+    pub equipped: Option<String>,
+    pub stats: runeglass_buildscore::Report,
+    pub fit: runeglass_buildscore::fit::Fit,
+    /// Dòng mod cần tìm cho ô này (để gắn nhãn Cần / Có ích / Thừa).
+    pub weights: Option<runeglass_buildscore::weights::SlotWeights>,
+}
+
+#[derive(Serialize)]
+pub struct ItemFit {
+    pub item: String,
+    pub base: runeglass_buildscore::Report,
+    pub slots: Vec<FitSlot>,
+    /// Ô lợi nhất khi mặc món này.
+    pub best: Option<usize>,
+}
+
+/// Món đồ vừa Ctrl+D có hợp build đã import không: PoB tính build khi thay món vào từng ô
+/// mặc được, chấm thay đổi, kèm dòng cần tìm của ô (tính một lần rồi lưu theo build).
+/// Chỉ dùng chữ đã đọc từ clipboard lúc bấm phím; không đọc thêm gì từ game.
+pub async fn item_fit(app: &AppHandle) -> Result<ItemFit, String> {
+    let state = app.state::<AppState>();
+    let (game, text) = state
+        .last_item
+        .lock()
+        .unwrap()
+        .clone()
+        .ok_or_else(|| "chưa có món đồ nào (bấm Ctrl+D trên món đồ trước)".to_string())?;
+    if game != runeglass_parser::Game::Poe2 {
+        return Err("kiểm tra đồ hiện chỉ hỗ trợ PoE2".into());
+    }
+    let xml = std::fs::read_to_string(&state.paths.build_xml_file)
+        .map_err(|_| "chưa import build PoB (tab Build)".to_string())?;
+    let json = with_engine(app, move |e| e.compare_item_raw(&xml, &text)).await?;
+    let raw: RawCompare =
+        serde_json::from_str(&json).map_err(|e| format!("kết quả PoB lạ: {e}"))?;
+    let weights = match cached_weights(app) {
+        Some(w) => Some(w),
+        None if raw.slots.is_empty() => None,
+        None => slot_weights(app, "balanced".into(), false).await.ok(),
+    };
+    let slots: Vec<FitSlot> = raw
+        .slots
+        .into_iter()
+        .map(|s| FitSlot {
+            fit: runeglass_buildscore::fit::fit(&raw.base, &s.stats, 1.0),
+            weights: weights
+                .as_ref()
+                .and_then(|w| w.slots.iter().find(|x| x.slot == s.slot).cloned()),
+            slot: s.slot,
+            equipped: s.equipped,
+            stats: s.stats,
+        })
+        .collect();
+    let best = slots
+        .iter()
+        .enumerate()
+        .max_by(|a, b| a.1.fit.delta.total_cmp(&b.1.fit.delta))
+        .map(|(i, _)| i);
+    Ok(ItemFit {
+        item: raw.item,
+        base: raw.base,
+        slots,
+        best,
+    })
+}
+
+/// Dòng cần tìm đã lưu cho đúng build đang import (mục tiêu nào cũng được).
+fn cached_weights(app: &AppHandle) -> Option<runeglass_buildscore::weights::Weights> {
+    let state = app.state::<AppState>();
+    let xml = std::fs::read_to_string(&state.paths.build_xml_file).ok()?;
+    let file = state
+        .paths
+        .build_xml_file
+        .with_file_name("slot_weights.json");
+    let c: WeightsCache = crate::store::read_json(&file)?;
+    let want = weights_key(&xml, "");
+    // Khoá = "<mục tiêu>-<băm build>-<phiên bản>": bỏ phần mục tiêu khi so.
+    let tail = |k: &str| k.split_once('-').map(|x| x.1.to_string());
+    (tail(&c.key) == tail(&want)).then_some(c.weights)
+}
+
+/// "Đã mặc món này": thay món vừa Ctrl+D vào ô `slot` của build đã lưu (PoB ghi lại XML).
+pub async fn equip_last_item(
+    app: &AppHandle,
+    slot: String,
+) -> Result<runeglass_pob::Build, String> {
+    let state = app.state::<AppState>();
+    let (game, text) = state
+        .last_item
+        .lock()
+        .unwrap()
+        .clone()
+        .ok_or_else(|| "chưa có món đồ nào".to_string())?;
+    if game != runeglass_parser::Game::Poe2 {
+        return Err("chỉ hỗ trợ PoE2".into());
+    }
+    let xml = std::fs::read_to_string(&state.paths.build_xml_file)
+        .map_err(|_| "chưa import build PoB (tab Build)".to_string())?;
+    let s = slot.clone();
+    let new_xml = with_engine(app, move |e| e.equip_item(&xml, &text, &s)).await?;
+    let build = runeglass_pob::parse_xml(&new_xml).map_err(|e| e.to_string())?;
+    std::fs::write(&state.paths.build_xml_file, &new_xml).map_err(|e| e.to_string())?;
+    let _ = crate::store::write_json(&state.paths.build_file, &build);
+    *state.build.lock().unwrap() = Some(build.clone());
+    log::info!("đã thay món vào ô {slot} của build đã lưu");
+    Ok(build)
 }
 
 /// So sánh món đồ kiểm giá gần nhất với đồ đang mặc trong build đã import.

@@ -76,6 +76,8 @@ export interface Settings {
   map_danger_poe2: string[];
   show_dock: boolean;
   mod_tiers: boolean;
+  item_fit_auto: boolean;
+  pob_keep_warm: boolean;
   data_update: boolean;
 }
 
@@ -480,4 +482,33 @@ export interface SlotWeights {
   category: string;
   current: number;
   mods: ModWeight[];
+}
+
+// Món đồ Ctrl+D có hợp build không (crates/buildscore/src/fit.rs).
+export type FitWarning =
+  | { kind: "resist"; element: string; from: number; to: number }
+  | { kind: "attribute"; attr: string; have: number; need: number }
+  | { kind: "spirit"; over: number };
+
+export interface Fit {
+  verdict: "upgrade" | "same" | "worse";
+  delta: number;
+  dps_pct: number;
+  ehp_pct: number;
+  warnings: FitWarning[];
+}
+
+export interface FitSlot {
+  slot: string;
+  equipped: string | null;
+  stats: BuildScoreReport;
+  fit: Fit;
+  weights: SlotWeights | null;
+}
+
+export interface ItemFit {
+  item: string;
+  base: BuildScoreReport;
+  slots: FitSlot[];
+  best: number | null;
 }

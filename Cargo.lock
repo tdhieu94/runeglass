@@ -3005,6 +3005,7 @@ dependencies = [
  "reqwest",
  "roxmltree",
  "runeglass-buildscore",
+ "runeglass-pob",
  "serde",
  "serde_json",
  "sha1_smol",
