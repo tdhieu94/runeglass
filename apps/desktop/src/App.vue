@@ -8,7 +8,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { setLang, t } from "./i18n";
 import { isEndgameArea, pickStage, slotName, stageView } from "./guideBook";
 import { routeView } from "./actRoute";
-import type { BuildScore, ScoreSuggestion, SlotWeights, EngineStatus, Game, GenBuild, GenClass, GenSkill, HistoryEntry, League, PerfStats, PlannerResult, OptimizeResult, PobBuild, PobStats, Suggestion, RateBoard, Settings, UpdateInfo, WatchView, Whisper, GuideState, MapsView, MapRun, DataStatus, FilterAutoBuilt } from "./types";
+import type { BuildTweak, TweakStep, BuildScore, ScoreSuggestion, SlotWeights, EngineStatus, Game, GenBuild, GenClass, GenSkill, HistoryEntry, League, PerfStats, PlannerResult, OptimizeResult, PobBuild, PobStats, Suggestion, RateBoard, Settings, UpdateInfo, WatchView, Whisper, GuideState, MapsView, MapRun, DataStatus, FilterAutoBuilt } from "./types";
 
 const game = ref<Game | null>(null);
 const history = ref<HistoryEntry[]>([]);
@@ -505,6 +505,64 @@ const scoreStale = computed(() => {
   return built && now && now >= built + 5 ? { built, now } : null;
 });
 const scoreClass = (v: number) => (v >= 80 ? "up" : v >= 50 ? "mid" : "down");
+// Gợi ý đổi passive/support cho build đã import: PoB thử trên bản sao, chỉ ghi build khi bấm áp dụng.
+const twGoal = ref("balanced");
+const tw = ref<BuildTweak | null>(null);
+const twBusy = ref(false);
+const twError = ref<string | null>(null);
+const twMsg = ref<string | null>(null);
+const twCanUndo = ref(false);
+async function twCall<T>(f: () => Promise<T>, msg: string | null = null): Promise<T | undefined> {
+  twBusy.value = true;
+  twError.value = null;
+  twMsg.value = null;
+  try {
+    const r = await f();
+    twMsg.value = msg;
+    return r;
+  } catch (e) {
+    twError.value = String(e);
+  } finally {
+    twBusy.value = false;
+  }
+}
+async function runTweak() {
+  tw.value = null;
+  const r = await twCall(() => invoke<BuildTweak>("build_tweak_suggest", { goal: twGoal.value }));
+  if (r) {
+    tw.value = r;
+    twCanUndo.value = r.can_undo;
+  }
+}
+async function applyTweak() {
+  if (await twCall(() => invoke("build_tweak_apply"), t.twApplied)) {
+    tw.value = null;
+    twCanUndo.value = true;
+  }
+}
+async function undoTweak() {
+  if (await twCall(() => invoke("build_tweak_undo"), t.twUndone)) {
+    tw.value = null;
+    twCanUndo.value = false;
+  }
+}
+async function copyTweak() {
+  await twCall(async () => navigator.clipboard.writeText(await invoke<string>("build_tweak_code")), t.twCodeCopied);
+}
+const twPrev = (i: number) => (i === 0 ? tw.value!.before : tw.value!.steps[i - 1].after);
+function pctText(a: number, b: number): string {
+  if (a <= 0) return b > 0 ? "+" : "0%";
+  const p = (100 * (b - a)) / a;
+  return `${p >= 0 ? "+" : ""}${p.toFixed(1)}%`;
+}
+function twDelta(a: PobStats, b: PobStats) {
+  const out: { label: string; text: string; good: boolean }[] = [];
+  if (Math.abs(b.dps - a.dps) > a.dps * 0.001) out.push({ label: "DPS", text: pctText(a.dps, b.dps), good: b.dps > a.dps });
+  if (Math.abs(b.ehp - a.ehp) > a.ehp * 0.001) out.push({ label: "EHP", text: pctText(a.ehp, b.ehp), good: b.ehp > a.ehp });
+  return out;
+}
+const twStepText = (x: TweakStep) =>
+  x.kind === "support" ? `${t.twSupport} ${x.from} → ${x.to}` : `${t.twAdd} ${x.add.join(", ")}; ${t.twRemove} ${x.remove.join(", ")}`;
 // Dòng mod cần tìm cho từng ô: PoB đo giá trị từng dòng; lưu theo build nên lần sau có ngay.
 const swGoal = ref("balanced");
 const swSlots = ref<SlotWeights[] | null>(null);
@@ -1562,6 +1620,45 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
           </div>
           <p v-if="swSlots && swMaxLevel" class="quiet small">{{ t.swLevel(swMaxLevel) }}</p>
         </section>
+        <section v-show="tab === 'build'" v-if="pobBuild.game === 'poe2'" class="card wide tweak">
+          <h3>{{ t.tw }}</h3>
+          <p class="quiet small">{{ t.twHint }}</p>
+          <div class="tabs">
+            <label>{{ t.swGoal }}
+              <select v-model="twGoal">
+                <option v-for="g in ['balanced', 'offence', 'defence']" :key="g" :value="g">{{ t.swGoals[g] }}</option>
+              </select>
+            </label>
+            <button class="primary" :disabled="!engReady || twBusy" @click="runTweak">{{ twBusy && !tw ? t.twRunning : t.twRun }}</button>
+            <button v-if="twCanUndo" :disabled="twBusy" @click="undoTweak">{{ t.twUndo }}</button>
+          </div>
+          <p v-if="!engReady" class="quiet small">{{ t.engNeed }}</p>
+          <p v-if="twError" class="error small">{{ twError }}</p>
+          <p v-if="twMsg" class="small up">✓ {{ twMsg }}</p>
+          <template v-if="tw">
+            <p v-if="!tw.steps.length" class="quiet small">{{ t.twNone }}</p>
+            <template v-else>
+              <ol class="tw-steps">
+                <li v-for="(x, i) in tw.steps" :key="i">
+                  <span :class="['chip', x.kind === 'support' ? 'useful' : 'need']">{{ x.kind === "support" ? "Support" : "Passive" }}</span>
+                  <span class="small">{{ twStepText(x) }}</span>
+                  <span class="small tw-d">
+                    <span v-for="d in twDelta(twPrev(i), x.after)" :key="d.label" :class="d.good ? 'up' : 'down'">{{ d.label }} {{ d.text }}</span>
+                  </span>
+                </li>
+              </ol>
+              <p class="small">
+                {{ t.twTotal }}
+                <span v-for="d in twDelta(tw.before, tw.after)" :key="d.label" :class="['tw-total', d.good ? 'up' : 'down']">{{ d.label }} {{ d.text }}</span>
+              </p>
+              <p class="quiet small">{{ t.twRespec }}</p>
+              <div class="tabs">
+                <button class="primary" :disabled="twBusy" @click="applyTweak">{{ t.twApply }}</button>
+                <button :disabled="twBusy" @click="copyTweak">{{ t.twCode }}</button>
+              </div>
+            </template>
+          </template>
+        </section>
         <section v-show="tab === 'build'" class="card wide">
           <h3>{{ t.bp }}</h3>
           <p v-if="pobBuild.game !== 'poe2'" class="quiet">{{ t.bpPoe1 }}</p>
@@ -1857,6 +1954,10 @@ footer { font-size: 12px; text-align: center; color: var(--quiet); padding: 8px 
 .sw-lines li { display: grid; grid-template-columns: 56px minmax(0, 1fr) 60px; align-items: center; gap: 8px; padding: 2px 0; }
 .sw-bar { display: block; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
 .sw-bar > span { display: block; height: 100%; background: var(--accent); }
+.tw-steps { margin: 10px 0 6px; padding-left: 22px; }
+.tw-steps li { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 3px 0; }
+.tw-d { display: flex; gap: 10px; white-space: nowrap; }
+.tw-total { margin-left: 10px; font-weight: 600; }
 .chip { font-size: 11px; text-align: center; border-radius: 4px; padding: 1px 4px; }
 .chip.need { background: rgba(116, 194, 122, 0.18); color: var(--good); }
 .chip.useful { background: rgba(255, 255, 255, 0.06); color: var(--muted, #b9ad9c); }

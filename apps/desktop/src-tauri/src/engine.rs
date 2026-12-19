@@ -433,10 +433,7 @@ pub async fn equip_last_item(
         .map_err(|_| "chưa import build PoB (tab Build)".to_string())?;
     let s = slot.clone();
     let new_xml = with_engine(app, move |e| e.equip_item(&xml, &text, &s)).await?;
-    let build = runeglass_pob::parse_xml(&new_xml).map_err(|e| e.to_string())?;
-    std::fs::write(&state.paths.build_xml_file, &new_xml).map_err(|e| e.to_string())?;
-    let _ = crate::store::write_json(&state.paths.build_file, &build);
-    *state.build.lock().unwrap() = Some(build.clone());
+    let build = replace_build(app, &new_xml)?;
     log::info!("đã thay món vào ô {slot} của build đã lưu");
     Ok(build)
 }
@@ -635,4 +632,167 @@ pub async fn pob_code(app: &AppHandle, b: runeglass_buildgen::Generated) -> Resu
     let s = with_engine(app, move |e| e.calc_gen(&json)).await?;
     let xml = s.xml.ok_or("PoB không trả về XML")?;
     Ok(runeglass_pob::encode_xml(&xml))
+}
+
+// ===== Gợi ý chỉnh build đã import (passive + support) =====
+
+/// Số lần đổi passive tối đa mỗi lần gợi ý (mỗi lần = vài điểm passive).
+const TWEAK_MAX_STEPS: u32 = 8;
+
+#[derive(Debug, Clone, Serialize, serde::Deserialize)]
+pub struct TweakStep {
+    /// "passive" hoặc "support".
+    pub kind: String,
+    #[serde(default)]
+    pub add: Vec<String>,
+    #[serde(default)]
+    pub remove: Vec<String>,
+    #[serde(default)]
+    pub from: Option<String>,
+    #[serde(default)]
+    pub to: Option<String>,
+    pub after: Stats,
+}
+
+#[derive(serde::Deserialize)]
+struct RawTweak {
+    before: Stats,
+    after: Stats,
+    #[serde(default)]
+    steps: Vec<TweakStep>,
+    #[serde(default)]
+    xml: Option<String>,
+}
+
+/// Bản build sau khi đổi, chờ người dùng bấm áp dụng.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct PendingTweak {
+    /// Băm build.xml lúc gợi ý: build đổi rồi thì bản này không còn đúng.
+    source: String,
+    xml: String,
+}
+
+#[derive(Serialize)]
+pub struct BuildTweak {
+    pub before: Stats,
+    pub after: Stats,
+    pub steps: Vec<TweakStep>,
+    /// Có bản build trước lần áp dụng gần nhất để hoàn tác.
+    pub can_undo: bool,
+}
+
+fn tweak_files(state: &AppState) -> (PathBuf, PathBuf) {
+    let dir = &state.paths.build_xml_file;
+    (
+        dir.with_file_name("build_tweak.json"),
+        dir.with_file_name("build_prev.xml"),
+    )
+}
+
+fn source_key(xml: &str) -> String {
+    weights_key(xml, "tweak")
+}
+
+/// Gợi ý đổi passive và support cho build đã import, theo mục tiêu. Không ghi đè build:
+/// bản sau khi đổi được giữ riêng cho tới khi người dùng bấm áp dụng.
+pub async fn suggest_tweaks(app: &AppHandle, goal: Goal) -> Result<BuildTweak, String> {
+    let state = app.state::<AppState>();
+    let xml = std::fs::read_to_string(&state.paths.build_xml_file)
+        .map_err(|_| "chưa import build PoB (tab Build)".to_string())?;
+    let level = state
+        .build
+        .lock()
+        .unwrap()
+        .as_ref()
+        .map(|b| b.level)
+        .unwrap_or(100);
+    let source = source_key(&xml);
+    let req = serde_json::json!({
+        "xml": xml,
+        "weight": goal.weight(),
+        "seconds": OPTIMIZE_SECONDS,
+        "support_pool": runeglass_buildgen::support_pool(level),
+        "max_steps": TWEAK_MAX_STEPS,
+    })
+    .to_string();
+    let t = Instant::now();
+    let json = with_engine(app, move |e| e.suggest_build(&req)).await?;
+    let raw: RawTweak = serde_json::from_str(&json).map_err(|e| format!("kết quả PoB lạ: {e}"))?;
+    log::info!(
+        "gợi ý chỉnh build {:?}: {} bước, {:?}; DPS {:.0} -> {:.0}, EHP {:.0} -> {:.0}",
+        goal,
+        raw.steps.len(),
+        t.elapsed(),
+        raw.before.dps,
+        raw.after.dps,
+        raw.before.ehp,
+        raw.after.ehp
+    );
+    let (pending, prev) = tweak_files(&state);
+    match raw.xml {
+        Some(x) if !raw.steps.is_empty() => {
+            crate::store::write_json(&pending, &PendingTweak { source, xml: x })
+                .map_err(|e| e.to_string())?;
+        }
+        _ => {
+            let _ = std::fs::remove_file(&pending);
+        }
+    }
+    Ok(BuildTweak {
+        before: raw.before,
+        after: raw.after,
+        steps: raw.steps,
+        can_undo: prev.exists(),
+    })
+}
+
+fn pending_tweak(state: &AppState) -> Result<PendingTweak, String> {
+    let (pending, _) = tweak_files(state);
+    let p: PendingTweak =
+        crate::store::read_json(&pending).ok_or("chưa có gợi ý nào (bấm Gợi ý trước)")?;
+    let cur = std::fs::read_to_string(&state.paths.build_xml_file).unwrap_or_default();
+    if p.source != source_key(&cur) {
+        return Err("build đã đổi từ lúc gợi ý, hãy bấm Gợi ý lại".into());
+    }
+    Ok(p)
+}
+
+/// Ghi XML mới làm build đã lưu (build.xml + build.json) và báo cửa sổ chính.
+fn replace_build(app: &AppHandle, xml: &str) -> Result<runeglass_pob::Build, String> {
+    let state = app.state::<AppState>();
+    let build = runeglass_pob::parse_xml(xml).map_err(|e| e.to_string())?;
+    std::fs::write(&state.paths.build_xml_file, xml).map_err(|e| e.to_string())?;
+    let _ = crate::store::write_json(&state.paths.build_file, &build);
+    *state.build.lock().unwrap() = Some(build.clone());
+    let _ = app.emit_to("main", "pob-build-changed", &build);
+    Ok(build)
+}
+
+/// Áp dụng gợi ý vào build đã lưu; giữ bản cũ để hoàn tác.
+pub fn apply_tweak(app: &AppHandle) -> Result<runeglass_pob::Build, String> {
+    let state = app.state::<AppState>();
+    let p = pending_tweak(&state)?;
+    let (pending, prev) = tweak_files(&state);
+    std::fs::copy(&state.paths.build_xml_file, &prev).map_err(|e| e.to_string())?;
+    let build = replace_build(app, &p.xml)?;
+    let _ = std::fs::remove_file(&pending);
+    log::info!("đã áp dụng gợi ý chỉnh build");
+    Ok(build)
+}
+
+/// Quay lại build trước lần áp dụng gần nhất.
+pub fn undo_tweak(app: &AppHandle) -> Result<runeglass_pob::Build, String> {
+    let state = app.state::<AppState>();
+    let (pending, prev) = tweak_files(&state);
+    let xml = std::fs::read_to_string(&prev).map_err(|_| "không có bản để hoàn tác".to_string())?;
+    let build = replace_build(app, &xml)?;
+    let _ = std::fs::remove_file(&prev);
+    let _ = std::fs::remove_file(&pending);
+    Ok(build)
+}
+
+/// Mã PoB của build sau khi đổi, để dán vào PoB (Import from code) xem kỹ trước khi làm theo.
+pub fn tweak_code(app: &AppHandle) -> Result<String, String> {
+    let state = app.state::<AppState>();
+    Ok(runeglass_pob::encode_xml(&pending_tweak(&state)?.xml))
 }

@@ -246,6 +246,12 @@ impl Engine {
         self.call("equip_item", &arg)
     }
 
+    /// Gợi ý chỉnh build đã import: JSON {xml, weight, seconds, support_pool, max_steps};
+    /// trả JSON thô {before, after, steps[], xml} (xml = build sau khi đổi, nếu có đổi).
+    pub fn suggest_build(&mut self, req_json: &str) -> Result<String, EngineError> {
+        self.call("suggest_build", req_json)
+    }
+
     /// Tối ưu build tự tạo: JSON PobRequest + {weight, seconds, support_pool}.
     pub fn optimize(&mut self, req_json: &str) -> Result<Optimized, EngineError> {
         let out = self.call("optimize", req_json)?;

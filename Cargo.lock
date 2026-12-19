@@ -3004,6 +3004,7 @@ dependencies = [
  "libloading 0.8.9",
  "reqwest",
  "roxmltree",
+ "runeglass-buildgen",
  "runeglass-buildscore",
  "runeglass-pob",
  "serde",

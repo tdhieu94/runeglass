@@ -512,3 +512,20 @@ export interface ItemFit {
   slots: FitSlot[];
   best: number | null;
 }
+
+// Gợi ý chỉnh build đã import (passive + support), từng bước cộng dồn.
+export interface TweakStep {
+  kind: "passive" | "support";
+  add: string[];
+  remove: string[];
+  from: string | null;
+  to: string | null;
+  after: PobStats;
+}
+
+export interface BuildTweak {
+  before: PobStats;
+  after: PobStats;
+  steps: TweakStep[];
+  can_undo: boolean;
+}
