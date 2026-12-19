@@ -439,3 +439,106 @@ function runeglass_report(xml)
 	report.slots = slots
 	return dkjson.encode(report)
 end
+
+-- ===== Dòng mod cần tìm cho từng ô đồ (cách tính Trade của PoB2) =====
+
+local SLOT_TYPES = {
+	Helmet = "Helmet", ["Body Armour"] = "Body Armour", Gloves = "Gloves", Boots = "Boots",
+	Amulet = "Amulet", ["Ring 1"] = "Ring", ["Ring 2"] = "Ring", Belt = "Belt",
+}
+
+local tradeGen, modText
+local function trade_generator()
+	if not tradeGen then
+		LoadModule("Classes/TradeQueryGenerator")
+		-- Chỉ dùng dữ liệu mod và phép tính; không mở giao diện, không gọi mạng (QueryMods.lua có sẵn trong PoB).
+		tradeGen = new("TradeQueryGenerator"):TradeQueryGenerator({ itemsTab = build.itemsTab })
+		modText = {}
+		for _, group in pairs(tradeGen.modData) do
+			for _, entry in pairs(group) do
+				if entry.tradeMod then modText[entry.tradeMod.id] = entry.tradeMod.text end
+			end
+		end
+	end
+	tradeGen.itemsTab = build.itemsTab
+	return tradeGen
+end
+
+-- Một ô: thử từng dòng mod lên món đồ trắng cùng base, đo DPS/EHP thay đổi (như nút Trade của PoB2).
+local function slot_weights(gen, slot, statWeights, limit)
+	local tradeHelpers = LoadModule("Classes/TradeHelpers")
+	local existing = build.itemsTab.items[slot.selItemId]
+	local baseName = existing and existing.baseName
+	if not baseName then
+		local typ = SLOT_TYPES[slot.slotName]
+		baseName = typ and best_base(function(b) return b.type == typ end, build.characterLevel)
+	end
+	if not baseName then return nil end
+	local probe = existing or { base = data.itemBases[baseName], type = data.itemBases[baseName] and data.itemBases[baseName].type }
+	local queryStr, category = tradeHelpers.getTradeCategory(slot.slotName, probe)
+	if not category then return nil end
+	local testItem = new("Item"):Item("Rarity: RARE\nStat Tester\n" .. baseName)
+	local calcFunc, baseOutput = build.calcsTab:GetMiscCalculator()
+	local blank = calcFunc({ repSlotName = slot.slotName, repItem = testItem })
+	local ratio = gen.WeightedRatioOutputs
+	gen.modWeights = {}
+	gen.alreadyWeightedMods = {}
+	gen.calcContext = {
+		itemCategoryQueryStr = queryStr, itemCategory = category, special = {}, testItem = testItem,
+		baseOutput = baseOutput, baseStatValue = ratio(baseOutput, blank, statWeights) * 1000,
+		calcFunc = calcFunc, options = { statWeights = statWeights }, slot = slot,
+	}
+	-- GenerateModWeights nhường lượt (coroutine.yield) mỗi 50 ms: chạy trong coroutine tới khi xong.
+	local co = coroutine.create(function()
+		gen:GenerateModWeights(gen.modData.Explicit)
+		gen:GenerateModWeights(gen.modData.Implicit)
+	end)
+	repeat
+		local ok, err = coroutine.resume(co)
+		assert(ok, err)
+	until coroutine.status(co) == "dead"
+	-- Giá trị món đang mặc (cùng thang), để đặt ngưỡng tìm trade như PoB: một nửa giá trị hiện tại.
+	local current = 0
+	if existing then
+		local out = calcFunc({ repSlotName = slot.slotName, repItem = existing })
+		current = ratio(baseOutput, out, statWeights) * 1000 - gen.calcContext.baseStatValue
+	end
+	table.sort(gen.modWeights, function(a, b)
+		if a.meanStatDiff == b.meanStatDiff then return math.abs(a.weight) > math.abs(b.weight) end
+		return a.meanStatDiff > b.meanStatDiff
+	end)
+	local mods = {}
+	for i, m in ipairs(gen.modWeights) do
+		if i > limit then break end
+		mods[i] = { id = m.tradeModId, text = modText[m.tradeModId] or m.tradeModId, weight = m.weight, gain = m.meanStatDiff }
+	end
+	return {
+		slot = slot.slotName, item = existing and existing.name or nil, base = baseName,
+		category = queryStr, current = current, mods = mods,
+	}
+end
+
+-- {xml, dps, ehp, limit} -> {slots: [{slot, item, base, category, current, mods: [{id, text, weight, gain}]}]}
+function runeglass_slot_weights(json)
+	local req = dkjson.decode(json)
+	if req.xml ~= loadedXml then
+		loadBuildFromXML(req.xml, "runeglass")
+		loadedXml = req.xml
+	end
+	local gen = trade_generator()
+	local statWeights = {
+		{ stat = "FullDPS", weightMult = tonumber(req.dps) or 1.0 },
+		{ stat = "TotalEHP", weightMult = tonumber(req.ehp) or 0.5 },
+	}
+	local itemsTab = build.itemsTab
+	local weaponSet = build.calcsTab.mainEnv and build.calcsTab.mainEnv.weaponSet or itemsTab.activeItemSet.weaponSet
+	local out = {}
+	for _, slot in ipairs(itemsTab.orderedSlots) do
+		local name = slot.slotName
+		if REPORT_SLOTS[name] and not slot.inactive and (not slot.weaponSet or slot.weaponSet == weaponSet) then
+			local r = slot_weights(gen, slot, statWeights, tonumber(req.limit) or 12)
+			if r then out[#out + 1] = r end
+		end
+	end
+	return dkjson.encode({ slots = out })
+end

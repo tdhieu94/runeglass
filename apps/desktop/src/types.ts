@@ -464,3 +464,20 @@ export interface BuildScore {
   previous: { at: number; total: number; level: number } | null;
   at: number;
 }
+
+// Dòng mod cần tìm cho từng ô đồ (PoB tính, crates/buildscore/src/weights.rs).
+export interface ModWeight {
+  id: string;
+  text: string;
+  weight: number;
+  gain: number;
+}
+
+export interface SlotWeights {
+  slot: string;
+  item: string | null;
+  base: string;
+  category: string;
+  current: number;
+  mods: ModWeight[];
+}
