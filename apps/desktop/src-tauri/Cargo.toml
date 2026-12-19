@@ -15,6 +15,7 @@ runeglass-trade = { path = "../../../crates/trade" }
 runeglass-gamewin = { path = "../../../crates/gamewin" }
 runeglass-pob = { path = "../../../crates/pob" }
 runeglass-pobengine = { path = "../../../crates/pobengine" }
+runeglass-buildscore = { path = "../../../crates/buildscore" }
 serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2.13", features = [] }

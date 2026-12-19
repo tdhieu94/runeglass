@@ -421,3 +421,46 @@ export interface FilterAutoBuilt {
   path: string;
   version: string | null;
 }
+
+// Chấm điểm build đã import (crates/buildscore).
+export type ScoreKey = "resist" | "chaos" | "ehp" | "dps" | "defence" | "sustain";
+
+export interface ScoreCategory {
+  key: ScoreKey;
+  weight: number;
+  score: number;
+}
+
+export type ScoreSuggestion =
+  | { kind: "resist"; element: "fire" | "cold" | "lightning"; value: number; missing: number; gain: number }
+  | { kind: "chaos"; value: number; target: number; gain: number }
+  | { kind: "ehp"; value: number; target: number; gain: number }
+  | { kind: "dps"; value: number; target: number; gain: number }
+  | { kind: "weak_hit"; damage: string; value: number; average: number; gain: number }
+  | { kind: "mana"; cost: number; supply: number; gain: number }
+  | { kind: "spirit"; over: number; gain: number }
+  | { kind: "attribute"; attr: "str" | "dex" | "int"; have: number; need: number; gain: number }
+  | { kind: "recovery"; gain: number }
+  | { kind: "empty_slot"; slot: string; gain: number }
+  | { kind: "weak_slot"; slot: string; item: string; loss_pct: number; gain: number };
+
+export interface BuildScoreReport extends PobStats {
+  level: number;
+  max_hit: Record<"physical" | "fire" | "cold" | "lightning" | "chaos", number>;
+  spirit: number;
+  spirit_unreserved: number;
+  mana_regen: number;
+  mana_cost_per_sec: number;
+}
+
+export interface BuildScore {
+  score: {
+    total: number;
+    categories: ScoreCategory[];
+    suggestions: ScoreSuggestion[];
+    bench: { level: number; dps: number; ehp: number; chaos: number; version: string };
+  };
+  report: BuildScoreReport;
+  previous: { at: number; total: number; level: number } | null;
+  at: number;
+}

@@ -1,0 +1,10 @@
+[package]
+name = "runeglass-buildscore"
+description = "Score a Path of Exile 2 build from Path of Building numbers and rank what to fix first"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
