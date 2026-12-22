@@ -9,14 +9,15 @@ use windows_sys::Win32::System::DataExchange::{
 };
 use windows_sys::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
 use windows_sys::Win32::System::Ole::CF_UNICODETEXT;
+use windows_sys::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP,
-    VIRTUAL_KEY, VK_C, VK_CONTROL, VK_MENU,
+    GetAsyncKeyState, MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT,
+    KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC, VIRTUAL_KEY, VK_C, VK_CONTROL, VK_MENU,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GetClientRect, GetCursorPos, GetForegroundWindow, GetWindowLongPtrW, GetWindowTextW,
-    GetWindowThreadProcessId, SetWindowLongPtrW, ShowWindow, GWL_EXSTYLE, SW_SHOWNOACTIVATE,
-    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    BringWindowToTop, GetClientRect, GetCursorPos, GetForegroundWindow, GetWindowLongPtrW,
+    GetWindowTextW, GetWindowThreadProcessId, IsWindow, SetForegroundWindow, SetWindowLongPtrW,
+    ShowWindow, GWL_EXSTYLE, SW_SHOWNOACTIVATE, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 
 /// Cửa sổ đang ở foreground có thuộc chính tiến trình Runeglass không
@@ -71,7 +72,8 @@ fn key(vk: VIRTUAL_KEY, up: bool) -> INPUT {
         Anonymous: INPUT_0 {
             ki: KEYBDINPUT {
                 wVk: vk,
-                wScan: 0,
+                // Game đọc raw input theo scan code, nên điền cả scan code như phím thật.
+                wScan: unsafe { MapVirtualKeyW(vk as u32, MAPVK_VK_TO_VSC) } as u16,
                 dwFlags: if up { KEYEVENTF_KEYUP } else { 0 },
                 time: 0,
                 dwExtraInfo: 0,
@@ -84,32 +86,79 @@ fn is_down(vk: VIRTUAL_KEY) -> bool {
     unsafe { (GetAsyncKeyState(vk as i32) as u16 & 0x8000) != 0 }
 }
 
-/// Gửi đúng một tổ hợp Ctrl+C (hoặc Ctrl+Alt+C cho mô tả nâng cao).
-/// Phím bổ trợ người chơi đang giữ sẵn thì không nhấn lại.
-pub fn send_copy(advanced: bool) -> Result<(), GameWinError> {
-    let mut seq = Vec::with_capacity(6);
-    let press_ctrl = !is_down(VK_CONTROL);
-    let press_alt = advanced && !is_down(VK_MENU);
-    // Nếu người chơi đang giữ Alt mà ta chỉ cần Ctrl+C thì vẫn để nguyên.
-    if press_ctrl {
-        seq.push(key(VK_CONTROL, false));
+fn send(seq: &[INPUT]) -> bool {
+    seq.is_empty()
+        || unsafe { SendInput(seq.len() as u32, seq.as_ptr(), size_of::<INPUT>() as i32) } as usize
+            == seq.len()
+}
+
+/// Gửi đúng một tổ hợp Ctrl+C (hoặc Ctrl+Alt+C nếu `advanced`), làm như Exiled Exchange 2:
+/// 1. nhả phím chính của phím tắt (`release_vk`, ví dụ D của Ctrl+D) để game không coi
+///    là D đang bị giữ (D thường gán cho kỹ năng/di chuyển);
+/// 2. nhấn các phím bổ trợ người chơi chưa giữ, gõ C;
+/// 3. nhả phím bổ trợ sau 10 ms (game hay bỏ sót lệnh nhả nếu gửi liền).
+pub fn send_copy(advanced: bool, release_vk: Option<u16>) -> Result<(), GameWinError> {
+    if let Some(vk) = release_vk {
+        send(&[key(vk, true)]);
     }
-    if press_alt {
-        seq.push(key(VK_MENU, false));
+    let mut mods = Vec::with_capacity(2);
+    if !is_down(VK_CONTROL) {
+        mods.push(VK_CONTROL);
     }
+    if advanced && !is_down(VK_MENU) {
+        mods.push(VK_MENU);
+    }
+    let mut seq: Vec<INPUT> = mods.iter().map(|&m| key(m, false)).collect();
     seq.push(key(VK_C, false));
     seq.push(key(VK_C, true));
-    if press_alt {
-        seq.push(key(VK_MENU, true));
-    }
-    if press_ctrl {
-        seq.push(key(VK_CONTROL, true));
-    }
-    let sent = unsafe { SendInput(seq.len() as u32, seq.as_ptr(), size_of::<INPUT>() as i32) };
-    if sent as usize == seq.len() {
+    let ok = send(&seq);
+    std::thread::sleep(std::time::Duration::from_millis(10));
+    let up: Vec<INPUT> = mods.iter().rev().map(|&m| key(m, true)).collect();
+    send(&up);
+    if ok {
         Ok(())
     } else {
         Err(GameWinError::GameNotFocused)
+    }
+}
+
+/// Phím Ctrl đang được giữ (giữ Ctrl thì bảng giá không tự đóng khi rê chuột, như EE2).
+pub fn ctrl_down() -> bool {
+    is_down(VK_CONTROL)
+}
+
+/// Cửa sổ `hwnd` đang ở foreground.
+pub fn is_foreground(hwnd: isize) -> bool {
+    unsafe { GetForegroundWindow() as isize == hwnd }
+}
+
+/// Đưa một cửa sổ (overlay của Runeglass hoặc lại cửa sổ game) lên foreground.
+/// Không gửi phím hay chuột nào: chỉ đổi cửa sổ nhận input, như EE2 làm khi chuột vào bảng giá.
+/// Windows chỉ cho tiến trình đang ở foreground đổi foreground, nên tạm nối hàng đợi input
+/// với luồng của cửa sổ đang ở trước.
+pub fn focus_window(hwnd: isize) -> bool {
+    unsafe {
+        let h = hwnd as HWND;
+        if IsWindow(h) == 0 {
+            return false;
+        }
+        let fg = GetForegroundWindow();
+        if fg == h {
+            return true;
+        }
+        let me = GetCurrentThreadId();
+        let other = if fg.is_null() {
+            0
+        } else {
+            GetWindowThreadProcessId(fg, null_mut())
+        };
+        let attached = other != 0 && other != me && AttachThreadInput(me, other, 1) != 0;
+        BringWindowToTop(h);
+        let ok = SetForegroundWindow(h) != 0;
+        if attached {
+            AttachThreadInput(me, other, 0);
+        }
+        ok
     }
 }
 

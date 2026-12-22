@@ -13,6 +13,7 @@ mod maps;
 mod perf;
 mod pob;
 mod prices;
+mod pricewin;
 mod quests;
 mod sheets;
 mod store;
@@ -193,6 +194,26 @@ fn parse_key(text: &str, default: &str) -> Shortcut {
         .unwrap_or_else(|_| Shortcut::new(Some(Modifiers::CONTROL), Code::KeyD))
 }
 
+/// Mã phím ảo Windows của phím chính trong phím tắt (D của Ctrl+D), để nhả trước khi copy.
+fn code_to_vk(code: Code) -> Option<u16> {
+    let name = format!("{code:?}");
+    let b = name.as_bytes();
+    if let Some(c) = name.strip_prefix("Key").filter(|s| s.len() == 1) {
+        return Some(c.as_bytes()[0] as u16);
+    }
+    if let Some(c) = name.strip_prefix("Digit").filter(|s| s.len() == 1) {
+        return Some(c.as_bytes()[0] as u16);
+    }
+    if b.first() == Some(&b'F') {
+        if let Ok(n) = name[1..].parse::<u16>() {
+            if (1..=24).contains(&n) {
+                return Some(0x70 + n - 1);
+            }
+        }
+    }
+    None
+}
+
 fn price_check_shortcut(app: &AppHandle) -> Shortcut {
     let s = app.state::<AppState>();
     let key = s.settings.lock().unwrap().price_key.clone();
@@ -308,16 +329,29 @@ fn load_stats_later(app: AppHandle, game: Game) {
 /// Một lần nhấn phím = một lần Ctrl+C + một lần đọc clipboard (xem crate gamewin).
 fn run_price_check(app: AppHandle, pinned: bool) {
     std::thread::spawn(move || {
-        let advanced = app.state::<AppState>().settings.lock().unwrap().mod_tiers;
-        let (win, text) =
-            match runeglass_gamewin::copy_item_text(advanced, Duration::from_millis(300)) {
-                Ok(v) => v,
-                Err(e) => {
-                    log::warn!("copy item lỗi: {e}");
-                    let _ = app.emit_to("main", "price-check-error", e.to_string());
-                    return;
-                }
-            };
+        let from = runeglass_gamewin::cursor_pos().unwrap_or((0, 0));
+        let game = runeglass_gamewin::foreground_game().map(|w| w.game);
+        // PoE2: chỉ Ctrl+C như EE2 (game đã cho mô tả nâng cao); PoE1 cần Ctrl+Alt+C để có tier.
+        let advanced =
+            game == Some(Game::Poe1) && app.state::<AppState>().settings.lock().unwrap().mod_tiers;
+        let sc = if pinned {
+            pinned_check_shortcut(&app)
+        } else {
+            price_check_shortcut(&app)
+        };
+        let release = code_to_vk(sc.key);
+        let (win, text) = match runeglass_gamewin::copy_item_text(
+            advanced,
+            release,
+            Duration::from_millis(300),
+        ) {
+            Ok(v) => v,
+            Err(e) => {
+                log::warn!("copy item lỗi: {e}");
+                let _ = app.emit_to("main", "price-check-error", e.to_string());
+                return;
+            }
+        };
         *app.state::<AppState>().last_item.lock().unwrap() = Some((win.game, text.clone()));
         let item = match parse_item(&text, win.game) {
             Ok(item) => item,
@@ -335,6 +369,7 @@ fn run_price_check(app: AppHandle, pinned: bool) {
             mapwarn::danger_indexes(&item, s.map_danger(item.game))
         };
         show_overlay_near_cursor(&app, &win);
+        pricewin::track(app.clone(), win.hwnd, from, pinned);
         record_history(&app, &item);
         let _ = app.emit_to(
             "overlay",
@@ -425,10 +460,7 @@ fn game_status() -> Option<Game> {
 
 #[tauri::command]
 fn hide_overlay(app: AppHandle) {
-    if let Some(o) = app.get_webview_window("overlay") {
-        let _ = o.hide();
-        perf::set_low_memory(&o, true);
-    }
+    pricewin::hide(&app);
 }
 
 #[tauri::command]
@@ -1317,6 +1349,14 @@ fn main() {
 #[cfg(test)]
 mod key_tests {
     use super::*;
+
+    #[test]
+    fn vk_codes() {
+        assert_eq!(code_to_vk(Code::KeyD), Some(0x44));
+        assert_eq!(code_to_vk(Code::Digit1), Some(0x31));
+        assert_eq!(code_to_vk(Code::F2), Some(0x71));
+        assert_eq!(code_to_vk(Code::Space), None);
+    }
 
     #[test]
     fn parse_keys() {
