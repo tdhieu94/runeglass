@@ -76,7 +76,7 @@ mod imp;
 #[cfg(windows)]
 pub use imp::{
     clipboard_sequence, cursor_pos, foreground_game, foreground_is_own, make_overlay_window,
-    read_clipboard_text, send_copy, write_clipboard_text,
+    read_clipboard_text, send_copy, show_no_activate, write_clipboard_text,
 };
 
 #[cfg(not(windows))]
@@ -101,6 +101,7 @@ mod stub {
         false
     }
     pub fn make_overlay_window(_hwnd: isize) {}
+    pub fn show_no_activate(_hwnd: isize) {}
     pub fn cursor_pos() -> Option<(i32, i32)> {
         None
     }

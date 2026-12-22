@@ -15,7 +15,8 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     GetClientRect, GetCursorPos, GetForegroundWindow, GetWindowLongPtrW, GetWindowTextW,
-    GetWindowThreadProcessId, SetWindowLongPtrW, GWL_EXSTYLE, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    GetWindowThreadProcessId, SetWindowLongPtrW, ShowWindow, GWL_EXSTYLE, SW_SHOWNOACTIVATE,
+    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 
 /// Cửa sổ đang ở foreground có thuộc chính tiến trình Runeglass không
@@ -184,6 +185,14 @@ pub fn make_overlay_window(hwnd: isize) {
             GWL_EXSTYLE,
             ex | (WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW) as isize,
         );
+    }
+}
+
+/// Hiện cửa sổ overlay mà KHÔNG lấy focus của game (SW_SHOWNOACTIVATE).
+/// `show()` của Tauri dùng SW_SHOW, làm game mất focus: PoE đóng túi đồ, phím đang giữ bị kẹt.
+pub fn show_no_activate(hwnd: isize) {
+    unsafe {
+        ShowWindow(hwnd as HWND, SW_SHOWNOACTIVATE);
     }
 }
 

@@ -22,6 +22,17 @@ pub fn style_overlay(w: &WebviewWindow) {
     crate::perf::set_low_memory(w, true);
 }
 
+/// Hiện cửa sổ phụ mà không lấy focus khỏi game (game mất focus thì đóng túi đồ, phím bị kẹt).
+/// Ẩn vẫn dùng `hide()` của Tauri.
+pub fn show_quiet(w: &WebviewWindow) {
+    #[cfg(windows)]
+    if let Ok(hwnd) = w.hwnd() {
+        runeglass_gamewin::show_no_activate(hwnd.0 as isize);
+        return;
+    }
+    let _ = w.show();
+}
+
 /// Lấy cửa sổ theo nhãn, tạo từ cấu hình trong tauri.conf.json nếu chưa có.
 pub fn ensure(app: &AppHandle, label: &str) -> Option<WebviewWindow> {
     if let Some(w) = app.get_webview_window(label) {

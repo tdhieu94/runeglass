@@ -23,7 +23,7 @@ pub fn on_game_focus(app: &AppHandle, game: Option<&runeglass_gamewin::GameWindo
             let x = g.client.x + (8.0 * scale) as i32;
             let y = g.client.y + (g.client.height as f64 * 0.22) as i32;
             let _ = w.set_position(PhysicalPosition::new(x, y));
-            let _ = w.show();
+            crate::lazywin::show_quiet(&w);
         }
         _ => {
             let _ = w.hide();

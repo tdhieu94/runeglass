@@ -9,7 +9,7 @@ import { setLang, t } from "./i18n";
 import { checkItem } from "./guideItem";
 import { isEndgameArea, pickStage, slotName } from "./guideBook";
 import { routeView } from "./actRoute";
-import type { GuideState, FitSlot, ItemFit, ModLine, ParsedItem, PobStats, PriceCheckEvent, PriceRef, SearchResult, Settings, StatFilter } from "./types";
+import type { Game, GuideState, FitSlot, ItemFit, ModLine, ParsedItem, PobStats, PriceCheckEvent, PriceRef, SearchResult, Settings, StatFilter } from "./types";
 
 const item = ref<ParsedItem | null>(null);
 const filters = ref<StatFilter[]>([]);
@@ -89,6 +89,13 @@ onMounted(async () => {
     settings.value = e.payload;
     setLang(e.payload.language);
     applyZoom(e.payload);
+  });
+  // Bảng stat của trang trade tải xong sau khi panel đã hiện: thay bằng bộ lọc theo từng dòng.
+  await listen<{ game: Game; name: string; base_type: string; filters: StatFilter[] }>("price-filters", (e) => {
+    const it = item.value;
+    if (!it || it.game !== e.payload.game || it.name !== e.payload.name || it.base_type !== e.payload.base_type) return;
+    if (result.value) return;
+    filters.value = e.payload.filters;
   });
   await listen<PriceCheckEvent>("price-check", (e) => {
     item.value = e.payload.item;

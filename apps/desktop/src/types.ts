@@ -81,6 +81,8 @@ export interface Settings {
   item_fit_auto: boolean;
   pob_keep_warm: boolean;
   ui_zoom: number;
+  price_key: string;
+  pinned_key: string;
   data_update: boolean;
 }
 
