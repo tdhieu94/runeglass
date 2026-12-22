@@ -205,6 +205,8 @@ export interface PerfStats {
   memory_mb: number;
   cpu_pct: number | null;
   processes: number;
+  pob_mb: number | null;
+  windows: number;
 }
 
 export type Defence = "armour" | "evasion" | "energy_shield" | "armour_evasion" | "armour_energy_shield" | "evasion_energy_shield";

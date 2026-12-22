@@ -154,6 +154,12 @@ pub async fn with_engine<T: Send + 'static>(
     .map_err(|e| e.to_string())?
 }
 
+/// PID của worker PoB đang chạy (không chờ nếu engine đang bận).
+pub fn worker_pid(state: &AppState) -> Option<u32> {
+    let slot = state.engine.inner.try_lock().ok()?;
+    slot.as_ref().map(|(e, _)| e.pid())
+}
+
 /// Tắt worker khi không dùng trong 5 phút để trả RAM.
 pub fn reap_idle(app: AppHandle) {
     std::thread::spawn(move || loop {

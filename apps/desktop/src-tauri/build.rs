@@ -6,6 +6,7 @@ const COMMANDS: &[&str] = &[
     "datapack_status",
     "datapack_acts",
     "hide_overlay",
+    "game_status",
     "guide_get",
     "guide_set",
     "guide_clear",

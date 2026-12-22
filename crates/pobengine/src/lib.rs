@@ -120,6 +120,11 @@ pub struct Engine {
 }
 
 impl Engine {
+    /// PID của tiến trình worker (để hiển thị RAM).
+    pub fn pid(&self) -> u32 {
+        self.child.id()
+    }
+
     /// Chạy `exe --pob-worker <dir>` (exe là chính app).
     pub fn spawn(exe: &Path, dir: &Path) -> Result<Engine, EngineError> {
         let mut cmd = Command::new(exe);
