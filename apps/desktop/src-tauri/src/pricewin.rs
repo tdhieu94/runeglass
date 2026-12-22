@@ -93,9 +93,12 @@ pub fn hide(app: &AppHandle) {
     if let Some(h) = overlay_hwnd(&o) {
         give_back_focus(h);
     }
-    let _ = o.hide();
+    crate::lazywin::hide_quiet(&o);
     crate::perf::set_low_memory(&o, true);
-    log::info!("bảng giá: đã ẩn");
+    log::info!(
+        "bảng giá: đã ẩn (còn hiện: {})",
+        overlay_hwnd(&o).is_some_and(runeglass_gamewin::window_visible)
+    );
     // Ẩn xong mà foreground rơi vào cửa sổ khác của Runeglass hoặc không cửa sổ nào
     // (Windows tự chọn), game sẽ không nhận phím: đưa game lên lại.
     std::thread::sleep(Duration::from_millis(30));
