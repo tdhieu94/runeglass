@@ -29,7 +29,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use store::HistoryEntry;
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, State};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 pub struct Paths {
@@ -264,24 +264,29 @@ fn record_history(app: &AppHandle, item: &ParsedItem) {
     let _ = app.emit_to("main", "history-add", entry);
 }
 
+/// Bề rộng panel kiểm giá (pixel logic).
+const OVERLAY_WIDTH: f64 = 460.0;
+
+/// Panel kiểm giá cao bằng cửa sổ game, đặt sát cạnh bảng inventory (con trỏ ở nửa phải)
+/// hoặc sát cạnh bảng stash (con trỏ ở nửa trái), để không che món đồ đang xem.
 fn show_overlay_near_cursor(app: &AppHandle, win: &runeglass_gamewin::GameWindow) {
     let Some(overlay) = app.get_webview_window("overlay") else {
         return;
     };
     let scale = overlay.scale_factor().unwrap_or(1.0);
-    let (w, h) = ((420.0 * scale) as i32, (540.0 * scale) as i32);
-    let (cx, cy) = runeglass_gamewin::cursor_pos().unwrap_or((win.client.x, win.client.y));
-    let right_edge = win.client.x + win.client.width;
-    let bottom_edge = win.client.y + win.client.height;
-    let gap = (24.0 * scale) as i32;
-    // Ưu tiên bên phải con trỏ; nếu tràn khỏi cửa sổ game thì đặt bên trái.
-    let x = if cx + gap + w <= right_edge {
-        cx + gap
+    let c = &win.client;
+    let w = ((OVERLAY_WIDTH * scale) as i32).min(c.width);
+    // Bảng inventory/stash của game rộng khoảng 986/1600 chiều cao cửa sổ.
+    let panel = (c.height as f64 * 986.0 / 1600.0).round() as i32;
+    let (cx, _) = runeglass_gamewin::cursor_pos().unwrap_or((c.x + c.width, c.y));
+    let x = if cx >= c.x + c.width / 2 {
+        c.x + c.width - panel - w
     } else {
-        (cx - gap - w).max(win.client.x)
+        c.x + panel
     };
-    let y = (cy - h / 3).clamp(win.client.y, (bottom_edge - h).max(win.client.y));
-    let _ = overlay.set_position(PhysicalPosition::new(x, y));
+    let x = x.clamp(c.x, (c.x + c.width - w).max(c.x));
+    let _ = overlay.set_size(PhysicalSize::new(w as u32, c.height.max(1) as u32));
+    let _ = overlay.set_position(PhysicalPosition::new(x, c.y));
     perf::set_low_memory(&overlay, false);
     let _ = overlay.show();
 }
