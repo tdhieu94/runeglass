@@ -642,3 +642,56 @@ function runeglass_equip_item(json)
 	loadedXml = nil
 	return xml
 end
+
+-- ===== Trang nhân vật: DPS từng kỹ năng, chỉ số, node ngoài bản đồ cây =====
+
+-- Khoá giống PlayerStat trong XML của PoB, để giao diện dùng chung một bảng; thêm vài số PoB không ghi vào XML.
+local CHARACTER_STATS = {
+	"Str", "Dex", "Int", "EffectiveMovementSpeedMod", "PowerChargesMax", "FrenzyChargesMax", "EnduranceChargesMax",
+	"Life", "EnergyShield", "Ward", "Mana", "Spirit", "SpiritUnreserved", "Armour", "PhysicalDamageReduction",
+	"Evasion", "EvadeChance", "DeflectChance", "EffectiveBlockChance", "FireResist", "ColdResist", "LightningResist", "ChaosResist",
+	"TotalEHP", "PhysicalMaximumHitTaken", "FireMaximumHitTaken", "ColdMaximumHitTaken",
+	"LightningMaximumHitTaken", "ChaosMaximumHitTaken", "LifeRegenRecovery", "ManaRegenRecovery",
+	"EnergyShieldRecharge",
+}
+
+-- {xml, nodes: [id cần tên]} -> {stats: {khoá: số}, skills: [{group, name, dps, speed, crit, crit_multi, hit}], nodes: [{id, name, stats}]}.
+-- PoB chỉ tính một kỹ năng chính mỗi lần, nên lần lượt chọn từng nhóm làm kỹ năng chính rồi trả về như cũ.
+function runeglass_character(json)
+	local req = dkjson.decode(json)
+	loadBuildFromXML(req.xml, "runeglass")
+	loadedXml = nil
+	local stats = {}
+	for _, k in ipairs(CHARACTER_STATS) do
+		local v = build.calcsTab.mainOutput[k]
+		if type(v) == "number" and v == v and math.abs(v) < math.huge then stats[k] = v end
+	end
+	local skills = setmetatable({}, { __jsontype = "array" })
+	local main = build.mainSocketGroup
+	for i, group in ipairs(build.skillsTab.socketGroupList) do
+		local gem = group.gemList[1] and group.gemList[1].gemData
+		-- Bỏ đòn đánh thường: PoB tính được DPS nhưng không phải kỹ năng người chơi chọn.
+		local basic = not gem or tostring(gem.gameId):find("PlayerDefault", 1, true)
+		if group.enabled and group.slotEnabled ~= false and not basic then
+			build.mainSocketGroup = i
+			rebuild()
+			local o = build.calcsTab.mainOutput
+			local dps = out_dps(o)
+			if dps > 0 and dps < math.huge then
+				skills[#skills + 1] = {
+					group = i, name = group.displayLabel, dps = dps, speed = num(o.Speed),
+					crit = num(o.CritChance), crit_multi = num(o.CritMultiplier) * 100, hit = num(o.HitChance),
+				}
+			end
+		end
+	end
+	build.mainSocketGroup = main
+	local nodes = setmetatable({}, { __jsontype = "array" })
+	for _, id in ipairs(req.nodes or {}) do
+		local n = build.spec.nodes[id] or build.spec.tree.nodes[id]
+		if n and n.dn then
+			nodes[#nodes + 1] = { id = id, name = n.dn, stats = setmetatable(n.sd or {}, { __jsontype = "array" }) }
+		end
+	end
+	return dkjson.encode({ stats = stats, skills = skills, nodes = nodes })
+end

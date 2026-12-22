@@ -9,6 +9,7 @@ import { setLang, t } from "./i18n";
 import { isEndgameArea, pickStage, slotName, stageView } from "./guideBook";
 import { routeView } from "./actRoute";
 import QuestList from "./QuestList.vue";
+import CharacterView from "./CharacterView.vue";
 import type { BuildTweak, TweakStep, BuildScore, ScoreSuggestion, SlotWeights, EngineStatus, Game, GenBuild, GenClass, GenSkill, HistoryEntry, League, PerfStats, PlannerResult, OptimizeResult, PobBuild, PobStats, Suggestion, RateBoard, Settings, UpdateInfo, WatchView, Whisper, GuideState, MapsView, MapRun, DataStatus, FilterAutoBuilt } from "./types";
 
 const game = ref<Game | null>(null);
@@ -121,6 +122,14 @@ const pobInput = ref("");
 const pobBuild = ref<PobBuild | null>(null);
 const pobBusy = ref(false);
 const pobError = ref<string | null>(null);
+// Đã có build thì ô dán mã thu gọn, bấm "Dán mã mới" để mở.
+const pobOpen = ref(false);
+// Mã PoB không có tên nhân vật: lấy tên trong Client.txt khi đúng class hoặc ascendancy của build.
+const pobName = computed(() => {
+  const c = guide.value?.character;
+  const b = pobBuild.value;
+  return b?.game === "poe2" && c && (c.class === b.ascendancy || c.class === b.class_name) ? c.character : null;
+});
 
 async function importPob() {
   pobBusy.value = true;
@@ -128,6 +137,7 @@ async function importPob() {
   try {
     pobBuild.value = await invoke<PobBuild>("pob_import", { input: pobInput.value });
     pobInput.value = "";
+    pobOpen.value = false;
   } catch (e) {
     pobError.value = String(e);
   } finally {
@@ -413,9 +423,6 @@ async function sendGen() {
 const engine = ref<EngineStatus | null>(null);
 const engProgress = ref<{ done: number; total: number } | null>(null);
 const engError = ref<string | null>(null);
-const pobStats = ref<PobStats | null>(null);
-const pobStatsBusy = ref(false);
-const pobStatsError = ref<string | null>(null);
 const genStats = ref<PobStats | null>(null);
 const genStatsBusy = ref(false);
 const genStatsError = ref<string | null>(null);
@@ -445,20 +452,8 @@ async function removeEngine() {
   } catch (e) {
     engError.value = String(e);
   }
-  pobStats.value = null;
   genStats.value = null;
   await loadEngine();
-}
-async function calcPob() {
-  pobStatsBusy.value = true;
-  pobStatsError.value = null;
-  try {
-    pobStats.value = await invoke<PobStats>("pob_calc");
-  } catch (e) {
-    pobStatsError.value = String(e);
-  } finally {
-    pobStatsBusy.value = false;
-  }
 }
 // Chấm điểm build đã import: PoB tính, crate buildscore chấm 6 mục và xếp việc nên sửa.
 const score = ref<BuildScore | null>(null);
@@ -640,8 +635,6 @@ async function calcGen() {
   }
 }
 watch(pobBuild, () => {
-  pobStats.value = null;
-  pobStatsError.value = null;
   score.value = null;
   scoreError.value = null;
   swSlots.value = null;
@@ -1531,43 +1524,22 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
           </li>
         </ul>
       </section>
-      <section v-show="tab === 'build'" class="card wide">
+      <section v-show="tab === 'build' && (!pobBuild || pobOpen)" class="card wide">
         <h3>{{ t.pob }}</h3>
         <p class="quiet small">{{ t.pobHint }}</p>
         <textarea v-model="pobInput" rows="3" class="mono full" placeholder="https://pobb.in/… / eNrtfQ…" />
         <div class="tabs">
           <button class="primary" :disabled="pobBusy || !pobInput.trim()" @click="importPob">{{ pobBusy ? t.pobImporting : t.pobImport }}</button>
-          <button v-if="pobBuild" @click="clearPob">{{ t.pobClear }}</button>
         </div>
         <p v-if="pobError" class="error small">{{ pobError }}</p>
       </section>
       <template v-if="pobBuild">
-        <section v-show="tab === 'build'" class="card">
-          <h3>{{ pobBuild.ascendancy ?? pobBuild.class_name }} · {{ gameLabel(pobBuild.game) }}</h3>
-          <p>{{ pobBuild.class_name }} · {{ t.pobLevel(pobBuild.level) }}</p>
-          <p v-if="pobBuild.main_skill">{{ t.pobMain }}: <strong class="accent">{{ pobBuild.main_skill }}</strong></p>
-          <template v-if="pobBuild.game === 'poe2'">
-            <div class="tabs">
-              <button :disabled="!engReady || pobStatsBusy" @click="calcPob">{{ pobStatsBusy ? t.engCalcing : t.engCalc }}</button>
-            </div>
-            <p v-if="!engReady" class="quiet small">{{ t.engNeed }}</p>
-            <dl v-if="pobStats" class="stats small">
-            <dt>{{ t.stDps }}</dt><dd class="accent">{{ fmtN(pobStats.dps) }}</dd>
-            <dt>{{ t.stEhp }}</dt><dd>{{ fmtN(pobStats.ehp) }}</dd>
-            <dt>{{ t.stLife }} / {{ t.stEs }} / {{ t.stMana }}</dt><dd>{{ fmtN(pobStats.life) }} / {{ fmtN(pobStats.energy_shield) }} / {{ fmtN(pobStats.mana) }}</dd>
-            <dt>{{ t.stArmour }} / {{ t.stEvasion }}</dt><dd>{{ fmtN(pobStats.armour) }} / {{ fmtN(pobStats.evasion) }}</dd>
-            <dt>{{ t.stRes }}</dt><dd>{{ pobStats.fire }}% / {{ pobStats.cold }}% / {{ pobStats.lightning }}% / {{ pobStats.chaos }}%</dd>
-          </dl>
-            <p v-if="pobStatsError" class="error small">{{ pobStatsError }}</p>
+        <CharacterView v-show="tab === 'build'" :build="pobBuild" :name="pobName" :icons="pobIcons" :eng-ready="engReady">
+          <template #actions>
+            <button :aria-expanded="pobOpen" @click="pobOpen = !pobOpen">{{ t.chReimport }}</button>
+            <button @click="clearPob">{{ t.pobClear }}</button>
           </template>
-          <h3>{{ t.pobGear }}</h3>
-          <ul>
-            <li v-for="it in pobBuild.items" :key="it.slot" class="gear-row">
-              <span class="quiet small">{{ it.slot }}</span>
-              <span :class="`rarity-${it.rarity}`">{{ it.name }}</span>
-            </li>
-          </ul>
-        </section>
+        </CharacterView>
         <section v-show="tab === 'build'" class="card wide score">
           <h3>{{ t.sc }}</h3>
           <p v-if="pobBuild.game !== 'poe2'" class="quiet">{{ t.scPoe2 }}</p>
@@ -1703,17 +1675,6 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
             </template>
             <p v-if="bpError" class="error small">{{ bpError }}</p>
           </template>
-        </section>
-        <section v-show="tab === 'build'" class="card">
-          <h3>{{ t.pobSkills }}</h3>
-          <ul>
-            <li v-for="(g, i) in pobBuild.skills" :key="i" :class="{ quiet: !g.enabled }">
-              <div class="small quiet">{{ g.label ?? g.slot ?? `#${i + 1}` }}</div>
-              <span v-for="(gem, j) in g.gems" :key="j" :class="['gem', gem.support ? 'support' : 'active', gem.enabled ? '' : 'off']">
-                <img v-if="gem.game_id && pobIcons[gem.game_id]" :src="pobIcons[gem.game_id]" class="gem-icon" alt="" />{{ gem.name }} <span class="quiet small">{{ gem.level }}/{{ gem.quality }}</span>
-              </span>
-            </li>
-          </ul>
         </section>
       </template>
       <section v-show="tab === 'gen'" class="card wide">
@@ -1997,7 +1958,6 @@ footer { font-size: 12px; text-align: center; color: var(--quiet); padding: 8px 
 .nums input { width: 90px; }
 .mono { font-family: "Cascadia Mono", Consolas, monospace; }
 .full { width: 100%; }
-.gear-row { display: grid; grid-template-columns: 100px 1fr; gap: 8px; }
 .stats { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 10px 0; padding: 10px 12px; background: #141a24; border-radius: var(--r); }
 .stats dt { color: var(--quiet); }
 .stats dd { margin: 0; font-variant-numeric: tabular-nums; }

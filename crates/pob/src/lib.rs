@@ -7,6 +7,7 @@ use base64::Engine;
 use serde::{Deserialize, Serialize};
 use std::io::Read;
 
+pub mod character;
 pub mod planner;
 
 /// Giới hạn kích thước XML sau giải nén, tránh mã độc làm tràn bộ nhớ.

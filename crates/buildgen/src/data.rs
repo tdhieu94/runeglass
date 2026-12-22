@@ -5,7 +5,7 @@ use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum NodeKind {
     Small,
@@ -28,6 +28,15 @@ pub struct Node {
     #[serde(default)]
     pub stats: Vec<String>,
     pub adj: Vec<u32>,
+    /// Vị trí trên bản đồ cây.
+    #[serde(default)]
+    pub p: Option<[i32; 2]>,
+    /// Đường nối cong: [node kia, tâm x, tâm y].
+    #[serde(default)]
+    pub arc: Vec<[i64; 3]>,
+    /// Đường dẫn ảnh (chỉ notable và keystone).
+    #[serde(default)]
+    pub icon: String,
 }
 
 #[derive(Debug, Clone, Deserialize, serde::Serialize)]
@@ -35,6 +44,8 @@ pub struct Ascendancy {
     pub id: String,
     pub name: String,
     pub start: u32,
+    #[serde(default)]
+    pub image: String,
 }
 
 #[derive(Debug, Clone, Deserialize, serde::Serialize)]
@@ -76,7 +87,11 @@ pub fn set_gems_override(json: String) {
     let _ = GEMS_OVERRIDE.set(json);
 }
 
-fn load<T: serde::de::DeserializeOwned>(over: &OnceLock<String>, bundled: &str, name: &str) -> T {
+pub(crate) fn load<T: serde::de::DeserializeOwned>(
+    over: &OnceLock<String>,
+    bundled: &str,
+    name: &str,
+) -> T {
     over.get()
         .and_then(|s| serde_json::from_str(s).ok())
         .unwrap_or_else(|| serde_json::from_str(bundled).unwrap_or_else(|_| panic!("{name} hỏng")))
@@ -85,11 +100,12 @@ fn load<T: serde::de::DeserializeOwned>(over: &OnceLock<String>, bundled: &str, 
 pub fn graph() -> &'static Graph {
     static G: OnceLock<Graph> = OnceLock::new();
     G.get_or_init(|| {
-        let f: GraphFile = load(
-            &GRAPH_OVERRIDE,
-            include_str!("../data/poe2_graph.json"),
-            "data/poe2_graph.json",
-        );
+        const BUNDLED: &str = include_str!("../data/poe2_graph.json");
+        let mut f: GraphFile = load(&GRAPH_OVERRIDE, BUNDLED, "data/poe2_graph.json");
+        // Bản tải về từ trước khi có vị trí node thì không vẽ được bản đồ: dùng bản nhúng.
+        if f.nodes.iter().all(|n| n.p.is_none()) {
+            f = load(&OnceLock::new(), BUNDLED, "data/poe2_graph.json");
+        }
         let index: HashMap<u32, usize> =
             f.nodes.iter().enumerate().map(|(i, n)| (n.h, i)).collect();
         let adj = f

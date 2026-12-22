@@ -672,10 +672,28 @@ async fn compare_item(app: AppHandle) -> Result<runeglass_pobengine::ItemCompare
     engine::compare_last_item(&app).await
 }
 
-/// DPS/EHP/kháng của build đã import, tính bằng Path of Building trên máy.
+/// Trang nhân vật: đồ kèm từng dòng mod, chỉ số có sẵn trong mã PoB, node đã cộng.
 #[tauri::command]
-async fn pob_calc(app: AppHandle) -> Result<runeglass_pobengine::Stats, String> {
-    engine::calc_imported(&app).await
+async fn character_view(app: AppHandle) -> Result<pob::CharacterView, String> {
+    pob::character_view(&app.state::<AppState>())
+}
+
+/// DPS từng kỹ năng và chỉ số do PoB trên máy tính lại.
+#[tauri::command]
+async fn character_calc(app: AppHandle) -> Result<runeglass_pobengine::CharacterCalc, String> {
+    engine::character(&app).await
+}
+
+/// Mã PoB của build đang lưu (gồm cả đồ đã thay bằng "Đã mặc món này").
+#[tauri::command]
+async fn character_code(app: AppHandle) -> Result<String, String> {
+    pob::saved_xml(&app.state::<AppState>()).map(|x| runeglass_pob::encode_xml(&x))
+}
+
+/// Bản đồ cây passive PoE2 để vẽ; giao diện gọi một lần khi mở trang nhân vật.
+#[tauri::command]
+async fn passive_tree() -> runeglass_buildgen::art::TreeMap {
+    runeglass_buildgen::art::tree_map()
 }
 
 /// Món đồ vừa Ctrl+D có hợp build đã import không (PoE2, PoB trên máy).
@@ -1156,7 +1174,10 @@ fn main() {
             pob_engine_status,
             pob_engine_install,
             pob_engine_remove,
-            pob_calc,
+            character_view,
+            character_calc,
+            character_code,
+            passive_tree,
             build_score,
             item_fit,
             equip_item,

@@ -180,12 +180,16 @@ pub fn reap_idle(app: AppHandle) {
     });
 }
 
-/// Chỉ số của build đã import (dùng XML gốc lưu lúc import).
-pub async fn calc_imported(app: &AppHandle) -> Result<Stats, String> {
-    let state = app.state::<AppState>();
-    let xml = std::fs::read_to_string(&state.paths.build_xml_file)
-        .map_err(|_| "chưa import build (hoặc cần import lại)".to_string())?;
-    with_engine(app, move |e| e.calc_xml(&xml)).await
+/// Số liệu trang nhân vật của build đã import: PoB tính lại chỉ số và DPS từng kỹ năng,
+/// và cho tên các node không có trên bản đồ cây (thưởng quest).
+pub async fn character(app: &AppHandle) -> Result<runeglass_pobengine::CharacterCalc, String> {
+    let xml = crate::pob::saved_xml(&app.state::<AppState>())?;
+    let index = &runeglass_buildgen::data::graph().index;
+    let mut nodes = runeglass_pob::character::parse(&xml)
+        .map_err(|e| e.to_string())?
+        .nodes;
+    nodes.retain(|n| !index.contains_key(n));
+    with_engine(app, move |e| e.character(&xml, &nodes)).await
 }
 
 /// Một lần chấm điểm, lưu để so với lần sau.

@@ -105,6 +105,40 @@ pub struct ItemCompare {
     pub slots: Vec<SlotCompare>,
 }
 
+/// DPS của một nhóm kỹ năng khi chọn nó làm kỹ năng chính.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SkillDps {
+    /// Vị trí nhóm (1-based) trong bộ kỹ năng đang dùng.
+    pub group: usize,
+    #[serde(default)]
+    pub name: Option<String>,
+    pub dps: f64,
+    pub speed: f64,
+    pub crit: f64,
+    pub crit_multi: f64,
+    pub hit: f64,
+}
+
+/// Node passive PoB biết tên nhưng bản xuất cây của GGG không có (ví dụ thưởng quest).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NamedNode {
+    pub id: u32,
+    pub name: String,
+    #[serde(default)]
+    pub stats: Vec<String>,
+}
+
+/// Số liệu cho trang nhân vật. Khoá của `stats` giống PlayerStat trong XML PoB.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CharacterCalc {
+    #[serde(default)]
+    pub stats: std::collections::BTreeMap<String, f64>,
+    #[serde(default)]
+    pub skills: Vec<SkillDps>,
+    #[serde(default)]
+    pub nodes: Vec<NamedNode>,
+}
+
 /// Thư mục engine đã cài đủ để chạy chưa.
 pub fn installed(dir: &Path) -> bool {
     dir.join("src/Launch.lua").is_file() && dir.join("runtime/lua51.dll").is_file()
@@ -222,6 +256,13 @@ impl Engine {
     pub fn compare_item(&mut self, xml: &str, item_text: &str) -> Result<ItemCompare, EngineError> {
         let arg = serde_json::json!({ "xml": xml, "item": item_text }).to_string();
         let out = self.call("compare_item", &arg)?;
+        serde_json::from_str(&out).map_err(|e| EngineError::Io(format!("kết quả PoB lạ: {e}")))
+    }
+
+    /// DPS từng kỹ năng, chỉ số và tên các node `nodes` cho trang nhân vật.
+    pub fn character(&mut self, xml: &str, nodes: &[u32]) -> Result<CharacterCalc, EngineError> {
+        let arg = serde_json::json!({ "xml": xml, "nodes": nodes }).to_string();
+        let out = self.call("character", &arg)?;
         serde_json::from_str(&out).map_err(|e| EngineError::Io(format!("kết quả PoB lạ: {e}")))
     }
 

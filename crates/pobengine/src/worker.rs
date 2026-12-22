@@ -102,6 +102,9 @@ pub fn run(dir: &Path) -> i32 {
                 "equip_item" => lua
                     .call(c"runeglass_equip_item", &req.arg)
                     .map_err(|e| e.to_string()),
+                "character" => lua
+                    .call(c"runeglass_character", &req.arg)
+                    .map_err(|e| e.to_string()),
                 "report" => lua
                     .call(c"runeglass_report", &req.arg)
                     .map_err(|e| e.to_string()),
