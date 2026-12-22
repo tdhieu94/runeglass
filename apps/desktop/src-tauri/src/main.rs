@@ -394,7 +394,7 @@ fn show_overlay_near_cursor(app: &AppHandle, win: &runeglass_gamewin::GameWindow
     let _ = overlay.set_size(PhysicalSize::new(w as u32, c.height.max(1) as u32));
     let _ = overlay.set_position(PhysicalPosition::new(x, c.y));
     perf::set_low_memory(&overlay, false);
-    let _ = overlay.show();
+    lazywin::show_quiet(&overlay);
 }
 
 /// Hệ số phóng to các cửa sổ phụ theo cài đặt.

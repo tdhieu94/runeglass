@@ -286,7 +286,7 @@ pub fn set_visible(app: &AppHandle, show: bool) {
     if show {
         place(&w);
         crate::perf::set_low_memory(&w, false);
-        let _ = w.show();
+        crate::lazywin::show_quiet(&w);
     } else {
         let _ = w.hide();
         crate::perf::set_low_memory(&w, true);
