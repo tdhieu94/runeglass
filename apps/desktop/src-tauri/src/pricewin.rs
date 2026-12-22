@@ -96,6 +96,23 @@ pub fn hide(app: &AppHandle) {
     let _ = o.hide();
     crate::perf::set_low_memory(&o, true);
     log::info!("bảng giá: đã ẩn");
+    // Ẩn xong mà foreground rơi vào cửa sổ khác của Runeglass hoặc không cửa sổ nào
+    // (Windows tự chọn), game sẽ không nhận phím: đưa game lên lại.
+    std::thread::sleep(Duration::from_millis(30));
+    refocus_game_if_lost();
+}
+
+/// Foreground đang ở Runeglass (không phải cửa sổ chính) hoặc trống thì trả về game.
+pub fn refocus_game_if_lost() {
+    let game = GAME_HWND.load(Ordering::SeqCst);
+    if game == 0 || runeglass_gamewin::is_foreground(game) {
+        return;
+    }
+    let fg = runeglass_gamewin::foreground_hwnd();
+    if fg == 0 || runeglass_gamewin::foreground_is_own() {
+        let ok = runeglass_gamewin::focus_window(game);
+        log::info!("bảng giá: đưa game lên lại: {ok}");
+    }
 }
 
 fn give_back_focus(overlay: isize) {

@@ -127,6 +127,11 @@ pub fn ctrl_down() -> bool {
     is_down(VK_CONTROL)
 }
 
+/// HWND đang ở foreground (0 nếu không có cửa sổ nào).
+pub fn foreground_hwnd() -> isize {
+    unsafe { GetForegroundWindow() as isize }
+}
+
 /// Cửa sổ `hwnd` đang ở foreground.
 pub fn is_foreground(hwnd: isize) -> bool {
     unsafe { GetForegroundWindow() as isize == hwnd }
