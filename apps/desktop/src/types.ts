@@ -539,3 +539,56 @@ export interface BuildTweak {
   steps: TweakStep[];
   can_undo: boolean;
 }
+
+// Trang nhân vật (crates/pob/src/character.rs, crates/buildgen/src/art.rs).
+export interface CharItem {
+  slot: string;
+  rarity: string;
+  name: string;
+  base_type: string;
+  item_level: number | null;
+  level_req: number | null;
+  quality: number | null;
+  sockets: string | null;
+  runes: string[];
+  props: [string, string][];
+  enchants: string[];
+  implicits: string[];
+  explicits: string[];
+  corrupted: boolean;
+  icon: string;
+}
+
+export interface CharacterData {
+  /** PlayerStat của PoB, ví dụ Life, FireResist. */
+  stats: Record<string, number>;
+  items: CharItem[];
+  nodes: number[];
+  attributes: Record<string, "str" | "dex" | "int">;
+  updated: number | null;
+}
+
+export interface CharacterCalc {
+  stats: Record<string, number>;
+  skills: { group: number; name: string | null; dps: number; speed: number; crit: number; crit_multi: number; hit: number }[];
+  /** Node không có trên bản đồ cây (thưởng quest). */
+  nodes: { id: number; name: string; stats: string[] }[];
+}
+
+export interface TreeMapNode {
+  h: number;
+  x: number;
+  y: number;
+  kind: "small" | "notable" | "keystone" | "jewel" | "attribute" | "class_start" | "asc_start";
+  name: string;
+  stats: string[];
+  asc?: string;
+  icon?: string;
+}
+
+export interface TreeMap {
+  nodes: TreeMapNode[];
+  /** [a, b] đoạn thẳng, [a, b, cx, cy] cung tròn. */
+  edges: number[][];
+  ascendancies: { id: string; name: string; image: string }[];
+}

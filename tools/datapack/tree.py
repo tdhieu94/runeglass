@@ -6,7 +6,7 @@
   - ascendancies: tên ascendancy -> id nội bộ (ví dụ "Oracle" -> "Druid1")
 
 Ngoài ra (tham số thứ tư, tuỳ chọn) xuất đồ thị cây cho trình tạo build (crates/buildgen):
-  node (id, tên, loại, ascendancy, chỉ số đã bỏ markup), cạnh, điểm xuất phát của class và ascendancy.
+  node (id, tên, loại, ascendancy, chỉ số đã bỏ markup, vị trí), cạnh, tâm cung nối, điểm xuất phát của class và ascendancy.
 
 Cách chạy: python3 -I tools/datapack/tree.py <data.json> <out.json> <nhãn phiên bản> [graph.json]
 """
@@ -16,10 +16,12 @@ import re
 import sys
 
 MARKUP = re.compile(r"\[([^\]|]*)\|([^\]]*)\]")
+STYLE = re.compile(r"<\w+>\{([^{}]*)\}")
 
 
 def clean(text: str) -> str:
-    """"[Hit|Hits] against you" -> "Hits against you"."""
+    """"[Hit|Hits] against you" -> "Hits against you"; "<underline>{X}" -> "X"."""
+    text = STYLE.sub(r"\1", text)
     return MARKUP.sub(r"\2", text).replace("[", "").replace("]", "")
 
 
@@ -55,6 +57,19 @@ def graph(data: dict, version: str) -> dict:
             # Cây ascendancy tách riêng khỏi cây chính.
             if o in nodes and nodes[o].get("ascendancyId") == node.get("ascendancyId"):
                 edges.add((min(h, o), max(h, o)))
+    # Đường nối cong: tâm cung tròn. Lấy từ "connections"; node cùng nhóm, cùng quỹ đạo thì tâm là tâm nhóm.
+    arcs = {h: [] for h in nodes}
+    for h, node in nodes.items():
+        given = {int(c["to"]): c for c in node.get("connections", [])}
+        for o in map(int, node.get("out", [])):
+            if (min(h, o), max(h, o)) not in edges:
+                continue
+            other, c = nodes[o], given.get(o)
+            if c and c.get("orbit") and "orbitX" in c:
+                arcs[h].append([o, round(c["orbitX"]), round(c["orbitY"])])
+            elif node.get("group") == other.get("group") and node.get("orbit") == other.get("orbit") and node.get("orbit"):
+                g = data["groups"][str(node["group"])]
+                arcs[h].append([o, round(g["x"]), round(g["y"])])
     adj = {h: [] for h in nodes}
     for a, b in sorted(edges):
         adj[a].append(b)
@@ -69,6 +84,14 @@ def graph(data: dict, version: str) -> dict:
         if stats:
             entry["stats"] = stats
         entry["adj"] = adj[h]
+        # Vị trí để vẽ bản đồ cây; ảnh chỉ cần cho node hiện trong danh sách nổi bật.
+        # Mastery chỉ là hình trang trí, không có vị trí để khỏi vẽ đè lên node thật.
+        if "x" in node and not node.get("isMastery"):
+            entry["p"] = [round(node["x"]), round(node["y"])]
+        if arcs[h]:
+            entry["arc"] = arcs[h]
+        if entry["kind"] in ("notable", "keystone") and node.get("icon", "").startswith("Art/"):
+            entry["icon"] = node["icon"].rsplit(".", 1)[0]
         out_nodes.append(entry)
     classes = []
     for i, cls in enumerate(data["classes"]):
@@ -79,7 +102,7 @@ def graph(data: dict, version: str) -> dict:
                 continue
             astart = [h for h, n in nodes.items() if n.get("ascendancyId") == asc["id"] and n.get("isAscendancyStart")]
             if astart:
-                ascs.append({"id": asc["id"], "name": asc["name"], "start": astart[0]})
+                ascs.append({"id": asc["id"], "name": asc["name"], "start": astart[0], "image": (asc.get("image") or "").rsplit(".", 1)[0]})
         if starts and ascs:
             classes.append({
                 "name": cls["name"],

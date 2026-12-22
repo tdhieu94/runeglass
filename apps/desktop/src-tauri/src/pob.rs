@@ -37,6 +37,43 @@ pub async fn import(state: &AppState, input: &str) -> Result<Build, String> {
     Ok(build)
 }
 
+/// XML của build đang lưu.
+pub fn saved_xml(state: &AppState) -> Result<String, String> {
+    std::fs::read_to_string(&state.paths.build_xml_file)
+        .map_err(|_| "chưa import build (hoặc cần import lại)".to_string())
+}
+
+/// Dữ liệu trang nhân vật: đồ kèm ảnh, chỉ số PoB đã lưu, node đã cộng.
+#[derive(serde::Serialize)]
+pub struct CharacterView {
+    #[serde(flatten)]
+    pub character: runeglass_pob::character::Character,
+    /// Lúc build được import hoặc sửa lần cuối (giây Unix).
+    pub updated: Option<u64>,
+}
+
+pub fn character_view(state: &AppState) -> Result<CharacterView, String> {
+    let xml = saved_xml(state)?;
+    let mut character = runeglass_pob::character::parse(&xml).map_err(|e| e.to_string())?;
+    let poe2 = state
+        .build
+        .lock()
+        .unwrap()
+        .as_ref()
+        .is_some_and(|b| b.game == runeglass_pob::PobGame::Poe2);
+    if poe2 {
+        for i in &mut character.items {
+            i.icon = runeglass_buildgen::art::item_icon(&i.rarity, &i.name, &i.base_type);
+        }
+    }
+    let updated = std::fs::metadata(&state.paths.build_xml_file)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs());
+    Ok(CharacterView { character, updated })
+}
+
 /// Kết quả ghi file Build Planner.
 #[derive(Debug, serde::Serialize)]
 pub struct PlannerResult {
