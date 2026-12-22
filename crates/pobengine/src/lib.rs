@@ -10,6 +10,7 @@
 //! Chỉ tính toán trên máy người dùng; không đọc/ghi file game, không tương tác với game.
 
 pub mod install;
+mod job;
 pub mod lua;
 pub mod manifest;
 pub mod worker;
@@ -114,6 +115,8 @@ pub struct Engine {
     stdin: ChildStdin,
     stdout: BufReader<ChildStdout>,
     pub dir: PathBuf,
+    /// Giữ job object sống cùng worker (Windows); đóng job thì worker cũng tắt.
+    _job: Option<job::Job>,
 }
 
 impl Engine {
@@ -134,6 +137,7 @@ impl Engine {
         let mut child = cmd
             .spawn()
             .map_err(|e| EngineError::Io(format!("không chạy được worker: {e}")))?;
+        let job = job::Job::confine(&child);
         let stdin = child
             .stdin
             .take()
@@ -149,6 +153,7 @@ impl Engine {
             stdin,
             stdout,
             dir: dir.to_path_buf(),
+            _job: job,
         };
         // Dòng đầu tiên: kết quả khởi động PoB.
         e.read_reply()?;

@@ -19,6 +19,21 @@ jobs:
       - run: pnpm --filter runeglass-backend typecheck
       - run: pnpm --filter runeglass-backend test
 
+  audit:
+    # Quét lỗ hổng đã công bố trong thư viện Rust (RustSec) và npm.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      - run: cargo audit
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm audit --prod --audit-level high
+
   windows:
     runs-on: windows-latest
     steps:
