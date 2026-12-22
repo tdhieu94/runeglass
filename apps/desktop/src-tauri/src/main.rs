@@ -65,6 +65,8 @@ pub struct AppState {
     pub limiter: Mutex<RateLimiter>,
     /// Lúc trade API cho gửi tiếp (khi đang chờ theo rate limit), để overlay đếm ngược.
     pub trade_wait_until: Mutex<Option<std::time::Instant>>,
+    /// Game đang tải bảng stat ở nền (lần kiểm giá đầu bị quá 3 giây).
+    pub stats_loading: Mutex<std::collections::HashSet<Game>>,
     /// Bảng giá poe.ninja theo league, kèm thời điểm tải.
     pub prices: Mutex<HashMap<String, (std::time::Instant, Arc<PriceTable>)>>,
     pub http: reqwest::Client,
@@ -113,6 +115,10 @@ pub struct Settings {
     pub pob_keep_warm: bool,
     /// Cỡ chữ overlay, hub và khung leveling, theo % (100, 115, 130).
     pub ui_zoom: u32,
+    /// Phím kiểm giá (ví dụ "Ctrl+D"). Người chơi PoE2 dùng WASD nên chọn phím không có W/A/S/D.
+    pub price_key: String,
+    /// Phím kiểm giá giữ panel (ví dụ "Ctrl+Alt+D").
+    pub pinned_key: String,
 }
 
 impl Default for Settings {
@@ -134,6 +140,8 @@ impl Default for Settings {
             item_fit_auto: true,
             pob_keep_warm: true,
             ui_zoom: 100,
+            price_key: DEFAULT_PRICE_KEY.into(),
+            pinned_key: DEFAULT_PINNED_KEY.into(),
         }
     }
 }
@@ -174,12 +182,42 @@ struct GameStatusEvent {
     game: Option<Game>,
 }
 
-fn price_check_shortcut() -> Shortcut {
-    Shortcut::new(Some(Modifiers::CONTROL), Code::KeyD)
+const DEFAULT_PRICE_KEY: &str = "Ctrl+D";
+const DEFAULT_PINNED_KEY: &str = "Ctrl+Alt+D";
+
+/// Đọc phím tắt dạng "Ctrl+D", "Ctrl+Alt+D", "F2"...; sai thì dùng mặc định.
+fn parse_key(text: &str, default: &str) -> Shortcut {
+    text.trim()
+        .parse::<Shortcut>()
+        .or_else(|_| default.parse::<Shortcut>())
+        .unwrap_or_else(|_| Shortcut::new(Some(Modifiers::CONTROL), Code::KeyD))
 }
 
-fn pinned_check_shortcut() -> Shortcut {
-    Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyD)
+fn price_check_shortcut(app: &AppHandle) -> Shortcut {
+    let s = app.state::<AppState>();
+    let key = s.settings.lock().unwrap().price_key.clone();
+    parse_key(&key, DEFAULT_PRICE_KEY)
+}
+
+fn pinned_check_shortcut(app: &AppHandle) -> Shortcut {
+    let s = app.state::<AppState>();
+    let key = s.settings.lock().unwrap().pinned_key.clone();
+    parse_key(&key, DEFAULT_PINNED_KEY)
+}
+
+/// Đăng ký các phím tắt (chỉ khi cửa sổ game đang ở trước).
+fn register_shortcuts(app: &AppHandle) {
+    let gs = app.global_shortcut();
+    for sc in [
+        price_check_shortcut(app),
+        pinned_check_shortcut(app),
+        guide_shortcut(),
+        hub_shortcut(),
+    ] {
+        if let Err(e) = gs.register(sc) {
+            log::warn!("không đăng ký được phím tắt {sc}: {e}");
+        }
+    }
 }
 
 /// Bật/tắt khung hướng dẫn leveling (chỉ hiện/ẩn cửa sổ của Runeglass).
@@ -207,9 +245,64 @@ fn stat_index(app: &AppHandle, game: Game) -> Arc<StatIndex> {
             state.stats.lock().unwrap().insert(game, idx.clone());
             idx
         }
-        // Không chặn người chơi: vẫn hiện panel với pseudo stat.
-        _ => Arc::new(StatIndex::default()),
+        // Không chặn người chơi: vẫn hiện panel, tải tiếp bảng stat ở nền rồi gửi bộ lọc theo dòng sau.
+        _ => {
+            load_stats_later(app.clone(), game);
+            Arc::new(StatIndex::default())
+        }
     }
+}
+
+/// Bộ lọc theo dòng gửi bổ sung cho overlay khi bảng stat tải xong.
+#[derive(Clone, Serialize)]
+struct PriceFiltersEvent {
+    game: Game,
+    name: String,
+    base_type: String,
+    filters: Vec<StatFilter>,
+}
+
+/// Tải bảng stat (dữ liệu tĩnh của trang trade, một lần rồi lưu cache) khi lần kiểm giá đầu
+/// quá 3 giây. Xong thì tính lại bộ lọc cho món vừa kiểm và gửi cho overlay.
+fn load_stats_later(app: AppHandle, game: Game) {
+    {
+        let state = app.state::<AppState>();
+        let mut loading = state.stats_loading.lock().unwrap();
+        if !loading.insert(game) {
+            return;
+        }
+    }
+    tauri::async_runtime::spawn(async move {
+        let state = app.state::<AppState>();
+        let r = trade_http::load_stats(&state, game).await;
+        state.stats_loading.lock().unwrap().remove(&game);
+        let idx = match r {
+            Ok(idx) => Arc::new(idx),
+            Err(e) => {
+                log::warn!("tải bảng stat {game:?} lỗi: {e}");
+                return;
+            }
+        };
+        log::info!("bảng stat {game:?} đã tải xong ở nền");
+        state.stats.lock().unwrap().insert(game, idx.clone());
+        let last = state.last_item.lock().unwrap().clone();
+        let Some((g, text)) = last.filter(|(g, _)| *g == game) else {
+            return;
+        };
+        if let Ok(item) = parse_item(&text, g) {
+            let filters = default_filters(&item, &idx, &SearchOptions::default());
+            let _ = app.emit_to(
+                "overlay",
+                "price-filters",
+                PriceFiltersEvent {
+                    game,
+                    name: item.name.clone(),
+                    base_type: item.base_type.clone(),
+                    filters,
+                },
+            );
+        }
+    });
 }
 
 /// Một lần nhấn phím = một lần Ctrl+C + một lần đọc clipboard (xem crate gamewin).
@@ -350,11 +443,25 @@ fn set_settings(
     settings: Settings,
 ) -> Result<(), String> {
     log::info!("lưu settings: {:?}", settings);
+    for key in [&settings.price_key, &settings.pinned_key] {
+        key.trim()
+            .parse::<Shortcut>()
+            .map_err(|_| format!("phím tắt không hợp lệ: {key}"))?;
+    }
+    let keys_changed = {
+        let old = state.settings.lock().unwrap();
+        old.price_key != settings.price_key || old.pinned_key != settings.pinned_key
+    };
     store::write_json(&state.paths.settings_file, &settings).map_err(|e| {
         log::error!("lưu settings lỗi: {e}");
         e.to_string()
     })?;
     *state.settings.lock().unwrap() = settings.clone();
+    // Đổi phím khi đang trong game: đăng ký lại ngay.
+    if keys_changed && runeglass_gamewin::foreground_game().is_some() {
+        let _ = app.global_shortcut().unregister_all();
+        register_shortcuts(&app);
+    }
     dock::on_game_focus(&app, runeglass_gamewin::foreground_game().as_ref());
     let _ = app.emit("settings-changed", settings);
     Ok(())
@@ -942,10 +1049,7 @@ fn watch_game_focus(app: AppHandle) {
             if now != current {
                 let gs = app.global_shortcut();
                 if now.is_some() && current.is_none() {
-                    let _ = gs.register(price_check_shortcut());
-                    let _ = gs.register(pinned_check_shortcut());
-                    let _ = gs.register(guide_shortcut());
-                    let _ = gs.register(hub_shortcut());
+                    register_shortcuts(&app);
                 } else if now.is_none() {
                     let _ = gs.unregister_all();
                 }
@@ -998,9 +1102,9 @@ fn main() {
                         hub::toggle(app);
                     } else if shortcut == &guide_shortcut() {
                         guide::toggle(app);
-                    } else if shortcut == &pinned_check_shortcut() {
+                    } else if shortcut == &pinned_check_shortcut(app) {
                         run_price_check(app.clone(), true);
-                    } else if shortcut == &price_check_shortcut() {
+                    } else if shortcut == &price_check_shortcut(app) {
                         run_price_check(app.clone(), false);
                     }
                 })
@@ -1056,6 +1160,7 @@ fn main() {
                 stats: Mutex::new(HashMap::new()),
                 limiter: Mutex::new(RateLimiter::new()),
                 trade_wait_until: Mutex::new(None),
+                stats_loading: Mutex::new(Default::default()),
                 prices: Mutex::new(HashMap::new()),
                 http,
                 whispers: Mutex::new(Vec::new()),
@@ -1186,4 +1291,30 @@ fn main() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running Runeglass");
+}
+
+#[cfg(test)]
+mod key_tests {
+    use super::*;
+
+    #[test]
+    fn parse_keys() {
+        assert_eq!(
+            parse_key("Ctrl+D", DEFAULT_PRICE_KEY),
+            Shortcut::new(Some(Modifiers::CONTROL), Code::KeyD)
+        );
+        assert_eq!(
+            parse_key("ctrl+alt+d", DEFAULT_PINNED_KEY),
+            Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyD)
+        );
+        assert_eq!(
+            parse_key("F2", DEFAULT_PRICE_KEY),
+            Shortcut::new(None, Code::F2)
+        );
+        // Sai thì về mặc định.
+        assert_eq!(
+            parse_key("Ctrl+???", DEFAULT_PRICE_KEY),
+            Shortcut::new(Some(Modifiers::CONTROL), Code::KeyD)
+        );
+    }
 }

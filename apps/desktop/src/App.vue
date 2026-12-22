@@ -83,6 +83,8 @@ const settings = ref<Settings>({
   item_fit_auto: true,
   pob_keep_warm: true,
   ui_zoom: 100,
+  price_key: "Ctrl+D",
+  pinned_key: "Ctrl+Alt+D",
 });
 const dangerKey = (g: Game): "map_danger_poe1" | "map_danger_poe2" => (g === "poe1" ? "map_danger_poe1" : "map_danger_poe2");
 const dangerText = (g: Game) => settings.value[dangerKey(g)].join("\n");
@@ -1226,6 +1228,15 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
             </select>
             <span class="hint">{{ t.zoomHint }}</span>
           </label>
+          <label>
+            {{ t.priceKeySetting }}
+            <input v-model.trim="settings.price_key" type="text" placeholder="Ctrl+D" />
+          </label>
+          <label>
+            {{ t.pinnedKeySetting }}
+            <input v-model.trim="settings.pinned_key" type="text" placeholder="Ctrl+Alt+D" />
+          </label>
+          <span class="hint span2">{{ t.keyHint }}</span>
         </div>
         <label class="check"><input v-model="settings.show_dock" type="checkbox" /> {{ t.dockSetting }}</label>
         <label class="check"><input v-model="settings.mod_tiers" type="checkbox" /> {{ t.modTiersSetting }}</label>
