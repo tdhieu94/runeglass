@@ -106,10 +106,14 @@ async fn wait_for(state: &AppState, policy: &str) {
             .unwrap()
             .wait_time(policy, Instant::now());
         match wait {
-            Some(d) => tokio::time::sleep(d).await,
+            Some(d) => {
+                *state.trade_wait_until.lock().unwrap() = Some(Instant::now() + d);
+                tokio::time::sleep(d).await;
+            }
             None => break,
         }
     }
+    *state.trade_wait_until.lock().unwrap() = None;
     state
         .limiter
         .lock()

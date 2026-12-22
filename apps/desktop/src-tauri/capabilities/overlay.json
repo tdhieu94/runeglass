@@ -18,6 +18,7 @@
     "allow-watch-add",
     "allow-watch-ids",
     "allow-item-icons",
+    "allow-trade-wait",
     {
       "identifier": "opener:allow-open-url",
       "allow": [

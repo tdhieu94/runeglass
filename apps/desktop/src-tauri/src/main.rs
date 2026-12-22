@@ -62,6 +62,8 @@ pub struct AppState {
     pub watch: Mutex<Vec<watch::WatchItem>>,
     pub stats: Mutex<HashMap<Game, Arc<StatIndex>>>,
     pub limiter: Mutex<RateLimiter>,
+    /// Lúc trade API cho gửi tiếp (khi đang chờ theo rate limit), để overlay đếm ngược.
+    pub trade_wait_until: Mutex<Option<std::time::Instant>>,
     /// Bảng giá poe.ninja theo league, kèm thời điểm tải.
     pub prices: Mutex<HashMap<String, (std::time::Instant, Arc<PriceTable>)>>,
     pub http: reqwest::Client,
@@ -304,6 +306,21 @@ fn show_overlay_near_cursor(app: &AppHandle, win: &runeglass_gamewin::GameWindow
 /// Hệ số phóng to các cửa sổ phụ theo cài đặt.
 pub fn zoom(w: &tauri::WebviewWindow) -> f64 {
     w.state::<AppState>().settings.lock().unwrap().zoom()
+}
+
+/// Số giây còn phải chờ trade API (0 nếu không chờ). Chỉ đọc trạng thái trong app, không gọi mạng.
+#[tauri::command]
+fn trade_wait(state: State<'_, AppState>) -> u64 {
+    state
+        .trade_wait_until
+        .lock()
+        .unwrap()
+        .map(|t| {
+            t.saturating_duration_since(std::time::Instant::now())
+                .as_secs_f64()
+                .ceil() as u64
+        })
+        .unwrap_or(0)
 }
 
 /// Game đang ở trước (cho cửa sổ vừa được tạo, chưa nhận sự kiện game-status).
@@ -1021,6 +1038,7 @@ fn main() {
                 watch: Mutex::new(watchlist),
                 stats: Mutex::new(HashMap::new()),
                 limiter: Mutex::new(RateLimiter::new()),
+                trade_wait_until: Mutex::new(None),
                 prices: Mutex::new(HashMap::new()),
                 http,
                 whispers: Mutex::new(Vec::new()),
@@ -1075,6 +1093,7 @@ fn main() {
             datapack::datapack_acts,
             hide_overlay,
             game_status,
+            trade_wait,
             guide::guide_get,
             guide::guide_set,
             guide::guide_clear,
