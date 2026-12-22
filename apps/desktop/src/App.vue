@@ -81,6 +81,7 @@ const settings = ref<Settings>({
   data_update: true,
   item_fit_auto: true,
   pob_keep_warm: true,
+  ui_zoom: 100,
 });
 const dangerKey = (g: Game): "map_danger_poe1" | "map_danger_poe2" => (g === "poe1" ? "map_danger_poe1" : "map_danger_poe2");
 const dangerText = (g: Game) => settings.value[dangerKey(g)].join("\n");
@@ -94,16 +95,19 @@ const whispers = ref<Whisper[]>([]);
 type Tab = "overview" | "trade" | "maps" | "prices" | "build" | "gen" | "settings";
 const tab = ref<Tab>("overview");
 // Icon menu: nét SVG 24x24 tự vẽ, không dùng ảnh của game.
-const tabs: { id: Tab; label: () => string; sub: () => string; icon: string }[] = [
+// more: tab ít dùng, xếp riêng dưới mục "Công cụ khác" ở thanh bên.
+const tabs: { id: Tab; label: () => string; sub: () => string; icon: string; more?: boolean }[] = [
   { id: "overview", label: () => t.overview, sub: () => t.subOverview, icon: "M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-3H4zM14 4v3h6V4z" },
   { id: "trade", label: () => t.tabTrade, sub: () => t.subTrade, icon: "M4 5h16v11H9l-5 4z" },
-  { id: "maps", label: () => t.tabMaps, sub: () => t.subMaps, icon: "M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14" },
+  { id: "maps", label: () => t.tabMaps, sub: () => t.subMaps, icon: "M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14" , more: true },
   { id: "prices", label: () => t.tabPrices, sub: () => t.subPrices, icon: "M4 19V9M10 19V5M16 19v-7M22 19H2" },
   { id: "build", label: () => t.tabBuild, sub: () => t.subBuild, icon: "M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5" },
-  { id: "gen", label: () => t.tabGen, sub: () => t.subGen, icon: "M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6" },
+  { id: "gen", label: () => t.tabGen, sub: () => t.subGen, icon: "M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6" , more: true },
   { id: "settings", label: () => t.tabSettings, sub: () => t.subSettings, icon: "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" },
 ];
 const current = computed(() => tabs.find((x) => x.id === tab.value)!);
+const mainTabs = tabs.filter((x) => !x.more);
+const moreTabs = tabs.filter((x) => x.more);
 const perfStats = ref<PerfStats | null>(null);
 let perfTimer: number | undefined;
 // Chỉ đo khi tab Cài đặt đang mở và cửa sổ đang hiện, để không tốn CPU khi không cần.
@@ -1000,10 +1004,15 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
         </div>
       </div>
       <nav>
-        <a v-for="x in tabs" :key="x.id" href="#" :class="{ active: tab === x.id }" @click.prevent="openTab(x.id)">
+        <a v-for="x in mainTabs" :key="x.id" href="#" :class="{ active: tab === x.id }" @click.prevent="openTab(x.id)">
           <svg viewBox="0 0 24 24" class="nav-icon" aria-hidden="true"><path :d="x.icon" /></svg>
           <span>{{ x.label() }}</span>
           <span v-if="x.id === 'trade' && unseenWhispers" class="badge">{{ unseenWhispers }}</span>
+        </a>
+        <div class="nav-group">{{ t.navMore }}</div>
+        <a v-for="x in moreTabs" :key="x.id" href="#" :class="['more', { active: tab === x.id }]" @click.prevent="openTab(x.id)">
+          <svg viewBox="0 0 24 24" class="nav-icon" aria-hidden="true"><path :d="x.icon" /></svg>
+          <span>{{ x.label() }}</span>
         </a>
       </nav>
       <div class="aside-foot">
@@ -1204,6 +1213,15 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
               <option value="vi">Tiếng Việt</option>
               <option value="en">English</option>
             </select>
+          </label>
+          <label>
+            {{ t.zoomSetting }}
+            <select v-model.number="settings.ui_zoom">
+              <option :value="100">100%</option>
+              <option :value="115">115%</option>
+              <option :value="130">130%</option>
+            </select>
+            <span class="hint">{{ t.zoomHint }}</span>
           </label>
         </div>
         <label class="check"><input v-model="settings.show_dock" type="checkbox" /> {{ t.dockSetting }}</label>
@@ -1875,7 +1893,9 @@ aside { background: var(--side); border-right: 1px solid var(--line); padding: 1
 .logo { width: 30px; height: 30px; fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-linejoin: round; }
 nav { display: grid; gap: 2px; }
 nav a { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--r); color: var(--quiet); text-decoration: none; cursor: pointer; position: relative; }
-nav a:hover { background: #17130f; color: var(--ink); }
+nav a:hover { background: #18202c; color: var(--ink); }
+nav .nav-group { margin: 14px 10px 4px; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--quiet); opacity: 0.8; }
+nav a.more { font-size: 13px; }
 nav a.active { background: var(--accent-soft); color: var(--ink); }
 nav a.active::before { content: ""; position: absolute; left: -12px; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); }
 .nav-icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
@@ -1901,13 +1921,13 @@ h3 { margin: 0 0 10px; font-size: 14px; font-weight: 600; }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; }
 .span2 { grid-column: 1 / -1; }
 .actions-row { display: flex; gap: 8px; margin-top: 14px; }
-.hero { display: flex; justify-content: space-between; gap: 24px; align-items: center; flex-wrap: wrap; background: linear-gradient(120deg, #221b14, var(--panel) 60%); }
+.hero { display: flex; justify-content: space-between; gap: 24px; align-items: center; flex-wrap: wrap; background: linear-gradient(120deg, #262f3d, var(--panel) 60%); }
 .hero-status { display: flex; gap: 14px; align-items: flex-start; }
 .hero-status h3 { margin-bottom: 2px; }
 .hero-status p { margin: 0; }
 .big-dot { width: 12px; height: 12px; border-radius: 50%; margin-top: 4px; flex: none; }
 .big-dot.on { background: var(--good); box-shadow: 0 0 0 4px rgba(116, 194, 122, 0.15); }
-.big-dot.off { background: #5a4f45; box-shadow: 0 0 0 4px rgba(90, 79, 69, 0.2); }
+.big-dot.off { background: #5a6882; box-shadow: 0 0 0 4px rgba(90, 104, 130, 0.2); }
 .hero-meta { display: flex; gap: 24px; }
 .hero-meta div { display: grid; gap: 2px; }
 .versions { border-collapse: collapse; margin: 4px 0 8px; }
@@ -1927,7 +1947,7 @@ footer { font-size: 12px; text-align: center; color: var(--quiet); padding: 8px 
 .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 6px; }
 .row h3 { margin: 0; }
 .tools { display: flex; gap: 8px; align-items: center; }
-.seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: var(--r); padding: 2px; background: #0d0b0a; }
+.seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: var(--r); padding: 2px; background: #121822; }
 .seg button { border: none; background: transparent; padding: 4px 12px; border-radius: 6px; color: var(--quiet); }
 .seg button.on { background: var(--accent-soft); color: var(--accent); }
 .watch-row { display: grid; grid-template-columns: 1fr auto 28px; gap: 12px; align-items: center; }
@@ -1961,7 +1981,7 @@ footer { font-size: 12px; text-align: center; color: var(--quiet); padding: 8px 
 .tw-total { margin-left: 10px; font-weight: 600; }
 .chip { font-size: 11px; text-align: center; border-radius: 4px; padding: 1px 4px; }
 .chip.need { background: rgba(116, 194, 122, 0.18); color: var(--good); }
-.chip.useful { background: rgba(255, 255, 255, 0.06); color: var(--muted, #b9ad9c); }
+.chip.useful { background: rgba(255, 255, 255, 0.06); color: var(--muted, #b4c0d3); }
 .x { border: none; background: transparent; padding: 0 4px; color: var(--quiet); }
 .x:hover:not(:disabled) { color: var(--bad); background: transparent; }
 .check { display: flex; gap: 8px; align-items: center; }
@@ -1975,7 +1995,7 @@ footer { font-size: 12px; text-align: center; color: var(--quiet); padding: 8px 
 .mono { font-family: "Cascadia Mono", Consolas, monospace; }
 .full { width: 100%; }
 .gear-row { display: grid; grid-template-columns: 100px 1fr; gap: 8px; }
-.stats { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 10px 0; padding: 10px 12px; background: #13100d; border-radius: var(--r); }
+.stats { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 10px 0; padding: 10px 12px; background: #141a24; border-radius: var(--r); }
 .stats dt { color: var(--quiet); }
 .stats dd { margin: 0; font-variant-numeric: tabular-nums; }
 .gem { display: inline-flex; align-items: center; margin: 2px 10px 2px 0; }
@@ -1989,11 +2009,11 @@ footer { font-size: 12px; text-align: center; color: var(--quiet); padding: 8px 
 .gem.support { color: var(--support); }
 .gem.off { text-decoration: line-through; opacity: 0.6; }
 .tabs { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; margin: 8px 0; }
-.conv { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 10px 0; padding: 10px 12px; background: #13100d; border-radius: var(--r); }
+.conv { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 10px 0; padding: 10px 12px; background: #141a24; border-radius: var(--r); }
 .conv input { width: 90px; }
 .rate-row { display: grid; grid-template-columns: 1fr 150px 150px; gap: 12px; align-items: center; font-variant-numeric: tabular-nums; }
 .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 10px 0; }
-.tile { background: #13100d; border-radius: var(--r); padding: 10px 12px; display: grid; gap: 2px; }
+.tile { background: #141a24; border-radius: var(--r); padding: 10px 12px; display: grid; gap: 2px; }
 .tile strong { font-size: 20px; font-variant-numeric: tabular-nums; }
 .ms-active { display: flex; align-items: center; gap: 12px; padding: 10px 12px; margin-bottom: 8px; border: 1px solid rgba(116, 194, 122, 0.3); border-radius: var(--r); }
 .ms-timer { margin-left: auto; font-size: 20px; font-variant-numeric: tabular-nums; color: var(--good); }
@@ -2022,7 +2042,7 @@ footer { font-size: 12px; text-align: center; color: var(--quiet); padding: 8px 
 .node-chip.ascendancy { border-color: #c9a2e6; color: #c9a2e6; }
 .book-item { padding: 3px 0; }
 .book-item.changed strong { color: var(--good); }
-.guide-sum { display: flex; gap: 12px; align-items: center; padding: 10px 12px; background: #13100d; border-radius: var(--r); }
+.guide-sum { display: flex; gap: 12px; align-items: center; padding: 10px 12px; background: #141a24; border-radius: var(--r); }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 10px; }
 textarea { resize: vertical; }
 ol { padding-left: 20px; }

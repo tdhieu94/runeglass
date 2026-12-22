@@ -108,6 +108,8 @@ pub struct Settings {
     pub item_fit_auto: bool,
     /// Giữ PoB chạy khi cửa sổ game đang ở trước, để so đồ nhanh (tốn thêm RAM).
     pub pob_keep_warm: bool,
+    /// Cỡ chữ overlay, hub và khung leveling, theo % (100, 115, 130).
+    pub ui_zoom: u32,
 }
 
 impl Default for Settings {
@@ -128,11 +130,17 @@ impl Default for Settings {
             data_update: true,
             item_fit_auto: true,
             pob_keep_warm: true,
+            ui_zoom: 100,
         }
     }
 }
 
 impl Settings {
+    /// Hệ số phóng to các cửa sổ phụ (0.8 đến 1.5).
+    pub fn zoom(&self) -> f64 {
+        self.ui_zoom.clamp(80, 150) as f64 / 100.0
+    }
+
     pub fn league(&self, game: Game) -> &str {
         match game {
             Game::Poe1 => &self.league_poe1,
@@ -276,7 +284,8 @@ fn show_overlay_near_cursor(app: &AppHandle, win: &runeglass_gamewin::GameWindow
     };
     let scale = overlay.scale_factor().unwrap_or(1.0);
     let c = &win.client;
-    let w = ((OVERLAY_WIDTH * scale) as i32).min(c.width);
+    let zoom = app.state::<AppState>().settings.lock().unwrap().zoom();
+    let w = ((OVERLAY_WIDTH * zoom * scale) as i32).min(c.width);
     // Bảng inventory/stash của game rộng khoảng 986/1600 chiều cao cửa sổ.
     let panel = (c.height as f64 * 986.0 / 1600.0).round() as i32;
     let (cx, _) = runeglass_gamewin::cursor_pos().unwrap_or((c.x + c.width, c.y));
@@ -290,6 +299,11 @@ fn show_overlay_near_cursor(app: &AppHandle, win: &runeglass_gamewin::GameWindow
     let _ = overlay.set_position(PhysicalPosition::new(x, c.y));
     perf::set_low_memory(&overlay, false);
     let _ = overlay.show();
+}
+
+/// Hệ số phóng to các cửa sổ phụ theo cài đặt.
+pub fn zoom(w: &tauri::WebviewWindow) -> f64 {
+    w.state::<AppState>().settings.lock().unwrap().zoom()
 }
 
 /// Game đang ở trước (cho cửa sổ vừa được tạo, chưa nhận sự kiện game-status).

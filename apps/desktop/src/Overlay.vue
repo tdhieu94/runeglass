@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { applyZoom } from "./zoom";
 import { iconFor, loadIcons } from "./icons";
 import { computed, onMounted, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
@@ -81,11 +82,13 @@ onMounted(async () => {
     .then((s) => {
       settings.value = s;
       setLang(s.language);
+      applyZoom(s);
     })
     .catch(() => {});
   await listen<Settings>("settings-changed", (e) => {
     settings.value = e.payload;
     setLang(e.payload.language);
+    applyZoom(e.payload);
   });
   await listen<PriceCheckEvent>("price-check", (e) => {
     item.value = e.payload.item;
@@ -468,7 +471,7 @@ function onLeave() {
 .panel {
   --bg: #1d2430; --card: #262f3d; --line: #344055; --line-strong: #46536b; --text: #dfe6f1; --quiet: #8e9bb0;
   --accent: #d4a24e; --accent-ink: #1a1206; --accent-soft: rgba(212, 162, 78, 0.14);
-  height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--text);
+  height: calc(100vh / var(--zoom, 1)); display: flex; flex-direction: column; background: var(--bg); color: var(--text);
   border-left: 1px solid #0d1117; border-right: 1px solid #0d1117; font-size: 13px;
 }
 .bar { position: relative; text-align: center; padding: 6px 30px; font-variant: small-caps; letter-spacing: 0.04em; color: var(--quiet); background: #171d27; border-bottom: 1px solid #0d1117; }

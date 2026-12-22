@@ -16,6 +16,7 @@ use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, State};
 
 pub const LABEL: &str = "guide";
 const WIDTH: f64 = 340.0;
+const HEIGHT: f64 = 860.0;
 
 #[derive(Default)]
 pub struct GuideSlot {
@@ -192,15 +193,23 @@ pub fn apply_history(app: &AppHandle, h: &crate::clientlog::History) {
 /// Đặt khung ở góc trên bên phải vùng client của cửa sổ game (nếu thấy game).
 /// Không thấy game (bấm từ cửa sổ chính) thì đặt ở góc phải màn hình chính.
 fn place(w: &tauri::WebviewWindow) {
-    let (left, top, width) = match runeglass_gamewin::foreground_game() {
-        Some(g) => (g.client.x, g.client.y, g.client.width),
+    let (left, top, width, height) = match runeglass_gamewin::foreground_game() {
+        Some(g) => (g.client.x, g.client.y, g.client.width, g.client.height),
         None => match w.primary_monitor().ok().flatten() {
-            Some(m) => (m.position().x, m.position().y, m.size().width as i32),
+            Some(m) => (
+                m.position().x,
+                m.position().y,
+                m.size().width as i32,
+                m.size().height as i32,
+            ),
             None => return,
         },
     };
     let scale = w.scale_factor().unwrap_or(1.0);
-    let panel = (WIDTH * scale) as i32;
+    let zoom = crate::zoom(w);
+    let panel = (WIDTH * zoom * scale) as i32;
+    let tall = ((HEIGHT * zoom * scale) as i32).min((height - (120.0 * scale) as i32).max(1));
+    let _ = w.set_size(tauri::PhysicalSize::new(panel as u32, tall as u32));
     let margin = (16.0 * scale) as i32;
     let x = (left + width - panel - margin).max(left);
     let y = top + (120.0 * scale) as i32;

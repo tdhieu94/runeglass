@@ -46,7 +46,7 @@ onMounted(async () => {
 <style scoped>
 .dock {
   margin: 2px; width: 40px; display: grid; gap: 4px; padding: 3px;
-  background: rgba(18, 15, 13, 0.82); border: 1px solid var(--line-strong); border-radius: 10px;
+  background: rgba(22, 28, 38, 0.82); border: 1px solid var(--line-strong); border-radius: 10px;
 }
 .dock.open { border-color: var(--accent); }
 button { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; border: none; background: transparent; border-radius: 8px; }
