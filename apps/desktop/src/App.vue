@@ -8,6 +8,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { setLang, t } from "./i18n";
 import { isEndgameArea, pickStage, slotName, stageView } from "./guideBook";
 import { routeView } from "./actRoute";
+import QuestList from "./QuestList.vue";
 import type { BuildTweak, TweakStep, BuildScore, ScoreSuggestion, SlotWeights, EngineStatus, Game, GenBuild, GenClass, GenSkill, HistoryEntry, League, PerfStats, PlannerResult, OptimizeResult, PobBuild, PobStats, Suggestion, RateBoard, Settings, UpdateInfo, WatchView, Whisper, GuideState, MapsView, MapRun, DataStatus, FilterAutoBuilt } from "./types";
 
 const game = ref<Game | null>(null);
@@ -1156,6 +1157,8 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
           </div>
           <p class="quiet small">{{ t.routeHint }}</p>
         </div>
+        <h4 class="quest-title">{{ t.questTitle }}</h4>
+        <QuestList :guide="guide" />
         <p v-if="!settings.client_log_enabled" class="small error">{{ t.guideNeedLog }}</p>
       </section>
       <section v-show="tab === 'overview'" class="card wide">
@@ -2022,6 +2025,7 @@ footer { font-size: 12px; text-align: center; color: var(--quiet); padding: 8px 
 .note-form { display: grid; gap: 6px; margin-top: 8px; }
 .note-form textarea { width: 100%; resize: vertical; font-family: inherit; }
 .route-sum { margin-top: 12px; }
+.quest-title { margin: 14px 0 6px; }
 .route-sum .zones { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0 4px; }
 .route-sum .zone { font-size: 12px; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--line); color: var(--quiet); }
 .route-sum .zone small { opacity: 0.7; }

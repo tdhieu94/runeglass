@@ -13,6 +13,7 @@ mod maps;
 mod perf;
 mod pob;
 mod prices;
+mod quests;
 mod sheets;
 mod store;
 mod trade_http;
@@ -467,6 +468,8 @@ fn watch_client_logs(app: AppHandle) {
     use tauri_plugin_notification::NotificationExt;
     std::thread::spawn(move || {
         let mut tails: HashMap<Game, clientlog::Tail> = HashMap::new();
+        // Người chơi khác đã thấy trong khu vực (PoE2), để không nhầm lên cấp của họ.
+        let mut others = std::collections::HashSet::new();
         loop {
             std::thread::sleep(Duration::from_secs(1));
             let state = app.state::<AppState>();
@@ -516,6 +519,10 @@ fn watch_client_logs(app: AppHandle) {
                 let Ok(lines) = tail.poll() else { continue };
                 for line in lines {
                     if let Some(lv) = clientlog::parse_level(game, &line) {
+                        if game == Game::Poe2 && !guide::is_own_level(&app, &lv.character, &others)
+                        {
+                            continue;
+                        }
                         state.levels.lock().unwrap().insert(game, lv.clone());
                         let _ = app.emit_to("main", "char-level", &lv);
                         if game == Game::Poe2 {
@@ -529,6 +536,16 @@ fn watch_client_logs(app: AppHandle) {
                         }
                         maps::on_area_line(&app, game, &line, a);
                         continue;
+                    }
+                    if game == Game::Poe2 {
+                        if let Some(name) = quests::parse_other_player(&line) {
+                            others.insert(name.to_string());
+                            continue;
+                        }
+                        if let Some(ev) = quests::parse_event(&line) {
+                            guide::on_quest_event(&app, &ev);
+                            continue;
+                        }
                     }
                     let Some(w) = clientlog::parse_line(game, &line) else {
                         continue;
@@ -1102,6 +1119,7 @@ fn main() {
             sheets::sheets_save_note,
             sheets::sheets_open_folder,
             guide::guide_reset_route,
+            guide::guide_quest_set,
             guide::guidebook_import,
             guide::guidebook_clear,
             guide::guidebook_pin,

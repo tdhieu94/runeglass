@@ -1,5 +1,5 @@
 // Bản dịch gọn, không cần thư viện: hai ngôn ngữ, đổi tức thì qua setLang().
-import { reactive } from "vue";
+import { reactive, ref } from "vue";
 
 const vi = {
   appName: "Runeglass",
@@ -71,6 +71,15 @@ const vi = {
   routeUnder: (n: number) => `thấp hơn ${n} lv`,
   routeReset: "Đặt lại lộ trình",
   routeHint: "Lộ trình lấy từ dữ liệu khu vực của game (level, waypoint, boss) và đánh dấu nơi bạn đã vào theo Client.txt. Khu vực xếp theo level, gần đúng thứ tự đi; một số khu vực là tùy chọn.",
+  questTitle: "Quest",
+  questHere: "ở đây",
+  questFoot: "Đánh dấu chỉ lưu trong Runeglass, không gửi gì vào game.",
+  questLeft: "Đã đi qua, chưa thấy xong",
+  questLeftShort: "Kiểm lại",
+  questMaybe: "có thể đã xong",
+  questNext: "Cốt truyện",
+  questBonus: (a: number, b: number) => `Thưởng vĩnh viễn ${a}/${b}`,
+  questHint: "Bấm một dòng để đánh dấu. Tự đánh dấu khi Client.txt báo nhận điểm passive, có lời thoại lúc thắng boss, hoặc bạn đã sang khu vực sau (client tiếng Anh). Các thưởng khác game không ghi vào log: dấu ! là đã đi qua mà chưa xác nhận, dấu ? là đã gặp boss.",
   msTitle: "Phiên farm map",
   msHint: "Đếm map từ Client.txt (cần bật ở tab Mua bán): mỗi instance map là một lượt, vào lại qua portal vẫn tính chung. Chỉ đọc log, không tương tác với game.",
   msToday: "Hôm nay",
@@ -102,6 +111,7 @@ const vi = {
   sheetsSaved: (f: string) => `Đã lưu ${f}`,
   sheetsCount: (n: number) => `${n} cheat sheet`,
   hubBuild: "Build",
+  hubQuest: "Quest",
   hubClose: "Đóng (Ctrl+Alt+H)",
   hubNoBackend: "Chưa cấu hình backend giá trong Cài đặt.",
   hubRegexDanger: "Copy regex tránh mod nguy hiểm",
@@ -545,6 +555,15 @@ const en: Dict = {
   routeUnder: (n: number) => `${n} lv under`,
   routeReset: "Reset route",
   routeHint: "The route comes from the game's zone data (level, waypoint, boss) and marks where you have been from Client.txt. Zones are sorted by level, roughly the order you play them; some are optional.",
+  questTitle: "Quests",
+  questHere: "here",
+  questFoot: "Ticks are saved in Runeglass only; nothing is sent to the game.",
+  questLeft: "Passed, not seen as done",
+  questLeftShort: "Check",
+  questMaybe: "maybe done",
+  questNext: "Story",
+  questBonus: (a: number, b: number) => `Permanent rewards ${a}/${b}`,
+  questHint: "Click a row to tick it. Rows tick themselves when Client.txt shows passive points, a boss's defeat line, or that you reached a later zone (English client). The game does not log the other rewards: ! means you passed it without confirmation, ? means you met the boss.",
   msTitle: "Map farming session",
   msHint: "Counts maps from Client.txt (enable it in the Trade tab): each map instance is one run, re-entering through a portal counts as the same run. Reads the log only, no interaction with the game.",
   msToday: "Today",
@@ -576,6 +595,7 @@ const en: Dict = {
   sheetsSaved: (f: string) => `Saved ${f}`,
   sheetsCount: (n: number) => `${n} cheat sheets`,
   hubBuild: "Build",
+  hubQuest: "Quest",
   hubClose: "Close (Ctrl+Alt+H)",
   hubNoBackend: "No price backend set in Settings.",
   hubRegexDanger: "Copy regex avoiding dangerous mods",
@@ -952,6 +972,10 @@ const dicts: Record<Lang, Dict> = { vi, en };
 
 export const t = reactive({ ...vi });
 
-export function setLang(lang: string | undefined) {
-  Object.assign(t, dicts[(lang as Lang) in dicts ? (lang as Lang) : "vi"]);
+/** Ngôn ngữ đang dùng, cho dữ liệu có sẵn hai thứ tiếng (quest). */
+export const lang = ref<Lang>("vi");
+
+export function setLang(code: string | undefined) {
+  lang.value = (code as Lang) in dicts ? (code as Lang) : "vi";
+  Object.assign(t, dicts[lang.value]);
 }

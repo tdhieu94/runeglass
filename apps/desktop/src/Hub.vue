@@ -7,9 +7,11 @@ import { listen } from "@tauri-apps/api/event";
 import { setLang, t } from "./i18n";
 import { iconFor, loadIcons } from "./icons";
 import { guideView } from "./guidePlan";
+import { actOf } from "./actRoute";
+import QuestList from "./QuestList.vue";
 import type { Game, GuideState, MapsView, RateBoard, Settings, Sheet, Whisper } from "./types";
 
-type HubTab = "rates" | "maps" | "trade" | "build" | "sheets";
+type HubTab = "quest" | "rates" | "maps" | "trade" | "build" | "sheets";
 const tab = ref<HubTab>("rates");
 const game = ref<Game>("poe2");
 const settings = ref<Settings | null>(null);
@@ -135,6 +137,8 @@ onMounted(async () => {
   );
   whispers.value = await invoke<Whisper[]>("get_whispers").catch(() => []);
   guide.value = await invoke<GuideState>("guide_get").catch(() => null);
+  // Đang chạy act thì mở sẵn tab Quest.
+  if (actOf(guide.value?.area?.id ?? "") !== null) tab.value = "quest";
   // Cửa sổ hub được tạo khi mở nên có thể đã lỡ sự kiện game-status: hỏi game hiện tại.
   const g = await invoke<Game | null>("game_status").catch(() => null);
   if (g) game.value = g;
@@ -159,14 +163,16 @@ onUnmounted(() => {
       <button class="x" :title="t.hubClose" @click="close">✕</button>
     </header>
     <nav>
-      <button v-for="x in (['rates', 'maps', 'trade', 'build', 'sheets'] as HubTab[])" :key="x" :class="{ on: tab === x }" @click="tab = x; x === 'sheets' && loadSheets()">
-        {{ x === "rates" ? t.hubRates : x === "maps" ? t.hubMaps : x === "trade" ? t.hubTrade : x === "build" ? t.hubBuild : t.hubSheets }}
+      <button v-for="x in (['quest', 'rates', 'maps', 'trade', 'build', 'sheets'] as HubTab[])" :key="x" :class="{ on: tab === x }" @click="tab = x; x === 'sheets' && loadSheets()">
+        {{ x === "quest" ? t.hubQuest : x === "rates" ? t.hubRates : x === "maps" ? t.hubMaps : x === "trade" ? t.hubTrade : x === "build" ? t.hubBuild : t.hubSheets }}
         <span v-if="x === 'trade' && trades.length" class="count">{{ trades.length }}</span>
       </button>
     </nav>
 
     <div class="body">
-      <template v-if="tab === 'rates'">
+      <QuestList v-if="tab === 'quest'" :guide="guide" />
+
+      <template v-else-if="tab === 'rates'">
         <p v-if="!settings?.price_api_url.trim()" class="quiet">{{ t.hubNoBackend }}</p>
         <p v-if="ratesError" class="error small">{{ ratesError }}</p>
         <template v-if="rates?.rows.length">
@@ -246,7 +252,7 @@ onUnmounted(() => {
         </template>
       </template>
     </div>
-    <footer class="quiet">{{ note || t.hubHint }}</footer>
+    <footer class="quiet">{{ note || (tab === 'quest' ? t.questFoot : t.hubHint) }}</footer>
   </div>
 </template>
 
@@ -263,7 +269,7 @@ header { display: flex; justify-content: space-between; align-items: center; pad
 .x { border: none; background: transparent; color: var(--quiet); padding: 0 4px; }
 .x:hover { color: var(--bad); }
 nav { display: flex; gap: 2px; padding: 0 10px; border-bottom: 1px solid var(--line); }
-nav button { border: none; background: transparent; border-radius: 0; color: var(--quiet); padding: 6px 10px; border-bottom: 2px solid transparent; }
+nav button { border: none; background: transparent; border-radius: 0; color: var(--quiet); padding: 6px 8px; border-bottom: 2px solid transparent; }
 nav button.on { color: var(--ink); border-bottom-color: var(--accent); }
 nav button:hover:not(:disabled) { background: transparent; color: var(--ink); }
 .count { font-size: 10px; background: var(--bad); color: #fff; border-radius: 8px; padding: 0 5px; margin-left: 4px; }
