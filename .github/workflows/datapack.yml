@@ -23,7 +23,7 @@ jobs:
           - game: poe1
             repo: https://github.com/repoe-fork/repoe-fork.github.io.git
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Fetch RePoE export
         run: |
           git clone --depth 1 --filter=blob:none --sparse ${{ matrix.repo }} "$RUNNER_TEMP/repoe"
@@ -63,7 +63,7 @@ jobs:
   tree:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Fetch GGG passive tree export
         run: git clone --depth 1 https://github.com/grindinggear/poe2-skilltree-export.git "$RUNNER_TEMP/tree"
       - name: Build tree pack
