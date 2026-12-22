@@ -62,7 +62,15 @@ pub async fn fetch_manifest(http: &reqwest::Client) -> Result<Manifest, EngineEr
         .text()
         .await
         .map_err(io)?;
-    manifest::parse(&xml, "master")
+    let m = manifest::parse(&xml, "master")?;
+    // Tải file theo tag của bản phát hành (vd v0.27.0) thay vì nhánh master, để cả bộ file
+    // khớp đúng một bản PoB dù master có commit mới giữa chừng. Không có tag thì dùng master.
+    let tag = format!("v{}", m.version);
+    let tagged = manifest::MANIFEST_URL.replace("/master/", &format!("/{tag}/"));
+    match http.head(&tagged).send().await {
+        Ok(r) if r.status().is_success() => manifest::parse(&xml, &tag),
+        _ => Ok(m),
+    }
 }
 
 async fn download(http: &reqwest::Client, f: &FileEntry) -> Result<Vec<u8>, EngineError> {

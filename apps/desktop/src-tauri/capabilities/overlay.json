@@ -1,0 +1,33 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "overlay",
+  "description": "Overlay kiểm giá (Ctrl+D)",
+  "windows": [
+    "overlay"
+  ],
+  "permissions": [
+    "core:default",
+    "allow-get-settings",
+    "allow-search-prices",
+    "allow-get-ninja-price",
+    "allow-hide-overlay",
+    "allow-item-fit",
+    "allow-equip-item",
+    "allow-pob-get",
+    "allow-guide-get",
+    "allow-watch-add",
+    "allow-watch-ids",
+    "allow-item-icons",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        {
+          "url": "https://www.pathofexile.com/trade/*"
+        },
+        {
+          "url": "https://www.pathofexile.com/trade2/*"
+        }
+      ]
+    }
+  ]
+}
