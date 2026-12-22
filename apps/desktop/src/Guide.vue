@@ -4,9 +4,10 @@ import { applyZoom } from "./zoom";
 import { computed, onMounted, ref } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { setLang, t } from "./i18n";
+import { lang, setLang, t } from "./i18n";
 import { areaGap, guideView } from "./guidePlan";
 import { routeView } from "./actRoute";
+import { questView } from "./quests";
 import { isEndgameArea, pickStage, slotName, stageView } from "./guideBook";
 import type { GuideState, Settings } from "./types";
 
@@ -15,6 +16,13 @@ const level = computed(() => st.value?.character?.level ?? 1);
 const view = computed(() => (st.value?.plan ? guideView(st.value.plan, level.value) : null));
 const gap = computed(() => areaGap(st.value?.area ?? null, level.value));
 const route = computed(() => routeView(st.value?.visited ?? [], st.value?.area?.id ?? null));
+const quests = computed(() => questView(st.value));
+/** Quest cốt truyện tiếp theo, hiện khi khu vực đang đứng không có quest nào. */
+const questNext = computed(() =>
+  quests.value.here.length ? null : quests.value.rows.find((r) => r.q.act === quests.value.act && r.q.kind === "main" && r.state !== "done") ?? null,
+);
+/** Chỉ nhắc quest còn sót của act đang chơi; các act trước xem ở overlay trung tâm. */
+const questLeft = computed(() => quests.value.left.filter((r) => r.q.act === quests.value.act));
 const book = computed(() => st.value?.book ?? null);
 const stageIdx = computed(() =>
   book.value
@@ -88,6 +96,18 @@ onMounted(async () => {
       </div>
       <p v-if="!route.next.length" class="quiet small">
         {{ route.nextAct ? t.routeActDone(route.nextAct.act) : t.routeAllDone }}
+      </p>
+    </section>
+
+    <section class="quests">
+      <h4>{{ t.questTitle }} · {{ t.questBonus(quests.bonusDone, quests.bonusTotal) }}</h4>
+      <div v-for="r in quests.here.slice(0, 4)" :key="r.q.id" :class="['quest', r.q.kind]">
+        <div>{{ r.q.task[lang] }}</div>
+        <div v-if="r.q.reward" class="reward">{{ r.q.reward[lang] }}<span v-if="r.state === 'likely'" class="quiet"> · {{ t.questMaybe }}</span></div>
+      </div>
+      <div v-if="questNext" class="quest main"><span class="quiet">{{ t.questNext }}: </span>{{ questNext.q.task[lang] }}</div>
+      <p v-if="questLeft.length" class="left small">
+        {{ t.questLeftShort }}: {{ questLeft.slice(0, 3).map((r) => r.q.name).join(", ") }}<template v-if="questLeft.length > 3"> +{{ questLeft.length - 3 }}</template>
       </p>
     </section>
 
@@ -193,6 +213,10 @@ h4 { margin: 0 0 4px; font-size: 11px; font-weight: 600; text-transform: upperca
 .ico { font-size: 11px; color: var(--quiet); }
 .ico.boss { color: var(--bad); }
 .lv.warn { color: var(--bad); }
+.quest { padding: 2px 0 2px 8px; margin: 2px 0; border-left: 2px solid var(--line-strong); font-size: 12.5px; line-height: 1.35; }
+.quest.bonus { border-left-color: var(--good); }
+.quest .reward { font-size: 11.5px; color: var(--good); }
+.left { margin: 4px 0 0; color: var(--bad); }
 .node { display: flex; gap: 6px; padding: 1px 0; }
 .node.due { color: var(--accent); }
 .node.asc { color: #c9a2e6; }

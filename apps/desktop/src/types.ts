@@ -323,12 +323,17 @@ export interface GuideArea {
   safe: boolean;
 }
 
+/** auto = log báo xong, likely = mới thấy gặp boss, done/undone = người chơi tự chọn. */
+export type QuestMark = "auto" | "likely" | "done" | "undone";
+
 export interface GuideState {
   plan: GenBuild | null;
   character: CharLevel | null;
   area: GuideArea | null;
   /** Khu vực cốt truyện nhân vật hiện tại đã vào. */
   visited: string[];
+  /** Trạng thái quest của nhân vật hiện tại, theo id. */
+  quests: Record<string, QuestMark>;
   visible: boolean;
   /** Build guide nhiều giai đoạn đang theo (ưu tiên hơn plan). */
   book: GuideBook | null;

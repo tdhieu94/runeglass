@@ -5,6 +5,7 @@
 //! Chỉ HIỂN THỊ. Không gửi phím, không tương tác với game; khung không nhận chuột.
 
 use crate::clientlog::{Area, LevelUp};
+use crate::quests::{self, Mark, Marks};
 use crate::{store, AppState};
 use runeglass_buildgen::guidebook::{self, BuildFile, GuideBook};
 use runeglass_buildgen::Generated;
@@ -47,6 +48,9 @@ pub struct Visited {
     pub last: String,
     #[serde(default)]
     pub chars: BTreeMap<String, Vec<String>>,
+    /// Quest đã xong theo nhân vật (tự nhận từ log hoặc người chơi đánh dấu).
+    #[serde(default)]
+    pub quests: BTreeMap<String, Marks>,
 }
 
 use crate::clientlog::is_campaign;
@@ -82,6 +86,8 @@ pub struct GuideState {
     pub area: Option<Area>,
     /// Khu vực cốt truyện nhân vật hiện tại đã vào.
     pub visited: Vec<String>,
+    /// Trạng thái quest của nhân vật hiện tại.
+    pub quests: Marks,
     pub visible: bool,
     pub book: Option<GuideBook>,
     /// Giai đoạn người dùng ghim; None = tự chọn theo act đang chơi.
@@ -93,13 +99,16 @@ pub fn snapshot(app: &AppHandle) -> GuideState {
     let character = state.levels.lock().unwrap().get(&Game::Poe2).cloned();
     let plan = state.guide.plan.lock().unwrap().clone();
     let area = state.guide.area.lock().unwrap().clone();
-    let visited = {
+    let (visited, quests) = {
         let v = state.guide.visited.lock().unwrap();
         let who = character
             .as_ref()
             .map(|c| c.character.as_str())
             .unwrap_or(v.last.as_str());
-        v.chars.get(who).cloned().unwrap_or_default()
+        (
+            v.chars.get(who).cloned().unwrap_or_default(),
+            v.quests.get(who).cloned().unwrap_or_default(),
+        )
     };
     let saved = state.guide.book.lock().unwrap().clone();
     GuideState {
@@ -109,6 +118,7 @@ pub fn snapshot(app: &AppHandle) -> GuideState {
         character,
         area,
         visited,
+        quests,
         visible: app
             .get_webview_window(LABEL)
             .and_then(|w| w.is_visible().ok())
@@ -131,13 +141,13 @@ pub fn on_area_line(app: &AppHandle, line: crate::clientlog::AreaLine) {
             *state.guide.pending.lock().unwrap() = Some((id, level));
         }
         AreaLine::Name(name) => {
-            let (id, level) = state
-                .guide
-                .pending
-                .lock()
-                .unwrap()
-                .take()
-                .unwrap_or_default();
+            let pending = state.guide.pending.lock().unwrap().take();
+            // Không có dòng "Generating" đi trước (mở bản đồ act, dòng "You have entered" lặp
+            // lại): vẫn đang ở khu vực cũ.
+            if pending.is_none() && state.guide.area.lock().unwrap().is_some() {
+                return;
+            }
+            let (id, level) = pending.unwrap_or_default();
             let safe = is_safe_area(&id);
             if !safe && is_campaign(&id) {
                 let who = current_character(app);
@@ -159,6 +169,50 @@ pub fn on_area_line(app: &AppHandle, line: crate::clientlog::AreaLine) {
     }
 }
 
+/// Một dòng Client.txt PoE2 có thể là dấu hiệu xong quest: cập nhật và lưu nếu đúng.
+pub fn on_quest_event(app: &AppHandle, ev: &quests::Event) {
+    let state = app.state::<AppState>();
+    let area = state.guide.area.lock().unwrap().clone();
+    let who = current_character(app);
+    let Some(area) = area.filter(|_| !who.is_empty()) else {
+        return;
+    };
+    {
+        let mut v = state.guide.visited.lock().unwrap();
+        let v = &mut *v;
+        let visited = v.chars.get(&who).map(Vec::as_slice).unwrap_or(&[]);
+        let marks = v.quests.entry(who).or_default();
+        if !quests::apply(marks, visited, &area.id, ev) {
+            return;
+        }
+        let _ = store::write_json(&state.paths.guide_progress_file, &*v);
+    }
+    broadcast(app);
+}
+
+/// Dòng lên cấp này có phải của nhân vật đang chơi không (xem `clientlog::is_own_level`).
+pub fn is_own_level(
+    app: &AppHandle,
+    name: &str,
+    others: &std::collections::HashSet<String>,
+) -> bool {
+    let state = app.state::<AppState>();
+    let in_town = state
+        .guide
+        .area
+        .lock()
+        .unwrap()
+        .as_ref()
+        .is_some_and(|a| a.safe);
+    let current = state
+        .levels
+        .lock()
+        .unwrap()
+        .get(&Game::Poe2)
+        .map(|l| l.character.clone());
+    crate::clientlog::is_own_level(name, current.as_deref(), in_town, others)
+}
+
 /// Gộp lịch sử đọc lại từ Client.txt (lúc vừa bật đọc log): khu vực đã đi trước đó
 /// được tính vào lộ trình, khu vực hiện tại hiện ngay. Ghi file một lần.
 pub fn apply_history(app: &AppHandle, h: &crate::clientlog::History) {
@@ -173,6 +227,9 @@ pub fn apply_history(app: &AppHandle, h: &crate::clientlog::History) {
                     list.push(id.clone());
                 }
             }
+        }
+        for (who, marks) in &h.quests {
+            quests::merge(v.quests.entry(who.clone()).or_default(), marks);
         }
         if let Some(lv) = &h.level {
             v.last = lv.character.clone();
@@ -281,9 +338,32 @@ pub fn guide_reset_route(app: AppHandle, state: State<'_, AppState>) {
     {
         let mut visited = state.guide.visited.lock().unwrap();
         visited.chars.remove(&who);
+        visited.quests.remove(&who);
         let _ = store::write_json(&state.paths.guide_progress_file, &*visited);
     }
     broadcast(&app);
+}
+
+/// Người chơi tự đánh dấu / bỏ đánh dấu một quest của nhân vật hiện tại.
+#[tauri::command]
+pub fn guide_quest_set(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    done: bool,
+) -> Result<(), String> {
+    if !quests::quests().iter().any(|q| q.id == id) {
+        return Err(format!("không có quest {id}"));
+    }
+    let who = current_character(&app);
+    {
+        let mut v = state.guide.visited.lock().unwrap();
+        let mark = if done { Mark::Done } else { Mark::Undone };
+        v.quests.entry(who).or_default().insert(id, mark);
+        store::write_json(&state.paths.guide_progress_file, &*v).map_err(|e| e.to_string())?;
+    }
+    broadcast(&app);
+    Ok(())
 }
 
 /// Nhập guide từ các file .build người dùng chọn (nội dung đọc ở giao diện).

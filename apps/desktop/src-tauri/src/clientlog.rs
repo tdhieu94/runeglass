@@ -7,7 +7,7 @@
 
 use runeglass_parser::Game;
 use serde::Serialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
@@ -177,6 +177,21 @@ pub fn is_safe_area(id: &str) -> bool {
     id.contains("town") || id.contains("hideout")
 }
 
+/// Dòng "is now level" cũng hiện cho người chơi khác ở gần. Bỏ người đã thấy vào/rời khu
+/// vực, và ở thị trấn (game không báo ai vào) chỉ nhận đúng nhân vật đang theo dõi.
+pub fn is_own_level(
+    name: &str,
+    current: Option<&str>,
+    in_town: bool,
+    others: &HashSet<String>,
+) -> bool {
+    match current {
+        Some(c) if c == name => true,
+        Some(_) if in_town => false,
+        _ => !others.contains(name),
+    }
+}
+
 /// Khu vực cốt truyện PoE2: id dạng G<act>_… (không gồm thị trấn).
 pub fn is_campaign(id: &str) -> bool {
     id.starts_with('G') && id[1..].starts_with(|c: char| c.is_ascii_digit())
@@ -190,22 +205,51 @@ pub struct History {
     /// (id, level khu vực, tên) của khu vực vào gần nhất.
     pub area: Option<(String, u32, String)>,
     pub visited: BTreeMap<String, Vec<String>>,
+    /// Quest nhận ra từ log, theo nhân vật.
+    pub quests: BTreeMap<String, crate::quests::Marks>,
     pending: Option<(String, u32)>,
+    others: HashSet<String>,
 }
 
 impl History {
     /// `fallback` là nhân vật dùng cho các khu vực vào trước dòng lên cấp đầu tiên.
     pub fn feed(&mut self, game: Game, line: &str, fallback: &str) {
         if let Some(lv) = parse_level(game, line) {
-            self.level = Some(lv);
+            let current = self.level.as_ref().map(|l| l.character.as_str());
+            let in_town = self.area.as_ref().is_some_and(|a| is_safe_area(&a.0));
+            if game != Game::Poe2 || is_own_level(&lv.character, current, in_town, &self.others) {
+                self.level = Some(lv);
+            }
             return;
         }
         if game != Game::Poe2 {
             return;
         }
+        if let Some(name) = crate::quests::parse_other_player(line) {
+            self.others.insert(name.to_string());
+            return;
+        }
+        if let Some(ev) = crate::quests::parse_event(line) {
+            let who = self
+                .level
+                .as_ref()
+                .map(|l| l.character.as_str())
+                .unwrap_or(fallback);
+            if let (false, Some((area, ..))) = (who.is_empty(), &self.area) {
+                let visited = self.visited.get(who).map(Vec::as_slice).unwrap_or(&[]);
+                let marks = self.quests.entry(who.to_string()).or_default();
+                crate::quests::apply(marks, visited, area, &ev);
+            }
+            return;
+        }
         match parse_area(line) {
             Some(AreaLine::Generating(id, level, _)) => self.pending = Some((id, level)),
             Some(AreaLine::Name(name)) => {
+                // Tên không kèm dòng "Generating" (mở bản đồ act, dòng "You have entered"
+                // lặp lại) không phải là đổi khu vực.
+                if self.pending.is_none() && self.area.is_some() {
+                    return;
+                }
                 let (id, level) = self.pending.take().unwrap_or_default();
                 if !is_safe_area(&id) && is_campaign(&id) {
                     let who = self
@@ -596,6 +640,43 @@ mod tests {
         std::fs::write(&p, "fresh\n").unwrap();
         assert_eq!(t.poll().unwrap(), vec!["fresh\n"]);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn history_marks_quests_for_the_right_character() {
+        let p = "2026/12/20 10:00:00 1 a [INFO Client 1] ";
+        let g = |lv: u32, id: &str| {
+            format!("2026/12/20 10:00:00 1 a [DEBUG Client 1] Generating level {lv} area \"{id}\" with seed 5")
+        };
+        let mut h = History::default();
+        for l in [
+            g(1, "G1_1"),
+            format!("{p}[SCENE] Set Source [The Riverbank]"),
+            format!("{p}: Shin (Monk) is now level 2"),
+            g(2, "G1_2"),
+            format!("{p}[SCENE] Set Source [Clearfell]"),
+            // Mở bản đồ act không làm mất khu vực đang đứng.
+            format!("{p}[SCENE] Set Source [Act 1]"),
+            format!("{p}Beira of the Rotten Pack: Invader!"),
+            g(10, "G1_11"),
+            format!("{p}[SCENE] Set Source [Hunting Grounds]"),
+            format!("{p}: Mira has joined the area."),
+            format!("{p}: Mira (Witch) is now level 12"),
+            format!("{p}: You have received 2 Passive Skill Points."),
+            format!("{p}: You have received 2 Weapon Set Passive Skill Points."),
+            g(15, "G1_town"),
+            format!("{p}[SCENE] Set Source [Clearfell Encampment]"),
+            format!("{p}: Stranger (Deadeye) is now level 40"),
+        ] {
+            h.feed(Game::Poe2, &l, "");
+        }
+        assert_eq!(h.level.as_ref().unwrap().character, "Shin");
+        assert_eq!(h.quests.keys().collect::<Vec<_>>(), ["Shin"]);
+        use crate::quests::Mark;
+        assert_eq!(h.quests["Shin"]["a1-beira"], Mark::Likely);
+        assert_eq!(h.quests["Shin"]["a1-crowbell"], Mark::Auto);
+        assert_eq!(h.quests["Shin"].len(), 2);
+        assert_eq!(h.visited["Shin"], vec!["G1_2", "G1_11"]);
     }
 
     #[test]
