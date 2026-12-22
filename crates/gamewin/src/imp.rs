@@ -9,15 +9,15 @@ use windows_sys::Win32::System::DataExchange::{
 };
 use windows_sys::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
 use windows_sys::Win32::System::Ole::CF_UNICODETEXT;
-use windows_sys::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT,
     KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC, VIRTUAL_KEY, VK_C, VK_CONTROL, VK_MENU,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    BringWindowToTop, GetClientRect, GetCursorPos, GetForegroundWindow, GetWindowLongPtrW,
-    GetWindowTextW, GetWindowThreadProcessId, IsWindow, SetForegroundWindow, SetWindowLongPtrW,
-    ShowWindow, GWL_EXSTYLE, SW_SHOWNOACTIVATE, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    GetClientRect, GetCursorPos, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect,
+    GetWindowTextW, GetWindowThreadProcessId, IsWindow, IsWindowVisible, SetForegroundWindow,
+    SetWindowLongPtrW, ShowWindow, SwitchToThisWindow, GWL_EXSTYLE, SW_SHOWNOACTIVATE,
+    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 
 /// Cửa sổ đang ở foreground có thuộc chính tiến trình Runeglass không
@@ -127,38 +127,52 @@ pub fn ctrl_down() -> bool {
     is_down(VK_CONTROL)
 }
 
+/// HWND đang ở foreground (0 nếu không có cửa sổ nào).
+pub fn foreground_hwnd() -> isize {
+    unsafe { GetForegroundWindow() as isize }
+}
+
 /// Cửa sổ `hwnd` đang ở foreground.
 pub fn is_foreground(hwnd: isize) -> bool {
     unsafe { GetForegroundWindow() as isize == hwnd }
 }
 
 /// Đưa một cửa sổ (overlay của Runeglass hoặc lại cửa sổ game) lên foreground.
-/// Không gửi phím hay chuột nào: chỉ đổi cửa sổ nhận input, như EE2 làm khi chuột vào bảng giá.
-/// Windows chỉ cho tiến trình đang ở foreground đổi foreground, nên tạm nối hàng đợi input
-/// với luồng của cửa sổ đang ở trước.
+/// Không gửi phím hay chuột nào, chỉ đổi cửa sổ nhận input như EE2 làm khi chuột vào bảng giá.
+/// Không dùng AttachThreadInput (nối hàng đợi input với game có thể làm treo cả hai bên).
+/// Thử SetForegroundWindow trước; Windows từ chối (tiến trình không ở foreground) thì dùng
+/// SwitchToThisWindow như Alt+Tab.
 pub fn focus_window(hwnd: isize) -> bool {
     unsafe {
         let h = hwnd as HWND;
         if IsWindow(h) == 0 {
             return false;
         }
-        let fg = GetForegroundWindow();
-        if fg == h {
+        if GetForegroundWindow() == h {
             return true;
         }
-        let me = GetCurrentThreadId();
-        let other = if fg.is_null() {
-            0
-        } else {
-            GetWindowThreadProcessId(fg, null_mut())
-        };
-        let attached = other != 0 && other != me && AttachThreadInput(me, other, 1) != 0;
-        BringWindowToTop(h);
-        let ok = SetForegroundWindow(h) != 0;
-        if attached {
-            AttachThreadInput(me, other, 0);
+        if SetForegroundWindow(h) == 0 || GetForegroundWindow() != h {
+            SwitchToThisWindow(h, 1);
         }
-        ok
+        GetForegroundWindow() == h
+    }
+}
+
+/// Cửa sổ đang hiện không (gọi thẳng Win32, không chờ luồng giao diện của Tauri).
+pub fn window_visible(hwnd: isize) -> bool {
+    unsafe { IsWindowVisible(hwnd as HWND) != 0 }
+}
+
+/// Khung cửa sổ, toạ độ màn hình (pixel vật lý).
+pub fn window_rect(hwnd: isize) -> Option<Rect> {
+    unsafe {
+        let mut rc: RECT = std::mem::zeroed();
+        (GetWindowRect(hwnd as HWND, &mut rc) != 0).then_some(Rect {
+            x: rc.left,
+            y: rc.top,
+            width: rc.right - rc.left,
+            height: rc.bottom - rc.top,
+        })
     }
 }
 

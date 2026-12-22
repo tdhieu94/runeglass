@@ -19,15 +19,18 @@ static GAME_HWND: AtomicIsize = AtomicIsize::new(0);
 pub fn track(app: AppHandle, game_hwnd: isize, from: (i32, i32), pinned: bool) {
     let my = GEN.fetch_add(1, Ordering::SeqCst) + 1;
     GAME_HWND.store(game_hwnd, Ordering::SeqCst);
+    // Đọc sẵn mọi thứ cần từ Tauri; vòng lặp bên dưới chỉ gọi Win32 trực tiếp, không bao giờ
+    // chờ luồng giao diện (tránh treo khi luồng giao diện đang bận đóng/ẩn cửa sổ).
+    let Some(o) = app.get_webview_window("overlay") else {
+        return;
+    };
+    let Some(hwnd) = overlay_hwnd(&o) else {
+        return;
+    };
+    let scale = o.scale_factor().unwrap_or(1.0);
+    let threshold = 40.0 * crate::zoom(&o) * scale;
+    log::info!("bảng giá: theo dõi chuột (ghim: {pinned})");
     std::thread::spawn(move || {
-        let Some(o) = app.get_webview_window("overlay") else {
-            return;
-        };
-        let Some(hwnd) = overlay_hwnd(&o) else {
-            return;
-        };
-        let scale = o.scale_factor().unwrap_or(1.0);
-        let threshold = 40.0 * crate::zoom(&o) * scale;
         // `active`: bảng đang giữ foreground; `tried`: đã thử lấy foreground cho lần chuột vào này.
         let (mut active, mut tried) = (false, false);
         // Chờ cửa sổ hiện xong trước khi đo.
@@ -37,7 +40,7 @@ pub fn track(app: AppHandle, game_hwnd: isize, from: (i32, i32), pinned: bool) {
             if GEN.load(Ordering::SeqCst) != my {
                 return;
             }
-            if !o.is_visible().unwrap_or(false) {
+            if !runeglass_gamewin::window_visible(hwnd) {
                 if active {
                     give_back_focus(hwnd);
                 }
@@ -46,28 +49,21 @@ pub fn track(app: AppHandle, game_hwnd: isize, from: (i32, i32), pinned: bool) {
             let Some((cx, cy)) = runeglass_gamewin::cursor_pos() else {
                 continue;
             };
-            let inside = match (o.outer_position(), o.outer_size()) {
-                (Ok(p), Ok(s)) => {
-                    cx >= p.x
-                        && cy >= p.y
-                        && cx < p.x + s.width as i32
-                        && cy < p.y + s.height as i32
-                }
-                _ => false,
-            };
+            let inside = runeglass_gamewin::window_rect(hwnd).is_some_and(|r| {
+                cx >= r.x && cy >= r.y && cx < r.x + r.width && cy < r.y + r.height
+            });
             if inside {
                 if !active && !tried {
                     tried = true;
                     active = runeglass_gamewin::focus_window(hwnd);
-                    if !active {
-                        log::warn!("không đưa được bảng giá lên foreground");
-                    }
+                    log::info!("bảng giá: chuột vào bảng, lấy focus: {active}");
                 }
                 continue;
             }
             tried = false;
             if active {
                 active = false;
+                log::info!("bảng giá: chuột rời bảng, trả focus cho game");
                 give_back_focus(hwnd);
                 if !pinned {
                     hide(&app);
@@ -87,7 +83,10 @@ pub fn track(app: AppHandle, game_hwnd: isize, from: (i32, i32), pinned: bool) {
 }
 
 /// Ẩn bảng giá; nếu bảng đang giữ foreground thì trả lại cho game trước.
+/// Không gọi từ luồng giao diện (lệnh `hide_overlay` là async).
 pub fn hide(app: &AppHandle) {
+    // Luồng theo dõi cũ dừng luôn.
+    GEN.fetch_add(1, Ordering::SeqCst);
     let Some(o) = app.get_webview_window("overlay") else {
         return;
     };
@@ -96,12 +95,31 @@ pub fn hide(app: &AppHandle) {
     }
     let _ = o.hide();
     crate::perf::set_low_memory(&o, true);
+    log::info!("bảng giá: đã ẩn");
+    // Ẩn xong mà foreground rơi vào cửa sổ khác của Runeglass hoặc không cửa sổ nào
+    // (Windows tự chọn), game sẽ không nhận phím: đưa game lên lại.
+    std::thread::sleep(Duration::from_millis(30));
+    refocus_game_if_lost();
+}
+
+/// Foreground đang ở Runeglass (không phải cửa sổ chính) hoặc trống thì trả về game.
+pub fn refocus_game_if_lost() {
+    let game = GAME_HWND.load(Ordering::SeqCst);
+    if game == 0 || runeglass_gamewin::is_foreground(game) {
+        return;
+    }
+    let fg = runeglass_gamewin::foreground_hwnd();
+    if fg == 0 || runeglass_gamewin::foreground_is_own() {
+        let ok = runeglass_gamewin::focus_window(game);
+        log::info!("bảng giá: đưa game lên lại: {ok}");
+    }
 }
 
 fn give_back_focus(overlay: isize) {
     let game = GAME_HWND.load(Ordering::SeqCst);
     if game != 0 && runeglass_gamewin::is_foreground(overlay) {
-        runeglass_gamewin::focus_window(game);
+        let ok = runeglass_gamewin::focus_window(game);
+        log::info!("bảng giá: trả focus cho game: {ok}");
     }
 }
 

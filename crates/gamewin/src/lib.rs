@@ -77,9 +77,9 @@ pub mod usage;
 mod imp;
 #[cfg(windows)]
 pub use imp::{
-    clipboard_sequence, ctrl_down, cursor_pos, focus_window, foreground_game, foreground_is_own,
-    is_foreground, make_overlay_window, read_clipboard_text, send_copy, show_no_activate,
-    write_clipboard_text,
+    clipboard_sequence, ctrl_down, cursor_pos, focus_window, foreground_game, foreground_hwnd,
+    foreground_is_own, is_foreground, make_overlay_window, read_clipboard_text, send_copy,
+    show_no_activate, window_rect, window_visible, write_clipboard_text,
 };
 
 #[cfg(not(windows))]
@@ -116,6 +116,15 @@ mod stub {
     }
     pub fn focus_window(_hwnd: isize) -> bool {
         false
+    }
+    pub fn foreground_hwnd() -> isize {
+        0
+    }
+    pub fn window_visible(_hwnd: isize) -> bool {
+        false
+    }
+    pub fn window_rect(_hwnd: isize) -> Option<Rect> {
+        None
     }
 }
 #[cfg(not(windows))]

@@ -329,6 +329,12 @@ fn load_stats_later(app: AppHandle, game: Game) {
 /// Một lần nhấn phím = một lần Ctrl+C + một lần đọc clipboard (xem crate gamewin).
 fn run_price_check(app: AppHandle, pinned: bool) {
     std::thread::spawn(move || {
+        // Bấm Ctrl+D khi bảng giá đang giữ focus: đóng bảng, trả focus cho game rồi mới copy.
+        if runeglass_gamewin::foreground_game().is_none() && runeglass_gamewin::foreground_is_own()
+        {
+            pricewin::hide(&app);
+            std::thread::sleep(Duration::from_millis(80));
+        }
         let from = runeglass_gamewin::cursor_pos().unwrap_or((0, 0));
         let game = runeglass_gamewin::foreground_game().map(|w| w.game);
         // PoE2: chỉ Ctrl+C như EE2 (game đã cho mô tả nâng cao); PoE1 cần Ctrl+Alt+C để có tier.
@@ -459,7 +465,8 @@ fn game_status() -> Option<Game> {
 }
 
 #[tauri::command]
-fn hide_overlay(app: AppHandle) {
+async fn hide_overlay(app: AppHandle) {
+    // async: chạy ngoài luồng giao diện, đổi focus/ẩn cửa sổ không chặn vòng lặp sự kiện.
     pricewin::hide(&app);
 }
 
