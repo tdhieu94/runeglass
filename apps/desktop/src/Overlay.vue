@@ -279,6 +279,20 @@ async function search() {
   }
 }
 
+// Bố cục kiểu bảng kiểm giá: mỗi bộ lọc gắn với dòng mod để hiện tier, roll và loại dòng.
+const league = computed(() => (item.value && settings.value ? (item.value.game === "poe1" ? settings.value.league_poe1 : settings.value.league_poe2) : ""));
+const KIND_TAGS: Record<string, string> = { explicit: "explicit", implicit: "implicit", pseudo: "pseudo", rune: "rune", enchant: "enchant", fractured: "fractured", crafted: "crafted", desecrated: "desecrated", sanctum: "sanctum" };
+const kindOf = (id: string) => KIND_TAGS[id.split(".")[0]] ?? "";
+const rows = computed(() =>
+  filters.value.map((f) => ({ f, mod: item.value?.mods.find((m) => m.text === f.label) ?? null, kind: kindOf(f.id) })),
+);
+const otherMods = computed(() => {
+  const used = new Set(filters.value.map((f) => f.label));
+  return (item.value?.mods ?? []).filter((m) => !used.has(m.text));
+});
+const enabledCount = computed(() => filters.value.filter((f) => f.enabled).length);
+const ago = (iso: string | null) => (iso ? t.ovAgo(Date.now() - new Date(iso).getTime()) : "");
+
 function close() {
   invoke("hide_overlay");
 }
@@ -290,48 +304,97 @@ function onLeave() {
 
 <template>
   <div v-if="item" class="panel" @mouseleave="onLeave">
-    <header>
-      <img v-if="headIcon" :src="headIcon" class="item-icon" alt="" />
-      <div>
-        <div :class="['name', `rarity-${item.rarity}`]">{{ item.name }}</div>
-        <div class="quiet small">{{ meta }}</div>
-      </div>
+    <div class="bar">
+      <span>{{ league }}</span>
       <button class="x" :title="t.close" @click="close">✕</button>
-    </header>
+    </div>
+    <div class="body">
+      <div class="title">
+        <img v-if="headIcon" :src="headIcon" class="item-icon" alt="" />
+        <div>
+          <div :class="['name', `rarity-${item.rarity}`]">{{ item.name }}</div>
+          <div v-if="item.base_type && item.base_type !== item.name" class="quiet small">{{ item.base_type }}</div>
+        </div>
+      </div>
 
-    <section v-if="ninja" class="ninja">
-      <div class="quiet small">{{ t.ninjaPrice }} · {{ t.ninjaSource }}</div>
-      <div class="price">
+      <div class="chips">
+        <span class="box grow">{{ t.ovCategory }}: <b>{{ item.item_class || item.rarity }}</b></span>
+        <span class="box dim">{{ item.corrupted ? t.ovCorrupted : t.ovNotCorrupted }}</span>
+      </div>
+      <div class="chips">
+        <span v-if="item.item_level" class="box">{{ t.ovIlvl }}: <b>{{ item.item_level }}</b></span>
+        <span v-if="item.quality" class="box">{{ t.ovQuality }}: <b>{{ item.quality }}%</b></span>
+        <span v-if="item.gem_level" class="box">Lv <b>{{ item.gem_level }}</b></span>
+        <span v-if="item.stack_size" class="box">{{ item.stack_size[0] }}/{{ item.stack_size[1] }}</span>
+        <span v-if="filters.length" class="box outline">{{ t.ovStats(enabledCount, filters.length) }}</span>
+        <span v-if="maxAffix && hasAffix" class="box dim">{{ t.affixSlots(affixCount.prefix, affixCount.suffix, maxAffix) }}</span>
+      </div>
+
+      <div v-if="ninja" class="ninja">
+        <span class="label">{{ t.ovNinja }}</span>
         <strong>{{ fmt(ninja.value) }} {{ ninja.primary }}</strong>
-        <span v-if="ninja.secondary_value !== null" class="quiet">≈ {{ fmt(ninja.secondary_value) }} {{ ninja.secondary }}</span>
+        <span v-if="ninja.secondary_value !== null" class="quiet small">≈ {{ fmt(ninja.secondary_value) }} {{ ninja.secondary }}</span>
+        <span v-if="ninja.confidence < 10" class="quiet small" :title="t.lowConfidence">?</span>
+        <button class="mini" :disabled="watched" @click="addWatch">{{ watched ? t.watching : t.watchAdd }}</button>
       </div>
-      <div v-if="ninja.confidence < 10" class="quiet small">{{ t.lowConfidence }}</div>
-      <button class="watch" :disabled="watched" @click="addWatch">{{ watched ? t.watching : t.watchAdd }}</button>
-    </section>
 
-    <section v-if="isMap" class="mapmods">
-      <div :class="danger.length ? 'error' : 'ok'">
-        <strong>{{ danger.length ? t.mapDanger(danger.length) : t.mapSafe }}</strong>
+      <div v-if="isMap" class="mapmods">
+        <div :class="danger.length ? 'error' : 'ok'">
+          <strong>{{ danger.length ? t.mapDanger(danger.length) : t.mapSafe }}</strong>
+        </div>
+        <div v-for="(m, i) in item.mods" :key="i" :class="['mrow', danger.includes(i) ? 'bad' : '']">
+          {{ danger.includes(i) ? "⚠ " : "" }}{{ m.text }}
+        </div>
       </div>
-      <div v-for="(m, i) in item.mods" :key="i" :class="['small', danger.includes(i) ? 'bad' : '']">
-        {{ danger.includes(i) ? "⚠ " : "" }}{{ m.text }}
-      </div>
-    </section>
 
-    <section v-if="hasAffix && !isMap" class="tiers">
-      <div class="row quiet small">
-        <span>{{ t.modTiers }}</span>
-        <span v-if="maxAffix">{{ t.affixSlots(affixCount.prefix, affixCount.suffix, maxAffix) }}</span>
+      <div v-if="rows.length" class="filters">
+        <label v-for="r in rows" :key="r.f.id" :class="['frow', { off: !r.f.enabled }]">
+          <input v-model="r.f.enabled" type="checkbox" />
+          <span class="ftext">
+            <span>{{ r.f.label }}</span>
+            <span class="tags">
+              <span v-if="r.kind" :class="['tag', r.kind]">{{ r.kind }}</span>
+              <span v-if="r.mod && badge(r.mod)" :class="['tag', 'tier', r.mod.affix?.kind]" :title="r.mod.affix?.name">{{ badge(r.mod) }}</span>
+              <span v-if="r.mod && rollOf(r.mod) !== null" class="roll" :title="r.mod.ranges?.map((x) => `${x[0]}–${x[1]}`).join(', ')">
+                <span :style="{ width: `${Math.round(100 * (rollOf(r.mod) ?? 0))}%` }" />
+              </span>
+            </span>
+          </span>
+          <input v-model.number="r.f.min" type="number" class="min" :placeholder="String(r.f.value)" />
+        </label>
       </div>
-      <div v-for="(m, i) in item.mods" :key="i" class="tier-line">
-        <span :class="['badge', m.affix?.kind]" :title="m.affix?.name">{{ badge(m) }}</span>
-        <span class="txt">{{ m.text }}</span>
-        <span v-if="rollOf(m) !== null" class="roll" :title="m.ranges?.map((r) => `${r[0]}–${r[1]}`).join(', ')">
-          <span :style="{ width: `${Math.round(100 * (rollOf(m) ?? 0))}%` }" />
-        </span>
+      <div v-if="otherMods.length && !isMap" class="others">
+        <div class="quiet small caps">{{ t.ovOtherMods }}</div>
+        <div v-for="(m, i) in otherMods" :key="i" class="mrow">
+          <span v-if="badge(m)" :class="['tag', 'tier', m.affix?.kind]">{{ badge(m) }}</span>
+          {{ m.text }}
+        </div>
       </div>
-      <div class="quiet small">{{ item.game === "poe2" ? t.tierHintPoe2 : t.tierHintPoe1 }}</div>
-    </section>
+      <div v-if="hasAffix && !isMap" class="quiet small hint">{{ item.game === "poe2" ? t.tierHintPoe2 : t.tierHintPoe1 }}</div>
+
+      <div class="toolbar">
+        <button class="primary" :disabled="loading" @click="search">{{ loading ? t.searching : t.search }}</button>
+        <span v-if="result" class="quiet small caps">{{ t.ovMatched(result.total) }} · {{ t.ovOnline }}</span>
+        <button v-if="result" class="mini right" @click="openUrl(result.trade_url)">Trade ↗</button>
+      </div>
+      <p v-if="error" class="error small">{{ error }}</p>
+      <template v-if="result">
+        <p v-if="!result.listings.length" class="quiet small">{{ t.noResults }}</p>
+        <table v-else class="listings">
+          <thead>
+            <tr><th>{{ t.ovPrice }}</th><th>iLvl</th><th>{{ t.ovListed }}</th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="(l, i) in result.listings" :key="i">
+              <td>
+                <img v-if="iconFor(item.game, { id: l.currency })" :src="iconFor(item.game, { id: l.currency })" class="cur-icon" :alt="l.currency" />{{ l.amount }} {{ l.currency }}
+              </td>
+              <td>{{ l.item_level ?? "" }}</td>
+              <td><span v-if="l.online" class="dot" :title="t.ovOnline" />{{ ago(l.indexed) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </template>
 
     <section v-if="guideStage && fitApplies(item, isMap)" class="gcheck">
       <div class="quiet small">{{ t.gcTitle(guideStage.title) }}</div>
@@ -356,7 +419,7 @@ function onLeave() {
         <div v-for="c in guideChecks.slice(1)" :key="c.slot" class="quiet small">{{ slotName(c.slot) }} · {{ t.gcHits(c.hits, c.lines.length) }}</div>
       </template>
     </section>
-    <section v-if="fitApplies(item, isMap) && (hasBuild || !guideStage)" class="fit">
+      <section v-if="fitApplies(item, isMap) && (hasBuild || !guideStage)" class="fit">
       <div class="quiet small">{{ t.fit }}</div>
       <p v-if="!hasBuild" class="quiet small">{{ t.fitNoBuild }}</p>
       <button v-else-if="!fitData && !fitBusy" @click="runFit">{{ t.fitRun }}</button>
@@ -396,64 +459,68 @@ function onLeave() {
       </template>
     </section>
 
-    <section v-if="filters.length">
-      <div class="quiet small">{{ t.filters }}</div>
-      <label v-for="f in filters" :key="f.id" class="filter">
-        <input v-model="f.enabled" type="checkbox" />
-        <span>{{ f.label }}</span>
-        <input v-model.number="f.min" type="number" class="min" />
-      </label>
-    </section>
-    <section v-else-if="item.mods.length && !isMap">
-      <div v-for="(m, i) in item.mods" :key="i" class="small">{{ m.text }}</div>
-    </section>
-
-    <div class="actions">
-      <button class="primary" :disabled="loading" @click="search">{{ loading ? t.searching : t.search }}</button>
-      <button v-if="result" @click="openUrl(result.trade_url)">{{ t.openTrade }}</button>
     </div>
-
-    <p v-if="error" class="error small">{{ error }}</p>
-    <section v-if="result">
-      <strong>{{ t.results(result.total) }}</strong>
-      <p v-if="!result.listings.length" class="quiet">{{ t.noResults }}</p>
-      <div v-for="(l, i) in result.listings" :key="i" class="listing">
-        <strong><img v-if="iconFor(item.game, { id: l.currency })" :src="iconFor(item.game, { id: l.currency })" class="cur-icon" :alt="l.currency" />{{ l.amount }} {{ l.currency }}</strong>
-        <span class="quiet small">{{ l.indexed ? new Date(l.indexed).toLocaleString() : "" }}</span>
-      </div>
-    </section>
   </div>
 </template>
 
 <style scoped>
+/* Bảng kiểm giá cao bằng cửa sổ game, tông xám xanh để tách khỏi nền game. */
 .panel {
-  margin: 6px; padding: 14px 16px; border: 1px solid var(--line-strong); border-top: 3px solid var(--accent); border-radius: var(--r-lg);
-  background: rgba(20, 17, 14, 0.97); max-height: 520px; overflow-y: auto;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+  --bg: #1d2430; --card: #262f3d; --line: #344055; --line-strong: #46536b; --text: #dfe6f1; --quiet: #8e9bb0;
+  --accent: #d4a24e; --accent-ink: #1a1206; --accent-soft: rgba(212, 162, 78, 0.14);
+  height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--text);
+  border-left: 1px solid #0d1117; border-right: 1px solid #0d1117; font-size: 13px;
 }
-header { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
-.name { font-size: 16px; font-weight: 600; }
+.bar { position: relative; text-align: center; padding: 6px 30px; font-variant: small-caps; letter-spacing: 0.04em; color: var(--quiet); background: #171d27; border-bottom: 1px solid #0d1117; }
+.bar .x { position: absolute; right: 6px; top: 3px; }
+.body { flex: 1; overflow-y: auto; padding: 10px 14px 16px; }
+.caps { font-variant: small-caps; letter-spacing: 0.03em; }
+.title { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.name { font-size: 16px; font-weight: 700; }
 .small { font-size: 12px; }
 .x { border: none; background: transparent; padding: 0 4px; color: var(--quiet); }
-.x:hover { color: var(--bad); }
-section { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; }
-.filter { display: grid; grid-template-columns: 18px 1fr 64px; gap: 8px; align-items: center; padding: 3px 0; }
-.min { width: 56px; }
-.actions { display: flex; gap: 8px; margin-top: 10px; }
-.listing { display: flex; justify-content: space-between; padding: 3px 0; }
-.error { color: var(--bad); }
-.price { display: flex; gap: 10px; align-items: baseline; font-size: 15px; }
-.ninja strong { color: var(--accent); }
-.item-icon { width: 40px; height: 40px; object-fit: contain; margin-right: 8px; flex: none; }
-.cur-icon { width: 18px; height: 18px; vertical-align: -4px; margin-right: 4px; }
-.tiers .row { display: flex; justify-content: space-between; }
-.tier-line { display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 1px 0; }
-.tier-line .txt { flex: 1; }
-.badge { min-width: 38px; font-size: 10px; text-align: center; padding: 0 4px; border-radius: 6px; border: 1px solid var(--line-strong); color: var(--quiet); }
-.badge.prefix { border-color: #6fa8dc; color: #9cc4ea; }
-.badge.suffix { border-color: #c9a2e6; color: #d8bdf0; }
-.roll { width: 44px; height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
+.x:hover { color: var(--bad); background: transparent; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.box { background: var(--card); border-radius: 3px; padding: 3px 9px; font-variant: small-caps; letter-spacing: 0.03em; }
+.box b { font-weight: 700; }
+.box.grow { flex: 1; }
+.box.dim { color: var(--quiet); }
+.box.outline { background: transparent; border: 1px solid var(--line-strong); }
+.ninja { display: flex; align-items: baseline; gap: 8px; margin: 8px 0 4px; padding: 6px 9px; background: var(--card); border-radius: 3px; }
+.ninja .label { color: var(--quiet); font-variant: small-caps; }
+.ninja strong { color: var(--accent); font-size: 15px; }
+.ninja .mini { margin-left: auto; }
+.mini { font-size: 12px; padding: 2px 9px; }
+.right { margin-left: auto; }
+.filters { margin-top: 10px; }
+.frow { display: grid; grid-template-columns: 18px minmax(0, 1fr) 62px; gap: 9px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+.frow.off .ftext > span:first-child { color: var(--quiet); }
+.ftext { display: flex; flex-direction: column; gap: 3px; font-weight: 600; font-variant: small-caps; letter-spacing: 0.02em; }
+.tags { display: flex; align-items: center; gap: 5px; font-weight: 400; }
+.tag { font-size: 10px; line-height: 14px; padding: 0 5px; border-radius: 3px; background: #313b4c; color: var(--quiet); text-transform: uppercase; letter-spacing: 0.04em; font-variant: normal; }
+.tag.pseudo { background: #3a3550; color: #b9addf; }
+.tag.rune { background: #23498a; color: #cfe0ff; }
+.tag.implicit { background: #2f4a44; color: #a7d8c9; }
+.tag.fractured, .tag.desecrated { background: #4a3a26; color: #e8c98f; }
+.tag.tier { background: transparent; border: 1px solid #c9a227; color: #f0cf5a; }
+.tag.tier.suffix { border-color: #a98bd6; color: #cdb6f2; }
+.tag.tier.implicit, .tag.tier.unique { border-color: var(--line-strong); color: var(--quiet); }
+.min { width: 62px; padding: 4px 6px; text-align: center; background: #151b24; }
+.others { margin-top: 10px; }
+.mrow { padding: 3px 0; font-size: 12px; }
+.hint { margin-top: 4px; }
+.roll { width: 40px; height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
 .roll span { display: block; height: 100%; background: var(--accent); }
+.toolbar { display: flex; align-items: center; gap: 10px; margin: 12px 0 6px; }
+.listings { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.listings th { text-align: left; font-variant: small-caps; color: var(--quiet); font-weight: 600; padding: 3px 6px; border-bottom: 1px solid var(--line-strong); }
+.listings td { padding: 3px 6px; }
+.listings tbody tr:nth-child(odd) { background: rgba(255, 255, 255, 0.035); }
+.dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #e8913a; margin-right: 6px; vertical-align: 1px; }
+.error { color: var(--bad); }
+.item-icon { width: 40px; height: 40px; object-fit: contain; flex: none; }
+.cur-icon { width: 18px; height: 18px; vertical-align: -4px; margin-right: 4px; }
+.gcheck, .fit { margin-top: 12px; padding: 9px 11px; background: var(--card); border-radius: 4px; }
 .gc-lines { list-style: none; margin: 6px 0 4px; padding: 0; font-size: 12px; }
 .gc-lines li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 4px; padding: 1px 0; }
 .gc-lines li.hit .gc-mark { color: var(--good); }

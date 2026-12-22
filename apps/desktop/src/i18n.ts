@@ -284,6 +284,27 @@ const vi = {
   watchHint: "Giá poe.ninja, tự làm mới mỗi 30 phút khi cửa sổ này mở.",
   ninjaSource: "nguồn poe.ninja",
   lowConfidence: "ít dữ liệu, chỉ để tham khảo",
+  ovCategory: "Loại",
+  ovIlvl: "Item level",
+  ovQuality: "Chất lượng",
+  ovCorrupted: "Corrupted",
+  ovNotCorrupted: "Chưa corrupt",
+  ovStats: (on: number, all: number) => `${on}/${all} dòng đang lọc`,
+  ovPrice: "Giá",
+  ovListed: "Đăng",
+  ovMatched: (n: number) => `Khớp: ${n}`,
+  ovOnline: "Online",
+  ovNinja: "poe.ninja",
+  ovOtherMods: "Dòng không lọc được",
+  ovAgo: (ms: number) => {
+    const m = Math.max(0, Math.round(ms / 60000));
+    if (m < 1) return "vừa xong";
+    if (m < 60) return `${m} phút trước`;
+    const h = Math.round(m / 60);
+    if (h < 24) return `${h} giờ trước`;
+    const d = Math.round(h / 24);
+    return d < 30 ? `${d} ngày trước` : `${Math.round(d / 30)} tháng trước`;
+  },
   filters: "Bộ lọc (bỏ chọn để nới rộng)",
   search: "Tìm giá",
   searching: "Đang tìm…",
@@ -731,6 +752,27 @@ const en: Dict = {
   watchHint: "poe.ninja prices, refreshed every 30 minutes while this window is open.",
   ninjaSource: "via poe.ninja",
   lowConfidence: "low data, for reference only",
+  ovCategory: "Category",
+  ovIlvl: "Item level",
+  ovQuality: "Quality",
+  ovCorrupted: "Corrupted",
+  ovNotCorrupted: "Not corrupted",
+  ovStats: (on: number, all: number) => `${on} of ${all} stats`,
+  ovPrice: "Price",
+  ovListed: "Listed",
+  ovMatched: (n: number) => `Matched: ${n}`,
+  ovOnline: "Online",
+  ovNinja: "poe.ninja",
+  ovOtherMods: "Mods without a trade filter",
+  ovAgo: (ms: number) => {
+    const m = Math.max(0, Math.round(ms / 60000));
+    if (m < 1) return "just now";
+    if (m < 60) return `${m} min. ago`;
+    const h = Math.round(m / 60);
+    if (h < 24) return `${h} hr. ago`;
+    const d = Math.round(h / 24);
+    return d < 30 ? `${d} days ago` : `${Math.round(d / 30)} mo. ago`;
+  },
   filters: "Filters (untick to widen)",
   search: "Search",
   searching: "Searching…",

@@ -54,6 +54,8 @@ export interface Listing {
   currency: string;
   indexed: string | null;
   icon: string | null;
+  item_level: number | null;
+  online: boolean;
 }
 
 export interface SearchResult {

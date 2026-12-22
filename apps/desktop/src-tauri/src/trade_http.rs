@@ -17,6 +17,10 @@ pub struct Listing {
     pub indexed: Option<String>,
     /// Ảnh item trên CDN của GGG (từ kết quả trade).
     pub icon: Option<String>,
+    /// Item level của món đang bán.
+    pub item_level: Option<u32>,
+    /// Người bán đang online.
+    pub online: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -69,12 +73,23 @@ struct FetchEntry {
 struct FetchItem {
     #[serde(default)]
     icon: Option<String>,
+    #[serde(default)]
+    ilvl: Option<u32>,
 }
 
 #[derive(Deserialize)]
 struct FetchListing {
     indexed: Option<String>,
     price: Option<Price>,
+    #[serde(default)]
+    account: Option<FetchAccount>,
+}
+
+#[derive(Deserialize)]
+struct FetchAccount {
+    /// Có (khác null) khi người bán đang online.
+    #[serde(default)]
+    online: Option<serde_json::Value>,
 }
 
 #[derive(Deserialize)]
@@ -169,14 +184,19 @@ pub async fn search(
         .flatten()
         .filter_map(|e| {
             let p = e.listing.price?;
+            let online = e
+                .listing
+                .account
+                .and_then(|a| a.online)
+                .is_some_and(|o| !o.is_null());
+            let (icon, item_level) = e.item.map(|i| (i.icon, i.ilvl)).unwrap_or((None, None));
             Some(Listing {
                 amount: p.amount,
                 currency: p.currency,
                 indexed: e.listing.indexed,
-                icon: e
-                    .item
-                    .and_then(|i| i.icon)
-                    .and_then(|u| runeglass_trade::icons::absolute(&u)),
+                icon: icon.and_then(|u| runeglass_trade::icons::absolute(&u)),
+                item_level,
+                online,
             })
         })
         .collect();

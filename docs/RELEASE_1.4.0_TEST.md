@@ -23,6 +23,9 @@ Danh sách chi tiết từng phần vẫn nằm trong các file `*_TEST.md` ghi 
 6. Đổi khu vực: khung đổi tên khu vực trong vài giây; tiến độ act tính cả khu vực đã đi trước khi bật.
 7. Chạy 2 map: tab Map ghi 2 lượt, đồng hồ chỉ chạy trong map. (MAP_SESSION_TEST)
 
+3b. Panel kiểm giá mới: cao bằng cửa sổ game, nằm sát bảng inventory/stash, bảng kết quả Giá/iLvl/Đăng.
+    (OVERLAY_LAYOUT_TEST)
+
 ## C. Build guide (.build của Mobalytics)
 
 8. Tổng quan → **Chọn thư mục guide** → thư mục Perma Eclipse: báo "Đã nhập 7 giai đoạn".
