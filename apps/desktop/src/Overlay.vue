@@ -320,13 +320,15 @@ function close() {
   invoke("hide_overlay");
 }
 
-function onLeave() {
-  if (!pinned.value) close();
-}
+// Đóng khi chuột rời bảng / rời chỗ bấm phím do app (Rust) theo dõi, như EE2.
+// Bảng đang có focus (chuột đã vào bảng) thì Esc cũng đóng.
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") close();
+});
 </script>
 
 <template>
-  <div v-if="item" class="panel" @mouseleave="onLeave">
+  <div v-if="item" class="panel">
     <div class="bar">
       <span>{{ league }}</span>
       <button class="x" :title="t.close" @click="close">✕</button>

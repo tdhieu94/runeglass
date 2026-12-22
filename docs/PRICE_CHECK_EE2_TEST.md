@@ -1,0 +1,30 @@
+# Kiểm tra Ctrl+D làm theo Exiled Exchange 2
+
+Bản này đổi cách Ctrl+D hoạt động cho giống Exiled Exchange 2 (đã đọc mã nguồn EE2: `main/src/shortcuts/Shortcuts.ts`, `main/src/windowing/WidgetAreaTracker.ts`).
+
+## Đã đổi gì
+
+1. **Gửi phím copy như EE2**
+   - Trước khi copy, nhả phím D của Ctrl+D, để game không coi D là đang bị giữ.
+   - PoE2 chỉ gửi Ctrl+C, không gửi Alt nữa (EE2 cũng ép đúng như vậy). PoE1 vẫn gửi Ctrl+Alt+C nếu bật "tier mod".
+   - Phím gửi đi có scan code như phím thật, và Ctrl được nhả sau 10 ms vì game hay bỏ sót lệnh nhả.
+2. **Focus như EE2**
+   - Bảng giá hiện lên mà không lấy focus, nên túi đồ vẫn mở.
+   - Khi chuột đi vào bảng, bảng mới lấy focus, nên click tick dòng không lọt xuống game làm nhân vật đi.
+   - Khi chuột rời bảng, focus trả lại cho game và bảng đóng (trừ chế độ ghim Ctrl+Alt+D).
+   - Chưa đưa chuột vào bảng mà rê chuột ra xa chỗ bấm thì bảng đóng. Giữ Ctrl trong lúc rê thì bảng không đóng.
+   - Esc đóng bảng khi chuột đang ở trong bảng.
+3. **Mọi dòng mod đều tick được**: khớp thêm dạng `(Local)` của giáp và vũ khí, bỏ dấu `+`, và "reduced" được tính là "increased" với số âm. Trước đây các dòng này rơi xuống mục "Dòng không lọc được".
+
+## Danh sách test (PoE2, mở túi đồ)
+
+1. Rê chuột lên một món đồ trong túi rồi bấm Ctrl+D. Bảng giá hiện bên trái túi đồ, túi đồ vẫn mở, nhân vật đứng yên.
+2. Giữ Ctrl, rê chuột sang bảng giá rồi thả Ctrl. Bảng vẫn mở.
+3. Click tick một dòng mod trong bảng. Dòng được tick, nhân vật không đi, túi đồ vẫn mở.
+4. Gõ số vào ô min của một dòng. Gõ được (bảng có focus).
+5. Bấm "Tìm" hoặc "Tìm lại". Kết quả hiện ra.
+6. Rê chuột ra khỏi bảng. Bảng đóng, game nhận lại phím ngay (thử bấm I đóng/mở túi đồ).
+7. Bấm Ctrl+D lên món đồ khác rồi rê chuột đi chỗ khác mà không giữ Ctrl. Bảng tự đóng.
+8. Mũ hoặc giáp có dòng `+# to maximum Energy Shield`, `#% increased Armour`, hoặc `#% reduced Attribute Requirements`: các dòng này có ô tick, không còn nằm ở "Dòng không lọc được".
+9. Ctrl+Alt+D (ghim): rê chuột vào bảng rồi ra ngoài, bảng vẫn mở và game nhận lại phím. Bấm ✕ để đóng.
+10. Kiểm tra tier mod (số T trên dòng) với PoE2 khi chỉ gửi Ctrl+C. Nếu mất tier thì báo lại để bật lại Alt cho PoE2.

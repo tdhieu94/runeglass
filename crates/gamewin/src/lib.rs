@@ -48,13 +48,15 @@ pub fn game_from_title(title: &str) -> Option<Game> {
 
 /// Toàn bộ luồng của một lần nhấn phím kiểm giá:
 /// kiểm tra foreground → gửi một Ctrl+C → chờ clipboard đổi → đọc clipboard một lần.
+/// `release_vk`: mã phím ảo của phím chính trong phím tắt (D của Ctrl+D), được nhả trước.
 pub fn copy_item_text(
     advanced: bool,
+    release_vk: Option<u16>,
     timeout: Duration,
 ) -> Result<(GameWindow, String), GameWinError> {
     let win = foreground_game().ok_or(GameWinError::GameNotFocused)?;
     let before = clipboard_sequence();
-    send_copy(advanced)?;
+    send_copy(advanced, release_vk)?;
     let step = Duration::from_millis(10);
     let mut waited = Duration::ZERO;
     // Chỉ so số thứ tự clipboard (không đọc nội dung) cho tới khi game ghi xong.
@@ -75,8 +77,9 @@ pub mod usage;
 mod imp;
 #[cfg(windows)]
 pub use imp::{
-    clipboard_sequence, cursor_pos, foreground_game, foreground_is_own, make_overlay_window,
-    read_clipboard_text, send_copy, show_no_activate, write_clipboard_text,
+    clipboard_sequence, ctrl_down, cursor_pos, focus_window, foreground_game, foreground_is_own,
+    is_foreground, make_overlay_window, read_clipboard_text, send_copy, show_no_activate,
+    write_clipboard_text,
 };
 
 #[cfg(not(windows))]
@@ -88,7 +91,7 @@ mod stub {
     pub fn foreground_is_own() -> bool {
         false
     }
-    pub fn send_copy(_advanced: bool) -> Result<(), GameWinError> {
+    pub fn send_copy(_advanced: bool, _release_vk: Option<u16>) -> Result<(), GameWinError> {
         Err(GameWinError::Unsupported)
     }
     pub fn clipboard_sequence() -> u32 {
@@ -104,6 +107,15 @@ mod stub {
     pub fn show_no_activate(_hwnd: isize) {}
     pub fn cursor_pos() -> Option<(i32, i32)> {
         None
+    }
+    pub fn ctrl_down() -> bool {
+        false
+    }
+    pub fn is_foreground(_hwnd: isize) -> bool {
+        false
+    }
+    pub fn focus_window(_hwnd: isize) -> bool {
+        false
     }
 }
 #[cfg(not(windows))]

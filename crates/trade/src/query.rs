@@ -57,15 +57,28 @@ pub fn default_filters(
         })
         .collect();
     for m in &item.mods {
-        if let (Some(id), Some(v)) = (
-            stats.lookup(kind_key(m.kind), &m.template),
-            m.values.first(),
-        ) {
+        let Some(&v) = m.values.first() else {
+            continue;
+        };
+        let kind = kind_key(m.kind);
+        // Khớp như trang trade: bỏ `+`, thêm `(Local)` cho mod cục bộ của giáp/vũ khí,
+        // và "reduced" tính là "increased" với giá trị âm.
+        let found = stats
+            .lookup_fuzzy(kind, &m.template)
+            .map(|id| (id, v))
+            .or_else(|| {
+                let inc = m.template.replace(" reduced ", " increased ");
+                (inc != m.template)
+                    .then(|| stats.lookup_fuzzy(kind, &inc).map(|id| (id, -v)))
+                    .flatten()
+            });
+        if let Some((id, value)) = found {
             out.push(StatFilter {
                 id: id.to_string(),
                 label: m.text.clone(),
-                value: *v,
-                min: Some((v * opts.min_ratio).floor()),
+                value,
+                // Giá trị âm (reduced): không điền sẵn min, để người chơi tự chọn.
+                min: (value >= 0.0).then(|| (value * opts.min_ratio).floor()),
                 enabled: false,
             });
         }
@@ -134,6 +147,31 @@ mod tests {
     use runeglass_parser::{parse_item, Game};
 
     const RING: &str = "Item Class: Rings\nRarity: Rare\nRapture Band\nAmethyst Ring\n--------\nItem Level: 81\n--------\n+38% to Fire Resistance\n+32% to Cold Resistance\n+68 to maximum Life\n";
+
+    #[test]
+    fn local_and_reduced_mods_get_filters() {
+        let stats = StatIndex::from_json(
+            r##"{"result":[{"label":"Explicit","entries":[
+            {"id":"explicit.local_es","text":"+# to maximum Energy Shield (Local)","type":"explicit"},
+            {"id":"explicit.local_es_pct","text":"#% increased Energy Shield (Local)","type":"explicit"},
+            {"id":"explicit.attr_req","text":"#% increased Attribute Requirements","type":"explicit"},
+            {"id":"explicit.life","text":"+# to maximum Life","type":"explicit"}]}]}"##,
+        )
+        .unwrap();
+        let helm = parse_item(
+            "Item Class: Helmets\nRarity: Rare\nDoom Crown\nRunic Tiara\n--------\nItem Level: 81\n--------\n+45 to maximum Energy Shield\n60% increased Energy Shield\n15% reduced Attribute Requirements\n+62 to maximum Life\n",
+            Game::Poe2,
+        )
+        .unwrap();
+        let f = default_filters(&helm, &stats, &SearchOptions::default());
+        let ids: Vec<&str> = f.iter().map(|x| x.id.as_str()).collect();
+        assert!(ids.contains(&"explicit.local_es"), "{ids:?}");
+        assert!(ids.contains(&"explicit.local_es_pct"), "{ids:?}");
+        assert!(ids.contains(&"explicit.life"), "{ids:?}");
+        let req = f.iter().find(|x| x.id == "explicit.attr_req").unwrap();
+        assert_eq!(req.value, -15.0);
+        assert_eq!(req.min, None);
+    }
 
     #[test]
     fn rare_uses_pseudo_filters() {
