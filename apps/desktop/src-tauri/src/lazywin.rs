@@ -33,6 +33,16 @@ pub fn show_quiet(w: &WebviewWindow) {
     let _ = w.show();
 }
 
+/// Ẩn cửa sổ đã hiện bằng `show_quiet`. `hide()` của Tauri không ẩn được cửa sổ đó, vì tao
+/// tưởng cửa sổ vẫn đang ẩn (cờ VISIBLE chưa bật) nên bỏ qua lệnh. Gọi cả hai để trạng thái khớp.
+pub fn hide_quiet(w: &WebviewWindow) {
+    #[cfg(windows)]
+    if let Ok(hwnd) = w.hwnd() {
+        runeglass_gamewin::hide_window(hwnd.0 as isize);
+    }
+    let _ = w.hide();
+}
+
 /// Lấy cửa sổ theo nhãn, tạo từ cấu hình trong tauri.conf.json nếu chưa có.
 pub fn ensure(app: &AppHandle, label: &str) -> Option<WebviewWindow> {
     if let Some(w) = app.get_webview_window(label) {

@@ -52,7 +52,7 @@ pub fn set_visible(app: &AppHandle, show: bool) {
         crate::lazywin::show_quiet(&w);
         let _ = app.emit_to(LABEL, "hub-shown", ());
     } else {
-        let _ = w.hide();
+        crate::lazywin::hide_quiet(&w);
         crate::perf::set_low_memory(&w, true);
     }
 }

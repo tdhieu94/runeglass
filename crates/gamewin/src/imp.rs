@@ -16,7 +16,7 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     GetClientRect, GetCursorPos, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect,
     GetWindowTextW, GetWindowThreadProcessId, IsWindow, IsWindowVisible, SetForegroundWindow,
-    SetWindowLongPtrW, ShowWindow, SwitchToThisWindow, GWL_EXSTYLE, SW_SHOWNOACTIVATE,
+    SetWindowLongPtrW, ShowWindow, SwitchToThisWindow, GWL_EXSTYLE, SW_HIDE, SW_SHOWNOACTIVATE,
     WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 
@@ -256,6 +256,14 @@ pub fn make_overlay_window(hwnd: isize) {
 pub fn show_no_activate(hwnd: isize) {
     unsafe {
         ShowWindow(hwnd as HWND, SW_SHOWNOACTIVATE);
+    }
+}
+
+/// Ẩn cửa sổ bằng SW_HIDE. Phải dùng cái này cho cửa sổ đã hiện bằng `show_no_activate`:
+/// tao không biết cửa sổ đang hiện (cờ VISIBLE vẫn tắt) nên `hide()` của Tauri không làm gì.
+pub fn hide_window(hwnd: isize) {
+    unsafe {
+        ShowWindow(hwnd as HWND, SW_HIDE);
     }
 }
 

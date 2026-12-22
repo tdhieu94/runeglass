@@ -26,7 +26,7 @@ pub fn on_game_focus(app: &AppHandle, game: Option<&runeglass_gamewin::GameWindo
             crate::lazywin::show_quiet(&w);
         }
         _ => {
-            let _ = w.hide();
+            crate::lazywin::hide_quiet(&w);
         }
     }
 }
