@@ -5,7 +5,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { setLang, t } from "./i18n";
-import type { FitSlot, ItemFit, ModLine, ParsedItem, PobStats, PriceCheckEvent, PriceRef, SearchResult, Settings, StatFilter } from "./types";
+import { checkItem } from "./guideItem";
+import { isEndgameArea, pickStage, slotName } from "./guideBook";
+import { routeView } from "./actRoute";
+import type { GuideState, FitSlot, ItemFit, ModLine, ParsedItem, PobStats, PriceCheckEvent, PriceRef, SearchResult, Settings, StatFilter } from "./types";
 
 const item = ref<ParsedItem | null>(null);
 const filters = ref<StatFilter[]>([]);
@@ -98,12 +101,32 @@ onMounted(async () => {
     fitId++;
     ninja.value = null;
     checkFit(e.payload.item, e.payload.is_map);
+    invoke<GuideState>("guide_get")
+      .then((g) => (guideSt.value = g))
+      .catch(() => (guideSt.value = null));
     watched.value = false;
     loadNinja(e.payload.item);
     invoke<string[]>("watch_ids")
       .then((ids) => (watched.value = ids.includes(watchId(e.payload.item))))
       .catch(() => {});
   });
+});
+
+// Kiểm đồ theo build guide đang theo (file .build): giai đoạn chọn giống khung leveling.
+const guideSt = ref<GuideState | null>(null);
+const guideStage = computed(() => {
+  const g = guideSt.value;
+  const b = g?.book;
+  if (!b) return null;
+  const lv = g.character?.level ?? 1;
+  const act = routeView(g.visited ?? [], g.area?.id ?? null).act.act;
+  return b.stages[pickStage(b, act, isEndgameArea(g.area?.id ?? null, lv), g.pinned ?? null)] ?? null;
+});
+const guideChecks = computed(() => (item.value && guideStage.value && fitApplies(item.value, isMap.value) ? checkItem(guideStage.value, item.value) : []));
+const guideBest = computed(() => guideChecks.value[0] ?? null);
+const guideGood = computed(() => {
+  const c = guideBest.value;
+  return !!c && (c.uniqueMatch || c.topHit || c.hits * 2 >= Math.max(1, c.lines.length));
 });
 
 // Giá tham khảo từ backend Runeglass (không gọi tới GGG); lỗi thì bỏ qua im lặng.
@@ -310,7 +333,30 @@ function onLeave() {
       <div class="quiet small">{{ item.game === "poe2" ? t.tierHintPoe2 : t.tierHintPoe1 }}</div>
     </section>
 
-    <section v-if="fitApplies(item, isMap)" class="fit">
+    <section v-if="guideStage && fitApplies(item, isMap)" class="gcheck">
+      <div class="quiet small">{{ t.gcTitle(guideStage.title) }}</div>
+      <p v-if="!guideBest" class="quiet small">{{ t.gcNoSlot }}</p>
+      <template v-else>
+        <div class="fit-head">
+          <span :class="['verdict', guideGood ? 'upgrade' : 'worse']">{{ guideGood ? t.gcGood : t.gcWeak }}</span>
+          <span class="small">{{ slotName(guideBest.slot) }} · {{ t.gcHits(guideBest.hits, guideBest.lines.length) }}</span>
+        </div>
+        <div v-if="guideBest.guide.unique" class="small" :class="guideBest.uniqueMatch ? 'up' : 'quiet'">
+          {{ guideBest.uniqueMatch ? "✓" : "" }} {{ t.gcUnique(guideBest.guide.unique) }}
+        </div>
+        <div v-else-if="guideBest.guide.base" class="small" :class="guideBest.baseMatch ? 'up' : 'quiet'">
+          {{ guideBest.baseMatch ? `✓ ${t.gcBaseOk}` : t.gcBase(guideBest.guide.base) }}
+        </div>
+        <ol class="gc-lines">
+          <li v-for="(l, i) in guideBest.lines" :key="i" :class="l.mod ? 'hit' : 'miss'">
+            <span class="gc-mark">{{ l.mod ? "✓" : "✗" }}</span>
+            <span>{{ l.line }}<span v-if="l.mod" class="quiet"> · {{ l.mod }}</span></span>
+          </li>
+        </ol>
+        <div v-for="c in guideChecks.slice(1)" :key="c.slot" class="quiet small">{{ slotName(c.slot) }} · {{ t.gcHits(c.hits, c.lines.length) }}</div>
+      </template>
+    </section>
+    <section v-if="fitApplies(item, isMap) && (hasBuild || !guideStage)" class="fit">
       <div class="quiet small">{{ t.fit }}</div>
       <p v-if="!hasBuild" class="quiet small">{{ t.fitNoBuild }}</p>
       <button v-else-if="!fitData && !fitBusy" @click="runFit">{{ t.fitRun }}</button>
@@ -408,6 +454,10 @@ section { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px
 .badge.suffix { border-color: #c9a2e6; color: #d8bdf0; }
 .roll { width: 44px; height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
 .roll span { display: block; height: 100%; background: var(--accent); }
+.gc-lines { list-style: none; margin: 6px 0 4px; padding: 0; font-size: 12px; }
+.gc-lines li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 4px; padding: 1px 0; }
+.gc-lines li.hit .gc-mark { color: var(--good); }
+.gc-lines li.miss { color: var(--quiet); }
 .fit button { width: 100%; margin-top: 6px; }
 .fit-head { display: flex; align-items: center; gap: 8px; margin: 4px 0 2px; }
 .verdict { font-weight: 700; padding: 1px 8px; border-radius: 4px; font-size: 13px; }
