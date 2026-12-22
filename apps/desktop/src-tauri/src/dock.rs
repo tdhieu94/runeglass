@@ -40,7 +40,9 @@ pub fn dock_expand(app: AppHandle, expand: bool) {
 }
 
 #[tauri::command]
-pub fn dock_action(app: AppHandle, action: String) {
+// async: có thể phải tạo lại cửa sổ (đã bị đóng sau 10 phút ẩn). Tạo cửa sổ trong lệnh
+// đồng bộ (chạy trên luồng giao diện) làm treo app trên Windows.
+pub async fn dock_action(app: AppHandle, action: String) {
     match action.as_str() {
         "hub" => crate::hub::toggle(&app),
         "guide" => crate::guide::toggle(&app),

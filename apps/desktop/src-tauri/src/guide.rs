@@ -327,7 +327,9 @@ pub fn guide_clear(app: AppHandle, state: State<'_, AppState>) {
 }
 
 #[tauri::command]
-pub fn guide_show(app: AppHandle, show: bool) {
+// async: có thể phải tạo lại cửa sổ (đã bị đóng sau 10 phút ẩn). Tạo cửa sổ trong lệnh
+// đồng bộ (chạy trên luồng giao diện) làm treo app trên Windows.
+pub async fn guide_show(app: AppHandle, show: bool) {
     set_visible(&app, show);
 }
 
