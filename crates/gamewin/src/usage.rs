@@ -81,8 +81,35 @@ pub fn self_usage() -> Option<Usage> {
     }
 }
 
+/// Working set (byte) của một tiến trình (dùng cho worker PoB).
+#[cfg(windows)]
+pub fn process_memory(pid: u32) -> Option<u64> {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::ProcessStatus::{
+        K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS,
+    };
+    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    // SAFETY: handle mở rồi đóng trong hàm; cấu trúc có cb đúng kích thước.
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if h.is_null() {
+            return None;
+        }
+        let mut mc: PROCESS_MEMORY_COUNTERS = std::mem::zeroed();
+        mc.cb = std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
+        let ok = K32GetProcessMemoryInfo(h, &mut mc, mc.cb) != 0;
+        CloseHandle(h);
+        ok.then_some(mc.WorkingSetSize as u64)
+    }
+}
+
 #[cfg(not(windows))]
 pub fn self_usage() -> Option<Usage> {
+    None
+}
+
+#[cfg(not(windows))]
+pub fn process_memory(_pid: u32) -> Option<u64> {
     None
 }
 

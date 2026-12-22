@@ -1844,6 +1844,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
       <section v-show="tab === 'settings'" class="card">
         <h3>{{ t.perf }}</h3>
         <p v-if="perfStats">{{ t.perfLine(perfStats.memory_mb.toFixed(0), fmtCpu(perfStats.cpu_pct), perfStats.processes) }}</p>
+        <p v-if="perfStats" class="hint">{{ t.perfDetail(perfStats.windows, perfStats.pob_mb != null ? perfStats.pob_mb.toFixed(0) : null) }}</p>
         <p class="quiet small">{{ t.perfHint }}</p>
       </section>
       <section v-show="tab === 'overview'" class="card wide">

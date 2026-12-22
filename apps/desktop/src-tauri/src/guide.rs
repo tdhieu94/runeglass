@@ -208,7 +208,13 @@ fn place(w: &tauri::WebviewWindow) {
 }
 
 pub fn set_visible(app: &AppHandle, show: bool) {
-    let Some(w) = app.get_webview_window(LABEL) else {
+    // Tạo khi mở; khi ẩn mà cửa sổ chưa có thì không cần tạo.
+    let w = if show {
+        crate::lazywin::ensure(app, LABEL)
+    } else {
+        app.get_webview_window(LABEL)
+    };
+    let Some(w) = w else {
         return;
     };
     if show {

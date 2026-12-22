@@ -39,6 +39,10 @@ pub struct PerfStats {
     /// % CPU trung bình kể từ lần đo trước (100% = một nhân).
     pub cpu_pct: Option<f64>,
     pub processes: u32,
+    /// RAM của worker PoB (đã tính trong memory_mb), None khi PoB không chạy.
+    pub pob_mb: Option<f64>,
+    /// Số cửa sổ WebView đang tồn tại (mỗi cửa sổ có tiến trình hiển thị riêng).
+    pub windows: u32,
 }
 
 #[derive(Default)]
@@ -47,7 +51,7 @@ pub struct PerfSampler {
 }
 
 impl PerfSampler {
-    pub fn sample(&self) -> Option<PerfStats> {
+    pub fn sample(&self, pob_pid: Option<u32>, windows: u32) -> Option<PerfStats> {
         let u = runeglass_gamewin::usage::self_usage()?;
         let now = Instant::now();
         let mut last = self.last.lock().unwrap();
@@ -60,6 +64,10 @@ impl PerfSampler {
             memory_mb: u.working_set as f64 / 1_048_576.0,
             cpu_pct,
             processes: u.processes,
+            pob_mb: pob_pid
+                .and_then(runeglass_gamewin::usage::process_memory)
+                .map(|b| b as f64 / 1_048_576.0),
+            windows,
         })
     }
 }

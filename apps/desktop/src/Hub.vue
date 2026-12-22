@@ -132,6 +132,9 @@ onMounted(async () => {
   );
   whispers.value = await invoke<Whisper[]>("get_whispers").catch(() => []);
   guide.value = await invoke<GuideState>("guide_get").catch(() => null);
+  // Cửa sổ hub được tạo khi mở nên có thể đã lỡ sự kiện game-status: hỏi game hiện tại.
+  const g = await invoke<Game | null>("game_status").catch(() => null);
+  if (g) game.value = g;
   refresh();
   timer = window.setInterval(() => {
     if (document.visibilityState === "visible") now.value = localNow();

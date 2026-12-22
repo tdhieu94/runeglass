@@ -16,6 +16,7 @@
     "allow-guide-get",
     "allow-maps-get",
     "allow-sheets-list",
-    "allow-item-icons"
+    "allow-item-icons",
+    "allow-game-status"
   ]
 }

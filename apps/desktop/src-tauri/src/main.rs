@@ -8,6 +8,7 @@ mod engine;
 mod filters;
 mod guide;
 mod hub;
+mod lazywin;
 mod maps;
 mod perf;
 mod pob;
@@ -289,6 +290,12 @@ fn show_overlay_near_cursor(app: &AppHandle, win: &runeglass_gamewin::GameWindow
     let _ = overlay.set_position(PhysicalPosition::new(x, c.y));
     perf::set_low_memory(&overlay, false);
     let _ = overlay.show();
+}
+
+/// Game đang ở trước (cho cửa sổ vừa được tạo, chưa nhận sự kiện game-status).
+#[tauri::command]
+fn game_status() -> Option<Game> {
+    runeglass_gamewin::foreground_game().map(|w| w.game)
 }
 
 #[tauri::command]
@@ -808,8 +815,9 @@ async fn filter_build(
 
 /// RAM/CPU của Runeglass (gồm cả các tiến trình WebView2), để người dùng tự theo dõi.
 #[tauri::command]
-fn perf_stats(state: State<'_, AppState>) -> Option<perf::PerfStats> {
-    state.perf.sample()
+fn perf_stats(app: AppHandle, state: State<'_, AppState>) -> Option<perf::PerfStats> {
+    let windows = app.webview_windows().len() as u32;
+    state.perf.sample(engine::worker_pid(&state), windows)
 }
 
 #[derive(Serialize)]
@@ -1022,23 +1030,15 @@ fn main() {
 
             // Tạo cửa sổ SAU khi đã có AppState: nếu để Tauri tạo sẵn từ cấu hình,
             // giao diện có thể gọi lệnh trước khi state sẵn sàng và nhận lỗi.
+            // Hub và khung leveling tạo khi mở lần đầu (xem lazywin.rs).
             for cfg in app.config().app.windows.clone() {
-                tauri::WebviewWindowBuilder::from_config(app.handle(), &cfg)?.build()?;
-            }
-
-            for label in ["overlay", guide::LABEL, hub::LABEL, dock::LABEL] {
-                let Some(w) = app.get_webview_window(label) else {
+                if lazywin::LAZY.contains(&cfg.label.as_str()) {
                     continue;
-                };
-                #[cfg(windows)]
-                if let Ok(hwnd) = w.hwnd() {
-                    runeglass_gamewin::make_overlay_window(hwnd.0 as isize);
                 }
-                perf::set_low_memory(&w, true);
-            }
-            // Khung leveling chỉ để xem: chuột đi xuyên qua, không chặn thao tác trong game.
-            if let Some(g) = app.get_webview_window(guide::LABEL) {
-                let _ = g.set_ignore_cursor_events(true);
+                let w = tauri::WebviewWindowBuilder::from_config(app.handle(), &cfg)?.build()?;
+                if w.label() != "main" {
+                    lazywin::style_overlay(&w);
+                }
             }
             if let Some(main) = app.get_webview_window("main") {
                 let m = main.clone();
@@ -1051,6 +1051,7 @@ fn main() {
             watch_game_focus(app.handle().clone());
             watch_client_logs(app.handle().clone());
             engine::reap_idle(app.handle().clone());
+            lazywin::reap_hidden(app.handle().clone());
             datapack::check_on_start(app.handle().clone());
             Ok(())
         })
@@ -1059,6 +1060,7 @@ fn main() {
             datapack::datapack_status,
             datapack::datapack_acts,
             hide_overlay,
+            game_status,
             guide::guide_get,
             guide::guide_set,
             guide::guide_clear,
