@@ -1,0 +1,229 @@
+{
+ "version": "1_0",
+ "nodes": {
+  "7753": {
+   "name": "Uhtred's Boon",
+   "stats": [
+    "+10 to Spirit"
+   ]
+  },
+  "7855": {
+   "name": "Tattoo of Ngamahu",
+   "stats": [],
+   "options": [
+    {
+     "id": 28411,
+     "name": "Strength Tattoo of Ngamahu",
+     "stats": [
+      "+5 to Strength"
+     ]
+    },
+    {
+     "id": 47471,
+     "name": "Fire Tattoo of Ngamahu",
+     "stats": [
+      "+5% to Fire Resistance"
+     ]
+    }
+   ]
+  },
+  "9654": {
+   "name": "Eye of Hinekora",
+   "stats": [
+    "5% increased maximum Mana"
+   ]
+  },
+  "14354": {
+   "name": "Gemrot Skull",
+   "stats": [
+    "+30 to Spirit"
+   ]
+  },
+  "17386": {
+   "name": "Candlemass' Essence",
+   "stats": [
+    "+20 to maximum Life"
+   ]
+  },
+  "22820": {
+   "name": "Clan Relics",
+   "stats": [],
+   "options": [
+    {
+     "id": 59392,
+     "name": "Kabala Clan Relic",
+     "stats": [
+      "+1 Charm Slot",
+      "30% increased Charm Charges gained"
+     ]
+    },
+    {
+     "id": 53229,
+     "name": "Sun Clan Relic",
+     "stats": [
+      "30% increased Charm Effect Duration",
+      "+1 Charm Slot"
+     ]
+    }
+   ]
+  },
+  "30762": {
+   "name": "Tattoo of Tawhoa",
+   "stats": [],
+   "options": [
+    {
+     "id": 27836,
+     "name": "Dexterity Tattoo of Tawhoa",
+     "stats": [
+      "+5 to Dexterity"
+     ]
+    },
+    {
+     "id": 24890,
+     "name": "Lightning Tattoo of Tawhoa",
+     "stats": [
+      "+5% to Lightning Resistance"
+     ]
+    }
+   ]
+  },
+  "34570": {
+   "name": "Head of the Winter Wolf",
+   "stats": [
+    "+10% to Cold Resistance"
+   ]
+  },
+  "44745": {
+   "name": "Vorana's Boon",
+   "stats": [
+    "+5% to all Elemental Resistances"
+   ]
+  },
+  "46213": {
+   "name": "Gembloom Skull",
+   "stats": [
+    "+30 to Spirit"
+   ]
+  },
+  "48343": {
+   "name": "Mysterious Vial",
+   "stats": [
+    "5% increased maximum Life"
+   ]
+  },
+  "49123": {
+   "name": "The Flame Core",
+   "stats": [
+    "+10% to Fire Resistance"
+   ]
+  },
+  "49308": {
+   "name": "Sisters of Garukhan",
+   "stats": [
+    "+10% to Lightning Resistance"
+   ]
+  },
+  "52660": {
+   "name": "Venom Draught",
+   "stats": [],
+   "options": [
+    {
+     "id": 51539,
+     "name": "Venom Draught of Stone",
+     "stats": [
+      "25% increased Stun Threshold"
+     ]
+    },
+    {
+     "id": 1322,
+     "name": "Venom Draught of the Veil",
+     "stats": [
+      "30% increased Elemental Ailment Threshold"
+     ]
+    },
+    {
+     "id": 23584,
+     "name": "Venom Draught of Clarity",
+     "stats": [
+      "25% increased Mana Regeneration Rate"
+     ]
+    }
+   ]
+  },
+  "55625": {
+   "name": "Gemcrust Skull",
+   "stats": [
+    "+40 to Spirit"
+   ]
+  },
+  "57906": {
+   "name": "Medved's Boon",
+   "stats": [
+    "5% increased maximum Life",
+    "5% increased maximum Mana"
+   ]
+  },
+  "61559": {
+   "name": "Tattoo of Tasalio",
+   "stats": [],
+   "options": [
+    {
+     "id": 29191,
+     "name": "Intelligence Tattoo of Tasalio",
+     "stats": [
+      "+5 to Intelligence"
+     ]
+    },
+    {
+     "id": 37405,
+     "name": "Cold Tattoo of Tasalio",
+     "stats": [
+      "+5% to Cold Resistance"
+     ]
+    }
+   ]
+  },
+  "61963": {
+   "name": "Karui Lesson",
+   "stats": [],
+   "options": [
+    {
+     "id": 53541,
+     "name": "Kaom's Lesson",
+     "stats": [
+      "30% increased Armour, Evasion and Energy Shield"
+     ]
+    },
+    {
+     "id": 28333,
+     "name": "Rakiata's Lesson",
+     "stats": [
+      "+15% of Armour also applies to Elemental Damage",
+      "Gain Deflection Rating equal to 12% of Evasion Rating",
+      "12% faster start of Energy Shield Recharge"
+     ]
+    }
+   ]
+  },
+  "64768": {
+   "name": "Goddess of Justice",
+   "stats": [],
+   "options": [
+    {
+     "id": 37114,
+     "name": "Goddess of Justice",
+     "stats": [
+      "30% increased Life Recovery from Flasks"
+     ]
+    },
+    {
+     "id": 57480,
+     "name": "Goddess of Justice",
+     "stats": [
+      "30% increased Mana Recovery from Flasks"
+     ]
+    }
+   ]
+  }
+ }
+}

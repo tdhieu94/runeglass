@@ -15,6 +15,8 @@ export interface Quest {
   name: string;
   task: Text;
   reward?: Text;
+  /** Node thưởng trong cây passive của PoB (bảng poe2_quest_rewards.json). */
+  node?: number;
   /** Đã vào một trong các khu vực này thì chắc chắn đã xong ("G2_*" = cả act 2). */
   doneBy?: string[];
 }

@@ -567,6 +567,8 @@ export interface CharacterData {
   items: CharItem[];
   nodes: number[];
   attributes: Record<string, "str" | "dex" | "int">;
+  /** Node thưởng quest có nhiều lựa chọn -> id lựa chọn đã nhận. */
+  variants: Record<string, number>;
   updated: number | null;
 }
 
