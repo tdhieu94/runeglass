@@ -1,6 +1,6 @@
 # Thử một lượt trước khi ra bản 1.4.0
 
-Gộp từ các danh sách test của PR 35 tới 53, chỉ giữ những bước quan trọng nhất. Bản cài lấy từ
+Gộp từ các danh sách test của PR 35 tới 54, chỉ giữ những bước quan trọng nhất. Bản cài lấy từ
 artifact `runeglass-nsis` của lần chạy CI mới nhất trên `main`. Gặp lỗi ở bước nào thì ghi số
 bước và gửi kèm `%LOCALAPPDATA%\io.github.tdhieu94.runeglass\logs\Runeglass.log`.
 Danh sách chi tiết từng phần vẫn nằm trong các file `*_TEST.md` ghi ở cuối mỗi mục.
@@ -39,6 +39,9 @@ Danh sách chi tiết từng phần vẫn nằm trong các file `*_TEST.md` ghi 
     **Đã mặc vào …** cập nhật build. (ITEM_FIT_TEST)
 13. **Gợi ý** ở thẻ chỉnh passive/support: ra danh sách bước; **Áp dụng** rồi **Hoàn tác** đều chạy.
     (BUILD_TWEAK_TEST)
+
+10b. Ctrl+D lên một món đồ khi đang theo guide (không cần mã PoB): overlay có mục **Theo guide** với
+    các dòng ưu tiên ✓/✗ của ô đó ở giai đoạn hiện tại. (GUIDE_ITEM_TEST)
 
 ## E. Tự cập nhật theo bản vá
 
