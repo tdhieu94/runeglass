@@ -24,7 +24,12 @@ fn place(w: &tauri::WebviewWindow) {
         },
     };
     let scale = w.scale_factor().unwrap_or(1.0);
-    let (pw, ph) = ((WIDTH * scale) as i32, (HEIGHT * scale) as i32);
+    let zoom = crate::zoom(w);
+    let (pw, ph) = (
+        (WIDTH * zoom * scale) as i32,
+        ((HEIGHT * zoom * scale) as i32).min(height),
+    );
+    let _ = w.set_size(tauri::PhysicalSize::new(pw as u32, ph.max(1) as u32));
     // Lệch phải giữa màn hình, tránh che nhân vật ở chính giữa.
     let x = (left + width * 2 / 3 - pw / 2).clamp(left, (left + width - pw).max(left));
     let y = (top + (height - ph) / 2).max(top);

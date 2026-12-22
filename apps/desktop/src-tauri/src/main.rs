@@ -62,6 +62,8 @@ pub struct AppState {
     pub watch: Mutex<Vec<watch::WatchItem>>,
     pub stats: Mutex<HashMap<Game, Arc<StatIndex>>>,
     pub limiter: Mutex<RateLimiter>,
+    /// Lúc trade API cho gửi tiếp (khi đang chờ theo rate limit), để overlay đếm ngược.
+    pub trade_wait_until: Mutex<Option<std::time::Instant>>,
     /// Bảng giá poe.ninja theo league, kèm thời điểm tải.
     pub prices: Mutex<HashMap<String, (std::time::Instant, Arc<PriceTable>)>>,
     pub http: reqwest::Client,
@@ -108,6 +110,8 @@ pub struct Settings {
     pub item_fit_auto: bool,
     /// Giữ PoB chạy khi cửa sổ game đang ở trước, để so đồ nhanh (tốn thêm RAM).
     pub pob_keep_warm: bool,
+    /// Cỡ chữ overlay, hub và khung leveling, theo % (100, 115, 130).
+    pub ui_zoom: u32,
 }
 
 impl Default for Settings {
@@ -128,11 +132,17 @@ impl Default for Settings {
             data_update: true,
             item_fit_auto: true,
             pob_keep_warm: true,
+            ui_zoom: 100,
         }
     }
 }
 
 impl Settings {
+    /// Hệ số phóng to các cửa sổ phụ (0.8 đến 1.5).
+    pub fn zoom(&self) -> f64 {
+        self.ui_zoom.clamp(80, 150) as f64 / 100.0
+    }
+
     pub fn league(&self, game: Game) -> &str {
         match game {
             Game::Poe1 => &self.league_poe1,
@@ -276,7 +286,8 @@ fn show_overlay_near_cursor(app: &AppHandle, win: &runeglass_gamewin::GameWindow
     };
     let scale = overlay.scale_factor().unwrap_or(1.0);
     let c = &win.client;
-    let w = ((OVERLAY_WIDTH * scale) as i32).min(c.width);
+    let zoom = app.state::<AppState>().settings.lock().unwrap().zoom();
+    let w = ((OVERLAY_WIDTH * zoom * scale) as i32).min(c.width);
     // Bảng inventory/stash của game rộng khoảng 986/1600 chiều cao cửa sổ.
     let panel = (c.height as f64 * 986.0 / 1600.0).round() as i32;
     let (cx, _) = runeglass_gamewin::cursor_pos().unwrap_or((c.x + c.width, c.y));
@@ -290,6 +301,26 @@ fn show_overlay_near_cursor(app: &AppHandle, win: &runeglass_gamewin::GameWindow
     let _ = overlay.set_position(PhysicalPosition::new(x, c.y));
     perf::set_low_memory(&overlay, false);
     let _ = overlay.show();
+}
+
+/// Hệ số phóng to các cửa sổ phụ theo cài đặt.
+pub fn zoom(w: &tauri::WebviewWindow) -> f64 {
+    w.state::<AppState>().settings.lock().unwrap().zoom()
+}
+
+/// Số giây còn phải chờ trade API (0 nếu không chờ). Chỉ đọc trạng thái trong app, không gọi mạng.
+#[tauri::command]
+fn trade_wait(state: State<'_, AppState>) -> u64 {
+    state
+        .trade_wait_until
+        .lock()
+        .unwrap()
+        .map(|t| {
+            t.saturating_duration_since(std::time::Instant::now())
+                .as_secs_f64()
+                .ceil() as u64
+        })
+        .unwrap_or(0)
 }
 
 /// Game đang ở trước (cho cửa sổ vừa được tạo, chưa nhận sự kiện game-status).
@@ -1007,6 +1038,7 @@ fn main() {
                 watch: Mutex::new(watchlist),
                 stats: Mutex::new(HashMap::new()),
                 limiter: Mutex::new(RateLimiter::new()),
+                trade_wait_until: Mutex::new(None),
                 prices: Mutex::new(HashMap::new()),
                 http,
                 whispers: Mutex::new(Vec::new()),
@@ -1061,6 +1093,7 @@ fn main() {
             datapack::datapack_acts,
             hide_overlay,
             game_status,
+            trade_wait,
             guide::guide_get,
             guide::guide_set,
             guide::guide_clear,

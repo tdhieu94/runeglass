@@ -83,6 +83,7 @@
     "allow-update-check",
     "allow-update-install",
     "allow-game-status",
+    "allow-trade-wait",
     {
       "identifier": "opener:allow-open-url",
       "allow": [

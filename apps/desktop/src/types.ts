@@ -80,6 +80,7 @@ export interface Settings {
   mod_tiers: boolean;
   item_fit_auto: boolean;
   pob_keep_warm: boolean;
+  ui_zoom: number;
   data_update: boolean;
 }
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { applyZoom } from "./zoom";
 // Khung hướng dẫn leveling: chỉ hiển thị, chuột đi xuyên qua (đặt ở backend).
 import { computed, onMounted, ref } from "vue";
 import { invoke } from "@tauri-apps/api/core";
@@ -33,9 +34,15 @@ const under = (areaLevel: number) => (areaLevel - level.value >= 3 ? areaLevel -
 
 onMounted(async () => {
   invoke<Settings>("get_settings")
-    .then((s) => setLang(s.language))
+    .then((s) => {
+      setLang(s.language);
+      applyZoom(s);
+    })
     .catch(() => {});
-  await listen<Settings>("settings-changed", (e) => setLang(e.payload.language));
+  await listen<Settings>("settings-changed", (e) => {
+    setLang(e.payload.language);
+    applyZoom(e.payload);
+  });
   await listen<GuideState>("guide-state", (e) => (st.value = e.payload));
   st.value = await invoke<GuideState>("guide_get").catch(() => null);
 });
@@ -159,7 +166,7 @@ onMounted(async () => {
 <style scoped>
 .panel {
   margin: 6px; padding: 12px 14px; border: 1px solid var(--line-strong); border-top: 3px solid var(--accent);
-  border-radius: var(--r-lg); background: rgba(16, 14, 12, 0.88); max-height: 848px; overflow: hidden;
+  border-radius: var(--r-lg); background: rgba(20, 26, 36, 0.88); max-height: 848px; overflow: hidden;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); font-size: 13px;
 }
 header { display: flex; justify-content: space-between; gap: 8px; }
@@ -199,7 +206,7 @@ h4 { margin: 0 0 4px; font-size: 11px; font-weight: 600; text-transform: upperca
 .sups span:not(:last-child)::after { content: " · "; color: var(--quiet); }
 .sups .fresh { color: var(--good); font-weight: 600; }
 .item { padding: 2px 0; font-size: 12px; }
-.item .base { color: var(--text, #e8e2d6); font-weight: 600; }
+.item .base { color: var(--text, #e3e9f3); font-weight: 600; }
 .item .lv { margin-left: 6px; }
 .stat { margin-left: 10px; color: var(--quiet); font-size: 11.5px; }
 .next { margin: 8px 0 0; }

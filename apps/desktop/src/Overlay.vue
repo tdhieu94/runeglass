@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { applyZoom } from "./zoom";
 import { iconFor, loadIcons } from "./icons";
 import { computed, onMounted, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
@@ -81,11 +82,13 @@ onMounted(async () => {
     .then((s) => {
       settings.value = s;
       setLang(s.language);
+      applyZoom(s);
     })
     .catch(() => {});
   await listen<Settings>("settings-changed", (e) => {
     settings.value = e.payload;
     setLang(e.payload.language);
+    applyZoom(e.payload);
   });
   await listen<PriceCheckEvent>("price-check", (e) => {
     item.value = e.payload.item;
@@ -266,15 +269,28 @@ function deltas(base: PobStats, next: PobStats): Delta[] {
 }
 
 // Tìm giá chỉ chạy khi người dùng bấm nút: không có request nền tự động.
+// Bộ lọc của lần tìm gần nhất: đổi bộ lọc sau khi tìm thì nút chuyển thành "Tìm lại".
+const searchedKey = ref("");
+const filtersKey = computed(() => JSON.stringify(filters.value));
+const stale = computed(() => !!result.value && searchedKey.value !== filtersKey.value);
+// Số giây đang chờ theo giới hạn của trade API (đọc trạng thái trong app, không gọi mạng).
+const waitSecs = ref(0);
 async function search() {
   if (!item.value) return;
   loading.value = true;
   error.value = null;
+  const key = filtersKey.value;
+  const poll = window.setInterval(async () => {
+    waitSecs.value = await invoke<number>("trade_wait").catch(() => 0);
+  }, 500);
   try {
     result.value = await invoke<SearchResult>("search_prices", { item: item.value, filters: filters.value });
+    searchedKey.value = key;
   } catch (e) {
     error.value = String(e);
   } finally {
+    window.clearInterval(poll);
+    waitSecs.value = 0;
     loading.value = false;
   }
 }
@@ -373,7 +389,7 @@ function onLeave() {
       <div v-if="hasAffix && !isMap" class="quiet small hint">{{ item.game === "poe2" ? t.tierHintPoe2 : t.tierHintPoe1 }}</div>
 
       <div class="toolbar">
-        <button class="primary" :disabled="loading" @click="search">{{ loading ? t.searching : t.search }}</button>
+        <button class="primary" :class="{ stale }" :disabled="loading" @click="search">{{ loading ? (waitSecs > 0 ? t.ovWaiting(waitSecs) : t.searching) : stale ? t.ovSearchAgain : t.search }}</button>
         <span v-if="result" class="quiet small caps">{{ t.ovMatched(result.total) }} · {{ t.ovOnline }}</span>
         <button v-if="result" class="mini right" @click="openUrl(result.trade_url)">Trade ↗</button>
       </div>
@@ -468,7 +484,7 @@ function onLeave() {
 .panel {
   --bg: #1d2430; --card: #262f3d; --line: #344055; --line-strong: #46536b; --text: #dfe6f1; --quiet: #8e9bb0;
   --accent: #d4a24e; --accent-ink: #1a1206; --accent-soft: rgba(212, 162, 78, 0.14);
-  height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--text);
+  height: calc(100vh / var(--zoom, 1)); display: flex; flex-direction: column; background: var(--bg); color: var(--text);
   border-left: 1px solid #0d1117; border-right: 1px solid #0d1117; font-size: 13px;
 }
 .bar { position: relative; text-align: center; padding: 6px 30px; font-variant: small-caps; letter-spacing: 0.04em; color: var(--quiet); background: #171d27; border-bottom: 1px solid #0d1117; }
@@ -497,6 +513,7 @@ function onLeave() {
 .frow.off .ftext > span:first-child { color: var(--quiet); }
 .ftext { display: flex; flex-direction: column; gap: 3px; font-weight: 600; font-variant: small-caps; letter-spacing: 0.02em; }
 .tags { display: flex; align-items: center; gap: 5px; font-weight: 400; }
+.toolbar button.stale { box-shadow: 0 0 0 2px rgba(212, 162, 78, 0.45); }
 .tag { font-size: 10px; line-height: 14px; padding: 0 5px; border-radius: 3px; background: #313b4c; color: var(--quiet); text-transform: uppercase; letter-spacing: 0.04em; font-variant: normal; }
 .tag.pseudo { background: #3a3550; color: #b9addf; }
 .tag.rune { background: #23498a; color: #cfe0ff; }

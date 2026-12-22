@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { applyZoom } from "./zoom";
 // Overlay trung tâm: không lấy focus của game; nút chỉ copy vào clipboard hoặc đổi cửa sổ Runeglass.
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { invoke } from "@tauri-apps/api/core";
@@ -110,10 +111,12 @@ function refresh() {
 onMounted(async () => {
   settings.value = await invoke<Settings>("get_settings").catch(() => null);
   setLang(settings.value?.language);
+  applyZoom(settings.value);
   unlisten.push(
     await listen<Settings>("settings-changed", (e) => {
       settings.value = e.payload;
       setLang(e.payload.language);
+      applyZoom(e.payload);
     }),
     await listen<{ game: Game | null }>("game-status", (e) => {
       if (e.payload.game && e.payload.game !== game.value) {
@@ -249,9 +252,9 @@ onUnmounted(() => {
 
 <style scoped>
 .panel {
-  margin: 6px; height: calc(100vh - 12px); display: flex; flex-direction: column;
+  margin: 6px; height: calc(100vh / var(--zoom, 1) - 12px); display: flex; flex-direction: column;
   border: 1px solid var(--line-strong); border-top: 3px solid var(--accent); border-radius: var(--r-lg);
-  background: rgba(18, 15, 13, 0.97); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55); font-size: 13px;
+  background: rgba(22, 28, 38, 0.97); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55); font-size: 13px;
 }
 header { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px 6px; }
 .brand { display: flex; gap: 8px; align-items: baseline; }
@@ -265,7 +268,7 @@ nav button.on { color: var(--ink); border-bottom-color: var(--accent); }
 nav button:hover:not(:disabled) { background: transparent; color: var(--ink); }
 .count { font-size: 10px; background: var(--bad); color: #fff; border-radius: 8px; padding: 0 5px; margin-left: 4px; }
 .body { flex: 1; overflow-y: auto; padding: 10px 14px; }
-.conv { display: grid; grid-template-columns: 70px 1fr; gap: 6px; align-items: center; margin-bottom: 8px; padding: 8px; background: #0f0d0b; border-radius: var(--r); }
+.conv { display: grid; grid-template-columns: 70px 1fr; gap: 6px; align-items: center; margin-bottom: 8px; padding: 8px; background: #161c26; border-radius: var(--r); }
 .conv strong { text-align: right; padding-right: 4px; }
 .conv input, .conv select { font-size: 12px; padding: 4px 6px; min-width: 0; }
 .rate { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
@@ -273,7 +276,7 @@ nav button:hover:not(:disabled) { background: transparent; color: var(--ink); }
 .active { display: flex; padding: 8px 10px; border: 1px solid rgba(116, 194, 122, 0.35); border-radius: var(--r); margin-bottom: 8px; }
 .timer { font-size: 22px; color: var(--good); font-variant-numeric: tabular-nums; }
 .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
-.tiles div { background: #0f0d0b; border-radius: var(--r); padding: 6px 10px; display: grid; }
+.tiles div { background: #161c26; border-radius: var(--r); padding: 6px 10px; display: grid; }
 .tiles strong { font-size: 18px; }
 .label { font-size: 11px; color: var(--quiet); text-transform: uppercase; letter-spacing: 0.4px; }
 .wide { width: 100%; margin: 6px 0; }
