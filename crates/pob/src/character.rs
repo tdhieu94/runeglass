@@ -37,6 +37,8 @@ pub struct Character {
     pub nodes: Vec<u32>,
     /// Node thuộc tính -> "str" / "dex" / "int" đã chọn.
     pub attributes: BTreeMap<u32, &'static str>,
+    /// Node có nhiều lựa chọn (thưởng quest) -> id lựa chọn đã nhận.
+    pub variants: BTreeMap<u32, u32>,
 }
 
 /// Dòng thông tin trong text item của PoB, không phải mod.
@@ -293,6 +295,15 @@ pub fn parse(xml: &str) -> Result<Character, PobError> {
                     }
                 }
             }
+            for o in spec
+                .descendants()
+                .filter(|n| n.has_tag_name("VariantOverride"))
+            {
+                let num = |k: &str| o.attribute(k).and_then(|v| v.parse().ok());
+                if let (Some(node), Some(effect)) = (num("nodeId"), num("effectId")) {
+                    c.variants.insert(node, effect);
+                }
+            }
             for s in spec.descendants().filter(|n| n.has_tag_name("Socket")) {
                 let found = s.attribute("itemId").and_then(|id| items.get(id));
                 if let (Some(node), Some(item)) = (s.attribute("nodeId"), found) {
@@ -380,7 +391,7 @@ Rawhide Belt</Item><Item id="2">Rarity: MAGIC
 Ruby of X
 <ModRange id="1" range="0.5"/></Item><ItemSet id="1"><Slot name="Belt" itemId="1"/><Slot name="Helmet" itemId="0"/></ItemSet></Items>
             <Tree activeSpec="2"><Spec nodes="1"/><Spec nodes="4,16"><Sockets><Socket nodeId="9" itemId="2"/></Sockets>
-            <Overrides><AttributeOverride strNodes="4" dexNodes="" intNodes="7,8"/></Overrides></Spec></Tree></PathOfBuilding2>"#,
+            <Overrides><AttributeOverride strNodes="4" dexNodes="" intNodes="7,8"/><VariantOverride nodeId="16" effectId="53541"/></Overrides></Spec></Tree></PathOfBuilding2>"#,
         )
         .unwrap();
         assert_eq!(c.stats.get("Life"), Some(&920.0));
@@ -390,5 +401,6 @@ Ruby of X
         assert_eq!(c.nodes, [4, 16]);
         assert_eq!(c.attributes[&4], "str");
         assert_eq!(c.attributes[&8], "int");
+        assert_eq!(c.variants, BTreeMap::from([(16, 53541)]));
     }
 }

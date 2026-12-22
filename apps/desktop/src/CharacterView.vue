@@ -4,9 +4,11 @@ import { computed, onMounted, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { t } from "./i18n";
 import PassiveTree from "./PassiveTree.vue";
-import type { CharacterCalc, CharacterData, CharItem, PobBuild, PobSkillGroup, TreeMap } from "./types";
+import QuestRewards from "./QuestRewards.vue";
+import { REWARDS } from "./questRewards";
+import type { CharacterCalc, CharacterData, CharItem, GuideState, PobBuild, PobSkillGroup, TreeMap } from "./types";
 
-const props = defineProps<{ build: PobBuild; name: string | null; icons: Record<string, string>; engReady: boolean }>();
+const props = defineProps<{ build: PobBuild; name: string | null; icons: Record<string, string>; engReady: boolean; guide: GuideState | null }>();
 
 const data = ref<CharacterData | null>(null);
 const map = ref<TreeMap | null>(null);
@@ -183,11 +185,13 @@ const ascId = computed(() => map.value?.ascendancies.find((a) => a.name === prop
 const taken = computed(() => (data.value?.nodes ?? []).flatMap((h) => nodeInfo.value.get(h) ?? []).filter((n) => n.kind !== "class_start" && n.kind !== "asc_start"));
 const ascNodes = computed(() => taken.value.filter((n) => n.asc));
 const mainNodes = computed(() => taken.value.filter((n) => !n.asc));
-const outside = computed(() => (map.value ? (data.value?.nodes ?? []).filter((h) => !nodeInfo.value.has(h)).length : 0));
+const outside = computed(() => (map.value ? (data.value?.nodes ?? []).filter((h) => !nodeInfo.value.has(h) && !REWARDS[h]).length : 0));
 const highlights = computed(() => [
-  { title: t.chAscKey, nodes: [...ascNodes.value.filter((n) => n.kind === "notable"), ...mainNodes.value.filter((n) => n.kind === "keystone")], tag: true },
-  { title: t.chNotables, nodes: mainNodes.value.filter((n) => n.kind === "notable"), tag: false },
+  { id: "asc", title: t.chAscKey, nodes: [...ascNodes.value.filter((n) => n.kind === "notable"), ...mainNodes.value.filter((n) => n.kind === "keystone")], tag: true },
+  { id: "notable", title: t.chNotables, nodes: mainNodes.value.filter((n) => n.kind === "notable"), tag: false },
 ]);
+// Tên trong tiêu đề chỉ có khi nhân vật đang chơi đúng class của build: khi đó mới dùng tiến độ quest của nhân vật.
+const tracked = computed(() => (props.name ? props.guide : null));
 
 // ---- Kỹ năng ----
 const groups = computed(() => {
@@ -335,9 +339,9 @@ const updated = computed(() => (data.value?.updated ? new Date(data.value.update
         <div class="passives-body">
           <PassiveTree :map="map" :nodes="data.nodes" :attributes="data.attributes" :ascendancy="ascId?.id ?? null" />
           <div class="list">
-            <template v-for="h in highlights" :key="h.title">
-              <template v-if="h.nodes.length">
-                <h4>{{ h.title }}</h4>
+            <template v-for="h in highlights" :key="h.id">
+              <details v-if="h.nodes.length" open>
+                <summary>{{ h.title }}</summary>
                 <div v-for="n in h.nodes" :key="n.h" class="node">
                   <img v-if="n.icon && !broken[n.icon]" :src="n.icon" alt="" @error="broken[n.icon] = true" />
                   <div>
@@ -345,14 +349,15 @@ const updated = computed(() => (data.value?.updated ? new Date(data.value.update
                     <p v-for="(s, i) in n.stats" :key="i">{{ s }}</p>
                   </div>
                 </div>
-              </template>
+              </details>
+              <QuestRewards v-if="h.id === 'asc'" :nodes="data.nodes" :variants="data.variants" :asc-points="ascNodes.length" :guide="tracked" />
             </template>
             <template v-if="outside">
-              <h4>{{ t.chQuest }}</h4>
+              <h4>{{ t.chOther }}</h4>
               <div v-for="n in calc?.nodes ?? []" :key="n.id" class="node">
                 <div><strong>{{ n.name }}</strong><p v-for="(s, i) in n.stats" :key="i">{{ s }}</p></div>
               </div>
-              <p v-if="!calc" class="quiet small">{{ t.chQuestHint(outside) }}</p>
+              <p v-if="!calc" class="quiet small">{{ t.chOtherHint(outside) }}</p>
             </template>
           </div>
         </div>
@@ -454,6 +459,7 @@ dd i { margin: 0 2px; font-style: normal; color: var(--quiet); }
 .count { font-size: 12px; font-weight: 400; color: var(--quiet); }
 .passives-body { display: grid; grid-template-columns: minmax(0, 1fr) 310px; height: 560px; }
 .list { overflow-y: auto; padding: 0 16px 14px; border-left: 1px solid var(--line); }
+.list summary { margin: 14px 0 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--quiet); cursor: pointer; }
 .node { display: flex; gap: 10px; padding: 8px 10px; margin-bottom: 6px; border-radius: 6px; background: var(--panel-2); }
 .node img { width: 38px; height: 38px; border-radius: 4px; flex: none; }
 .node p { margin: 2px 0 0; font-size: 12px; color: #a9b9ee; }

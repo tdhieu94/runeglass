@@ -234,6 +234,19 @@ mod tests {
             }
             assert_eq!(q.points, !q.land.is_empty(), "{}", q.id);
         }
+        // Node thưởng: mỗi node một quest, và có trong bảng thưởng.
+        let raw: serde_json::Value =
+            serde_json::from_str(include_str!("../../src/data/poe2_quests.json")).unwrap();
+        let rewards: serde_json::Value =
+            serde_json::from_str(include_str!("../../src/data/poe2_quest_rewards.json")).unwrap();
+        let mut nodes = std::collections::HashSet::new();
+        for q in raw["quests"].as_array().unwrap() {
+            if let Some(n) = q["node"].as_u64() {
+                assert!(nodes.insert(n), "trùng node {n}");
+                assert!(rewards["nodes"][n.to_string()]["name"].is_string(), "{n}");
+            }
+        }
+        assert_eq!(nodes.len(), 16);
         // 12 lần +2 điểm trong cốt truyện 1.0.
         assert_eq!(quests().iter().filter(|q| q.points).count(), 12);
     }

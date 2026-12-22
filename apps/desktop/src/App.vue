@@ -1545,7 +1545,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
         <p v-if="pobError" class="error small">{{ pobError }}</p>
       </section>
       <template v-if="pobBuild">
-        <CharacterView v-show="tab === 'build'" :build="pobBuild" :name="pobName" :icons="pobIcons" :eng-ready="engReady">
+        <CharacterView v-show="tab === 'build'" :build="pobBuild" :name="pobName" :icons="pobIcons" :eng-ready="engReady" :guide="guide">
           <template #actions>
             <button :aria-expanded="pobOpen" @click="pobOpen = !pobOpen">{{ t.chReimport }}</button>
             <button @click="clearPob">{{ t.pobClear }}</button>
