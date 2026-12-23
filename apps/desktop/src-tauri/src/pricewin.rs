@@ -7,6 +7,7 @@
 //!
 //! Chỉ đọc vị trí con trỏ và đổi cửa sổ foreground; không gửi phím/chuột nào vào game.
 
+use crate::lazywin::raw_hwnd;
 use std::sync::atomic::{AtomicIsize, AtomicU64, Ordering};
 use std::time::Duration;
 use tauri::{AppHandle, Manager};
@@ -24,7 +25,7 @@ pub fn track(app: AppHandle, game_hwnd: isize, from: (i32, i32), pinned: bool) {
     let Some(o) = app.get_webview_window("overlay") else {
         return;
     };
-    let Some(hwnd) = overlay_hwnd(&o) else {
+    let Some(hwnd) = raw_hwnd(&o) else {
         return;
     };
     let scale = o.scale_factor().unwrap_or(1.0);
@@ -45,6 +46,10 @@ pub fn track(app: AppHandle, game_hwnd: isize, from: (i32, i32), pinned: bool) {
                     give_back_focus(hwnd);
                 }
                 return;
+            }
+            // Đang kéo bảng: con trỏ có thể vượt ra ngoài một nhịp, không coi là rời bảng.
+            if crate::winpos::dragging() {
+                continue;
             }
             let Some((cx, cy)) = runeglass_gamewin::cursor_pos() else {
                 continue;
@@ -90,14 +95,14 @@ pub fn hide(app: &AppHandle) {
     let Some(o) = app.get_webview_window("overlay") else {
         return;
     };
-    if let Some(h) = overlay_hwnd(&o) {
+    if let Some(h) = raw_hwnd(&o) {
         give_back_focus(h);
     }
     crate::lazywin::hide_quiet(&o);
     crate::perf::set_low_memory(&o, true);
     log::info!(
         "bảng giá: đã ẩn (còn hiện: {})",
-        overlay_hwnd(&o).is_some_and(runeglass_gamewin::window_visible)
+        raw_hwnd(&o).is_some_and(runeglass_gamewin::window_visible)
     );
     // Ẩn xong mà foreground rơi vào cửa sổ khác của Runeglass hoặc không cửa sổ nào
     // (Windows tự chọn), game sẽ không nhận phím: đưa game lên lại.
@@ -123,17 +128,5 @@ fn give_back_focus(overlay: isize) {
     if game != 0 && runeglass_gamewin::is_foreground(overlay) {
         let ok = runeglass_gamewin::focus_window(game);
         log::info!("bảng giá: trả focus cho game: {ok}");
-    }
-}
-
-fn overlay_hwnd(o: &tauri::WebviewWindow) -> Option<isize> {
-    #[cfg(windows)]
-    {
-        o.hwnd().ok().map(|h| h.0 as isize)
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = o;
-        None
     }
 }

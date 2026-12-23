@@ -337,6 +337,8 @@ export interface GuideState {
   /** Trạng thái quest của nhân vật hiện tại, theo id. */
   quests: Record<string, QuestMark>;
   visible: boolean;
+  /** Khung đang ở chế độ di chuyển (nhận chuột). */
+  moving: boolean;
   /** Build guide nhiều giai đoạn đang theo (ưu tiên hơn plan). */
   book: GuideBook | null;
   /** Giai đoạn đã ghim; null = tự chọn theo act. */

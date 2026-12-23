@@ -17,9 +17,32 @@ pub fn style_overlay(w: &WebviewWindow) {
         runeglass_gamewin::make_overlay_window(hwnd.0 as isize);
     }
     if w.label() == crate::guide::LABEL {
-        let _ = w.set_ignore_cursor_events(true);
+        set_click_through(w, true);
     }
     crate::perf::set_low_memory(w, true);
+}
+
+/// HWND của cửa sổ (None khi không chạy trên Windows).
+pub fn raw_hwnd(w: &WebviewWindow) -> Option<isize> {
+    #[cfg(windows)]
+    {
+        w.hwnd().ok().map(|h| h.0 as isize)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = w;
+        None
+    }
+}
+
+/// Bật/tắt cho chuột đi xuyên qua cửa sổ.
+pub fn set_click_through(w: &WebviewWindow, on: bool) {
+    match raw_hwnd(w) {
+        Some(h) => runeglass_gamewin::set_click_through(h, on),
+        None => {
+            let _ = w.set_ignore_cursor_events(on);
+        }
+    }
 }
 
 /// Hiện cửa sổ phụ mà không lấy focus khỏi game (game mất focus thì đóng túi đồ, phím bị kẹt).

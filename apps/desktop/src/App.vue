@@ -67,6 +67,12 @@ async function installUpdate() {
 }
 const savedNote = ref(false);
 const lastError = ref<string | null>(null);
+/** Đưa icon, overlay trung tâm và khung leveling về vị trí mặc định. */
+const winResetNote = ref("");
+async function resetWindows() {
+  winResetNote.value = await invoke("windows_reset").then(() => t.winResetDone, String);
+  setTimeout(() => (winResetNote.value = ""), 2500);
+}
 const settings = ref<Settings>({
   league_poe1: "Standard",
   league_poe2: "Standard",
@@ -1232,6 +1238,9 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
           <span class="hint span2">{{ t.keyHint }}</span>
         </div>
         <label class="check"><input v-model="settings.show_dock" type="checkbox" /> {{ t.dockSetting }}</label>
+        <div class="actions-row">
+          <button class="small" @click="resetWindows">{{ winResetNote || t.winReset }}</button>
+        </div>
         <label class="check"><input v-model="settings.mod_tiers" type="checkbox" /> {{ t.modTiersSetting }}</label>
         <label class="check"><input v-model="settings.item_fit_auto" type="checkbox" /> {{ t.fitAutoSetting }}</label>
         <label class="check"><input v-model="settings.pob_keep_warm" type="checkbox" /> {{ t.fitWarmSetting }}</label>

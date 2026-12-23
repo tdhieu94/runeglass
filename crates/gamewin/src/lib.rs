@@ -78,8 +78,9 @@ mod imp;
 #[cfg(windows)]
 pub use imp::{
     clipboard_sequence, ctrl_down, cursor_pos, focus_window, foreground_game, foreground_hwnd,
-    foreground_is_own, hide_window, is_foreground, make_overlay_window, read_clipboard_text,
-    send_copy, show_no_activate, window_rect, window_visible, write_clipboard_text,
+    foreground_is_own, hide_window, is_foreground, left_button_down, make_overlay_window,
+    move_window, read_clipboard_text, send_copy, set_click_through, show_no_activate, window_rect,
+    window_visible, write_clipboard_text,
 };
 
 #[cfg(not(windows))]
@@ -106,6 +107,11 @@ mod stub {
     pub fn make_overlay_window(_hwnd: isize) {}
     pub fn show_no_activate(_hwnd: isize) {}
     pub fn hide_window(_hwnd: isize) {}
+    pub fn set_click_through(_hwnd: isize, _on: bool) {}
+    pub fn move_window(_hwnd: isize, _x: i32, _y: i32) {}
+    pub fn left_button_down() -> bool {
+        false
+    }
     pub fn cursor_pos() -> Option<(i32, i32)> {
         None
     }
