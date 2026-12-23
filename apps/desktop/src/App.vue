@@ -11,7 +11,7 @@ import { routeView } from "./actRoute";
 import RegexTool from "./RegexTool.vue";
 import QuestList from "./QuestList.vue";
 import CharacterView from "./CharacterView.vue";
-import type { BuildTweak, TweakStep, BuildScore, ScoreSuggestion, SlotWeights, EngineStatus, Game, GenBuild, GenClass, GenSkill, HistoryEntry, League, PerfStats, PlannerResult, OptimizeResult, PobBuild, PobStats, LabCard, Suggestion, RateBoard, Settings, UpdateInfo, WatchView, Whisper, GuideState, MapsView, MapRun, DataStatus, FilterAutoBuilt } from "./types";
+import type { BuildTweak, TweakStep, BuildScore, ScoreSuggestion, SlotWeights, EngineStatus, Game, GenBuild, GenClass, GenSkill, HistoryEntry, League, PerfStats, PlannerResult, OptimizeResult, PobBuild, PobStats, LabCard, GearPiece, GearPrice, GearPlan, Suggestion, RateBoard, Settings, UpdateInfo, WatchView, Whisper, GuideState, MapsView, MapRun, DataStatus, FilterAutoBuilt } from "./types";
 
 const game = ref<Game | null>(null);
 const history = ref<HistoryEntry[]>([]);
@@ -402,13 +402,119 @@ async function openLab(card: LabCard) {
   labError.value = null;
   genSent.value = null;
   try {
-    genResult.value = await invoke<GenBuild>("buildlab_open", { index: card.index });
+    genResult.value = card.mine
+      ? await invoke<GenBuild>("buildlab_open_saved", { entry: card })
+      : await invoke<GenBuild>("buildlab_open", { index: card.index });
     genName.value = `${card.ascendancy} ${card.skill.name}`;
     labOpened.value = card;
   } catch (e) {
     labError.value = String(e);
   }
 }
+// Build đầy đủ dựng từ skill người chơi chọn; lưu trên máy để lần sau khỏi dựng lại.
+const MINE_KEY = "lab-mine";
+const MINE_MAX = 30;
+const myCards = ref<LabCard[]>(JSON.parse(localStorage.getItem(MINE_KEY) ?? "[]"));
+const myClassCards = computed(() => myCards.value.filter((c) => c.class === genClass.value));
+const sameMine = (a: LabCard, b: LabCard) => a.skill.id === b.skill.id && a.ascendancy === b.ascendancy && a.level === b.level;
+function saveMine(list: LabCard[]) {
+  myCards.value = list.slice(0, MINE_MAX);
+  localStorage.setItem(MINE_KEY, JSON.stringify(myCards.value));
+}
+const fullBusy = ref(false);
+async function buildFull() {
+  genError.value = null;
+  fullBusy.value = true;
+  try {
+    const card: LabCard = { ...(await invoke<LabCard>("buildlab_build", { req: genRequest() })), mine: true };
+    saveMine([card, ...myCards.value.filter((c) => !sameMine(c, card))]);
+    await openLab(card);
+  } catch (e) {
+    genError.value = String(e);
+  } finally {
+    fullBusy.value = false;
+  }
+}
+
+// Giá đồ của build phòng thử và thứ tự nên mua. Chỉ gọi trang trade khi người dùng bấm.
+const gearPrices = ref<Record<string, GearPrice>>({});
+const gearErrors = ref<Record<string, string>>({});
+const gearOwned = ref<string[]>([]);
+const gearBusy = ref<string | null>(null);
+const gearStep = ref<{ n: number; all: number } | null>(null);
+const gearStop = ref(false);
+const gearBudget = ref(1);
+const gearUnit = ref<"primary" | "secondary">("primary");
+const gearPlan = ref<GearPlan | null>(null);
+const labGear = computed(() => genResult.value?.gear ?? []);
+const gearKey = computed(() => (labOpened.value && labGear.value.length ? `lab-owned:${labOpened.value.ascendancy}:${labOpened.value.skill.id}:${labOpened.value.level}` : null));
+watch(genResult, (now, before) => {
+  if (now?.gear === before?.gear) return;
+  gearPrices.value = {};
+  gearErrors.value = {};
+  gearStop.value = true;
+});
+watch(gearKey, (k) => (gearOwned.value = k ? JSON.parse(localStorage.getItem(k) ?? "[]") : []));
+function saveOwned() {
+  if (gearKey.value) localStorage.setItem(gearKey.value, JSON.stringify(gearOwned.value));
+}
+const gearRate = computed(() => Object.values(gearPrices.value)[0] ?? null);
+function gearMoney(v: number) {
+  const r = gearRate.value;
+  if (r?.secondary && r.rate && v < 1) return `${fmtN(Math.round(v * r.rate))} ${r.secondary}`;
+  return `${Number(v.toFixed(v < 10 ? 1 : 0))} ${r?.primary ?? "divine"}`;
+}
+const gainText = (v: number) => `+${(v * 100).toFixed(0)}%`;
+function gearWhy(g: GearPiece) {
+  const out: string[] = [];
+  if (g.dps_gain >= 0.01) out.push(t.gpDps(gainText(g.dps_gain)));
+  if (g.hit_gain >= 0.01) out.push(t.gpHit(gainText(g.hit_gain)));
+  // Phần điểm không đến từ DPS và chịu đòn là phần bù chỗ thiếu.
+  if (g.gain - 0.6 * Math.log(1 + Math.max(0, g.dps_gain)) - 0.4 * Math.log(1 + Math.max(0, g.hit_gain)) > 0.15) out.push(t.gpNeeds);
+  return out.join(", ");
+}
+async function priceGear(g: GearPiece) {
+  const build = genResult.value;
+  if (!build || gearBusy.value) return;
+  gearBusy.value = g.slot;
+  delete gearErrors.value[g.slot];
+  try {
+    const p = await invoke<GearPrice>("gear_price", { want: g, level: build.level });
+    if (genResult.value?.gear === build.gear) gearPrices.value[g.slot] = p;
+  } catch (e) {
+    if (genResult.value?.gear === build.gear) gearErrors.value[g.slot] = String(e);
+  } finally {
+    gearBusy.value = null;
+  }
+}
+async function priceAllGear() {
+  const list = labGear.value.filter((g) => !gearOwned.value.includes(g.slot) && !gearPrices.value[g.slot]);
+  gearStop.value = false;
+  for (const [i, g] of list.entries()) {
+    if (gearStop.value) break;
+    gearStep.value = { n: i + 1, all: list.length };
+    await priceGear(g);
+    // Trang trade từ chối thì dừng, không gọi tiếp.
+    if (gearErrors.value[g.slot]) break;
+  }
+  gearStep.value = null;
+}
+const gearUnpriced = computed(() => labGear.value.filter((g) => !gearOwned.value.includes(g.slot) && gearPrices.value[g.slot]?.price == null).length);
+watch([gearPrices, gearOwned, gearBudget, gearUnit], async () => {
+  const offers = labGear.value
+    .filter((g) => !gearOwned.value.includes(g.slot))
+    .flatMap((g) => {
+      const price = gearPrices.value[g.slot]?.price;
+      return price ? [{ slot: g.slot, gain: g.gain, price }] : [];
+    });
+  if (!offers.length) {
+    gearPlan.value = null;
+    return;
+  }
+  const amount = Number(gearBudget.value) || 0;
+  const budget = gearUnit.value === "secondary" ? amount / (gearRate.value?.rate || 1) : amount;
+  gearPlan.value = await invoke<GearPlan>("gear_plan", { offers, budget });
+}, { deep: true });
 
 // Gợi ý: PoB tính từng kỹ năng hợp class ở giai đoạn đã chọn, lấy 5 build điểm cao nhất.
 const genSuggest = ref<Suggestion[]>([]);
@@ -451,6 +557,7 @@ async function runGen() {
   genSent.value = null;
   try {
     genResult.value = await invoke<GenBuild>("buildgen_generate", { req: genRequest() });
+    labOpened.value = null;
     genName.value = `${genResult.value.ascendancy} ${genResult.value.main_skill.name}`;
   } catch (e) {
     genError.value = String(e);
@@ -1718,6 +1825,30 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
             </select>
           </label>
         </div>
+        <template v-if="myClassCards.length">
+          <h3>{{ t.labMine }}</h3>
+          <ul class="lab-list">
+            <li v-for="c in myClassCards" :key="`${c.skill.id}${c.ascendancy}${c.level}`" class="lab-card">
+              <div class="lab-head">
+                <img v-if="c.skill.icon" :src="c.skill.icon" class="gem-icon" alt="" />
+                <strong>{{ c.skill.name }}</strong>
+                <span class="quiet small">{{ c.ascendancy }} · {{ t.pobLevel(c.level) }}</span>
+              </div>
+              <div class="small">{{ t.labDelivery[c.style.delivery] ?? c.style.delivery }} · {{ t.labElement[c.style.element] ?? c.style.element }} · {{ weaponName(c.weapon, c.style.delivery) }}</div>
+              <div class="small">{{ t.stDps }} <span class="accent">{{ fmtN(c.dps) }}</span> · {{ t.stEhp }} {{ fmtN(c.ehp) }}<template v-if="c.minions > 1"> · {{ t.labMinions(c.minions) }}</template></div>
+              <div v-if="c.auras.length" class="quiet small">{{ t.labAuras }}: {{ c.auras.map((a) => a.name).join(", ") }}</div>
+              <div v-if="c.combo.length" class="quiet small">{{ t.labCombo }}: {{ c.combo.map((x) => x.gem.name).join(", ") }}</div>
+              <div v-if="c.shortage > 0" class="quiet small">{{ t.labShortage(Math.ceil(c.shortage)) }}</div>
+              <div v-if="c.mana_uptime < 0.95" class="quiet small">{{ t.labMana(Math.round(c.mana_uptime * 100)) }}</div>
+              <div v-if="c.doubtful" class="quiet small">{{ t.labDoubt }}</div>
+              <div v-if="c.dps < 1" class="quiet small">{{ t.labNoDps }}</div>
+              <div class="gear-actions">
+                <button @click="openLab(c)">{{ t.labOpen }}</button>
+                <button @click="saveMine(myCards.filter((x) => x !== c))">{{ t.labForget }}</button>
+              </div>
+            </li>
+          </ul>
+        </template>
         <template v-if="labCards.length">
           <h3>{{ t.labTitle(genClass, labCards.length) }}</h3>
           <p class="quiet small">{{ t.labHint }}</p>
@@ -1749,10 +1880,12 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
         </label>
         <p class="quiet small">{{ t.genSkillNote(genFitCount, genSkills.length - genFitCount) }}<template v-if="genStage"> {{ t.stageNote[genStage] }}</template></p>
         <div class="tabs">
-          <button class="primary" :disabled="!genClass || !genAsc || !genSkill" @click="runGen">{{ t.genRun }}</button>
+          <button class="primary" :disabled="!engReady || fullBusy || !genClass || !genAsc || !genSkill" @click="buildFull">{{ fullBusy ? t.labFullBusy : t.labFull }}</button>
+          <button :disabled="fullBusy || !genClass || !genAsc || !genSkill" @click="runGen">{{ t.genRun }}</button>
           <button v-if="genStage" :disabled="!engReady || genSuggestBusy || !genAsc" @click="suggestGen">{{ genSuggestBusy ? (genSuggestProgress ? t.suggestProgress(genSuggestProgress.done, genSuggestProgress.total) : t.optBusy) : t.suggestRun }}</button>
         </div>
-        <p v-if="genStage && !engReady" class="quiet small">{{ t.engNeed }}</p>
+        <p class="quiet small">{{ t.labFullHint }}</p>
+        <p v-if="!engReady" class="quiet small">{{ t.engNeed }}</p>
         <p v-if="genError" class="error small">{{ genError }}</p>
         <template v-if="genSuggest.length">
           <h3>{{ t.suggestTitle }}</h3>
@@ -1841,6 +1974,25 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
             <template v-if="genResult.gear?.length">
               <h4>{{ t.labGear }}</h4>
               <p class="quiet small">{{ t.labGearHint }}</p>
+              <div class="gear-budget">
+                <label>{{ t.gpBudget }} <input v-model.number="gearBudget" type="number" min="0" step="any" /></label>
+                <select v-model="gearUnit" :aria-label="t.gpBudget">
+                  <option value="primary">{{ gearRate?.primary ?? "divine" }}</option>
+                  <option v-if="!gearRate || gearRate.secondary" value="secondary">{{ gearRate?.secondary ?? "exalted" }}</option>
+                </select>
+                <button v-if="gearStep" @click="gearStop = true">{{ t.gpStop }}</button>
+                <button v-else class="primary" :disabled="!!gearBusy" @click="priceAllGear">{{ t.gpAll }}</button>
+              </div>
+              <p class="quiet small">{{ gearStep ? t.gpProgress(gearStep.n, gearStep.all) : t.gpHint }}</p>
+              <div v-if="gearPlan" class="gear-plan">
+                <strong>{{ t.gpPlan }}</strong>
+                <ol v-if="gearPlan.buy.length">
+                  <li v-for="s in gearPlan.buy" :key="s">{{ t.labSlot[s] ?? s }} <span class="accent">{{ gearMoney(gearPrices[s]?.price ?? 0) }}</span></li>
+                </ol>
+                <p class="small">{{ gearPlan.buy.length ? t.gpPlanSum(gearMoney(gearPlan.total), gearMoney(gearPlan.left)) : t.gpPlanNone }}</p>
+                <p v-if="gearPlan.later.length" class="quiet small">{{ t.gpLater }}: {{ gearPlan.later.map((s) => `${t.labSlot[s] ?? s} (${gearMoney(gearPrices[s]?.price ?? 0)})`).join(", ") }}</p>
+                <p v-if="gearUnpriced && !gearStep" class="quiet small">{{ t.gpUnpriced(gearUnpriced) }}</p>
+              </div>
               <div class="lab-gear">
                 <div v-for="g in genResult.gear" :key="g.slot" class="lab-item">
                   <div class="quiet small">{{ t.labSlot[g.slot] ?? g.slot }}</div>
@@ -1849,6 +2001,18 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
                   <ol class="small">
                     <li v-for="m in g.mods" :key="m">{{ m.replaceAll("\n", " · ") }}</li>
                   </ol>
+                  <p v-if="gearWhy(g)" class="small">{{ t.gpNow }}: {{ gearWhy(g) }}</p>
+                  <template v-if="gearPrices[g.slot]">
+                    <p v-if="gearPrices[g.slot].price != null" class="small accent">{{ t.gpPrice(gearMoney(gearPrices[g.slot].price!), gearPrices[g.slot].total) }}</p>
+                    <p v-else class="small">{{ gearPrices[g.slot].total ? t.gpNoRate : t.gpNone }}</p>
+                    <p v-if="gearPrices[g.slot].loose && gearPrices[g.slot].total" class="quiet small">{{ t.gpLoose }}</p>
+                  </template>
+                  <p v-if="gearErrors[g.slot]" class="error small">{{ gearErrors[g.slot] }}</p>
+                  <div class="gear-actions">
+                    <label class="check"><input v-model="gearOwned" type="checkbox" :value="g.slot" @change="saveOwned" /> {{ t.gpOwned }}</label>
+                    <button v-if="g.kind" :disabled="!!gearBusy" @click="priceGear(g)">{{ gearBusy === g.slot ? t.gpBusy : gearPrices[g.slot] ? t.gpAgain : t.gpOne }}</button>
+                    <button v-if="gearPrices[g.slot]" @click="openUrl(gearPrices[g.slot].trade_url)">{{ t.gpOpen }}</button>
+                  </div>
                 </div>
               </div>
               <p v-if="labOpened?.uniques.length" class="small">{{ t.labUniques }}: {{ labOpened.uniques.map((u) => `${u.name} (${t.labSlot[u.slot] ?? u.slot})`).join(", ") }}. <span class="quiet">{{ t.labUniquesHint }}</span></p>

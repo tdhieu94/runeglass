@@ -263,7 +263,7 @@ pub fn extra_pool(level: u32) -> Vec<String> {
 const EXTRA_SUPPORTS: usize = 3;
 
 /// Một món rare nên tìm cho một ô. Dòng quan trọng nhất đứng đầu.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GearPiece {
     /// Tên ô của PoB, ví dụ "Body Armour".
     pub slot: String,
@@ -271,6 +271,17 @@ pub struct GearPiece {
     #[serde(default)]
     pub implicit: Vec<String>,
     pub mods: Vec<String>,
+    /// Loại đồ theo PoB ("Shield", "Bow"...), để tìm trên trade.
+    #[serde(default)]
+    pub kind: String,
+    /// Điểm build tăng so với base trắng cùng loại; cộng được giữa các món.
+    #[serde(default)]
+    pub gain: f64,
+    /// DPS và lượng sát thương chịu được tăng nhờ món này (0,1 = 10%).
+    #[serde(default)]
+    pub dps_gain: f64,
+    #[serde(default)]
+    pub hit_gain: f64,
 }
 
 /// Unique mạnh hơn món rare ở cùng ô theo PoB; không tính vào số của build.
@@ -359,6 +370,36 @@ pub fn catalog() -> &'static Catalog {
     })
 }
 
+/// Thẻ của một build cho giao diện.
+pub fn card(index: usize, e: &Entry) -> Option<Card> {
+    Some(Card {
+        index,
+        skill: gem_pick(e.gems.first()?),
+        auras: e.auras.iter().map(|a| gem_pick(a)).collect(),
+        combo: e
+            .extras
+            .iter()
+            .map(|x| CardExtra {
+                gem: gem_pick(&x.id),
+                role: x.role,
+            })
+            .collect(),
+        entry: e.clone(),
+    })
+}
+
+/// DPS này có cao bất thường so với các build có sẵn của cùng class không.
+pub fn suspicious(class: &str, dps: f64) -> bool {
+    let mut all: Vec<f64> = catalog()
+        .builds
+        .iter()
+        .filter(|e| e.class == class)
+        .map(|e| e.dps)
+        .collect();
+    all.push(dps);
+    outliers(&all).last().copied().unwrap_or(false)
+}
+
 /// Các build của một class: mạnh trước, build có số đáng ngờ để cuối.
 pub fn cards(class: &str) -> Vec<Card> {
     let mut out: Vec<Card> = catalog()
@@ -366,22 +407,7 @@ pub fn cards(class: &str) -> Vec<Card> {
         .iter()
         .enumerate()
         .filter(|(_, e)| e.class == class)
-        .filter_map(|(index, e)| {
-            Some(Card {
-                index,
-                skill: gem_pick(e.gems.first()?),
-                auras: e.auras.iter().map(|a| gem_pick(a)).collect(),
-                combo: e
-                    .extras
-                    .iter()
-                    .map(|x| CardExtra {
-                        gem: gem_pick(&x.id),
-                        role: x.role,
-                    })
-                    .collect(),
-                entry: e.clone(),
-            })
-        })
+        .filter_map(|(index, e)| card(index, e))
         .collect();
     out.sort_by(|a, b| {
         (a.entry.doubtful, b.entry.dps)

@@ -12,3 +12,17 @@ Mở tab **Tạo build**. Mục 1 đến 5 không cần cài Path of Building.
 8. Trong **Xem build**, mục "Skill phụ" ghi vai trò từng skill (curse, mark, buff, mở đường, di chuyển). Thử trong game: skill phụ dùng được với vũ khí của build.
 9. Mục "Trang bị cần tìm" có đủ vũ khí, mũ, áo, găng, giày, dây chuyền, 2 nhẫn, đai. Mở build trong Build Planner của game: mỗi ô có tên base và các dòng cần tìm.
 10. So "Unique đáng thử" với hiểu biết của bạn: ghi lại món nào vô lý với build.
+
+## Dựng build từ skill bạn chọn (cần cài Path of Building)
+
+11. Chọn class, Ascendancy, level và một skill không có trong danh sách đề xuất, bấm **Dựng build đầy đủ**. Sau khoảng một phút hiện build có support, aura, skill phụ, trang bị và passive như build có sẵn. Ghi lại thời gian thật trên máy bạn.
+12. Build vừa dựng nằm trong "Build bạn đã dựng"; tắt mở lại app vẫn còn; nút **Bỏ** xoá được.
+13. Thử level 40: số điểm passive và Ascendancy đúng với level đó, đồ không đòi level cao hơn.
+14. Skill không gây sát thương (ví dụ Despair): thẻ ghi rõ Path of Building không tính được sát thương.
+
+## Giá trang bị (cần mạng, chưa thử được với trang trade thật)
+
+15. Trong "Trang bị cần tìm", bấm **Xem giá** ở một món: hiện giá ước lượng và số món đang bán. **Mở trên trade** ra đúng loại đồ và các dòng cần tìm.
+16. Bấm **Tra giá cả bộ**: tra lần lượt, có số thứ tự, bấm **Dừng** thì dừng sau món đang tra.
+17. Đổi "Số tiền bạn có": danh sách "Nên mua theo thứ tự này" đổi theo và tổng không vượt số tiền.
+18. Đánh dấu **Đã có** một món: món đó rời danh sách mua; mở lại build vẫn nhớ.

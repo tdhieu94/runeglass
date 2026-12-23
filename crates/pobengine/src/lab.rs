@@ -1,0 +1,123 @@
+//! Dựng một build hoàn chỉnh từ class, Ascendancy và skill chính bằng phép tính của PoB.
+//! Dùng chung cho danh sách build có sẵn (example `lab`) và build người chơi tự chọn skill trong app.
+
+use crate::{Engine, EngineError, LabStats};
+use runeglass_buildgen::{
+    ascendancy_points, data,
+    lab::{extra_pool, open, style, Entry, Extra, GearPiece, UniqueTip},
+    pob_request, support_pool, Generated,
+};
+
+/// Phần của DPS trong điểm mục tiêu; còn lại là phòng thủ.
+pub const WEIGHT: f64 = 0.6;
+
+fn bad(e: impl std::fmt::Display) -> EngineError {
+    EngineError::Io(format!("build phòng thử lỗi: {e}"))
+}
+
+/// Yêu cầu cho phòng thử: cây chưa có điểm Ascendancy, thứ tự gợi ý gửi riêng.
+/// `quick`: chỉ chọn Ascendancy, để so các Ascendancy với nhau.
+pub fn request(b: &Generated, seconds: usize, quick: bool) -> Result<String, EngineError> {
+    let mut bare = b.clone();
+    let order: Vec<u32> = bare.ascendancy_nodes.drain(..).map(|a| a.hash).collect();
+    let mut r = serde_json::to_value(pob_request(&bare)).map_err(bad)?;
+    r["gear"] = "rare".into();
+    r["asc_points"] = ascendancy_points(b.level).into();
+    r["asc_order"] = serde_json::json!(order);
+    r["support_pool"] = serde_json::json!(support_pool(b.level));
+    let known: Vec<u32> = data::graph().nodes.iter().map(|n| n.h).collect();
+    r["known_nodes"] = serde_json::json!(known);
+    r["extra_pool"] = serde_json::json!(extra_pool(b.level));
+    r["weight"] = WEIGHT.into();
+    r["seconds"] = seconds.into();
+    r["quick"] = quick.into();
+    Ok(r.to_string())
+}
+
+/// Ghi đóng góp của từng món vào build.
+pub fn weigh(engine: &mut Engine, entry: &mut Entry) -> Result<(), EngineError> {
+    let mut r = serde_json::to_value(pob_request(&open(entry).map_err(bad)?)).map_err(bad)?;
+    r["weight"] = WEIGHT.into();
+    let gains = engine.lab_gains(&r.to_string())?;
+    let round = |v: f64| (v * 1000.0).round() / 1000.0;
+    for p in &mut entry.gear {
+        if let Some(g) = gains.iter().find(|g| g.slot == p.slot) {
+            p.kind = g.kind.clone();
+            p.gain = round(g.gain);
+            p.dps_gain = round(g.dps);
+            p.hit_gain = round(g.hit);
+        }
+    }
+    Ok(())
+}
+
+/// Dựng build đầy đủ: Ascendancy, support, aura, skill phụ, trang bị, passive.
+/// `b.weapon` để trống thì PoB tự chọn loại vũ khí. `tags` là tag của skill chính.
+pub fn build(
+    engine: &mut Engine,
+    b: &Generated,
+    tags: &[String],
+    seconds: usize,
+) -> Result<Entry, EngineError> {
+    let r = engine.lab_build(&request(b, seconds, false)?)?;
+    let x: &LabStats = &r.after;
+    let mut entry = Entry {
+        class: b.class.clone(),
+        ascendancy: b.ascendancy.clone(),
+        level: b.level,
+        style: style(tags),
+        weapon: r.weapon.clone(),
+        minions: r.minions,
+        nodes: r.nodes.clone(),
+        gems: r.gems.clone(),
+        auras: r.auras.iter().map(|a| a.id.clone()).collect(),
+        extras: r
+            .combo
+            .iter()
+            .map(|c| {
+                Ok(Extra {
+                    id: c.id.clone(),
+                    role: serde_json::from_value(c.role.clone().into()).map_err(bad)?,
+                    gives: c.gives.clone(),
+                })
+            })
+            .collect::<Result<_, EngineError>>()?,
+        gear: r
+            .items
+            .iter()
+            .map(|g| GearPiece {
+                slot: g.slot.clone(),
+                base: g.base.clone(),
+                implicit: g.implicit.clone(),
+                mods: g.mods.clone(),
+                ..Default::default()
+            })
+            .collect(),
+        uniques: r
+            .uniques
+            .iter()
+            .map(|u| UniqueTip {
+                slot: u.slot.clone(),
+                name: u.name.clone(),
+                base: u.base.clone(),
+                gain: (u.gain * 1000.0).round() / 1000.0,
+            })
+            .collect(),
+        dps: 0.0,
+        ehp: 0.0,
+        life: 0.0,
+        energy_shield: 0.0,
+        shortage: x.attribute_shortage.round(),
+        mana_uptime: (x.mana_uptime * 100.0).round() / 100.0,
+        doubtful: false,
+    };
+    // Số ghi lại là số đo từ chính bản lưu, đúng như app sẽ tính lại.
+    let g = open(&entry).map_err(bad)?;
+    let s = engine.calc_gen(&serde_json::to_string(&pob_request(&g)).map_err(bad)?)?;
+    entry.dps = s.dps.round();
+    entry.ehp = s.ehp.round();
+    entry.life = s.life.round();
+    entry.energy_shield = s.energy_shield.round();
+    weigh(engine, &mut entry)?;
+    Ok(entry)
+}

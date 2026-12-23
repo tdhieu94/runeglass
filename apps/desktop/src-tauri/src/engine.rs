@@ -544,6 +544,30 @@ pub async fn optimize_generated(
     })
 }
 
+/// Thời gian tối ưu support, aura, skill phụ và cây; phần chọn trang bị chạy tới khi xong.
+const FULL_SECONDS: usize = 12;
+
+/// Dựng build đầy đủ (trang bị, aura, skill phụ...) từ skill người chơi chọn, giống build có sẵn.
+pub async fn full_build(
+    app: &AppHandle,
+    req: runeglass_buildgen::Request,
+) -> Result<runeglass_buildgen::lab::Card, String> {
+    use runeglass_buildgen::{data, generate, lab};
+    let base = generate(&req).map_err(|e| e.to_string())?;
+    let tags = data::gems()
+        .get(&base.main_skill.id)
+        .map(|g| g.tags.clone())
+        .unwrap_or_default();
+    let t = Instant::now();
+    let mut entry = with_engine(app, move |e| {
+        runeglass_pobengine::lab::build(e, &base, &tags, FULL_SECONDS)
+    })
+    .await?;
+    entry.doubtful = lab::suspicious(&entry.class, entry.dps);
+    log::info!("dựng build đầy đủ trong {:?}", t.elapsed());
+    lab::card(0, &entry).ok_or_else(|| "build không có skill chính".to_string())
+}
+
 /// Số kỹ năng tối đa thử khi gợi ý (mỗi kỹ năng PoB tính khoảng 0,5 giây).
 const SUGGEST_MAX: usize = 120;
 /// Kỹ năng nổ xác: PoB giả định luôn có xác to nên DPS bị thổi phồng, không đưa vào gợi ý.

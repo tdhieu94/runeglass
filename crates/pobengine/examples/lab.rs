@@ -2,16 +2,15 @@
 //! nhau rồi tối ưu từng build.
 //! cargo run --release -p runeglass-pobengine --example lab -- <thư mục engine> <file.json ra> <số tiến trình> [class...]
 //! `lab -- <thư mục engine> check <file.json>`: tính lại từng build đã lưu, báo build nào lệch số.
+//! `lab -- <thư mục engine> one <class> <ascendancy> <id gem> [level]`: dựng một build, in ra JSON.
+//! `lab -- <thư mục engine> gains <file.json>`: tính lại đóng góp của từng món đồ, ghi đè file.
 //! SECONDS=15 đổi thời gian tối ưu mỗi build; BUILDS=8 đổi số build mỗi class.
 use runeglass_buildgen::{
     classes, data, generate,
-    lab::{
-        can_be_main, choose, extra_pool, is_plan, open, outliers, style, Candidate, Catalog, Entry,
-        Extra, GearPiece, UniqueTip,
-    },
-    pob_request, skills_for, support_pool, Generated, Request, SkillInfo, Stage,
+    lab::{can_be_main, choose, is_plan, open, outliers, style, Candidate, Catalog, Entry},
+    pob_request, skills_for, Generated, Request, SkillInfo, Stage,
 };
-use runeglass_pobengine::{Engine, LabBuild, LabScreen};
+use runeglass_pobengine::{lab, Engine, LabBuild, LabScreen};
 use std::sync::Mutex;
 
 const LEVEL: u32 = 90;
@@ -59,23 +58,6 @@ fn build(class: &str, asc: &str, skill: &str) -> Generated {
         defence: None,
     })
     .unwrap()
-}
-
-/// Yêu cầu cho phòng thử: cây chưa có điểm Ascendancy, thứ tự gợi ý gửi riêng.
-fn request(b: &Generated, seconds: usize, quick: bool) -> String {
-    let mut bare = b.clone();
-    let order: Vec<u32> = bare.ascendancy_nodes.drain(..).map(|a| a.hash).collect();
-    let mut r = serde_json::to_value(pob_request(&bare)).unwrap();
-    r["gear"] = "rare".into();
-    r["asc_order"] = serde_json::json!(order);
-    r["support_pool"] = serde_json::json!(support_pool(LEVEL));
-    let known: Vec<u32> = data::graph().nodes.iter().map(|n| n.h).collect();
-    r["known_nodes"] = serde_json::json!(known);
-    r["extra_pool"] = serde_json::json!(extra_pool(LEVEL));
-    r["weight"] = 0.6.into();
-    r["seconds"] = seconds.into();
-    r["quick"] = quick.into();
-    r.to_string()
 }
 
 fn candidate(
@@ -128,6 +110,38 @@ fn main() {
         eprintln!("{} build, {bad} build lệch quá 5%", c.builds.len());
         return;
     }
+    if a[2] == "one" {
+        let mut e = Engine::spawn(&exe, std::path::Path::new(&a[1])).unwrap();
+        let level = a.get(6).map_or(LEVEL, |v| v.parse().unwrap());
+        let b = generate(&Request {
+            class: a[3].clone(),
+            ascendancy: a[4].clone(),
+            main_skill: a[5].clone(),
+            level,
+            defence: None,
+        })
+        .unwrap();
+        let t = std::time::Instant::now();
+        let tags = &data::gems().get(&a[5]).unwrap().tags;
+        let entry = lab::build(&mut e, &b, tags, env("SECONDS", 12)).unwrap();
+        println!("{}", serde_json::to_string_pretty(&entry).unwrap());
+        eprintln!("{:?}", t.elapsed());
+        return;
+    }
+    if a[2] == "gains" {
+        let c: Catalog = serde_json::from_str(&std::fs::read_to_string(&a[3]).unwrap()).unwrap();
+        let mut engines: Vec<Engine> = (0..4)
+            .map(|_| Engine::spawn(&exe, std::path::Path::new(&a[1])).unwrap())
+            .collect();
+        let builds = spread(&mut engines, &c.builds, |e, b| {
+            let mut b = b.clone();
+            lab::weigh(e, &mut b).unwrap();
+            b
+        });
+        let out = Catalog { builds, ..c };
+        std::fs::write(&a[3], serde_json::to_string(&out).unwrap() + "\n").unwrap();
+        return;
+    }
     let workers: usize = a[3].parse().unwrap();
     let mut engines: Vec<Engine> = (0..workers)
         .map(|_| Engine::spawn(&exe, std::path::Path::new(&a[1])).unwrap())
@@ -145,7 +159,7 @@ fn main() {
             .collect();
         let screens: Vec<Option<LabScreen>> = spread(&mut engines, &skills, |e, s| {
             let b = build(&c.name, &c.ascendancies[0], &s.id);
-            e.lab_screen(&request(&b, 1, true))
+            e.lab_screen(&lab::request(&b, 1, true).unwrap())
                 .map_err(|x| eprintln!("bỏ {}: {x}", s.name))
                 .ok()
         });
@@ -189,7 +203,7 @@ fn main() {
         let quick: Vec<Option<LabBuild>> = spread(&mut engines, &pairs, |e, (s, weapon, asc)| {
             let mut b = build(&c.name, asc, &s.id);
             b.weapon = Some(weapon.clone());
-            e.lab_build(&request(&b, 4, true))
+            e.lab_build(&lab::request(&b, 4, true).unwrap())
                 .map_err(|x| eprintln!("bỏ {} {asc}: {x}", s.name))
                 .ok()
         });
@@ -211,68 +225,9 @@ fn main() {
             let (s, weapon, asc) = &pairs[i];
             let mut b = build(&c.name, asc, &s.id);
             b.weapon = Some(weapon.clone());
-            let r = e
-                .lab_build(&request(&b, seconds, false))
+            lab::build(e, &b, &s.tags, seconds)
                 .map_err(|x| eprintln!("bỏ {} {asc}: {x}", s.name))
-                .ok()?;
-            let x = &r.after;
-            let mut entry = Entry {
-                class: c.name.clone(),
-                ascendancy: b.ascendancy.clone(),
-                level: LEVEL,
-                style: style(&s.tags),
-                weapon: r.weapon.clone(),
-                minions: r.minions,
-                nodes: r.nodes.clone(),
-                gems: r.gems.clone(),
-                auras: r.auras.iter().map(|a| a.id.clone()).collect(),
-                extras: r
-                    .combo
-                    .iter()
-                    .map(|c| Extra {
-                        id: c.id.clone(),
-                        role: serde_json::from_value(c.role.clone().into()).unwrap(),
-                        gives: c.gives.clone(),
-                    })
-                    .collect(),
-                gear: r
-                    .items
-                    .iter()
-                    .map(|g| GearPiece {
-                        slot: g.slot.clone(),
-                        base: g.base.clone(),
-                        implicit: g.implicit.clone(),
-                        mods: g.mods.clone(),
-                    })
-                    .collect(),
-                uniques: r
-                    .uniques
-                    .iter()
-                    .map(|u| UniqueTip {
-                        slot: u.slot.clone(),
-                        name: u.name.clone(),
-                        base: u.base.clone(),
-                        gain: (u.gain * 1000.0).round() / 1000.0,
-                    })
-                    .collect(),
-                dps: x.stats.dps.round(),
-                ehp: x.stats.ehp.round(),
-                life: x.stats.life.round(),
-                energy_shield: x.stats.energy_shield.round(),
-                shortage: x.attribute_shortage.round(),
-                mana_uptime: (x.mana_uptime * 100.0).round() / 100.0,
-                doubtful: false,
-            };
-            // Số ghi lại là số đo từ chính bản lưu, đúng như app sẽ tính lại.
-            let g = open(&entry).ok()?;
-            let s = e
-                .calc_gen(&serde_json::to_string(&pob_request(&g)).unwrap())
-                .ok()?;
-            entry.dps = s.dps.round();
-            entry.ehp = s.ehp.round();
-            entry.life = s.life.round();
-            entry.energy_shield = s.energy_shield.round();
-            Some(entry)
+                .ok()
         });
         let mut done: Vec<Entry> = done.into_iter().flatten().collect();
         // So với chính các build đã tối ưu của class: con số lạ thì gắn dấu ngờ.

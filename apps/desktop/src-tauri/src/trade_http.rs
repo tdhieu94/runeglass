@@ -145,14 +145,23 @@ pub async fn search(
     item: &ParsedItem,
     filters: &[StatFilter],
 ) -> Result<SearchResult, TradeError> {
-    let league = state.settings.lock().unwrap().league(item.game).to_string();
     let body = build_search(item, filters, &SearchOptions::default());
+    search_listings(state, item.game, &body).await
+}
+
+/// Gửi truy vấn có sẵn rồi lấy giá của tối đa 10 món đầu.
+pub async fn search_listings(
+    state: &AppState,
+    game: Game,
+    body: &serde_json::Value,
+) -> Result<SearchResult, TradeError> {
+    let league = state.settings.lock().unwrap().league(game).to_string();
 
     wait_for(state, SEARCH_POLICY).await;
     let resp = state
         .http
-        .post(search_url(item.game, &league))
-        .json(&body)
+        .post(search_url(game, &league))
+        .json(body)
         .send()
         .await?;
     update_limits(state, &resp);
@@ -160,7 +169,7 @@ pub async fn search(
         return Err(TradeError(format!("trade API trả về {}", resp.status())));
     }
     let found: SearchResponse = resp.json().await?;
-    let trade_url = trade_site_url(item.game, &league, &found.id);
+    let trade_url = trade_site_url(game, &league, &found.id);
     if found.result.is_empty() {
         return Ok(SearchResult {
             total: 0,
@@ -174,7 +183,7 @@ pub async fn search(
     let first: Vec<String> = found.result.iter().take(10).cloned().collect();
     let resp = state
         .http
-        .get(fetch_url(item.game, &first, &found.id))
+        .get(fetch_url(game, &first, &found.id))
         .send()
         .await?;
     update_limits(state, &resp);

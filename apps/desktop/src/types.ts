@@ -259,17 +259,46 @@ export interface GenBuild {
   weapon?: string;
 }
 
-/** Build phòng thử đã dựng sẵn, trong danh sách của một class. */
 /** Món rare nên tìm cho một ô, dòng quan trọng nhất đứng đầu. */
 export interface GearPiece {
   slot: string;
   base: string;
   implicit: string[];
   mods: string[];
+  /** Loại đồ theo PoB, để tìm trên trade. */
+  kind: string;
+  /** Điểm build tăng so với base trắng cùng loại. */
+  gain: number;
+  /** 0,1 = 10%. */
+  dps_gain: number;
+  hit_gain: number;
 }
 
+/** Giá một món tra trên trade; `price` theo đơn vị chính (`primary`). */
+export interface GearPrice {
+  total: number;
+  price: number | null;
+  primary: string;
+  secondary: string | null;
+  rate: number | null;
+  loose: boolean;
+  trade_url: string;
+}
+
+export interface GearPlan {
+  buy: string[];
+  later: string[];
+  total: number;
+  left: number;
+}
+
+/** Build phòng thử đã dựng sẵn, trong danh sách của một class. */
 export interface LabCard {
   index: number;
+  /** Người chơi tự dựng từ skill đã chọn. */
+  mine?: boolean;
+  class: string;
+  level: number;
   skill: GemPick;
   auras: GemPick[];
   combo: { gem: GemPick; role: string }[];

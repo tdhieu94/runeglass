@@ -11,6 +11,7 @@
 
 pub mod install;
 mod job;
+pub mod lab;
 pub mod lua;
 pub mod manifest;
 pub mod worker;
@@ -133,6 +134,18 @@ pub struct LabGear {
     pub base: String,
     pub implicit: Vec<String>,
     pub mods: Vec<String>,
+}
+
+/// Một món làm build mạnh lên bao nhiêu so với base trắng cùng loại.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LabGain {
+    pub slot: String,
+    /// Loại đồ theo PoB, quarterstaff là "Warstaff".
+    pub kind: String,
+    /// Điểm mục tiêu tăng thêm; cộng được giữa các món.
+    pub gain: f64,
+    pub dps: f64,
+    pub hit: f64,
 }
 
 /// Unique hơn món rare ở cùng ô; `gain` là mức tăng mục tiêu.
@@ -418,6 +431,11 @@ impl Engine {
     /// Phòng thử build: dựng build hoàn chỉnh (Ascendancy, support, aura, passive) bằng phép tính PoB.
     pub fn lab_build(&mut self, req_json: &str) -> Result<LabBuild, EngineError> {
         self.call("lab_build", req_json).and_then(|s| parse(&s))
+    }
+
+    /// Đóng góp của từng món trong build phòng thử: JSON `{…PobRequest có items, weight}`.
+    pub fn lab_gains(&mut self, req_json: &str) -> Result<Vec<LabGain>, EngineError> {
+        self.call("lab_gains", req_json).and_then(|s| parse(&s))
     }
 
     /// Kiến thức trang bị: loại đồ, affix, unique (JSON của `runeglass_buildmind::items::Items`).

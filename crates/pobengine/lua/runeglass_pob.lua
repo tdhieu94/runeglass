@@ -1857,9 +1857,9 @@ local ASCENDANCY_POINTS = 8
 
 -- Cộng điểm Ascendancy theo mức tăng mục tiêu đo bằng PoB. Khi không còn gì đo được,
 -- lấy tiếp theo thứ tự gợi ý `fallback` (PoB không hiểu hết node Ascendancy).
-local function optimize_ascendancy(w, deadline, fallback)
+local function optimize_ascendancy(w, deadline, fallback, points)
 	local spec = build.spec
-	local left = ASCENDANCY_POINTS
+	local left = points or ASCENDANCY_POINTS
 	local function reachable(node)
 		if node.alloc or not node.ascendancyName or node.ascendancyName ~= spec.curAscendClassBaseName and node.ascendancyName ~= spec.curAscendClassName then return false end
 		if node.type == "AscendClassStart" or node.isMultipleChoiceVariant or node.isMultipleChoiceOption then return false end
@@ -2178,6 +2178,46 @@ function runeglass_lab_calc(json)
 	end)
 end
 
+-- Mỗi món làm build mạnh lên bao nhiêu so với cùng base không có dòng nào:
+-- {…PobRequest có items, weight} -> [{slot, kind, gain, dps, hit}].
+-- Món mua đầu tiên giúp nhiều hơn món mua cuối cùng, nên `gain` lấy trung bình của hai cách đo:
+-- lắp vào bộ đồ trắng, và tháo khỏi bộ đồ đủ. `dps`, `hit` (0,1 = 10%) là khi tháo khỏi bộ đủ.
+function runeglass_lab_gains(json)
+	return runeglass_lab_run(json, function(req)
+		local w = math.min(1, math.max(0, tonumber(req.weight) or 0.5))
+		local full, plain = req.items, {}
+		for i, p in ipairs(full) do plain[i] = { slot = p.slot, base = p.base, implicit = p.implicit, mods = {} } end
+		local function measure(worn, swap, conditions)
+			req.items = worn
+			lab_load(req)
+			attributeSlack = 0
+			conditions = conditions or detect_conditions(req.mode or "map")
+			apply_conditions(conditions)
+			local calcFunc = build.calcsTab:GetMiscCalculator()
+			local function read(o) return { v = objective(o, w), dps = out_dps(o), def = defence_score(o) } end
+			local out = {}
+			for i, p in ipairs(swap) do
+				local item = new("Item"):Item(piece_text(p, req.level))
+				out[i] = read(calcFunc({ repSlotName = p.slot, repItem = item }))
+				out[i].kind = item.base.subType == "Warstaff" and "Warstaff" or item.base.type
+			end
+			return read(build.calcsTab.mainOutput), out, conditions
+		end
+		local all, without, conditions = measure(full, plain)
+		local none, with = measure(plain, full, conditions)
+		local out = setmetatable({}, { __jsontype = "array" })
+		for i, p in ipairs(full) do
+			out[i] = {
+				slot = p.slot, kind = without[i].kind,
+				gain = ((all.v - without[i].v) + (with[i].v - none.v)) / 2,
+				dps = without[i].dps > 0 and all.dps / without[i].dps - 1 or 0,
+				hit = math.exp(all.def - without[i].def) - 1,
+			}
+		end
+		return out
+	end)
+end
+
 -- Bước 1, nhanh: {…PobRequest} -> {weapon, minions, stats}. Để xếp hạng rất nhiều skill.
 function runeglass_lab_screen(json)
 	return runeglass_lab_run(json, function(req)
@@ -2202,7 +2242,7 @@ function runeglass_lab_build(json)
 		local before = lab_stats()
 		local conditions = detect_conditions(req.mode or "map")
 		apply_conditions(conditions)
-		optimize_ascendancy(w, within(req.quick and 1 or 0.2), req.asc_order)
+		optimize_ascendancy(w, within(req.quick and 1 or 0.2), req.asc_order, req.asc_points)
 		local auras = setmetatable({}, { __jsontype = "array" })
 		local combo = setmetatable({}, { __jsontype = "array" })
 		local gear, items, uniques = {}, {}, {}
