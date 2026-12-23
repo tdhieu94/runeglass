@@ -846,13 +846,117 @@ function runeglass_knowledge()
 	return dkjson.encode({ tree = build.spec.treeVersion, skills = skills, supports = supports, passives = passives })
 end
 
+-- ===== Điều kiện build thật sự tạo ra =====
+-- PoB mặc định tắt mọi điều kiện, nên passive "chống kẻ địch dính Poison" ra 0 dù build gây Poison liên tục.
+
+local RECENTLY = 4 -- giây, định nghĩa "Recently" của game
+
+-- Hiệu ứng không có số trong PoB, nhận ra qua mô tả gem đang gắn.
+local BY_TEXT = {
+	{ var = "conditionEnemyBlinded", find = "Blind" },
+	{ var = "conditionEnemyMaimed", find = "Maim" },
+	{ var = "conditionStealthBrokenRecently", find = "enter Stealth" },
+}
+
+-- mode "map": đang dọn quái, nên cả "vừa giết quái" cũng đúng.
+local function detect_conditions(mode)
+	local found, order = {}, {}
+	local function add(var, value, why)
+		if not found[var] then
+			order[#order + 1] = var
+			found[var] = { var = var, value = value, why = why }
+		elseif type(value) == "number" and value > found[var].value then
+			found[var].value, found[var].why = value, why
+		end
+	end
+	local keep = build.mainSocketGroup
+	for i, group in ipairs(build.skillsTab.socketGroupList) do
+		local gem = group.gemList[1] and group.gemList[1].gemData
+		-- Đòn đánh thường có sẵn ở mọi nhân vật, không phải thứ người chơi dùng.
+		if gem and group.enabled and not tostring(gem.gameId):find("PlayerDefault", 1, true) then
+			build.mainSocketGroup = i
+			rebuild()
+			local o = build.calcsTab.mainOutput
+			local main = build.calcsTab.mainEnv.player.mainSkill
+			local types = main and main.skillTypes or {}
+			local function best(key)
+				return math.max(num(o[key]), o.MainHand and num(o.MainHand[key]) or 0, o.OffHand and num(o.OffHand[key]) or 0)
+			end
+			local rate = num(o.Speed) * best("HitChance") / 100
+			if rate > 0 and out_dps(o) > 0 then
+				local name = gem.name
+				-- Đủ ít nhất một lần trong khoảng thời gian thì coi như luôn có.
+				local function lasts(per_second, seconds) return per_second * seconds >= 1 end
+				if lasts(rate, RECENTLY) then
+					add("conditionHitRecently", true, name)
+					if types[SkillType.Melee] then add("conditionHitMeleeRecently", true, name) end
+					if types[SkillType.Spell] then add("conditionHitSpellRecently", true, name) end
+					if types[SkillType.Attack] and types[SkillType.Projectile] then add("conditionHitProjectileRecently", true, name) end
+				end
+				if types[SkillType.Attack] and lasts(num(o.Speed), RECENTLY) then add("conditionAttackedRecently", true, name) end
+				local crits = rate * best("CritChance") / 100
+				if lasts(crits, RECENTLY) then add("conditionCritRecently", true, name) end
+				if lasts(crits, 8) then add("conditionCritInPast8Sec", true, name) end
+				for ailment, var in pairs({ Poison = "Poisoned", Bleed = "Bleeding", Ignite = "Ignited", Shock = "Shocked", Chill = "Chilled" }) do
+					local per_second = rate * math.max(best(ailment .. "ChanceOnHit"), best(ailment .. "Chance")) / 100
+					local seconds = best(ailment .. "Duration")
+					if seconds <= 0 then seconds = RECENTLY end
+					if lasts(per_second, seconds) then add("conditionEnemy" .. var, true, name) end
+					if ailment ~= "Poison" and ailment ~= "Bleed" and lasts(per_second, RECENTLY) then
+						add("condition" .. var .. "EnemyRecently", true, name)
+					end
+					if ailment == "Poison" and lasts(per_second, RECENTLY) then
+						add("multiplierPoisonAppliedRecently", math.floor(per_second * RECENTLY), name)
+					end
+				end
+				if best("LifeLeechRateTotal") > 0 then add("conditionLeechingLife", true, name) end
+				if mode == "map" then add("conditionKilledRecently", true, name) end
+			end
+			for _, inst in ipairs(group.gemList) do
+				local e = inst.enabled and inst.gemData and inst.gemData.grantedEffect
+				for _, t in ipairs(BY_TEXT) do
+					if e and (e.description or ""):find(t.find, 1, true) then add(t.var, true, inst.gemData.name) end
+				end
+			end
+		end
+	end
+	build.mainSocketGroup = keep
+	rebuild()
+	local list = setmetatable({}, { __jsontype = "array" })
+	table.sort(order)
+	for _, var in ipairs(order) do list[#list + 1] = found[var] end
+	return list
+end
+
+-- Bật các điều kiện đã nhận ra. Điều kiện người chơi tự đặt trong PoB được giữ nguyên.
+local function apply_conditions(list)
+	local input = build.configTab.input
+	for _, c in ipairs(list) do
+		c.set = input[c.var] == nil
+		if c.set then input[c.var] = c.value end
+	end
+	build.configTab:BuildModList()
+	rebuild()
+end
+
+-- {xml, mode} -> điều kiện nhận ra, vì kỹ năng nào, và chỉ số trước/sau khi bật.
+function runeglass_conditions(json)
+	local req = dkjson.decode(json)
+	loadBuildFromXML(req.xml, "runeglass")
+	loadedXml = nil
+	local before = stats()
+	local list = detect_conditions(req.mode)
+	apply_conditions(list)
+	return dkjson.encode({ conditions = list, before = before, after = stats() })
+end
+
 -- ===== Đo mức hợp nhau: tác động của từng thứ khi đi riêng và khi đi cùng =====
 
 local function new_gem(gem, level)
 	return { gemId = gem.id, nameSpec = gem.name, level = level, quality = 0, enabled = true, enableGlobal1 = true, enableGlobal2 = true, count = 1 }
 end
 
--- {xml} hoặc {…PobRequest}, thêm {seconds, support_pool[], level, top, spirit} ->
+-- {xml} hoặc {…PobRequest}, thêm {seconds, support_pool[], level, top, spirit, conditions, mode} ->
 -- {base, main, singles[], pairs[], evals, seconds}.
 -- Điểm là log(DPS): gain 0,1 nghĩa là khoảng +10,5%. synergy = gain(cả hai) - gain(a) - gain(b).
 function runeglass_synergy(json)
@@ -862,6 +966,8 @@ function runeglass_synergy(json)
 	local top = math.min(40, math.max(2, tonumber(req.top) or 12))
 	if not req.xml then req.gem_level = req.gem_level or math.min(20, math.max(1, math.floor(req.level / 5))) end
 	loadBuildFromXML(req.xml or to_xml(req), "runeglass")
+	local conditions = req.conditions and detect_conditions(req.mode) or nil
+	if conditions then apply_conditions(conditions) end
 	local spec, groups = build.spec, build.skillsTab.socketGroupList
 	local group = groups[build.mainSocketGroup or 1]
 	local main = build.calcsTab.mainEnv.player.mainSkill
@@ -975,7 +1081,7 @@ function runeglass_synergy(json)
 	end
 	table.sort(out, function(a, b) return a.gain == b.gain and a.id < b.id or a.gain > b.gain end)
 	return dkjson.encode({
-		main = mainGem and mainGem.gameId, base = stats(base), singles = out, pairs = combos,
+		main = mainGem and mainGem.gameId, base = stats(base), conditions = conditions, singles = out, pairs = combos,
 		pairs_total = total, evals = evals, seconds = os.clock() - started,
 	})
 end

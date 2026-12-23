@@ -134,8 +134,9 @@ cargo run -p runeglass-buildmind --example impale -- impale.json
 
 ## Giới hạn hiện tại
 
-- PoB mặc định coi các điều kiện là **tắt**. Passive "chống kẻ địch bị Shock" sẽ ra 0 dù build gây Shock liên tục. Bộ tối ưu phải bật điều kiện
-  mà build thật sự tạo ra được trước khi so sánh.
+- PoB mặc định coi các điều kiện là **tắt**. `Engine::conditions` nhận ra điều kiện build tự tạo được từ tốc độ, tỉ lệ trúng, tỉ lệ gây ailment
+  của từng skill và từ mô tả gem (Blind, Maim, Stealth), rồi bật chúng; thứ người chơi tự đặt trong PoB được giữ nguyên. Điều kiện chỉ được
+  xét một lần trên build gốc: thử thêm một support gây Shock thì các passive ăn theo Shock chưa được tính lại.
 - Điểm mới tính DPS của kỹ năng chính. Herald và aura phòng thủ ra 0 vì tác dụng nằm ở vụ nổ riêng hoặc ở EHP.
 - Điểm 0 có hai nghĩa: "không có tác dụng" hoặc "PoB không hiểu". Cố vấn phải tách hai trường hợp này, không được khuyên bỏ một lựa chọn
   chỉ vì PoB không đọc được nó.

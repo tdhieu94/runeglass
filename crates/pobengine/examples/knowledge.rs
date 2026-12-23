@@ -22,6 +22,11 @@ fn main() {
             };
             let level = req["level"].as_u64().unwrap_or(75) as u32;
             req["support_pool"] = serde_json::json!(runeglass_buildgen::support_pool(level));
+            // Đặt MODE=map hoặc MODE=boss để bật các điều kiện build tạo được.
+            if let Ok(mode) = std::env::var("MODE") {
+                req["conditions"] = true.into();
+                req["mode"] = mode.into();
+            }
             req["seconds"] = a
                 .get(3)
                 .and_then(|s| s.parse::<f64>().ok())
