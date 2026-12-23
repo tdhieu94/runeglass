@@ -1,5 +1,5 @@
 //! Công cụ dev: xuất kiến thức game từ PoB, hoặc đo mức hợp nhau quanh một build.
-//! cargo run -p runeglass-pobengine --example knowledge -- <thư mục engine> [build.xml | req.json] [giây]
+//! cargo run -p runeglass-pobengine --example knowledge -- <thư mục engine> [items | build.xml | req.json] [giây]
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     if a.get(1).map(String::as_str) == Some(runeglass_pobengine::worker::FLAG) {
@@ -12,6 +12,7 @@ fn main() {
     let t = std::time::Instant::now();
     let out = match a.get(2) {
         None => e.knowledge().unwrap(),
+        Some(x) if x == "items" => e.items().unwrap(),
         Some(path) => {
             let text = std::fs::read_to_string(path).unwrap();
             let mut req = if text.trim_start().starts_with('{') {

@@ -4,6 +4,37 @@ Kiểm tra ngày 23/12/2026 với Path of Building PoE2 0.27.0 (dữ liệu game
 File này ghi những gì app cần biết để tính build như **một khối**. Số liệu lấy từ mã nguồn và dữ liệu của PoB; đó là cách
 cộng đồng tái dựng cơ chế game, không phải công thức GGG công bố.
 
+## 12 nhóm kiến thức và phần app đã có
+
+Danh sách do người dùng đặt ra ngày 23/12/2026. "Có" nghĩa là Cố vấn đọc được dưới dạng dữ liệu, không phải chỉ có bài viết.
+
+| # | Nhóm | Trạng thái | Nguồn trong code | Còn thiếu |
+| --- | --- | --- | --- | --- |
+| 1 | Class | Có | `poe2_graph.json`: 10 class, chỉ số gốc, điểm xuất phát, node riêng | Điểm mạnh/yếu phải rút ra từ kết quả đo |
+| 2 | Ascendancy | Có | `poe2_graph.json`, `Engine::knowledge` | Tác dụng đặc biệt mà PoB chưa tính |
+| 3 | Attributes | Có | PoB | Chưa kiểm tra build có đủ STR/DEX/INT cho gem và đồ |
+| 4 | Skill gem | Có | `Engine::knowledge`: 587 kỹ năng, loại, mod | |
+| 5 | Support gem | Có | `Engine::knowledge`: 657 support, luật gắn | |
+| 6 | Passive tree | Có | `poe2_graph.json`, `Engine::knowledge` | |
+| 7 | Sát thương | Một phần | PoB, `buildmind::impale` | Ambush, Darkness; tự bật đúng điều kiện của build |
+| 8 | Phòng thủ | Một phần | PoB: EHP, kháng, hồi phục | Cân bằng tấn công và thủ trong bộ tối ưu chung |
+| 9 | Đồ và affix | Có | `Engine::items`: 1609 loại đồ, 3199 affix, 507 unique | |
+| 10 | Currency, craft | Thiếu | Chỉ có giá | Luật từng orb, tỉ lệ ra affix (dữ liệu PoB không có) |
+| 11 | Spirit, Mana | Một phần | Giá Spirit của gem, kiểm tra mana | Ngân sách Spirit trong bộ tối ưu chung |
+| 12 | Quái, boss, endgame | Thiếu | Mod map nguy hiểm, theo dõi map | `Bosses.lua` và `ModMap.lua` của PoB 0.27.0 còn là dữ liệu PoE1, không dùng được |
+
+## Attributes
+
+- 1 STR = +2 Life; 1 DEX = +6 Accuracy; 1 INT = +2 Mana (`CalcPerform.lua`).
+- Evasion và Energy Shield không tăng trực tiếp theo DEX và INT. Hai chỉ số này chỉ là yêu cầu để mặc đồ loại đó.
+
+## Đồ và affix
+
+- Rare tối đa 3 prefix và 3 suffix, jewel 2 và 2, Magic 1 và 1. Mỗi món chỉ có một affix của mỗi nhóm (`group`).
+- Item level quyết định bậc cao nhất ra được. `Items::best_affixes` trả lời "loại đồ này ở item level này ra được gì tốt nhất".
+- Trọng số trong dữ liệu chỉ là 1/0 (ra được hay không), không suy ra được tỉ lệ khi craft.
+- 230 affix và 283 unique có ít nhất một dòng PoB không hiểu. `unknown` ghi lại các dòng đó để Cố vấn không coi chúng là vô dụng.
+
 ## Cây passive
 
 - Cả game dùng **một cây chung**, class khác nhau ở điểm xuất phát. Hiện có 6 điểm: Witch và Sorceress, Ranger và Huntress,

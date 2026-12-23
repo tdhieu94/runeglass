@@ -1076,3 +1076,71 @@ function runeglass_impale(json)
 	itemSet.weaponSet, build.mainSocketGroup = keepSet, keepGroup
 	return dkjson.encode({ skills = skills, lines = lines })
 end
+
+-- ===== Kiến thức trang bị: loại đồ, affix kèm item level và nơi ra được, unique =====
+
+-- PoB có hiểu trọn dòng chỉ số không (không hiểu thì tính DPS bằng 0, khác với vô dụng).
+local function understood(line)
+	local ok, mods, extra = pcall(modLib.parseMod, itemLib.applyRange(line, 0.5, 1))
+	return ok and mods ~= nil and #mods > 0 and not extra
+end
+
+function runeglass_items()
+	local bases, affixes, uniques = {}, {}, {}
+	for _, key in ipairs(sorted_keys(data.itemBases)) do
+		local b = data.itemBases[key]
+		if not b.hidden then
+			local tags = {}
+			for t, on in pairs(b.tags or {}) do if on then tags[#tags + 1] = t end end
+			table.sort(tags)
+			bases[#bases + 1] = {
+				name = b.name or key, type = b.type, sub = b.subType, tags = tags, implicit = b.implicit,
+				level = b.req and b.req.level or 1, str = b.req and b.req.str, dex = b.req and b.req.dex, int = b.req and b.req.int,
+			}
+		end
+	end
+	for _, pool in ipairs({ "Item", "Jewel", "Flask", "Charm" }) do
+		for _, id in ipairs(sorted_keys(data.itemMods[pool])) do
+			local m = data.itemMods[pool][id]
+			if m.type == "Prefix" or m.type == "Suffix" then
+				local lines, unknown = {}, {}
+				for i, l in ipairs(m) do
+					lines[i] = l
+					if not understood((l:gsub("\n", " "))) then
+						for part in l:gmatch("[^\n]+") do
+							if not understood(part) then unknown[#unknown + 1] = part end
+						end
+					end
+				end
+				local where = {}
+				for i, t in ipairs(m.weightKey or {}) do where[i] = { t, m.weightVal[i] } end
+				affixes[#affixes + 1] = {
+					id = id, pool = pool, kind = m.type, name = m.affix, lines = lines, level = m.level, group = m.group,
+					tags = m.modTags and #m.modTags > 0 and m.modTags or nil, where = where, unknown = #unknown > 0 and unknown or nil,
+				}
+			end
+		end
+	end
+	for _, typ in ipairs(sorted_keys(data.uniques)) do
+		for _, raw in ipairs(type(data.uniques[typ]) == "table" and data.uniques[typ] or {}) do
+			-- Để PoB đọc: bản cũ của unique, dòng ghép và phần đánh dấu đều do nó xử lý.
+			local ok, item = pcall(function() return new("Item"):Item("Rarity: UNIQUE\n" .. raw) end)
+			if ok and item and item.base then
+				local lines, unknown = {}, {}
+				for _, list in ipairs({ item.implicitModLines or {}, item.explicitModLines or {} }) do
+					for _, l in ipairs(list) do
+						if item:CheckModLineVariant(l) then
+							lines[#lines + 1] = l.line
+							if l.extra or not l.modList or #l.modList == 0 then unknown[#unknown + 1] = l.line end
+						end
+					end
+				end
+				uniques[#uniques + 1] = {
+					name = item.title or item.name, base = item.baseName, type = typ, level = item.requirements and item.requirements.level,
+					lines = lines, unknown = #unknown > 0 and unknown or nil,
+				}
+			end
+		end
+	end
+	return dkjson.encode({ bases = bases, affixes = affixes, uniques = uniques })
+end

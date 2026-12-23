@@ -315,6 +315,11 @@ impl Engine {
         self.call("synergy", req_json)
     }
 
+    /// Kiến thức trang bị: loại đồ, affix, unique (JSON của `runeglass_buildmind::items::Items`).
+    pub fn items(&mut self) -> Result<String, EngineError> {
+        self.call("items", "")
+    }
+
     /// Số liệu hit gốc để tính vòng Impale (PoB chưa tính): JSON `{xml, ablate}`.
     pub fn impale(&mut self, req_json: &str) -> Result<String, EngineError> {
         self.call("impale", req_json)
