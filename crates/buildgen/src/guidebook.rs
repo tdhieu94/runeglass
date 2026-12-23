@@ -151,13 +151,23 @@ struct RawBuild {
 pub(crate) fn node_index() -> &'static HashMap<&'static str, usize> {
     static I: OnceLock<HashMap<&'static str, usize>> = OnceLock::new();
     I.get_or_init(|| {
-        graph()
-            .nodes
-            .iter()
-            .enumerate()
-            .map(|(i, n)| (n.id.as_str(), i))
-            .collect()
+        let g = graph();
+        // Id riêng của class ("shadow_class_start1") trỏ về node gốc cùng vị trí.
+        let swaps = g
+            .all_swaps()
+            .filter_map(|s| Some((s.id.as_str(), *g.index.get(&s.h)?)));
+        let mut m: HashMap<&'static str, usize> = swaps.collect();
+        m.extend(g.nodes.iter().enumerate().map(|(i, n)| (n.id.as_str(), i)));
+        m
     })
+}
+
+/// Tên riêng của node đổi theo class, khi guide ghi bằng id riêng đó.
+fn swap_name(id: &str) -> Option<&'static str> {
+    graph()
+        .all_swaps()
+        .find(|s| s.id == id)
+        .map(|s| s.name.as_str())
 }
 
 /// "Metadata/Items/Gems/SkillGemShadowAssault" -> "Shadow Assault" khi không có trong dữ liệu.
@@ -323,7 +333,7 @@ fn parse_stage(
                 if let Some(kind) = kind {
                     key_nodes.push(GuideNode {
                         id: id.clone(),
-                        name: n.name.clone(),
+                        name: swap_name(&id).unwrap_or(&n.name).to_string(),
                         kind: kind.to_string(),
                     });
                 }

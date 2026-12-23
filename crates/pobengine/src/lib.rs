@@ -303,6 +303,18 @@ impl Engine {
         self.call("suggest_build", req_json)
     }
 
+    /// Kiến thức game (kỹ năng, support, passive kèm mod và điều kiện) từ dữ liệu của PoB đang
+    /// cài; JSON cho `runeglass_buildmind::Knowledge`.
+    pub fn knowledge(&mut self) -> Result<String, EngineError> {
+        self.call("knowledge", "")
+    }
+
+    /// Đo tác động riêng lẻ và theo cặp của support, aura, notable quanh kỹ năng chính.
+    /// JSON `{xml}` hoặc PobRequest, thêm `{seconds, support_pool, top}`.
+    pub fn synergy(&mut self, req_json: &str) -> Result<String, EngineError> {
+        self.call("synergy", req_json)
+    }
+
     /// Tối ưu build tự tạo: JSON PobRequest + {weight, seconds, support_pool}.
     pub fn optimize(&mut self, req_json: &str) -> Result<Optimized, EngineError> {
         let out = self.call("optimize", req_json)?;

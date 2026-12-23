@@ -108,6 +108,12 @@ pub fn run(dir: &Path) -> i32 {
                 "report" => lua
                     .call(c"runeglass_report", &req.arg)
                     .map_err(|e| e.to_string()),
+                "knowledge" => lua
+                    .call(c"runeglass_knowledge", &req.arg)
+                    .map_err(|e| e.to_string()),
+                "synergy" => lua
+                    .call(c"runeglass_synergy", &req.arg)
+                    .map_err(|e| e.to_string()),
                 "calc_gen" => lua
                     .call(c"runeglass_calc_gen", &req.arg)
                     .map_err(|e| e.to_string()),

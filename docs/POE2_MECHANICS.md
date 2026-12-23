@@ -1,0 +1,108 @@
+# Cơ chế PoE2 mà Cố vấn build dựa vào
+
+Kiểm tra ngày 23/12/2026 với Path of Building PoE2 0.27.0 (dữ liệu game 1.0) và bản xuất cây passive "1.0.0 preview" của GGG.
+File này ghi những gì app cần biết để tính build như **một khối**. Số liệu lấy từ mã nguồn và dữ liệu của PoB; đó là cách
+cộng đồng tái dựng cơ chế game, không phải công thức GGG công bố.
+
+## Cây passive
+
+- Cả game dùng **một cây chung**, class khác nhau ở điểm xuất phát. Hiện có 6 điểm: Witch và Sorceress, Ranger và Huntress,
+  Duelist và Mercenary, Shadow và Monk, Warrior, Druid.
+- Quanh điểm xuất phát, **221 node có bản riêng theo class**: Witch 23, Duelist 30, Shadow 35, Warrior 32, Huntress 18,
+  Mercenary 30, Monk 35, Druid 18. Ranger và Sorceress dùng bản gốc. Trong đó 86 node khác hẳn chỉ số (Witch 23, Huntress 18, Druid 17,
+  Duelist 16, Shadow 12), số còn lại chỉ khác id.
+- Mỗi ascendancy có cây riêng, 8 điểm. Oracle còn mở thêm các node trên cây chính mà class khác không cộng được.
+- Tối đa 99 điểm từ level và 24 điểm từ quest theo bảng của PoB. Điểm weapon set cho phép hai bộ vũ khí dùng hai nhánh khác nhau.
+- 662 trên 4.779 mục passive (tính cả bản riêng theo class) có ít nhất một dòng **chỉ chạy khi có điều kiện**: đang biến hình, có companion ở gần, đang dùng khiên, kẻ địch bị Shock…
+
+## Skill và support
+
+- Dữ liệu có 587 kỹ năng (247 attack, 143 spell, 54 minion, có thể trùng nhau) và 657 support thuộc 405 nhóm.
+- Support gắn được hay không do **loại kỹ năng** quyết định: mỗi support có biểu thức "cần" và "cấm", ví dụ cần Projectile, cấm Persistent.
+  Support có thể gắn thêm loại mới cho kỹ năng, mở đường cho support khác.
+- Các bậc I, II, III của cùng nhóm không dùng chung trên một kỹ năng, chỉ một bậc có tác dụng.
+- 90 support là Lineage, hiếm và đắt. Gợi ý phải tách riêng để không đề xuất thứ người chơi không mua nổi.
+
+## Aura, herald và Spirit
+
+- 163 kỹ năng là loại bền (aura, herald, buff, minion thường trực). 73 kỹ năng giữ Spirit cố định, phần lớn 30, một số 60 hoặc 100;
+  minion giữ theo từng con.
+- Spirit là ngân sách chung. Thêm aura là bỏ aura khác, hoặc phải lấy Spirit từ đồ và passive.
+- Nhiều buff lấy chỉ số khác làm gốc. Archmage cho 4% sát thương thành Lightning **với mỗi 100 mana tối đa**, chỉ cho spell không channel,
+  và làm spell tốn thêm mana. Vì vậy giá trị của Archmage nằm ở lượng mana trên cây và đồ, không nằm ở bản thân gem.
+
+## Thứ tự tính sát thương của đòn đánh
+
+1. Sát thương gốc của kỹ năng hoặc vũ khí, cộng sát thương thêm ("Adds X to Y").
+2. Chuyển đổi loại: phần chuyển đổi của kỹ năng trước, rồi tới phần từ đồ và passive. Tổng quá 100% thì chia lại theo tỷ lệ.
+3. "Gain as extra" tính trên sát thương **sau khi** chuyển đổi, không lấy bớt loại gốc.
+4. Mọi "increased" hợp lệ **cộng dồn thành một nhóm**. Mỗi "more" **nhân riêng**.
+5. Chí mạng, tốc độ, tỷ lệ trúng.
+6. Kháng của kẻ địch, sau exposure, curse và penetration; rồi các hiệu ứng tăng sát thương nhận vào như Shock.
+
+Hệ quả khi chọn đồ và passive:
+
+- Nhiều "increased" cùng nhóm thì dòng sau giá trị ít hơn dòng trước.
+- "More", "gain as extra", penetration và tốc độ nhân với nhau, nên build mạnh thường có mỗi thứ một ít.
+
+## Ailment, theo hằng số trong PoB
+
+| Ailment | Mỗi giây, so với sát thương đòn đánh | Kéo dài |
+| --- | --- | --- |
+| Bleed | 30% | 8 giây |
+| Poison | 20% | 4 giây |
+| Ignite | 20% | 5 giây |
+
+## Phòng thủ
+
+- Kháng nguyên tố bị trừ dần theo act, tới -60% ở endgame. Trần mặc định 75%, tối đa 90%.
+- Armour giảm `armour / (armour + 10 × sát thương đòn)`, trần 90%: tốt với đòn nhỏ, kém với đòn lớn.
+- Evasion trần 95% né. Deflect giảm 40% sát thương.
+- Energy Shield hồi 12,5% mỗi giây, bắt đầu sau 4 giây.
+
+## Đo mức hợp nhau
+
+`Engine::synergy` lấy một build, thử thêm từng support, aura và notable, rồi thử từng cặp, mỗi lần PoB tính lại toàn bộ build.
+Điểm là log(DPS), nên hai thứ nhân với nhau có mức hợp bằng 0. **Dương** là mạnh hơn phép nhân thường, **âm** là giẫm chân nhau.
+
+Đo ngày 23/12/2026 với ba build do app tạo, level 75, đồ trắng:
+
+| Build | Phép tính | Thời gian | Cặp hợp nhất | Cặp giẫm chân nhất |
+| --- | --- | --- | --- | --- |
+| Tempest Flurry, Acolyte of Chayula | 928 | 3,0 giây | Chaos Attunement và Spaghettification, +0,082 | Heightened Accuracy II và Finesse, -0,059 |
+| Spark, Stormweaver | 869 | 3,7 giây | Archmage và Breath of Ice, +0,032 | Controlled Destruction và Avowed Inexorable Critical, -0,079 |
+| Lightning Arrow, Deadeye | 950 | 3,5 giây | Ballistics và Feathered Fletching, +0,061 | Ballistics và Heavy Projectiles II, -0,213 |
+
+- Tốc độ: khoảng 230 đến 310 lần tính mỗi giây cho mỗi tiến trình, khi chạy ba tiến trình cùng lúc trên máy 4 nhân.
+- Chọn từng thứ theo điểm riêng có thể sai: Ballistics và Heavy Projectiles II đều tốt khi đi riêng, nhưng đi cùng thì thua hẳn Ballistics một mình (+0,139 so với +0,213).
+
+## Giới hạn hiện tại
+
+- PoB mặc định coi các điều kiện là **tắt**. Passive "chống kẻ địch bị Shock" sẽ ra 0 dù build gây Shock liên tục. Bộ tối ưu phải bật điều kiện
+  mà build thật sự tạo ra được trước khi so sánh.
+- Điểm mới tính DPS của kỹ năng chính. Herald và aura phòng thủ ra 0 vì tác dụng nằm ở vụ nổ riêng hoặc ở EHP.
+- Đo với đồ trắng, nên con số chỉ dùng để kiểm chứng cách làm. Lời khuyên phải đo trên build thật.
+- Không đo được độ dễ chơi, tầm đánh, độ mượt.
+- `links` (suy lý do từ mod) còn thô: phần lớn cặp đo được chưa có lời giải thích tự động.
+
+## Ba lớp dữ liệu trong code
+
+| Lớp | Ở đâu | Cập nhật khi có patch |
+| --- | --- | --- |
+| Luật: gem, support, passive, điều kiện | `runeglass_knowledge` trong `runeglass_pob.lua`, đọc bởi `crates/buildmind` | Tự theo bản PoB đang cài |
+| Bài học: lợi ích riêng và mức hợp nhau theo kỹ năng chính | `Memory` trong `crates/buildmind` | Khác bản thì xoá, học lại |
+| Cây chung và bản riêng theo class | `poe2_graph.json`, tạo bởi `tools/datapack/tree.py` | Workflow `Data pack` |
+
+Xem lại số liệu:
+
+```
+cargo run --release -p runeglass-pobengine --example knowledge -- <thư mục engine> > knowledge.json
+cargo run --release -p runeglass-pobengine --example knowledge -- <thư mục engine> <build.xml> 30 > synergy.json
+cargo run -p runeglass-buildmind --example explore -- knowledge.json "Spark" synergy.json
+```
+
+## Nguồn
+
+- [Path of Building PoE2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2): `CalcOffence.lua`, `CalcDefence.lua`, `Data/Misc.lua`, `Data/Skills`.
+- [Bản xuất cây passive của GGG](https://github.com/grindinggear/poe2-skilltree-export).
+- [Tóm tắt patch 1.0.0](https://metaroad.gg/poe2/news/poe2-1-0-0-full-release-patch-notes): thời gian Bleed, Poison, Ignite khớp với PoB.

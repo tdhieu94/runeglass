@@ -186,13 +186,19 @@ pub fn plan(t: Target, log: &[String]) -> TreePlan {
         .filter(|i| !have.contains(i))
         .collect();
     let (main, asc): (Vec<usize>, Vec<usize>) = left.into_iter().partition(is_main);
+    let swaps = found
+        .map(|(c, a)| g.swaps(&c.name, &a.id))
+        .unwrap_or_default();
     let step = |i: usize| {
         let n = &g.nodes[i];
+        let (name, stats) = swaps
+            .get(&n.h)
+            .map_or((&n.name, &n.stats), |s| (&s.name, &s.stats));
         TreeStep {
             h: n.h,
-            name: n.name.clone(),
+            name: name.clone(),
             kind: n.kind,
-            stats: n.stats.clone(),
+            stats: stats.clone(),
         }
     };
     let total = target.iter().filter(|i| is_main(i)).count();
@@ -218,6 +224,26 @@ pub fn plan(t: Target, log: &[String]) -> TreePlan {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn class_variants_resolve_and_show_their_own_text() {
+        let ids = vec!["shadow_class_start25".to_string()];
+        let p = super::plan(
+            super::Target {
+                ids: &ids,
+                prev: &[],
+                later: &[],
+                ascendancy: "Assassin",
+            },
+            &[],
+        );
+        assert_eq!((p.unknown, p.next.len()), (0, 1));
+        assert!(
+            p.next[0].stats.iter().any(|s| s.contains("Opening Blow")),
+            "{:?}",
+            p.next[0].stats
+        );
+    }
+
     use super::*;
     use crate::{generate, Generated, Request};
 

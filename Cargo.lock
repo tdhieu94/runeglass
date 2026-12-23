@@ -2959,6 +2959,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "runeglass-buildmind"
+version = "1.4.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "runeglass-buildscore"
 version = "1.4.0"
 dependencies = [

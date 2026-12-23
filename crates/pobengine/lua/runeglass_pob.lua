@@ -695,3 +695,287 @@ function runeglass_character(json)
 	end
 	return dkjson.encode({ stats = stats, skills = skills, nodes = nodes })
 end
+
+-- ===== Kiến thức game: kỹ năng, support, aura, passive và cách chúng tác động (cho Cố vấn build) =====
+
+local function sorted_keys(t)
+	local list = {}
+	for k in pairs(t or {}) do list[#list + 1] = k end
+	table.sort(list)
+	return list
+end
+
+-- Cờ bit của mod -> tên ("Attack", "Spell", "Fire"…).
+local function flag_names(value, names)
+	local list = {}
+	for k, v in pairs(names) do
+		if type(v) == "number" and v > 0 and bit.band(value or 0, v) == v and bit.band(v, v - 1) == 0 then list[#list + 1] = k end
+	end
+	table.sort(list)
+	return #list > 0 and list or nil
+end
+
+local EFFECT_TAGS = { Aura = true, AuraDebuff = true, Buff = true, Debuff = true, Curse = true, Guard = true, Warcry = true }
+
+-- Một mod của PoB -> dạng gọn: tên, loại (BASE/INC/MORE/FLAG), giá trị và điều kiện kèm theo.
+local function plain_mod(m, value)
+	local out = { n = m.name, t = m.type }
+	local v = value or m.value
+	if type(v) == "number" then out.v = v
+	elseif type(v) == "table" and v.mod then
+		-- "Kẻ địch có…", "Minion có…": giữ mod bên trong.
+		local inner = plain_mod(v.mod)
+		inner.on = m.name
+		return inner
+	end
+	out.f = flag_names(m.flags, ModFlag)
+	out.k = flag_names(m.keywordFlags, KeywordFlag)
+	local cond
+	for _, tag in ipairs(m) do
+		local names = tag.varList or (tag.var and { tag.var }) or tag.statList or (tag.stat and { tag.stat })
+			or (tag.skillType and { SkillTypeName[tag.skillType] }) or tag.skillNameList or (tag.skillName and { tag.skillName })
+		if tag.type == "GlobalEffect" then
+			if EFFECT_TAGS[tag.effectType] then out.e = tag.effectType end
+		elseif names then
+			local list = {}
+			for _, n in ipairs(names) do list[#list + 1] = tostring(n) end
+			cond = cond or {}
+			cond[#cond + 1] = { t = tag.type, a = tag.actor, n = list, no = tag.neg or nil }
+		end
+	end
+	out.c = cond
+	return out
+end
+
+local function type_names(expr)
+	local list = {}
+	for _, t in ipairs(expr or {}) do list[#list + 1] = SkillTypeName[t] or tostring(t) end
+	return #list > 0 and list or nil
+end
+
+-- Mod mà các chỉ số của gem tạo ra ở một level (theo bảng quy đổi của PoB).
+local function gem_mods(effect, level)
+	local mods = {}
+	for _, set in ipairs(effect.statSets or {}) do
+		local function add(stat, value)
+			local map = (set.statMap and set.statMap[stat]) or (effect.statMap and effect.statMap[stat]) or data.skillStatMap[stat]
+			if not map then return end
+			for _, m in ipairs(map) do
+				if type(m) == "table" and m.name then
+					local v = map.value or value
+					if type(v) == "number" then v = v * (map.mult or 1) / (map.div or 1) + (map.base or 0) else v = nil end
+					mods[#mods + 1] = plain_mod(m, type(m.value) ~= "table" and v or nil)
+				end
+			end
+		end
+		for _, s in ipairs(set.constantStats or {}) do add(s[1], s[2]) end
+		local lv = set.levels and (set.levels[level] or set.levels[1]) or {}
+		for i, s in ipairs(set.stats or {}) do add(s, lv[i]) end
+	end
+	return #mods > 0 and mods or nil
+end
+
+-- Kỹ năng bền (aura, herald, buff) giữ bao nhiêu Spirit.
+local function spirit_cost(effect, level)
+	local lv = effect.levels and (effect.levels[level] or effect.levels[1])
+	return lv and lv.spiritReservationFlat or nil
+end
+
+local KNOWLEDGE_GEM_LEVEL = 14
+
+-- "" -> {tree, skills[], supports[], passives[]}. Đọc từ dữ liệu của PoB đang cài nên luôn theo bản game mà PoB hỗ trợ.
+function runeglass_knowledge()
+	newBuild()
+	local tree = build.spec.tree
+	local skills, supports, passives = {}, {}, {}
+	for _, key in ipairs(sorted_keys(data.gems)) do
+		local gem = data.gems[key]
+		local e = gem.grantedEffect
+		if e and not e.hidden and not (gem.name or ""):find("DNT") then
+			if e.support then
+				supports[#supports + 1] = {
+					id = gem.gameId, name = gem.name, text = e.description,
+					family = e.gemFamily, lineage = e.isLineage or nil,
+					require = type_names(e.requireSkillTypes), exclude = type_names(e.excludeSkillTypes),
+					adds = type_names(e.addSkillTypes), spirit = spirit_cost(e, 1), mods = gem_mods(e, 1),
+				}
+			else
+				local types = {}
+				for t, on in pairs(e.skillTypes or {}) do
+					if on then types[#types + 1] = SkillTypeName[t] or tostring(t) end
+				end
+				table.sort(types)
+				local minion = {}
+				for t, on in pairs(e.minionSkillTypes or {}) do
+					if on then minion[#minion + 1] = SkillTypeName[t] or tostring(t) end
+				end
+				table.sort(minion)
+				skills[#skills + 1] = {
+					id = gem.gameId, name = gem.name, text = e.description, tier = gem.Tier,
+					types = types, minion_types = #minion > 0 and minion or nil,
+					weapons = e.weaponTypes and sorted_keys(e.weaponTypes) or nil,
+					persistent = e.skillTypes and e.skillTypes[SkillType.Persistent] or nil,
+					spirit = spirit_cost(e, KNOWLEDGE_GEM_LEVEL),
+					no_support = e.cannotBeSupported or nil, mods = gem_mods(e, KNOWLEDGE_GEM_LEVEL),
+				}
+			end
+		end
+	end
+	local function passive(node, id, class)
+		local mods = {}
+		for _, m in ipairs(node.modList or {}) do mods[#mods + 1] = plain_mod(m) end
+		if #mods == 0 and #(node.sd or {}) == 0 then return end
+		passives[#passives + 1] = {
+			h = id, name = node.dn, kind = node.type, asc = node.ascendancyName, class = class,
+			stats = node.sd, mods = #mods > 0 and mods or nil,
+		}
+	end
+	for _, id in ipairs(sorted_keys(tree.nodes)) do
+		local node = tree.nodes[id]
+		if type(id) == "number" and node.type ~= "ClassStart" and node.type ~= "AscendClassStart" and node.type ~= "Socket" and not node.isAttribute then
+			passive(node, id)
+			-- Một số node đổi tác dụng theo class (cùng vị trí trên cây chung).
+			if node.isSwitchable then
+				for _, class in ipairs(sorted_keys(node.options)) do
+					local o = node.options[class]
+					if o.modList then passive(o, id, class) end
+				end
+			end
+		end
+	end
+	return dkjson.encode({ tree = build.spec.treeVersion, skills = skills, supports = supports, passives = passives })
+end
+
+-- ===== Đo mức hợp nhau: tác động của từng thứ khi đi riêng và khi đi cùng =====
+
+local function new_gem(gem, level)
+	return { gemId = gem.id, nameSpec = gem.name, level = level, quality = 0, enabled = true, enableGlobal1 = true, enableGlobal2 = true, count = 1 }
+end
+
+-- {xml} hoặc {…PobRequest}, thêm {seconds, support_pool[], level, top, spirit} ->
+-- {base, main, singles[], pairs[], evals, seconds}.
+-- Điểm là log(DPS): gain 0,1 nghĩa là khoảng +10,5%. synergy = gain(cả hai) - gain(a) - gain(b).
+function runeglass_synergy(json)
+	local req = dkjson.decode(json)
+	local started = os.clock()
+	local deadline = started + math.min(300, math.max(1, tonumber(req.seconds) or 30))
+	local top = math.min(40, math.max(2, tonumber(req.top) or 12))
+	if not req.xml then req.gem_level = req.gem_level or math.min(20, math.max(1, math.floor(req.level / 5))) end
+	loadBuildFromXML(req.xml or to_xml(req), "runeglass")
+	local spec, groups = build.spec, build.skillsTab.socketGroupList
+	local group = groups[build.mainSocketGroup or 1]
+	local main = build.calcsTab.mainEnv.player.mainSkill
+	assert(group and main, "build không có skill chính")
+	local mainGem
+	local used = {}
+	for _, g in ipairs(group.gemList) do
+		if g.gemData then
+			local e = g.gemData.grantedEffect
+			if e and e.support then used[gem_family(g.gemData.gameId or "")] = true else mainGem = mainGem or g.gemData end
+		end
+	end
+	for _, gr in ipairs(groups) do
+		for _, g in ipairs(gr.gemList) do if g.gemData then used[g.gemData.gameId or ""] = true end end
+	end
+	local minionMain = mainGem and mainGem.tags and mainGem.tags.minion
+	local evals = 0
+	local calcFunc, base = build.calcsTab:GetMiscCalculator()
+	local function score(o) return math.log(out_dps(o) + 1) end
+	local baseScore = score(base)
+	local baseEhp = num(base.TotalEHP)
+
+	-- Ứng viên: support thêm vào nhóm chính, kỹ năng bền thêm thành nhóm mới, notable kèm đường đi tới nó.
+	local cands = {}
+	for _, id in ipairs(req.support_pool or {}) do
+		local v = data.gemsByGameId[id]
+		local gem = v and (v[1] or select(2, next(v)))
+		local e = gem and gem.grantedEffect
+		if e and e.support and not used[gem_family(id)] and (minionMain or not (gem.tags and gem.tags.minion))
+			and calcLib.canGrantedEffectSupportActiveSkill(e, main) then
+			local inst = new_gem(gem, 1)
+			build.skillsTab:ProcessSocketGroup({ gemList = { inst }, enabled = true })
+			cands[#cands + 1] = { kind = "support", id = id, name = gem.name, family = gem_family(id), inst = inst }
+		end
+	end
+	local gemLevel = math.min(20, math.max(1, math.floor((tonumber(req.level) or build.characterLevel or 75) / 5)))
+	for _, key in ipairs(sorted_keys(data.gems)) do
+		local gem = data.gems[key]
+		local e = gem.grantedEffect
+		local cost = e and not e.support and not e.hidden and e.skillTypes and e.skillTypes[SkillType.Persistent] and spirit_cost(e, gemLevel)
+		if cost and not e.skillTypes[SkillType.Minion] and not used[gem.gameId or ""] and not gem.name:find("DNT") then
+			local inst = new_gem(gem, gemLevel)
+			local g = { enabled = true, gemList = { inst }, label = "", mainActiveSkill = 1, mainActiveSkillCalcs = 1, slotEnabled = true }
+			build.skillsTab:ProcessSocketGroup(g)
+			cands[#cands + 1] = { kind = "aura", id = gem.gameId, name = gem.name, spirit = cost, group = g }
+		end
+	end
+	for _, node in ipairs(frontier(spec, 8)) do
+		if node.type == "Notable" then
+			cands[#cands + 1] = { kind = "passive", id = tostring(node.id), name = node.dn, points = #node.path, nodes = node.path }
+		end
+	end
+	table.sort(cands, function(a, b) return a.kind .. a.id < b.kind .. b.id end)
+
+	local lastOut
+	local function eval(list)
+		evals = evals + 1
+		local add, any = {}, false
+		for _, c in ipairs(list) do
+			if c.inst then group.gemList[#group.gemList + 1] = c.inst end
+			if c.group then groups[#groups + 1] = c.group end
+			for _, n in ipairs(c.nodes or {}) do add[n], any = true, true end
+		end
+		local ok, o = pcall(calcFunc, any and { addNodes = add } or nil, false, nil, false)
+		for i = #list, 1, -1 do
+			if list[i].inst then table.remove(group.gemList) end
+			if list[i].group then table.remove(groups) end
+		end
+		if not ok then return nil end
+		lastOut = o
+		return score(o) - baseScore
+	end
+
+	local singles = {}
+	for _, c in ipairs(cands) do
+		if os.clock() >= deadline then break end
+		local g = eval({ c })
+		if g then
+			c.gain = g
+			c.ehp = baseEhp > 0 and num(lastOut.TotalEHP) / baseEhp - 1 or 0
+			singles[#singles + 1] = c
+		end
+	end
+	-- Ghép cặp giữa các ứng viên tốt nhất của mỗi loại, để aura và passive không bị support lấn hết.
+	local byKind, pool = { support = {}, aura = {}, passive = {} }, {}
+	for _, c in ipairs(singles) do
+		local l = byKind[c.kind]
+		l[#l + 1] = c
+	end
+	for _, kind in ipairs({ "support", "aura", "passive" }) do
+		table.sort(byKind[kind], function(a, b) return a.gain == b.gain and a.id < b.id or a.gain > b.gain end)
+		for i = 1, math.min(top, #byKind[kind]) do pool[#pool + 1] = byKind[kind][i] end
+	end
+	local combos, total = {}, 0
+	for i = 1, #pool do
+		for j = i + 1, #pool do
+			local a, b = pool[i], pool[j]
+			if not (a.family and a.family == b.family) then
+				total = total + 1
+				if os.clock() < deadline then
+					local g = eval({ a, b })
+					if g then combos[#combos + 1] = { a = a.id, b = b.id, gain = g, synergy = g - a.gain - b.gain } end
+				end
+			end
+		end
+	end
+	table.sort(combos, function(x, y) return x.synergy > y.synergy end)
+	local out = {}
+	for _, c in ipairs(singles) do
+		out[#out + 1] = { kind = c.kind, id = c.id, name = c.name, gain = c.gain, ehp = c.ehp, spirit = c.spirit, points = c.points }
+	end
+	table.sort(out, function(a, b) return a.gain == b.gain and a.id < b.id or a.gain > b.gain end)
+	return dkjson.encode({
+		main = mainGem and mainGem.gameId, base = stats(base), singles = out, pairs = combos,
+		pairs_total = total, evals = evals, seconds = os.clock() - started,
+	})
+end

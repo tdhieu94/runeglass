@@ -629,4 +629,6 @@ export interface TreeMap {
   /** [a, b] đoạn thẳng, [a, b, cx, cy] cung tròn. */
   edges: number[][];
   ascendancies: { id: string; name: string; image: string }[];
+  /** Tên, chỉ số riêng của node theo class (tên) hoặc ascendancy (id). */
+  swaps: { of: string; h: number; name: string; stats: string[] }[];
 }

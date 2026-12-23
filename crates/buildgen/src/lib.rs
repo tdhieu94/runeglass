@@ -430,9 +430,9 @@ impl Scorer {
         }
     }
 
-    fn score(&self, n: &data::Node) -> f32 {
+    fn score(&self, n: &data::Node, stats: &[String]) -> f32 {
         let mut s = 0.0;
-        for line in &n.stats {
+        for line in stats {
             let l = line.to_lowercase();
             if self.avoid.iter().any(|a| l.contains(a)) {
                 s -= 1.0;
@@ -565,19 +565,27 @@ fn supports(main: &Gem, level: u32) -> Vec<GemPick> {
     best.into_iter().take(5).map(|(_, g)| pick(g)).collect()
 }
 
-fn alloc_list(order: &[usize], level_of: impl Fn(usize) -> u32) -> Vec<Alloc> {
+fn alloc_list(
+    order: &[usize],
+    swaps: &HashMap<u32, &data::Swap>,
+    level_of: impl Fn(usize) -> u32,
+) -> Vec<Alloc> {
     let g = graph();
     order
         .iter()
         .enumerate()
         .map(|(k, &i)| {
             let n = &g.nodes[i];
+            let (name, stats) = swaps
+                .get(&n.h)
+                .map_or((&n.name, &n.stats), |s| (&s.name, &s.stats));
             Alloc {
                 hash: n.h,
+                // Id gốc: file .build và PoB tra theo node, không theo biến thể của class.
                 id: n.id.clone(),
-                name: n.name.clone(),
+                name: name.clone(),
                 notable: matches!(n.kind, NodeKind::Notable | NodeKind::Keystone),
-                stats: n.stats.clone(),
+                stats: stats.clone(),
                 level: level_of(k),
             }
         })
@@ -612,13 +620,14 @@ pub fn generate(req: &Request) -> Result<Generated, GenError> {
         .ok_or_else(|| GenError::Skill(req.main_skill.clone()))?;
     let defence = req.defence.unwrap_or(Defence::for_class(class.attributes));
     let scorer = Scorer::new(main, defence);
+    let swaps = g.swaps(&class.name, &asc.id);
     let score: Vec<f32> = g
         .nodes
         .iter()
         .map(|n| match n.kind {
             // Keystone đổi lối chơi rất mạnh, jewel cần đồ: không tự chọn.
             NodeKind::Keystone | NodeKind::Jewel | NodeKind::ClassStart | NodeKind::AscStart => 0.0,
-            _ => scorer.score(n),
+            _ => scorer.score(n, swaps.get(&n.h).map_or(&n.stats, |s| &s.stats)),
         })
         .collect();
 
@@ -641,7 +650,7 @@ pub fn generate(req: &Request) -> Result<Generated, GenError> {
         true,
     );
     let n_main = main_order.len().max(1);
-    let passives = alloc_list(&main_order, |k| main_level(k, n_main, level));
+    let passives = alloc_list(&main_order, &swaps, |k| main_level(k, n_main, level));
 
     let astart = g.index[&asc.start];
     let mut aalloc = HashSet::from([astart]);
@@ -659,7 +668,7 @@ pub fn generate(req: &Request) -> Result<Generated, GenError> {
         |i| g.nodes[i].asc.as_deref() == Some(asc.id.as_str()),
         true,
     );
-    let ascendancy_nodes = alloc_list(&asc_order, asc_level);
+    let ascendancy_nodes = alloc_list(&asc_order, &swaps, asc_level);
 
     Ok(Generated {
         class: class.name.clone(),
@@ -757,6 +766,7 @@ pub fn apply_optimized(base: &Generated, nodes: &[u32], gem_ids: &[String]) -> G
     let old_asc = rank_of(&base.ascendancy_nodes);
     let class = g.classes.iter().find(|c| c.name == base.class);
     let asc = class.and_then(|c| c.ascendancies.iter().find(|a| a.id == base.ascendancy_id));
+    let swaps = g.swaps(&base.class, &base.ascendancy_id);
     let mut out = base.clone();
     if let (Some(class), Some(asc)) = (class, asc) {
         let (main_set, asc_set): (HashSet<usize>, HashSet<usize>) =
@@ -765,11 +775,11 @@ pub fn apply_optimized(base: &Generated, nodes: &[u32], gem_ids: &[String]) -> G
             old_main.get(&i).copied().unwrap_or(usize::MAX / 2 + i)
         });
         let n = order.len();
-        out.passives = alloc_list(&order, |k| main_level(k, n, base.level));
+        out.passives = alloc_list(&order, &swaps, |k| main_level(k, n, base.level));
         let aorder = connected_order(g.index[&asc.start], &asc_set, |i| {
             old_asc.get(&i).copied().unwrap_or(usize::MAX / 2 + i)
         });
-        out.ascendancy_nodes = alloc_list(&aorder, asc_level);
+        out.ascendancy_nodes = alloc_list(&aorder, &swaps, asc_level);
     }
     let all = gems();
     let picks: Vec<GemPick> = gem_ids
