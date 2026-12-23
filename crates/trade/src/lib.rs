@@ -6,6 +6,7 @@ mod query;
 mod ratelimit;
 mod stats;
 
+pub mod exchange;
 pub mod filter;
 pub mod icons;
 pub use ninja::{unit_name, PriceEntry, PriceRef, PriceTable, RateBoard, RateRow};

@@ -2,8 +2,8 @@
 //!
 //! Quy tắc tuân thủ (xem docs/COMPLIANCE.md):
 //! - Không mở tiến trình game, không đọc bộ nhớ, không đọc file game.
-//! - Mỗi lần người chơi nhấn phím tắt: gửi đúng MỘT tổ hợp phím (Ctrl+C) và
-//!   đọc clipboard đúng MỘT lần.
+//! - Mỗi lần người chơi nhấn phím tắt: làm đúng MỘT việc trong game, là gửi một tổ hợp
+//!   Ctrl+C, hoặc gửi một lệnh chat; và đọc clipboard nhiều nhất MỘT lần.
 //! - Chỉ hành động khi cửa sổ game đang ở foreground.
 
 use runeglass_parser::Game;
@@ -71,6 +71,33 @@ pub fn copy_item_text(
     Ok((win, text))
 }
 
+/// Gửi MỘT lệnh chat vào game cho một lần nhấn phím: mở ô chat, dán lệnh, Enter.
+/// Dán thay vì gõ từng chữ để bộ gõ tiếng Việt không đổi chữ. Clipboard cũ (nếu là chữ)
+/// được trả lại sau đó.
+pub fn send_chat_command(command: &str, release_vk: Option<u16>) -> Result<(), GameWinError> {
+    if !is_chat_command(command) {
+        return Err(GameWinError::Unsupported);
+    }
+    foreground_game().ok_or(GameWinError::GameNotFocused)?;
+    let old = read_clipboard_text();
+    if !write_clipboard_text(command) {
+        return Err(GameWinError::ClipboardUnavailable);
+    }
+    let sent = send_paste_line(release_vk);
+    // Chờ game đọc clipboard xong rồi mới trả lại nội dung cũ.
+    std::thread::sleep(Duration::from_millis(150));
+    if let Some(old) = old {
+        write_clipboard_text(&old);
+    }
+    sent
+}
+
+/// Chỉ nhận một lệnh `/chữ` trên một dòng, không bao giờ là tin nhắn cho người khác.
+fn is_chat_command(s: &str) -> bool {
+    s.strip_prefix('/')
+        .is_some_and(|c| !c.is_empty() && c.chars().all(|c| c.is_ascii_lowercase()))
+}
+
 pub mod usage;
 
 #[cfg(windows)]
@@ -79,8 +106,8 @@ mod imp;
 pub use imp::{
     clipboard_sequence, ctrl_down, cursor_pos, focus_window, foreground_game, foreground_hwnd,
     foreground_is_own, hide_window, is_foreground, left_button_down, make_overlay_window,
-    move_window, read_clipboard_text, send_copy, set_click_through, show_no_activate, window_rect,
-    window_visible, write_clipboard_text,
+    move_window, read_clipboard_text, send_copy, send_paste_line, set_click_through,
+    show_no_activate, window_rect, window_visible, write_clipboard_text,
 };
 
 #[cfg(not(windows))]
@@ -93,6 +120,9 @@ mod stub {
         false
     }
     pub fn send_copy(_advanced: bool, _release_vk: Option<u16>) -> Result<(), GameWinError> {
+        Err(GameWinError::Unsupported)
+    }
+    pub fn send_paste_line(_release_vk: Option<u16>) -> Result<(), GameWinError> {
         Err(GameWinError::Unsupported)
     }
     pub fn clipboard_sequence() -> u32 {
@@ -140,6 +170,21 @@ pub use stub::*;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_plain_slash_commands() {
+        assert!(is_chat_command("/hideout"));
+        for bad in [
+            "hideout",
+            "/",
+            "@Mira hi",
+            "/invite Mira",
+            "/hideout\n/x",
+            "",
+        ] {
+            assert!(!is_chat_command(bad), "{bad}");
+        }
+    }
 
     #[test]
     fn titles() {

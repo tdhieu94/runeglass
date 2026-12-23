@@ -128,6 +128,7 @@ mod tests {
             confidence: 10.0,
             category: "Currency".into(),
             updated_at: String::new(),
+            source: "poe.ninja".into(),
         }
     }
 

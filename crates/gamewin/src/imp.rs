@@ -12,7 +12,7 @@ use windows_sys::Win32::System::Ole::CF_UNICODETEXT;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT,
     KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC, VIRTUAL_KEY, VK_C, VK_CONTROL, VK_LBUTTON, VK_MENU,
-    VK_RBUTTON,
+    VK_RBUTTON, VK_RETURN, VK_SHIFT, VK_V,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     GetClientRect, GetCursorPos, GetForegroundWindow, GetSystemMetrics, GetWindowLongPtrW,
@@ -117,6 +117,33 @@ pub fn send_copy(advanced: bool, release_vk: Option<u16>) -> Result<(), GameWinE
     std::thread::sleep(std::time::Duration::from_millis(10));
     let up: Vec<INPUT> = mods.iter().rev().map(|&m| key(m, true)).collect();
     send(&up);
+    if ok {
+        Ok(())
+    } else {
+        Err(GameWinError::GameNotFocused)
+    }
+}
+
+/// Enter (mở ô chat), Ctrl+V, Enter: một dòng chat đã nằm sẵn trong clipboard.
+/// Nhả phím của phím tắt và các phím bổ trợ trước, vì Ctrl/Alt/Shift+Enter có nghĩa khác.
+pub fn send_paste_line(release_vk: Option<u16>) -> Result<(), GameWinError> {
+    let mut up: Vec<INPUT> = release_vk.iter().map(|&vk| key(vk, true)).collect();
+    for m in [VK_CONTROL, VK_MENU, VK_SHIFT] {
+        if is_down(m) {
+            up.push(key(m, true));
+        }
+    }
+    send(&up);
+    let ok = send(&[
+        key(VK_RETURN, false),
+        key(VK_RETURN, true),
+        key(VK_CONTROL, false),
+        key(VK_V, false),
+        key(VK_V, true),
+        key(VK_CONTROL, true),
+        key(VK_RETURN, false),
+        key(VK_RETURN, true),
+    ]);
     if ok {
         Ok(())
     } else {

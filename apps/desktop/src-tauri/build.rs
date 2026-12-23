@@ -18,6 +18,8 @@ const COMMANDS: &[&str] = &[
     "sheets_list",
     "sheets_save_note",
     "sheets_open_folder",
+    "guide_tree",
+    "tree_show",
     "guide_reset_route",
     "guide_quest_set",
     "guidebook_import",

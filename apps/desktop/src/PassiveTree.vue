@@ -5,7 +5,17 @@ import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { t } from "./i18n";
 import type { TreeMap, TreeMapNode } from "./types";
 
-const props = defineProps<{ map: TreeMap; nodes: number[]; attributes: Record<string, "str" | "dex" | "int">; ascendancy: string | null }>();
+type Mark = "next" | "add" | "drop";
+const props = defineProps<{
+  map: TreeMap;
+  nodes: number[];
+  attributes: Record<string, "str" | "dex" | "int">;
+  ascendancy: string | null;
+  /** Đánh dấu node theo guide: điểm kế tiếp, còn phải cộng, cần hoàn điểm. */
+  marks?: Record<number, Mark>;
+  /** Các node cần nhìn thấy ngay khi mở (điểm kế tiếp); đổi thì bản đồ dời theo. */
+  focus?: number[];
+}>();
 
 const canvas = ref<HTMLCanvasElement | null>(null);
 const hover = ref<{ node: TreeMapNode; x: number; y: number; flipX: boolean; flipY: boolean } | null>(null);
@@ -14,7 +24,9 @@ const allocated = computed(() => new Set(props.nodes));
 /** Bán kính vòng trống giữa cây (điểm xuất phát các class nằm ngay ngoài). */
 const HUB = 1300;
 
-interface Drawn { n: TreeMapNode; x: number; y: number; r: number; on: boolean }
+interface Drawn { n: TreeMapNode; x: number; y: number; r: number; on: boolean; mark?: Mark }
+
+const wanted = (d: Drawn) => d.mark === "next" || d.mark === "add";
 
 const scene = computed(() => {
   const asc = props.map.nodes.filter((n) => n.asc && n.asc === props.ascendancy);
@@ -38,7 +50,7 @@ const scene = computed(() => {
     }
     const at = n.asc ? place(n.x, n.y) : n;
     const r = (n.kind === "keystone" ? 105 : n.kind === "notable" || n.kind === "jewel" ? 75 : 48) * (n.asc ? Math.max(k, 0.7) : 1);
-    const d = { n, x: at.x, y: at.y, r, on: allocated.value.has(n.h) };
+    const d: Drawn = { n, x: at.x, y: at.y, r, on: allocated.value.has(n.h), mark: props.marks?.[n.h] };
     byId.set(n.h, d);
     list.push(d);
   }
@@ -48,7 +60,8 @@ const scene = computed(() => {
     // Điểm xuất phát class không vẽ, nên bỏ luôn đường nối tới nó.
     if (!a || !b || !a.r || !b.r) return [];
     const c = e.length === 4 ? (a.n.asc ? place(e[2], e[3]) : { x: e[2], y: e[3] }) : null;
-    return [{ a, b, c, on: a.on && b.on }];
+    const path = !(a.on && b.on) && (a.on || wanted(a)) && (b.on || wanted(b));
+    return [{ a, b, c, kind: a.on && b.on ? "on" : path ? "path" : "off" }];
   });
   return { list, edges };
 });
@@ -59,7 +72,7 @@ let frame = 0;
 let observer: ResizeObserver | undefined;
 let touched = false;
 
-const COLORS = { line: "#3a475c", dot: "#6f7f98", notable: "#a9b6ca", keystone: "#d9c7a0", jewel: "#7fc7c0", on: "#f0c040", str: "#e0705c", dex: "#6cc070", int: "#6f9be8" };
+const COLORS = { line: "#3a475c", dot: "#6f7f98", notable: "#a9b6ca", keystone: "#d9c7a0", jewel: "#7fc7c0", on: "#f0c040", path: "#4f9a62", add: "#74c27a", next: "#8dff9a", drop: "#ff6b5e", str: "#e0705c", dex: "#6cc070", int: "#6f9be8" };
 
 function draw() {
   frame = 0;
@@ -77,10 +90,10 @@ function draw() {
   g.arc(0, 0, HUB, 0, Math.PI * 2);
   g.fillStyle = "rgba(38, 47, 61, 0.45)";
   g.fill();
-  for (const on of [false, true]) {
+  for (const kind of ["off", "path", "on"]) {
     g.beginPath();
     for (const e of scene.value.edges) {
-      if (e.on !== on) continue;
+      if (e.kind !== kind) continue;
       g.moveTo(e.a.x, e.a.y);
       if (e.c) {
         const from = Math.atan2(e.a.y - e.c.y, e.a.x - e.c.x);
@@ -92,18 +105,25 @@ function draw() {
         g.lineTo(e.b.x, e.b.y);
       }
     }
-    g.strokeStyle = on ? COLORS.on : COLORS.line;
-    g.lineWidth = on ? Math.max(2.2 * px, 26) : Math.max(0.7 * px, 9);
+    g.strokeStyle = kind === "on" ? COLORS.on : kind === "path" ? COLORS.path : COLORS.line;
+    g.lineWidth = kind !== "off" ? Math.max(2.2 * px, 26) : Math.max(0.7 * px, 9);
     g.stroke();
   }
   for (const d of scene.value.list) {
     const attr = props.attributes[d.n.h];
     // Thu nhỏ hết cỡ thì node vẫn phải thấy được.
-    const r = Math.max(d.r, (d.on ? 2.4 : d.n.kind === "small" || d.n.kind === "attribute" ? 0.9 : 1.5) * px);
+    const r = Math.max(d.r, (d.on || d.mark ? 2.4 : d.n.kind === "small" || d.n.kind === "attribute" ? 0.9 : 1.5) * px);
     g.beginPath();
     g.arc(d.x, d.y, r, 0, Math.PI * 2);
-    g.fillStyle = d.on ? (attr ? COLORS[attr] : COLORS.on) : d.n.kind === "keystone" ? COLORS.keystone : d.n.kind === "notable" ? COLORS.notable : d.n.kind === "jewel" ? COLORS.jewel : COLORS.dot;
+    g.fillStyle = d.mark ? COLORS[d.mark] : d.on ? (attr ? COLORS[attr] : COLORS.on) : d.n.kind === "keystone" ? COLORS.keystone : d.n.kind === "notable" ? COLORS.notable : d.n.kind === "jewel" ? COLORS.jewel : COLORS.dot;
     g.fill();
+    if (d.mark === "next") {
+      g.beginPath();
+      g.arc(d.x, d.y, r + Math.max(45, 5 * px), 0, Math.PI * 2);
+      g.strokeStyle = COLORS.next;
+      g.lineWidth = Math.max(16, 2 * px);
+      g.stroke();
+    }
     if (hover.value?.node.h === d.n.h) {
       g.strokeStyle = "#fff";
       g.lineWidth = 2 * px;
@@ -117,7 +137,8 @@ const redraw = () => {
 
 function fit(onlyAllocated: boolean) {
   const all = scene.value.list;
-  const picked = onlyAllocated ? all.filter((d) => d.on) : all;
+  const near = new Set(props.focus);
+  const picked = onlyAllocated ? all.filter((d) => d.on) : near.size ? all.filter((d) => near.has(d.n.h)) : all;
   const list = picked.length ? picked : all;
   if (!list.length || !size.w) return;
   const xs = list.map((d) => d.x);
@@ -132,6 +153,16 @@ function show(onlyAllocated: boolean) {
   touched = onlyAllocated;
   hover.value = null;
   fit(onlyAllocated);
+}
+/** Xem cả cây dù đang có điểm kế tiếp để nhìn vào. */
+function showAll() {
+  if (!props.focus?.length) return show(false);
+  touched = true;
+  hover.value = null;
+  view.x = view.y = 0;
+  const reach = Math.max(...scene.value.list.map((d) => Math.hypot(d.x, d.y)));
+  view.k = Math.min(size.w, size.h) / (2 * reach + 900);
+  redraw();
 }
 
 const at = (e: MouseEvent) => ({ x: (e.offsetX - size.w / 2) / view.k + view.x, y: (e.offsetY - size.h / 2) / view.k + view.y });
@@ -209,6 +240,10 @@ onUnmounted(() => {
   cancelAnimationFrame(frame);
 });
 watch(scene, () => (touched ? redraw() : fit(false)));
+watch(
+  () => props.focus?.[0],
+  () => props.focus?.length && show(false),
+);
 
 const attrName = { str: "Strength", dex: "Dexterity", int: "Intelligence" };
 const title = (n: TreeMapNode) => {
@@ -234,10 +269,12 @@ const title = (n: TreeMapNode) => {
       <strong>{{ title(hover.node) }}</strong>
       <template v-if="!attributes[hover.node.h]"><p v-for="(s, i) in hover.node.stats" :key="i">{{ s }}</p></template>
       <p class="state" :class="{ on: allocated.has(hover.node.h) }">{{ allocated.has(hover.node.h) ? t.chTaken : t.chNotTaken }}</p>
+      <p v-if="marks?.[hover.node.h]" :class="['state', marks[hover.node.h]]">{{ t.treeMark[marks[hover.node.h]] }}</p>
     </div>
-    <p v-if="!active" class="hint">{{ t.chTreeHint }}</p>
+    <p v-if="!active && !marks" class="hint">{{ t.chTreeHint }}</p>
     <div class="tools">
-      <button class="small" @click="show(false)">{{ t.chTreeAll }}</button>
+      <button v-if="focus?.length" class="small" @click="show(false)">{{ t.treeNext }}</button>
+      <button class="small" @click="showAll">{{ t.chTreeAll }}</button>
       <button class="small" @click="show(true)">{{ t.chTreeMine }}</button>
       <button class="small" :aria-label="t.chZoomOut" :title="t.chZoomOut" @click="zoomBy(0.7)">−</button>
       <button class="small" :aria-label="t.chZoomIn" :title="t.chZoomIn" @click="zoomBy(1.4)">+</button>
@@ -253,6 +290,8 @@ canvas:active { cursor: grabbing; }
 .tip p { margin: 2px 0 0; color: #9fb4e8; }
 .tip p.state { margin-top: 6px; color: var(--quiet); }
 .tip p.state.on { color: #f0c040; }
+.tip p.state.next, .tip p.state.add { margin-top: 0; color: #74c27a; }
+.tip p.state.drop { margin-top: 0; color: #ff6b5e; }
 .hint { position: absolute; left: 12px; bottom: 12px; margin: 0; padding: 2px 8px; border-radius: 4px; background: #0a0e14e0; font-size: 11px; color: var(--quiet); pointer-events: none; }
 .tools { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 6px; }
 </style>

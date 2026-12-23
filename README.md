@@ -11,7 +11,8 @@ Overlay nhẹ cho **Path of Exile 1 & 2** trên Windows: trỏ chuột vào item
 1. Khi cửa sổ `Path of Exile` hoặc `Path of Exile 2` đang ở foreground, Runeglass đăng ký phím `Ctrl+D` / `Ctrl+Alt+D`.
 2. Nhấn `Ctrl+D`: Runeglass gửi **một** lệnh `Ctrl+C` để game tự chép mô tả item vào clipboard, rồi đọc clipboard **một** lần.
 3. Panel overlay hiện cạnh con trỏ với các bộ lọc. Bấm **Tìm giá** để gọi trade API chính thức (tuân thủ rate limit).
-4. Với unique và currency (PoE1 và PoE2), panel hiện thêm giá tham khảo của poe.ninja, lấy qua backend Runeglass (cache 30 phút).
+4. Với unique và currency (PoE1 và PoE2), panel hiện thêm giá tham khảo: currency lấy từ Currency Exchange của GGG (mỗi giờ), còn lại từ poe.ninja qua backend Runeglass (cache 30 phút).
+5. `F5` về hideout, `Alt+W` mở wiki của món đồ, `Ctrl+Alt+T` mở cây passive theo guide đang theo.
 
 Runeglass không đọc bộ nhớ game, không đụng file game, không tự động hoá thao tác. Chi tiết: [docs/COMPLIANCE.md](docs/COMPLIANCE.md).
 

@@ -83,6 +83,8 @@ export interface Settings {
   ui_zoom: number;
   price_key: string;
   pinned_key: string;
+  hideout_key: string;
+  wiki_key: string;
   data_update: boolean;
 }
 
@@ -112,6 +114,7 @@ export interface PriceRef {
   confidence: number;
   category: string;
   updated_at: string;
+  source: string;
 }
 
 export interface HistoryEntry {
@@ -159,6 +162,7 @@ export interface RateBoard {
   primary: string;
   secondary: string | null;
   updated_at: string;
+  source: string;
   rows: RateRow[];
 }
 
@@ -343,6 +347,34 @@ export interface GuideState {
   book: GuideBook | null;
   /** Giai đoạn đã ghim; null = tự chọn theo act. */
   pinned: number | null;
+  clock: GuideClock;
+}
+
+/** Đồng hồ act đọc từ giờ ghi trong Client.txt. */
+export interface GuideClock {
+  times: { secs: number[]; done: boolean };
+  /** Giờ của dòng log gần nhất (giây, giờ máy). */
+  last: number | null;
+}
+
+export interface TreeStep {
+  h: number;
+  name: string;
+  kind: string;
+  stats: string[];
+}
+
+/** Điểm passive kế tiếp theo guide (lệnh guide_tree). */
+export interface TreePlan {
+  exact: boolean;
+  taken: number[];
+  next: TreeStep[];
+  next_asc: TreeStep[];
+  drop: TreeStep[];
+  done: number;
+  total: number;
+  unknown: number;
+  ascendancy_id: string | null;
 }
 
 export interface GuideBookGem {

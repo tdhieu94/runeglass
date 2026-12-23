@@ -14,6 +14,7 @@
 pub mod art;
 pub mod data;
 pub mod guidebook;
+pub mod guidetree;
 
 use data::{gems, graph, Gem, NodeKind};
 use serde::{Deserialize, Serialize};

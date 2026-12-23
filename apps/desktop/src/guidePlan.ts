@@ -1,5 +1,5 @@
 // Tính việc cần làm theo level từ build đang theo (dùng chung cho khung leveling và cửa sổ chính).
-import type { GemPick, GenAlloc, GenBuild, GuideArea } from "./types";
+import type { GemPick, GenAlloc, GenBuild, GuideArea, GuideClock } from "./types";
 
 export interface GuideGem extends GemPick {
   main: boolean;
@@ -47,4 +47,35 @@ export function guideView(plan: GenBuild, level: number): GuideView {
 export function areaGap(area: GuideArea | null, level: number): number | null {
   if (!area || area.safe || !area.level) return null;
   return area.level - level;
+}
+
+/**
+ * Phần XP còn nhận được (0..1) khi level nhân vật lệch level khu vực. Đây là công thức cộng
+ * đồng đo cho PoE1; PoE2 chưa có số chính thức nên chỉ hiện dạng ước tính.
+ */
+export function xpRate(area: GuideArea | null, level: number): number | null {
+  const gap = areaGap(area, level);
+  if (gap === null) return null;
+  const over = Math.max(0, Math.abs(gap) - (3 + Math.floor(level / 16)));
+  return Math.max(0.01, ((level + 5) / (level + 5 + over ** 2.5)) ** 1.5);
+}
+
+/** Khoảng lặng dài nhất vẫn tính là đang chơi, khớp GAP trong actclock.rs. */
+const CLOCK_GAP = 15 * 60;
+
+/** Giờ máy tính theo giây, cùng kiểu với giờ ghi trong Client.txt. */
+export const localNow = () => Math.floor(Date.now() / 1000) - new Date().getTimezoneOffset() * 60;
+
+/** Giây đã chơi act hiện tại và cả cốt truyện; null khi chưa có dữ liệu. */
+export function actClock(c: GuideClock | null, now: number): { act: number; secs: number; total: number } | null {
+  const secs = c?.times.secs ?? [];
+  if (!c || !secs.length) return null;
+  const extra = c.times.done || c.last === null ? 0 : Math.min(CLOCK_GAP, Math.max(0, now - c.last));
+  return { act: secs.length, secs: secs[secs.length - 1] + extra, total: secs.reduce((a, b) => a + b, 0) + extra };
+}
+
+export function fmtClock(s: number): string {
+  const two = (n: number) => String(n).padStart(2, "0");
+  const [h, m] = [Math.floor(s / 3600), Math.floor(s / 60) % 60];
+  return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
 }

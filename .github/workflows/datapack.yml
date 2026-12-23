@@ -27,15 +27,20 @@ jobs:
       - name: Fetch RePoE export
         run: |
           git clone --depth 1 --filter=blob:none --sparse ${{ matrix.repo }} "$RUNNER_TEMP/repoe"
-          git -C "$RUNNER_TEMP/repoe" sparse-checkout set --no-cone /version.txt /data/base_items.json /data/skill_gems.json /data/world_areas.json /data/uniques.json
+          git -C "$RUNNER_TEMP/repoe" sparse-checkout set --no-cone /version.txt /data/base_items.json /data/skill_gems.json /data/world_areas.json /data/uniques.json /data/mods.json
       - name: Build pack
         run: python3 -I tools/datapack/build.py ${{ matrix.game }} "$RUNNER_TEMP/repoe" crates/parser/data/${{ matrix.game }}.json
+      - name: Build currency exchange names
+        run: python3 -I tools/datapack/exchange.py "$RUNNER_TEMP/repoe" crates/trade/data/${{ matrix.game }}_exchange.json
       - name: Build gem pack (PoE2)
         if: matrix.game == 'poe2'
         run: python3 -I tools/datapack/gems.py "$RUNNER_TEMP/repoe" crates/buildgen/data/poe2_gems.json
       - name: Build item art table (PoE2)
         if: matrix.game == 'poe2'
         run: python3 -I tools/datapack/item_art.py "$RUNNER_TEMP/repoe" crates/buildgen/data/poe2_item_art.json
+      - name: Build tablet and relic search list (PoE2)
+        if: matrix.game == 'poe2'
+        run: python3 -I tools/datapack/regex.py "$RUNNER_TEMP/repoe" apps/desktop/src/data/poe2_regex.json
       - name: Build campaign route (PoE2)
         if: matrix.game == 'poe2'
         run: python3 -I tools/datapack/acts.py "$RUNNER_TEMP/repoe" apps/desktop/src/data/poe2_acts.json

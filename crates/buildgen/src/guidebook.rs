@@ -148,7 +148,7 @@ struct RawBuild {
     inventory_slots: Vec<RawSlot>,
 }
 
-fn node_index() -> &'static HashMap<&'static str, usize> {
+pub(crate) fn node_index() -> &'static HashMap<&'static str, usize> {
     static I: OnceLock<HashMap<&'static str, usize>> = OnceLock::new();
     I.get_or_init(|| {
         graph()

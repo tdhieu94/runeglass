@@ -70,6 +70,22 @@
         "focus": false
       },
       {
+        "label": "tree",
+        "create": false,
+        "title": "Runeglass Tree",
+        "url": "tree.html",
+        "width": 460,
+        "height": 620,
+        "visible": false,
+        "transparent": true,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "shadow": false,
+        "focus": false
+      },
+      {
         "label": "dock",
         "create": false,
         "title": "Runeglass Dock",

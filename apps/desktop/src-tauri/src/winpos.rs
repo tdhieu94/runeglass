@@ -222,6 +222,7 @@ pub async fn windows_reset(app: AppHandle, state: State<'_, AppState>) -> Result
     crate::dock::on_game_focus(&app, runeglass_gamewin::foreground_game().as_ref());
     crate::hub::replace(&app);
     crate::guide::replace(&app);
+    crate::tree::replace(&app);
     Ok(())
 }
 

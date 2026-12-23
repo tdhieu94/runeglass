@@ -8,6 +8,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { setLang, t } from "./i18n";
 import { isEndgameArea, pickStage, slotName, stageView } from "./guideBook";
 import { routeView } from "./actRoute";
+import RegexTool from "./RegexTool.vue";
 import QuestList from "./QuestList.vue";
 import CharacterView from "./CharacterView.vue";
 import type { BuildTweak, TweakStep, BuildScore, ScoreSuggestion, SlotWeights, EngineStatus, Game, GenBuild, GenClass, GenSkill, HistoryEntry, League, PerfStats, PlannerResult, OptimizeResult, PobBuild, PobStats, Suggestion, RateBoard, Settings, UpdateInfo, WatchView, Whisper, GuideState, MapsView, MapRun, DataStatus, FilterAutoBuilt } from "./types";
@@ -92,6 +93,8 @@ const settings = ref<Settings>({
   ui_zoom: 100,
   price_key: "Ctrl+D",
   pinned_key: "Ctrl+Alt+D",
+  hideout_key: "F5",
+  wiki_key: "Alt+W",
 });
 const dangerKey = (g: Game): "map_danger_poe1" | "map_danger_poe2" => (g === "poe1" ? "map_danger_poe1" : "map_danger_poe2");
 const dangerText = (g: Game) => settings.value[dangerKey(g)].join("\n");
@@ -321,6 +324,9 @@ const guideFollowing = computed(() => {
 async function followGen() {
   if (!genResult.value) return;
   await step("guide_set", () => invoke("guide_set", { plan: genResult.value }));
+}
+async function showTree() {
+  await step("tree_show", () => invoke("tree_show", { show: true }));
 }
 async function showGuide(show: boolean) {
   await step("guide_show", () => invoke("guide_show", { show }));
@@ -729,13 +735,9 @@ const ratesLoading = ref(false);
 const ratesError = ref<string | null>(null);
 const conv = ref({ amount: 1, from: "", to: "" });
 
-// Chỉ đọc bảng giá qua backend Runeglass (đã cache 30 phút), không gọi tới GGG.
+// Tỷ giá Currency Exchange của GGG (mỗi giờ một bản); league không có thì dùng poe.ninja qua backend.
 async function loadRates() {
   ratesError.value = null;
-  if (!settings.value.price_api_url.trim()) {
-    rates.value = null;
-    return;
-  }
   ratesLoading.value = true;
   try {
     loadIcons(rateGame.value);
@@ -757,27 +759,6 @@ function pickRateGame(g: Game) {
   loadFilters();
   samplePerf();
   perfTimer = window.setInterval(samplePerf, 5000);
-}
-
-const rx = ref({ avoid: "", want: "", min_quantity: null as number | null, min_rarity: null as number | null, min_pack_size: null as number | null });
-const rxText = ref("");
-const lines = (t: string) => t.split("\n").map((l) => l.trim()).filter((l) => l);
-const num = (n: number | null | "") => (typeof n === "number" && n > 0 ? Math.floor(n) : null);
-
-async function buildRegex() {
-  const spec = {
-    avoid: lines(rx.value.avoid),
-    want: lines(rx.value.want),
-    min_quantity: num(rx.value.min_quantity),
-    min_rarity: num(rx.value.min_rarity),
-    min_pack_size: num(rx.value.min_pack_size),
-  };
-  rxText.value = (await step("build_stash_regex", () => invoke<string>("build_stash_regex", { spec }))) ?? "";
-}
-
-function rxFromDanger(g: Game) {
-  rx.value.avoid = settings.value[dangerKey(g)].join("\n");
-  buildRegex();
 }
 
 const lfGame = ref<Game>("poe2");
@@ -974,7 +955,7 @@ onMounted(async () => {
   await loadLeagues();
   await loadWatch();
   loadRates();
-  // Chỉ đọc bảng giá qua backend Runeglass (đã cache 30 phút), không gọi tới GGG.
+  // Tỷ giá Currency Exchange của GGG (mỗi giờ một bản); league không có thì dùng poe.ninja qua backend.
   watchTimer = window.setInterval(loadWatch, 30 * 60 * 1000);
 });
 onUnmounted(() => {
@@ -1058,6 +1039,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
           <h3>{{ t.bookTitle }}</h3>
           <span class="tools">
             <button v-if="guide" :class="{ primary: !guide.visible }" @click="showGuide(!guide.visible)">{{ guide.visible ? t.guideHide : t.guideShow }}</button>
+            <button v-if="guide" @click="showTree">{{ t.treeTitle }}</button>
             <button :class="{ primary: !guide?.book }" @click="bookFolderInput?.click()">{{ t.bookPickFolder }}</button>
             <button @click="bookFilesInput?.click()">{{ t.bookPickFiles }}</button>
             <button v-if="guide?.book" @click="clearBook">{{ t.bookClear }}</button>
@@ -1129,6 +1111,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
           <h3>{{ t.guideTitle }}</h3>
           <span class="tools">
             <button v-if="guide" :class="{ primary: !guide.visible }" @click="showGuide(!guide.visible)">{{ guide.visible ? t.guideHide : t.guideShow }}</button>
+            <button v-if="guide" @click="showTree">{{ t.treeTitle }}</button>
             <button v-if="guide?.visited.length" @click="resetRoute">{{ t.routeReset }}</button>
             <button v-if="guide?.plan" @click="clearGuide">{{ t.guideClear }}</button>
             <button v-else-if="!guide?.book" @click="openTab('gen')">{{ t.tabGen }}</button>
@@ -1187,6 +1170,9 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
           <div class="key"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>D</kbd><span>{{ t.hkPinned }}</span></div>
           <div class="key"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>G</kbd><span>{{ t.guideTitle }}</span></div>
           <div class="key"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>H</kbd><span>{{ t.hubKey }}</span></div>
+          <div class="key"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>T</kbd><span>{{ t.treeTitle }}</span></div>
+          <div v-if="settings.hideout_key" class="key"><kbd v-for="k in settings.hideout_key.split('+')" :key="k">{{ k }}</kbd><span>{{ t.hkHideout }}</span></div>
+          <div v-if="settings.wiki_key" class="key"><kbd v-for="k in settings.wiki_key.split('+')" :key="k">{{ k }}</kbd><span>{{ t.hkWiki }}</span></div>
         </div>
       </section>
       <section v-show="tab === 'settings'" class="card wide">
@@ -1235,7 +1221,15 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
             {{ t.pinnedKeySetting }}
             <input v-model.trim="settings.pinned_key" type="text" placeholder="Ctrl+Alt+D" />
           </label>
-          <span class="hint span2">{{ t.keyHint }}</span>
+          <label>
+            {{ t.hideoutKeySetting }}
+            <input v-model.trim="settings.hideout_key" type="text" placeholder="F5" />
+          </label>
+          <label>
+            {{ t.wikiKeySetting }}
+            <input v-model.trim="settings.wiki_key" type="text" placeholder="Alt+W" />
+          </label>
+          <span class="hint span2">{{ t.keyHint }} {{ t.keyOffHint }}</span>
         </div>
         <label class="check"><input v-model="settings.show_dock" type="checkbox" /> {{ t.dockSetting }}</label>
         <div class="actions-row">
@@ -1414,8 +1408,8 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
           </span>
         </div>
         <p class="quiet small">{{ t.ratesHint }}</p>
-        <p v-if="!settings.price_api_url.trim()" class="quiet">{{ t.ratesNoBackend }}</p>
-        <p v-else-if="ratesLoading && !rates" class="quiet">{{ t.ratesLoading }}</p>
+        <p v-if="ratesLoading && !rates" class="quiet">{{ t.ratesLoading }}</p>
+        <p v-else-if="!rates && !ratesError" class="quiet">{{ t.ratesNone }}</p>
         <p v-if="ratesError" class="error small">{{ ratesError }}</p>
         <template v-if="rates && rates.rows.length">
           <div class="conv">
@@ -1437,41 +1431,10 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
               <span class="quiet">{{ r.secondary_value !== null && rates.secondary ? `${fmtPrice(r.secondary_value)} ${rates.secondary}` : "" }}</span>
             </li>
           </ul>
-          <p class="quiet small">{{ rates.league }} · {{ rates.updated_at }}</p>
+          <p class="quiet small">{{ rates.league }} · {{ t.ratesFrom(rates.source, new Date(rates.updated_at)) }}</p>
         </template>
       </section>
-      <section v-show="tab === 'maps'" class="card wide">
-        <h3>{{ t.regex }}</h3>
-        <p class="quiet small">{{ t.regexHint }}</p>
-        <div class="two">
-          <label>
-            {{ t.regexAvoid }}
-            <textarea v-model="rx.avoid" rows="4" @input="buildRegex" />
-            <span class="tabs">
-              <button v-for="g in (['poe2', 'poe1'] as Game[])" :key="g" class="small" @click="rxFromDanger(g)">{{ t.regexFromDanger(gameLabel(g)) }}</button>
-            </span>
-          </label>
-          <label>
-            {{ t.regexWant }}
-            <textarea v-model="rx.want" rows="4" @input="buildRegex" />
-          </label>
-        </div>
-        <div class="nums">
-          <label>{{ t.regexMinQty }} <input v-model.number="rx.min_quantity" type="number" min="0" @input="buildRegex" /></label>
-          <label>{{ t.regexMinRarity }} <input v-model.number="rx.min_rarity" type="number" min="0" @input="buildRegex" /></label>
-          <label>{{ t.regexMinPack }} <input v-model.number="rx.min_pack_size" type="number" min="0" @input="buildRegex" /></label>
-        </div>
-        <p v-if="!rxText" class="quiet">{{ t.regexEmpty }}</p>
-        <template v-else>
-          <div class="pathrow">
-            <input :value="rxText" readonly class="mono" />
-            <button class="primary" @click="copyText('rx', rxText)">{{ copiedKey === "rx" ? t.copied : t.copy }}</button>
-          </div>
-          <p :class="['small', rxText.length > 50 ? 'error' : 'quiet']">
-            {{ t.regexLen(rxText.length) }}<template v-if="rxText.length > 50"> · {{ t.regexTooLong }}</template>
-          </p>
-        </template>
-      </section>
+      <RegexTool v-show="tab === 'maps'" :danger="{ poe2: settings.map_danger_poe2, poe1: settings.map_danger_poe1 }" />
       <section v-show="tab === 'prices'" class="card wide">
         <div class="row">
           <h3>{{ t.lf }}</h3>

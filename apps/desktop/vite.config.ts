@@ -2,7 +2,7 @@ import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
 import { resolve } from "node:path";
 
-// Các trang: cửa sổ desktop (index.html), overlay kiểm giá (overlay.html), khung leveling (guide.html), overlay trung tâm (hub.html), icon bám cạnh game (dock.html).
+// Các trang: cửa sổ desktop (index.html), overlay kiểm giá (overlay.html), khung leveling (guide.html), overlay trung tâm (hub.html), cây passive (tree.html), icon bám cạnh game (dock.html).
 export default defineConfig({
   plugins: [vue()],
   clearScreen: false,
@@ -15,6 +15,7 @@ export default defineConfig({
         overlay: resolve(__dirname, "overlay.html"),
         guide: resolve(__dirname, "guide.html"),
         hub: resolve(__dirname, "hub.html"),
+        tree: resolve(__dirname, "tree.html"),
         dock: resolve(__dirname, "dock.html"),
       },
     },

@@ -147,6 +147,22 @@ pub fn parse_area(line: &str) -> Option<AreaLine> {
     Some(AreaLine::Name(name.to_string()))
 }
 
+/// Cộng hoặc hoàn điểm passive: `Successfully allocated passive skill id: strength89, name: …`.
+/// Trả về (true = cộng, id node).
+pub fn parse_passive(line: &str) -> Option<(bool, &str)> {
+    let i = line.find("[INFO Client ")?;
+    let rest = &line[i..];
+    let rest = rest[rest.find("] ")? + 2..].strip_prefix("Successfully ")?;
+    let (verb, rest) = rest.split_once(" passive skill id: ")?;
+    let add = match verb {
+        "allocated" => true,
+        "unallocated" | "deallocated" | "refunded" => false,
+        _ => return None,
+    };
+    let id = rest.split(',').next()?.trim();
+    (!id.is_empty()).then_some((add, id))
+}
+
 /// Map (PoE1 và PoE2 đều đặt id khu vực map bắt đầu bằng "Map").
 pub fn is_map_area(id: &str) -> bool {
     id.starts_with("Map") && !is_safe_area(id)
@@ -207,6 +223,10 @@ pub struct History {
     pub visited: BTreeMap<String, Vec<String>>,
     /// Quest nhận ra từ log, theo nhân vật.
     pub quests: BTreeMap<String, crate::quests::Marks>,
+    /// Node passive theo nhân vật: id -> đang cộng (true) hay đã hoàn điểm (false).
+    pub passives: BTreeMap<String, BTreeMap<String, bool>>,
+    pub acts: crate::actclock::Times,
+    pub clock: crate::actclock::Clock,
     pending: Option<(String, u32)>,
     others: HashSet<String>,
 }
@@ -214,10 +234,18 @@ pub struct History {
 impl History {
     /// `fallback` là nhân vật dùng cho các khu vực vào trước dòng lên cấp đầu tiên.
     pub fn feed(&mut self, game: Game, line: &str, fallback: &str) {
+        if game == Game::Poe2 {
+            if let Some(t) = line_time(line) {
+                self.clock.tick(&mut self.acts, t);
+            }
+        }
         if let Some(lv) = parse_level(game, line) {
             let current = self.level.as_ref().map(|l| l.character.as_str());
             let in_town = self.area.as_ref().is_some_and(|a| is_safe_area(&a.0));
             if game != Game::Poe2 || is_own_level(&lv.character, current, in_town, &self.others) {
+                if game == Game::Poe2 {
+                    self.clock.level(&mut self.acts, &lv.character);
+                }
                 self.level = Some(lv);
             }
             return;
@@ -229,12 +257,18 @@ impl History {
             self.others.insert(name.to_string());
             return;
         }
+        let who = self
+            .level
+            .as_ref()
+            .map(|l| l.character.as_str())
+            .unwrap_or(fallback);
+        if let (false, Some((add, id))) = (who.is_empty(), parse_passive(line)) {
+            self.passives
+                .entry(who.to_string())
+                .or_default()
+                .insert(id.to_string(), add);
+        }
         if let Some(ev) = crate::quests::parse_event(line) {
-            let who = self
-                .level
-                .as_ref()
-                .map(|l| l.character.as_str())
-                .unwrap_or(fallback);
             if let (false, Some((area, ..))) = (who.is_empty(), &self.area) {
                 let visited = self.visited.get(who).map(Vec::as_slice).unwrap_or(&[]);
                 let marks = self.quests.entry(who.to_string()).or_default();
@@ -251,6 +285,7 @@ impl History {
                     return;
                 }
                 let (id, level) = self.pending.take().unwrap_or_default();
+                self.clock.area(&mut self.acts, &id);
                 if !is_safe_area(&id) && is_campaign(&id) {
                     let who = self
                         .level
@@ -279,6 +314,7 @@ pub const HISTORY_MAX: u64 = 200 * 1024 * 1024;
 pub fn scan_history(path: &Path, end: u64, game: Game, fallback: &str) -> History {
     use std::io::BufRead;
     let mut h = History::default();
+    h.clock.who = fallback.to_string();
     let Ok(mut f) = std::fs::File::open(path) else {
         return h;
     };

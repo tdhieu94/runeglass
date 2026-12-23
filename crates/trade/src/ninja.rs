@@ -30,7 +30,14 @@ pub struct PriceTable {
     /// Số đơn vị của mỗi currency đổi được 1 primary.
     pub rates: HashMap<String, f64>,
     pub updated_at: String,
+    /// "poe.ninja" (qua backend) hoặc "ggg" (Currency Exchange chính thức).
+    #[serde(default = "ninja_source")]
+    pub source: String,
     pub entries: Vec<PriceEntry>,
+}
+
+fn ninja_source() -> String {
+    "poe.ninja".into()
 }
 
 /// Giá tham khảo của một item, quy đổi sẵn.
@@ -43,6 +50,7 @@ pub struct PriceRef {
     pub confidence: f64,
     pub category: String,
     pub updated_at: String,
+    pub source: String,
 }
 
 /// Một dòng trong bảng tỷ giá currency.
@@ -61,6 +69,7 @@ pub struct RateBoard {
     pub primary: String,
     pub secondary: Option<String>,
     pub updated_at: String,
+    pub source: String,
     pub rows: Vec<RateRow>,
 }
 
@@ -75,7 +84,20 @@ pub fn unit_name(id: &str) -> String {
 }
 
 impl PriceTable {
-    /// Bảng tỷ giá currency (category "Currency"), giá cao xếp trước.
+    /// Bảng rỗng: league này không có dữ liệu.
+    pub fn empty(league: &str) -> Self {
+        PriceTable {
+            league: league.to_string(),
+            primary: String::new(),
+            secondary: None,
+            rates: HashMap::new(),
+            updated_at: String::new(),
+            source: String::new(),
+            entries: Vec::new(),
+        }
+    }
+
+    /// Bảng tỷ giá các currency đổi nhiều nhất (category "Currency"), giá cao xếp trước.
     /// Luôn có dòng của chính đơn vị primary (giá 1) để quy đổi.
     pub fn currency_board(&self, limit: usize) -> RateBoard {
         let sec_rate = self
@@ -96,12 +118,14 @@ impl PriceTable {
                 confidence: e.confidence,
             })
             .collect();
+        // Lấy các đồng được đổi nhiều nhất, rồi xếp theo giá.
+        rows.sort_by(|a, b| b.confidence.total_cmp(&a.confidence));
+        rows.truncate(limit);
         rows.sort_by(|a, b| {
             b.value
                 .partial_cmp(&a.value)
                 .unwrap_or(std::cmp::Ordering::Equal)
         });
-        rows.truncate(limit);
         let primary_name = unit_name(&self.primary);
         if !rows.iter().any(|r| r.name == primary_name) {
             let at = rows
@@ -123,6 +147,7 @@ impl PriceTable {
             primary: self.primary.clone(),
             secondary: self.secondary.clone(),
             updated_at: self.updated_at.clone(),
+            source: self.source.clone(),
             rows,
         }
     }
@@ -162,6 +187,7 @@ impl PriceTable {
             confidence: entry.confidence,
             category: entry.category.clone(),
             updated_at: self.updated_at.clone(),
+            source: self.source.clone(),
         })
     }
 
@@ -239,6 +265,7 @@ impl PriceTable {
             ),
             rates,
             updated_at: b.fetched_at,
+            source: ninja_source(),
             entries,
         })
     }

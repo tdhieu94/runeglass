@@ -357,7 +357,7 @@ window.addEventListener("keydown", (e) => {
       </div>
 
       <div v-if="ninja" class="ninja">
-        <span class="label">{{ t.ovNinja }}</span>
+        <span class="label">{{ ninja.source === "ggg" ? t.ovGgg : t.ovNinja }}</span>
         <strong>{{ fmt(ninja.value) }} {{ ninja.primary }}</strong>
         <span v-if="ninja.secondary_value !== null" class="quiet small">≈ {{ fmt(ninja.secondary_value) }} {{ ninja.secondary }}</span>
         <span v-if="ninja.confidence < 10" class="quiet small" :title="t.lowConfidence">?</span>

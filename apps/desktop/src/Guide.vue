@@ -1,16 +1,16 @@
 <script setup lang="ts">
 import { applyZoom } from "./zoom";
 // Khung hướng dẫn leveling: chỉ hiển thị, chuột đi xuyên qua (đặt ở backend) trừ khi đang ở chế độ di chuyển.
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { dragBar } from "./drag";
 import { lang, setLang, t } from "./i18n";
-import { areaGap, guideView } from "./guidePlan";
+import { actClock, areaGap, fmtClock, guideView, localNow, xpRate } from "./guidePlan";
 import { routeView } from "./actRoute";
 import { questView } from "./quests";
-import { isEndgameArea, pickStage, slotName, stageView } from "./guideBook";
-import type { GuideState, Settings } from "./types";
+import { currentStage, slotName, stageView } from "./guideBook";
+import type { GuideClock, GuideState, Settings, TreePlan } from "./types";
 
 const st = ref<GuideState | null>(null);
 const moving = computed(() => st.value?.moving ?? false);
@@ -26,11 +26,7 @@ const questNext = computed(() =>
 /** Chỉ nhắc quest còn sót của act đang chơi; các act trước xem ở overlay trung tâm. */
 const questLeft = computed(() => quests.value.left.filter((r) => r.q.act === quests.value.act));
 const book = computed(() => st.value?.book ?? null);
-const stageIdx = computed(() =>
-  book.value
-    ? pickStage(book.value, route.value.act.act, isEndgameArea(st.value?.area?.id ?? null, level.value), st.value?.pinned ?? null)
-    : -1,
-);
+const stageIdx = computed(() => currentStage(st.value) ?? -1);
 const sv = computed(() => (book.value ? stageView(book.value, stageIdx.value) : null));
 /** Đồ cần đổi ở giai đoạn này (tối đa 3), giai đoạn đầu thì là vũ khí. */
 const gearNow = computed(() => {
@@ -42,7 +38,36 @@ const gearNow = computed(() => {
 /** Level nhân vật thấp hơn khu vực bao nhiêu (chỉ khi đáng lo). */
 const under = (areaLevel: number) => (areaLevel - level.value >= 3 ? areaLevel - level.value : 0);
 
+/** Phần XP còn nhận được, chỉ hiện khi bị phạt đáng kể. */
+const xp = computed(() => {
+  const r = xpRate(st.value?.area ?? null, level.value);
+  return r !== null && r < 0.97 ? Math.max(1, Math.round(r * 100)) : null;
+});
+
+const clock = ref<GuideClock | null>(null);
+const now = ref(localNow());
+const run = computed(() => actClock(clock.value, now.value));
+
+const tree = ref<TreePlan | null>(null);
+/** Điểm kế tiếp và notable/keystone đang hướng tới. */
+const nextPoint = computed(() => {
+  const list = tree.value?.next ?? [];
+  if (!list.length) return null;
+  const goal = list.findIndex((n) => /notable|keystone|jewel/.test(n.kind));
+  return { name: list[0].name, goal: goal > 0 ? list[goal].name : null, points: goal + 1 };
+});
+watch(st, async (s) => {
+  clock.value = s?.clock ?? null;
+  tree.value = s ? await invoke<TreePlan | null>("guide_tree", { stage: currentStage(s) }).catch(() => null) : null;
+});
+
+let timer: number | undefined;
+onUnmounted(() => window.clearInterval(timer));
 onMounted(async () => {
+  timer = window.setInterval(() => {
+    if (document.visibilityState === "visible") now.value = localNow();
+  }, 1000);
+  await listen<GuideClock>("guide-clock", (e) => (clock.value = e.payload));
   invoke<Settings>("get_settings")
     .then((s) => {
       setLang(s.language);
@@ -87,10 +112,14 @@ onMounted(async () => {
       <span v-else-if="st.area.level" class="tag">{{ t.guideAreaLv(st.area.level) }}</span>
       <div v-if="gap !== null && gap >= 4" class="warn">{{ t.guideAreaHigh(gap) }}</div>
       <div v-else-if="gap !== null && gap <= -6" class="soft">{{ t.guideAreaLow(-gap) }}</div>
+      <div v-if="xp !== null" :class="xp < 70 ? 'warn' : 'soft'" :title="t.xpHint">{{ t.xpRate(xp) }}</div>
     </div>
 
     <section class="route">
-      <h4>{{ t.routeAct(route.act.act, route.done, route.total) }}</h4>
+      <h4 class="split">
+        <span>{{ t.routeAct(route.act.act, route.done, route.total) }}</span>
+        <span v-if="run" class="clock" :title="t.clockHint">{{ run.act === route.act.act ? fmtClock(run.secs) : t.clockAct(run.act, fmtClock(run.secs)) }} · {{ t.clockTotal(fmtClock(run.total)) }}</span>
+      </h4>
       <div class="bar"><span :style="{ width: `${route.total ? (100 * route.done) / route.total : 0}%` }" /></div>
       <div v-for="a in route.next.slice(0, book ? 1 : 3)" :key="a.id" class="zone">
         <span>{{ a.name }}</span>
@@ -134,10 +163,14 @@ onMounted(async () => {
       </section>
       <section>
         <h4>{{ t.bookPassives(sv.passives, sv.passivesAdded) }}</h4>
-        <div v-for="n in sv.newNodes.slice(0, 4)" :key="n.id" :class="['node', n.kind === 'ascendancy' ? 'asc' : 'due']">
+        <div v-if="nextPoint" class="node next">
+          <span>➤ {{ t.treeNextLine(nextPoint.name) }}<span v-if="nextPoint.goal" class="quiet"> · {{ t.treeGoal(nextPoint.goal, nextPoint.points) }}</span></span>
+        </div>
+        <div v-if="tree?.exact && tree.drop.length" class="drop small">{{ t.treeDrop(tree.drop.length) }}</div>
+        <div v-for="n in sv.newNodes.slice(0, nextPoint ? 3 : 4)" :key="n.id" :class="['node', n.kind === 'ascendancy' ? 'asc' : 'due']">
           <span>★ {{ n.name }}</span>
         </div>
-        <div v-if="sv.newNodes.length > 4" class="quiet small">+{{ sv.newNodes.length - 4 }}</div>
+        <div v-if="sv.newNodes.length > (nextPoint ? 3 : 4)" class="quiet small">+{{ sv.newNodes.length - (nextPoint ? 3 : 4) }}</div>
       </section>
       <section v-if="gearNow.length">
         <h4>{{ sv.prev ? t.bookGearNew : t.bookGear }}</h4>
@@ -174,6 +207,7 @@ onMounted(async () => {
       <section>
         <h4>{{ t.guidePassives(view.passivesDone, view.passivesTotal) }}</h4>
         <div class="bar"><span :style="{ width: `${view.passivesTotal ? (100 * view.passivesDone) / view.passivesTotal : 0}%` }" /></div>
+        <div v-if="nextPoint" class="node next"><span>➤ {{ t.treeNextLine(nextPoint.name) }}</span></div>
         <div v-for="n in view.dueNotables" :key="n.id" class="node due">
           <span>★ {{ n.name }}</span><span class="lv">{{ t.guideAt(n.level) }}</span>
         </div>
@@ -226,6 +260,9 @@ h4 { margin: 0 0 4px; font-size: 11px; font-weight: 600; text-transform: upperca
 .quest .reward { font-size: 11.5px; color: var(--good); }
 .left { margin: 4px 0 0; color: var(--bad); }
 .node { display: flex; gap: 6px; padding: 1px 0; }
+.node.next { color: #8dff9a; }
+.split { display: flex; justify-content: space-between; gap: 8px; }
+.clock { white-space: nowrap; text-transform: none; letter-spacing: 0; font-variant-numeric: tabular-nums; }
 .node.due { color: var(--accent); }
 .node.asc { color: #c9a2e6; }
 .small { font-size: 12px; }
