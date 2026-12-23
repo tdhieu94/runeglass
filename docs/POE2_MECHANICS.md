@@ -1,0 +1,193 @@
+# Cơ chế PoE2 mà Cố vấn build dựa vào
+
+Kiểm tra ngày 23/12/2026 với Path of Building PoE2 0.27.0 (dữ liệu game 1.0) và bản xuất cây passive "1.0.0 preview" của GGG.
+File này ghi những gì app cần biết để tính build như **một khối**. Số liệu lấy từ mã nguồn và dữ liệu của PoB; đó là cách
+cộng đồng tái dựng cơ chế game, không phải công thức GGG công bố.
+
+## 12 nhóm kiến thức và phần app đã có
+
+Danh sách do người dùng đặt ra ngày 23/12/2026. "Có" nghĩa là Cố vấn đọc được dưới dạng dữ liệu, không phải chỉ có bài viết.
+
+| # | Nhóm | Trạng thái | Nguồn trong code | Còn thiếu |
+| --- | --- | --- | --- | --- |
+| 1 | Class | Có | `poe2_graph.json`: 10 class, chỉ số gốc, điểm xuất phát, node riêng | Điểm mạnh/yếu phải rút ra từ kết quả đo |
+| 2 | Ascendancy | Có | `poe2_graph.json`, `Engine::knowledge` | Tác dụng đặc biệt mà PoB chưa tính |
+| 3 | Attributes | Có | PoB | Phòng thử build đã tính thiếu STR/DEX/INT; phần chấm build nhập vào thì chưa |
+| 4 | Skill gem | Có | `Engine::knowledge`: 587 kỹ năng, loại, mod | |
+| 5 | Support gem | Có | `Engine::knowledge`: 657 support, luật gắn | |
+| 6 | Passive tree | Có | `poe2_graph.json`, `Engine::knowledge` | |
+| 7 | Sát thương | Một phần | PoB, `buildmind::impale` | Ambush, Darkness; tự bật đúng điều kiện của build |
+| 8 | Phòng thủ | Một phần | PoB: EHP, kháng, hồi phục | Phòng thử build giữ kháng nguyên tố 75%; chưa xét từng loại đòn của boss |
+| 9 | Đồ và affix | Có | `Engine::items`: 1609 loại đồ, 3199 affix, 507 unique | |
+| 10 | Currency, craft | Thiếu | Chỉ có giá | Luật từng orb, tỉ lệ ra affix (dữ liệu PoB không có) |
+| 11 | Spirit, Mana | Một phần | Giá Spirit của gem, kiểm tra mana | Đường tăng Spirit từ đồ |
+| 12 | Quái, boss, endgame | Thiếu | Mod map nguy hiểm, theo dõi map | `Bosses.lua` và `ModMap.lua` của PoB 0.27.0 còn là dữ liệu PoE1, không dùng được |
+
+## Attributes
+
+- 1 STR = +2 Life; 1 DEX = +6 Accuracy; 1 INT = +2 Mana (`CalcPerform.lua`).
+- Evasion và Energy Shield không tăng trực tiếp theo DEX và INT. Hai chỉ số này chỉ là yêu cầu để mặc đồ loại đó.
+
+## Đồ và affix
+
+- Rare tối đa 3 prefix và 3 suffix, jewel 2 và 2, Magic 1 và 1. Mỗi món chỉ có một affix của mỗi nhóm (`group`).
+- Item level quyết định bậc cao nhất ra được. `Items::best_affixes` trả lời "loại đồ này ở item level này ra được gì tốt nhất".
+- Trọng số trong dữ liệu chỉ là 1/0 (ra được hay không), không suy ra được tỉ lệ khi craft.
+- 230 affix và 283 unique có ít nhất một dòng PoB không hiểu. `unknown` ghi lại các dòng đó để Cố vấn không coi chúng là vô dụng.
+
+## Cây passive
+
+- Cả game dùng **một cây chung**, class khác nhau ở điểm xuất phát. Hiện có 6 điểm: Witch và Sorceress, Ranger và Huntress,
+  Duelist và Mercenary, Shadow và Monk, Warrior, Druid.
+- Quanh điểm xuất phát, **221 node có bản riêng theo class**: Witch 23, Duelist 30, Shadow 35, Warrior 32, Huntress 18,
+  Mercenary 30, Monk 35, Druid 18. Ranger và Sorceress dùng bản gốc. Trong đó 86 node khác hẳn chỉ số (Witch 23, Huntress 18, Druid 17,
+  Duelist 16, Shadow 12), số còn lại chỉ khác id.
+- Mỗi ascendancy có cây riêng, 8 điểm. Oracle còn mở thêm các node trên cây chính mà class khác không cộng được.
+- Tối đa 99 điểm từ level và 24 điểm từ quest theo bảng của PoB. Điểm weapon set cho phép hai bộ vũ khí dùng hai nhánh khác nhau.
+- 662 trên 4.779 mục passive (tính cả bản riêng theo class) có ít nhất một dòng **chỉ chạy khi có điều kiện**: đang biến hình, có companion ở gần, đang dùng khiên, kẻ địch bị Shock…
+
+## Skill và support
+
+- Dữ liệu có 587 kỹ năng (247 attack, 143 spell, 54 minion, có thể trùng nhau) và 657 support thuộc 405 nhóm.
+- Support gắn được hay không do **loại kỹ năng** quyết định: mỗi support có biểu thức "cần" và "cấm", ví dụ cần Projectile, cấm Persistent.
+  Support có thể gắn thêm loại mới cho kỹ năng, mở đường cho support khác.
+- Các bậc I, II, III của cùng nhóm không dùng chung trên một kỹ năng, chỉ một bậc có tác dụng.
+- 90 support là Lineage, hiếm và đắt. Gợi ý phải tách riêng để không đề xuất thứ người chơi không mua nổi.
+
+## Aura, herald và Spirit
+
+- 163 kỹ năng là loại bền (aura, herald, buff, minion thường trực). 73 kỹ năng giữ Spirit cố định, phần lớn 30, một số 60 hoặc 100;
+  minion giữ theo từng con.
+- Spirit là ngân sách chung. Thêm aura là bỏ aura khác, hoặc phải lấy Spirit từ đồ và passive.
+- Nhiều buff lấy chỉ số khác làm gốc. Archmage cho 4% sát thương thành Lightning **với mỗi 100 mana tối đa**, chỉ cho spell không channel,
+  và làm spell tốn thêm mana. Vì vậy giá trị của Archmage nằm ở lượng mana trên cây và đồ, không nằm ở bản thân gem.
+
+## Thứ tự tính sát thương của đòn đánh
+
+1. Sát thương gốc của kỹ năng hoặc vũ khí, cộng sát thương thêm ("Adds X to Y").
+2. Chuyển đổi loại: phần chuyển đổi của kỹ năng trước, rồi tới phần từ đồ và passive. Tổng quá 100% thì chia lại theo tỷ lệ.
+3. "Gain as extra" tính trên sát thương **sau khi** chuyển đổi, không lấy bớt loại gốc.
+4. Mọi "increased" hợp lệ **cộng dồn thành một nhóm**. Mỗi "more" **nhân riêng**.
+5. Chí mạng, tốc độ, tỷ lệ trúng.
+6. Kháng của kẻ địch, sau exposure, curse và penetration; rồi các hiệu ứng tăng sát thương nhận vào như Shock.
+
+Hệ quả khi chọn đồ và passive:
+
+- Nhiều "increased" cùng nhóm thì dòng sau giá trị ít hơn dòng trước.
+- "More", "gain as extra", penetration và tốc độ nhân với nhau, nên build mạnh thường có mỗi thứ một ít.
+
+## Ailment, theo hằng số trong PoB
+
+| Ailment | Mỗi giây, so với sát thương đòn đánh | Kéo dài |
+| --- | --- | --- |
+| Bleed | 30% | 8 giây |
+| Poison | 20% | 4 giây |
+| Ignite | 20% | 5 giây |
+
+## Impale, PoB chưa tính
+
+Theo [poe2db](https://poe2db.tw/us/Impale):
+
+- Hit gây Impale lưu 30% sát thương Physical (trước giảm trừ) của chính hit đó. Impale Magnitude nhân vào phần này.
+- Mỗi hit Attack vào mục tiêu đã dính sẽ rút một Impale, lấy cái mạnh nhất trước, và cộng phần đã lưu vào hit. Phần cộng thêm không
+  được khuếch đại lần nữa.
+- Mục tiêu giữ tối đa 20 Impale; có đồ và passive nâng trần này. Hit có thể gây Impale thì không rút được Impale.
+- Rút từ mục tiêu đang dính Poison gây thêm một vụ nổ bằng 20% phần đã lưu trong 1,5 mét.
+- Spectral Impale cộng Chaos thay vì Physical, vụ nổ bằng 60% phần đã lưu.
+
+Vì vậy build Impale chia làm hai việc: một skill bắn nhiều hit để chất đầy, một skill khác để rút. Sát thương nằm ở **cả vòng**, không ở
+DPS của một skill. PoB 0.27.0 đặt cứng `ImpaleChance = 0` trong `CalcOffence.lua` và không đọc được các dòng "Maximum Impales", "Impale
+Magnitude", "Extract", "Ambushing", nên những lựa chọn cốt lõi của build kiểu này đều ra 0.
+
+Runeglass tự tính vòng này: `Engine::impale` lấy hit gốc của từng skill ở từng bộ vũ khí từ PoB, `crates/buildmind/src/impale.rs` ghép
+skill chất với skill rút rồi thử bỏ từng support, từng notable. Kết quả là sát thương **trước giảm trừ của mục tiêu**, chỉ dùng để so các
+lựa chọn. Giả định một nửa số projectile trúng cùng mục tiêu và mục tiêu dính Poison; hai số này chưa đo trong game. Chưa tính: Ambush và
+Darkness, Fork, cơ hội nhân đôi projectile, Festering Wounds, sát thương Poison, và các dòng Impale có điều kiện ("per Impale extracted").
+
+```
+cargo run -p runeglass-pobengine --example impale -- <thư mục engine> <build.xml> > impale.json
+cargo run -p runeglass-buildmind --example impale -- impale.json
+```
+
+## Phòng thủ
+
+- Kháng nguyên tố bị trừ dần theo act, tới -60% ở endgame. Trần mặc định 75%, tối đa 90%.
+- Armour giảm `armour / (armour + 10 × sát thương đòn)`, trần 90%: tốt với đòn nhỏ, kém với đòn lớn.
+- Evasion trần 95% né. Deflect giảm 40% sát thương.
+- Energy Shield hồi 12,5% mỗi giây, bắt đầu sau 4 giây.
+
+## Đo mức hợp nhau
+
+`Engine::synergy` lấy một build, thử thêm từng support, aura và notable, rồi thử từng cặp, mỗi lần PoB tính lại toàn bộ build.
+Điểm là log(DPS), nên hai thứ nhân với nhau có mức hợp bằng 0. **Dương** là mạnh hơn phép nhân thường, **âm** là giẫm chân nhau.
+
+Đo ngày 23/12/2026 với ba build do app tạo, level 75, đồ trắng:
+
+| Build | Phép tính | Thời gian | Cặp hợp nhất | Cặp giẫm chân nhất |
+| --- | --- | --- | --- | --- |
+| Tempest Flurry, Acolyte of Chayula | 928 | 3,0 giây | Chaos Attunement và Spaghettification, +0,082 | Heightened Accuracy II và Finesse, -0,059 |
+| Spark, Stormweaver | 869 | 3,7 giây | Archmage và Breath of Ice, +0,032 | Controlled Destruction và Avowed Inexorable Critical, -0,079 |
+| Lightning Arrow, Deadeye | 950 | 3,5 giây | Ballistics và Feathered Fletching, +0,061 | Ballistics và Heavy Projectiles II, -0,213 |
+
+- Tốc độ: khoảng 230 đến 310 lần tính mỗi giây cho mỗi tiến trình, khi chạy ba tiến trình cùng lúc trên máy 4 nhân.
+- Chọn từng thứ theo điểm riêng có thể sai: Ballistics và Heavy Projectiles II đều tốt khi đi riêng, nhưng đi cùng thì thua hẳn Ballistics một mình (+0,139 so với +0,213).
+
+## Giới hạn hiện tại
+
+- PoB mặc định coi các điều kiện là **tắt**. `Engine::conditions` nhận ra điều kiện build tự tạo được từ tốc độ, tỉ lệ trúng, tỉ lệ gây ailment
+  của từng skill và từ mô tả gem (Blind, Maim, Stealth), rồi bật chúng; thứ người chơi tự đặt trong PoB được giữ nguyên. Điều kiện chỉ được
+  xét một lần trên build gốc: thử thêm một support gây Shock thì các passive ăn theo Shock chưa được tính lại.
+- Điểm mới tính DPS của kỹ năng chính. Herald và aura phòng thủ ra 0 vì tác dụng nằm ở vụ nổ riêng hoặc ở EHP.
+- Điểm 0 có hai nghĩa: "không có tác dụng" hoặc "PoB không hiểu". Cố vấn phải tách hai trường hợp này, không được khuyên bỏ một lựa chọn
+  chỉ vì PoB không đọc được nó.
+- Đo với đồ trắng, nên con số chỉ dùng để kiểm chứng cách làm. Lời khuyên phải đo trên build thật.
+- Không đo được độ dễ chơi, tầm đánh, độ mượt.
+- `links` (suy lý do từ mod) còn thô: phần lớn cặp đo được chưa có lời giải thích tự động.
+
+## Ba lớp dữ liệu trong code
+
+| Lớp | Ở đâu | Cập nhật khi có patch |
+| --- | --- | --- |
+| Luật: gem, support, passive, điều kiện | `runeglass_knowledge` trong `runeglass_pob.lua`, đọc bởi `crates/buildmind` | Tự theo bản PoB đang cài |
+| Bài học: lợi ích riêng và mức hợp nhau theo kỹ năng chính | `Memory` trong `crates/buildmind` | Khác bản thì xoá, học lại |
+| Cây chung và bản riêng theo class | `poe2_graph.json`, tạo bởi `tools/datapack/tree.py` | Workflow `Data pack` |
+
+Xem lại số liệu:
+
+```
+cargo run --release -p runeglass-pobengine --example knowledge -- <thư mục engine> > knowledge.json
+cargo run --release -p runeglass-pobengine --example knowledge -- <thư mục engine> <build.xml> 30 > synergy.json
+cargo run -p runeglass-buildmind --example explore -- knowledge.json "Spark" synergy.json
+```
+
+## Nguồn
+
+- [Path of Building PoE2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2): `CalcOffence.lua`, `CalcDefence.lua`, `Data/Misc.lua`, `Data/Skills`.
+- [Bản xuất cây passive của GGG](https://github.com/grindinggear/poe2-skilltree-export).
+- [Tóm tắt patch 1.0.0](https://metaroad.gg/poe2/news/poe2-1-0-0-full-release-patch-notes): thời gian Bleed, Poison, Ignite khớp với PoB.
+
+## Phòng thử build: app tự dựng 5 đến 10 build mỗi class
+
+Đầu vào chỉ là dữ liệu game và phép tính của Path of Building. Build người dùng gửi và guide trên mạng không được dùng làm mẫu.
+
+1. **Mặt bằng chung.** Mọi build được đo ở level 90 với cùng một kiểu đồ rare tầm trung: base thường, affix bậc cao nhất ra được ở item level bằng 2/3 level nhân vật, giá trị giữa khoảng roll, kèm thưởng quest không phải chọn (Spirit, máu, kháng). Đồ trắng không so được skill đánh thường với phép và đệ.
+2. **Đo mọi skill.** Skill hợp class và tự gánh được build (không phải skill kết liễu, đi lại, nổ xác, aura). Skill dùng được nhiều loại vũ khí thì thử từng loại. Đệ giữ Spirit được nhân với số con nuôi được.
+3. **Chọn build khác kiểu nhau** (`buildgen::lab::choose`). Điểm là log(DPS), log(EHP) và mức hợp class, trừ điểm khi giống build đã chọn về cách đánh, hệ sát thương, vũ khí hay Ascendancy.
+4. **Tối ưu cả bộ** (`runeglass_lab_build`): Ascendancy, trang bị, support, aura trong phần Spirit còn trống, skill phụ, cây passive, rồi trang bị và support lần nữa vì cây đã đổi. Điều kiện build tạo được thì bật. Mục tiêu trừ điểm khi thiếu mana, thiếu Str/Dex/Int hoặc kháng nguyên tố dưới 75%.
+   - **Skill phụ** (`add_combo`): tối đa một curse, một mark, một buff hoặc warcry, hai skill mở đường và một skill di chuyển. Curse, mark, buff được đo trực tiếp. Skill mở đường chỉ được giữ khi tạo ra trạng thái (Shock, Blind...) mà skill chính chưa tự tạo và trạng thái đó có ích. Skill di chuyển chọn theo vũ khí và thuộc tính, vì PoB không đo được sự cơ động. Support của skill phụ là gợi ý của game, chưa đo.
+   - **Trang bị** (`optimize_gear`): từng ô, thêm dần affix có ích nhất cho cả build, tối đa 3 prefix, 3 suffix và 5 affix mỗi món, chỉ lấy affix ra được trên base đó. Giày luôn có tốc độ chạy. Vũ khí, trang sức và đai được thử nhiều base; giáp theo hệ phòng thủ của build. Spell so gậy hai tay với wand kèm món tay trái. Affix trong danh sách xếp theo mức mất đi khi thiếu nó.
+   - **Unique** chỉ là gợi ý: món hơn đồ rare ở cùng ô ít nhất 3% theo PoB, không tính vào số của build.
+5. **Ghi số đo lại từ bản lưu**, nên app tính lại ra cùng con số.
+
+Chạy lại: `cargo run --release -p runeglass-pobengine --example lab -- <thư mục engine> crates/buildgen/data/poe2_lab.json 4`, kiểm bằng `lab -- <thư mục engine> check <file>`.
+
+Giới hạn:
+
+- EHP của PoB đếm theo số đòn nguyên nên nhảy bậc, có khi thêm máu lại làm EHP giảm. Bộ tối ưu của phòng thử lấy 75% điểm phòng thủ từ đòn lớn nhất chịu được (5 hệ, chaos nửa trọng số) cùng tỉ lệ né và chặn, 25% từ EHP. Số EHP hiện trên thẻ vẫn là số của PoB.
+- DPS là của skill chính. Sát thương riêng của skill phụ không được cộng vào.
+- Chưa có jewel, rune, flask, charm và anoint. Chưa tính giá: 5 affix đúng ý trên mọi món là mục tiêu để tìm dần, không phải đồ mua ngay.
+- Kỹ năng có "+X% attack time" riêng (Oil Barrage: +350%) bị PoB 0.27.0 bỏ qua, nên phòng thử chia DPS cho 1 + X/100. Dán mã sang PoB sẽ thấy số cao hơn đúng tỉ lệ đó.
+- Skill có Impale, Ambush, Darkness bị đánh giá thấp vì PoB chưa tính các cơ chế này.
+- Chỉ có mốc level 90. Đường đi leveling được suy từ thứ tự cộng điểm, chưa đo riêng từng chặng.
+- DPS gấp hơn 3 lần nhóm đầu của class bị gắn dấu ngờ (`doubtful`), không bị loại.
+- Mana bình (40 mỗi giây) và mức thiếu thuộc tính bù được bằng đồ (60) là ước lượng.

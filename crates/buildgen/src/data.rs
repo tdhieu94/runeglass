@@ -2,7 +2,7 @@
 //! `tools/datapack/tree.py` và `tools/datapack/gems.py`.
 
 use serde::Deserialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, serde::Serialize)]
@@ -28,6 +28,9 @@ pub struct Node {
     #[serde(default)]
     pub stats: Vec<String>,
     pub adj: Vec<u32>,
+    /// Các node phải cộng trước thì node này mới mở.
+    #[serde(default)]
+    pub needs: Vec<u32>,
     /// Vị trí trên bản đồ cây.
     #[serde(default)]
     pub p: Option<[i32; 2]>,
@@ -39,6 +42,18 @@ pub struct Node {
     pub icon: String,
 }
 
+/// Node đổi tác dụng theo class hoặc ascendancy (cùng vị trí trên cây chung).
+#[derive(Debug, Clone, Deserialize, serde::Serialize)]
+pub struct Swap {
+    pub h: u32,
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub stats: Vec<String>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub icon: String,
+}
+
 #[derive(Debug, Clone, Deserialize, serde::Serialize)]
 pub struct Ascendancy {
     pub id: String,
@@ -46,6 +61,8 @@ pub struct Ascendancy {
     pub start: u32,
     #[serde(default)]
     pub image: String,
+    #[serde(default, skip_serializing)]
+    pub swap: Vec<Swap>,
 }
 
 #[derive(Debug, Clone, Deserialize, serde::Serialize)]
@@ -55,6 +72,8 @@ pub struct Class {
     /// [str, dex, int] gốc của class.
     pub attributes: [u32; 3],
     pub ascendancies: Vec<Ascendancy>,
+    #[serde(default, skip_serializing)]
+    pub swap: Vec<Swap>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -72,6 +91,40 @@ pub struct Graph {
     pub index: HashMap<u32, usize>,
     /// Cạnh theo vị trí.
     pub adj: Vec<Vec<usize>>,
+}
+
+impl Graph {
+    /// Các node đổi tác dụng với class (và ascendancy, theo id hoặc tên) này.
+    /// Node còn khoá: chưa cộng đủ các node mở nó.
+    pub fn locked(&self, i: usize, have: &HashSet<usize>) -> bool {
+        self.nodes[i]
+            .needs
+            .iter()
+            .any(|h| self.index.get(h).is_none_or(|k| !have.contains(k)))
+    }
+
+    pub fn swaps(&self, class: &str, ascendancy: &str) -> HashMap<u32, &Swap> {
+        let class = self.classes.iter().find(|c| c.name == class);
+        let asc = class.and_then(|c| {
+            c.ascendancies
+                .iter()
+                .find(|a| a.id == ascendancy || a.name == ascendancy)
+        });
+        class
+            .into_iter()
+            .flat_map(|c| &c.swap)
+            .chain(asc.into_iter().flat_map(|a| &a.swap))
+            .map(|s| (s.h, s))
+            .collect()
+    }
+
+    pub(crate) fn all_swaps(&self) -> impl Iterator<Item = &Swap> {
+        self.classes.iter().flat_map(|c| {
+            c.swap
+                .iter()
+                .chain(c.ascendancies.iter().flat_map(|a| &a.swap))
+        })
+    }
 }
 
 static GRAPH_OVERRIDE: OnceLock<String> = OnceLock::new();

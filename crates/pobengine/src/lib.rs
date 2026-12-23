@@ -85,6 +85,96 @@ pub struct Optimized {
     pub log: Vec<String>,
 }
 
+/// Chỉ số trong phòng thử build: thêm Spirit, thuộc tính và mana.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct LabStats {
+    #[serde(flatten)]
+    pub stats: Stats,
+    pub spirit: f64,
+    pub spirit_free: f64,
+    /// Tổng Str/Dex/Int còn thiếu để dùng gem và đồ.
+    pub attribute_shortage: f64,
+    /// Phần thời gian đủ mana để dùng skill chính (0..1), đã tính một bình mana tầm trung.
+    pub mana_uptime: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LabScreen {
+    pub weapon: String,
+    /// Số đệ giữ được bằng Spirit (1 với skill thường).
+    pub minions: u32,
+    pub stats: LabStats,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LabAura {
+    pub id: String,
+    pub name: String,
+    pub spirit: f64,
+}
+
+/// Skill phụ và vai trò: curse, mark, buff, opener (mở đường), move (di chuyển, chọn theo luật).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LabCombo {
+    pub id: String,
+    pub name: String,
+    pub role: String,
+    /// Mức tăng mục tiêu đo bằng PoB (0 với skill di chuyển).
+    pub gain: f64,
+    /// Điều kiện trên kẻ địch mà skill này tạo ra cho skill chính.
+    #[serde(default)]
+    pub gives: Vec<String>,
+}
+
+/// Món rare chọn cho một ô, dòng quan trọng nhất đứng đầu.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LabGear {
+    pub slot: String,
+    pub base: String,
+    pub implicit: Vec<String>,
+    pub mods: Vec<String>,
+}
+
+/// Unique hơn món rare ở cùng ô; `gain` là mức tăng mục tiêu.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LabUnique {
+    pub slot: String,
+    pub name: String,
+    pub base: String,
+    pub gain: f64,
+}
+
+/// Điều kiện build tạo được và skill tạo ra nó.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LabCondition {
+    pub var: String,
+    pub why: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LabBuild {
+    pub weapon: String,
+    pub minions: u32,
+    /// Hash node passive và Ascendancy.
+    pub nodes: Vec<u32>,
+    /// Gem chính rồi các support.
+    pub gems: Vec<String>,
+    pub auras: Vec<LabAura>,
+    /// Skill phụ đi cùng skill chính.
+    pub combo: Vec<LabCombo>,
+    pub items: Vec<LabGear>,
+    pub uniques: Vec<LabUnique>,
+    pub conditions: Vec<LabCondition>,
+    pub before: LabStats,
+    pub after: LabStats,
+    #[serde(default)]
+    pub log: Vec<String>,
+}
+
+fn parse<T: serde::de::DeserializeOwned>(out: &str) -> Result<T, EngineError> {
+    serde_json::from_str(out).map_err(|e| EngineError::Io(format!("kết quả PoB lạ: {e}")))
+}
+
 /// Chỉ số khi thay món đồ vào một ô trang bị.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SlotCompare {
@@ -301,6 +391,43 @@ impl Engine {
     /// trả JSON thô {before, after, steps[], xml} (xml = build sau khi đổi, nếu có đổi).
     pub fn suggest_build(&mut self, req_json: &str) -> Result<String, EngineError> {
         self.call("suggest_build", req_json)
+    }
+
+    /// Kiến thức game (kỹ năng, support, passive kèm mod và điều kiện) từ dữ liệu của PoB đang
+    /// cài; JSON cho `runeglass_buildmind::Knowledge`.
+    pub fn knowledge(&mut self) -> Result<String, EngineError> {
+        self.call("knowledge", "")
+    }
+
+    /// Đo tác động riêng lẻ và theo cặp của support, aura, notable quanh kỹ năng chính.
+    /// JSON `{xml}` hoặc PobRequest, thêm `{seconds, support_pool, top}`.
+    pub fn synergy(&mut self, req_json: &str) -> Result<String, EngineError> {
+        self.call("synergy", req_json)
+    }
+
+    /// Điều kiện build thật sự tạo ra (PoB mặc định tắt hết): JSON `{xml, mode}`, mode "map" hoặc "boss".
+    pub fn conditions(&mut self, req_json: &str) -> Result<String, EngineError> {
+        self.call("conditions", req_json)
+    }
+
+    /// Phòng thử build, bước nhanh: chỉ số của một skill với đồ rare tầm trung và vũ khí hợp nhất.
+    pub fn lab_screen(&mut self, req_json: &str) -> Result<LabScreen, EngineError> {
+        self.call("lab_screen", req_json).and_then(|s| parse(&s))
+    }
+
+    /// Phòng thử build: dựng build hoàn chỉnh (Ascendancy, support, aura, passive) bằng phép tính PoB.
+    pub fn lab_build(&mut self, req_json: &str) -> Result<LabBuild, EngineError> {
+        self.call("lab_build", req_json).and_then(|s| parse(&s))
+    }
+
+    /// Kiến thức trang bị: loại đồ, affix, unique (JSON của `runeglass_buildmind::items::Items`).
+    pub fn items(&mut self) -> Result<String, EngineError> {
+        self.call("items", "")
+    }
+
+    /// Số liệu hit gốc để tính vòng Impale (PoB chưa tính): JSON `{xml, ablate}`.
+    pub fn impale(&mut self, req_json: &str) -> Result<String, EngineError> {
+        self.call("impale", req_json)
     }
 
     /// Tối ưu build tự tạo: JSON PobRequest + {weight, seconds, support_pool}.

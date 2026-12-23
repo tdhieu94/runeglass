@@ -252,6 +252,39 @@ export interface GenBuild {
   passives: GenAlloc[];
   ascendancy_nodes: GenAlloc[];
   keywords: string[];
+  /** Aura/buff giữ Spirit đi kèm (chỉ build từ phòng thử). */
+  auras?: GemPick[];
+  extras?: { gem: GemPick; role: string; gives: string[]; supports: GemPick[] }[];
+  gear?: GearPiece[];
+  weapon?: string;
+}
+
+/** Build phòng thử đã dựng sẵn, trong danh sách của một class. */
+/** Món rare nên tìm cho một ô, dòng quan trọng nhất đứng đầu. */
+export interface GearPiece {
+  slot: string;
+  base: string;
+  implicit: string[];
+  mods: string[];
+}
+
+export interface LabCard {
+  index: number;
+  skill: GemPick;
+  auras: GemPick[];
+  combo: { gem: GemPick; role: string }[];
+  uniques: { slot: string; name: string; base: string; gain: number }[];
+  ascendancy: string;
+  style: { delivery: string; element: string };
+  weapon: string;
+  minions: number;
+  dps: number;
+  ehp: number;
+  life: number;
+  energy_shield: number;
+  shortage: number;
+  mana_uptime: number;
+  doubtful: boolean;
 }
 
 export interface EngineInfo {
@@ -406,6 +439,8 @@ export interface GuideBookStage {
   title: string;
   acts: number[];
   endgame: boolean;
+  /** [từ, đến] khi guide chia giai đoạn theo level; guide nhập từ bản cũ không có. */
+  levels?: [number, number] | null;
   skills: GuideBookSkill[];
   passive_ids: string[];
   key_nodes: GuideBookNode[];
@@ -629,4 +664,6 @@ export interface TreeMap {
   /** [a, b] đoạn thẳng, [a, b, cx, cy] cung tròn. */
   edges: number[][];
   ascendancies: { id: string; name: string; image: string }[];
+  /** Tên, chỉ số riêng của node theo class (tên) hoặc ascendancy (id). */
+  swaps: { of: string; h: number; name: string; stats: string[] }[];
 }

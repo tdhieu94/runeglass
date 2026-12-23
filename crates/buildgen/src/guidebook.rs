@@ -64,6 +64,9 @@ pub struct GuideStage {
     /// Các act của cốt truyện mà giai đoạn này dành cho (rỗng = không gắn act).
     pub acts: Vec<u32>,
     pub endgame: bool,
+    /// Khoảng level của giai đoạn khi guide chia theo level ("22-32", "41-Maps").
+    #[serde(default)]
+    pub levels: Option<(u32, u32)>,
     pub skills: Vec<GuideSkill>,
     /// Mọi node passive (id trong Build Planner), để so sánh giữa các giai đoạn.
     pub passive_ids: Vec<String>,
@@ -98,14 +101,25 @@ pub enum GuideError {
 #[serde(untagged)]
 enum IdOrObj {
     Id(String),
-    Obj { id: String },
+    Obj {
+        id: String,
+        #[serde(default)]
+        weapon_set: Option<u32>,
+    },
 }
 
 impl IdOrObj {
     fn id(&self) -> &str {
         match self {
             IdOrObj::Id(s) => s,
-            IdOrObj::Obj { id } => id,
+            IdOrObj::Obj { id, .. } => id,
+        }
+    }
+
+    fn weapon_set(&self) -> Option<u32> {
+        match self {
+            IdOrObj::Id(_) => None,
+            IdOrObj::Obj { weapon_set, .. } => *weapon_set,
         }
     }
 }
@@ -151,13 +165,23 @@ struct RawBuild {
 pub(crate) fn node_index() -> &'static HashMap<&'static str, usize> {
     static I: OnceLock<HashMap<&'static str, usize>> = OnceLock::new();
     I.get_or_init(|| {
-        graph()
-            .nodes
-            .iter()
-            .enumerate()
-            .map(|(i, n)| (n.id.as_str(), i))
-            .collect()
+        let g = graph();
+        // Id riêng của class ("shadow_class_start1") trỏ về node gốc cùng vị trí.
+        let swaps = g
+            .all_swaps()
+            .filter_map(|s| Some((s.id.as_str(), *g.index.get(&s.h)?)));
+        let mut m: HashMap<&'static str, usize> = swaps.collect();
+        m.extend(g.nodes.iter().enumerate().map(|(i, n)| (n.id.as_str(), i)));
+        m
     })
+}
+
+/// Tên riêng của node đổi theo class, khi guide ghi bằng id riêng đó.
+fn swap_name(id: &str) -> Option<&'static str> {
+    graph()
+        .all_swaps()
+        .find(|s| s.id == id)
+        .map(|s| s.name.as_str())
 }
 
 /// "Metadata/Items/Gems/SkillGemShadowAssault" -> "Shadow Assault" khi không có trong dữ liệu.
@@ -230,22 +254,70 @@ pub fn parse_acts(title: &str) -> Vec<u32> {
     acts
 }
 
-/// Thứ tự các giai đoạn endgame theo chữ đầu: Early < Mid < Late.
+/// "22-32" -> (22, 32); "41-Maps" hoặc "41+" -> (41, 100); không phải khoảng level -> None.
+fn parse_levels(title: &str) -> Option<(u32, u32)> {
+    let low = title.trim().to_lowercase();
+    let low = ["levels", "level", "lvl", "lv"]
+        .iter()
+        .find_map(|p| low.strip_prefix(p))
+        .unwrap_or(&low)
+        .trim_start_matches(['.', ' ']);
+    let digits = low.len() - low.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+    let from: u32 = low[..digits].parse().ok()?;
+    let rest = low[digits..].trim();
+    if rest == "+" {
+        return Some((from, 100));
+    }
+    let to = rest.strip_prefix(['-', '–'])?.trim();
+    let to = match to.parse() {
+        Ok(n) => n,
+        Err(_) if to.starts_with("map") || to.starts_with("endgame") => 100,
+        Err(_) => return None,
+    };
+    (from <= to && to <= 100).then_some((from, to))
+}
+
+fn is_endgame(title: &str) -> bool {
+    let low = title.to_lowercase();
+    ["endgame", "map", "min/max", "minmax"]
+        .iter()
+        .any(|w| low.contains(w))
+}
+
+/// Thứ tự các giai đoạn endgame theo chữ đầu: Early < Mapping < Mid < Late < Min/Max.
 fn endgame_rank(title: &str) -> u32 {
     let low = title.to_lowercase();
-    if low.starts_with("early") {
-        0
-    } else if low.starts_with("mid") {
-        1
-    } else if low.starts_with("late") {
-        2
+    ["early", "map", "mid", "late", "min"]
+        .iter()
+        .position(|w| low.starts_with(w))
+        .unwrap_or(5) as u32
+}
+
+/// Mobalytics nối thêm vào cuối danh sách passive các node thuộc tính của cả guide (để ghi lựa
+/// chọn Str/Dex/Int), kể cả node giai đoạn này chưa cộng. Trả về số passive thật sự của giai đoạn.
+fn own_passives(list: &[IdOrObj]) -> usize {
+    let node = |p: &IdOrObj| node_index().get(p.id()).map(|&i| &graph().nodes[i]);
+    let Some(last) = list
+        .iter()
+        .rposition(|p| node(p).is_some_and(|n| n.asc.is_some()))
+    else {
+        return list.len();
+    };
+    let (own, tail) = list.split_at(last + 1);
+    let copied = tail.iter().all(|p| {
+        p.weapon_set().is_none() && node(p).is_some_and(|n| n.kind == NodeKind::Attribute)
+    }) && tail.iter().any(|p| own.iter().any(|o| o.id() == p.id()));
+    if copied {
+        own.len()
     } else {
-        3
+        list.len()
     }
 }
 
 /// Tách "Act 1 - [1.0] Perma Eclipse..." thành ("Act 1", "[1.0] Perma Eclipse...").
 fn split_variant(name: &str) -> (String, String) {
+    // Tác giả hay đặt biểu tượng trước tên giai đoạn.
+    let name = name.trim_start_matches(|c: char| !c.is_alphanumeric() && c != '[' && c != '(');
     match name.split_once(" - ") {
         Some((v, rest)) => (v.trim().to_string(), rest.trim().to_string()),
         None => (name.trim().to_string(), String::new()),
@@ -281,7 +353,8 @@ fn parse_stage(
     };
     let (title, _) = split_variant(&label);
     let acts = parse_acts(&title);
-    let endgame = acts.is_empty() && title.to_lowercase().contains("endgame");
+    let levels = parse_levels(&title).filter(|_| acts.is_empty());
+    let endgame = acts.is_empty() && levels.is_none() && is_endgame(&title);
 
     let skills = raw
         .skills
@@ -306,7 +379,7 @@ fn parse_stage(
     let idx = node_index();
     let mut passive_ids = Vec::new();
     let mut key_nodes = Vec::new();
-    for p in &raw.passives {
+    for p in &raw.passives[..own_passives(&raw.passives)] {
         let id = p.id().to_string();
         if passive_ids.contains(&id) {
             continue;
@@ -323,7 +396,7 @@ fn parse_stage(
                 if let Some(kind) = kind {
                     key_nodes.push(GuideNode {
                         id: id.clone(),
-                        name: n.name.clone(),
+                        name: swap_name(&id).unwrap_or(&n.name).to_string(),
                         kind: kind.to_string(),
                     });
                 }
@@ -339,6 +412,7 @@ fn parse_stage(
             title,
             acts,
             endgame,
+            levels,
             skills,
             passive_ids,
             key_nodes,
@@ -371,6 +445,8 @@ pub fn import(files: &[BuildFile], title_hint: &str) -> Result<GuideBook, GuideE
     stages.sort_by_key(|s| {
         if let Some(&a) = s.acts.first() {
             (0, a, 0)
+        } else if let Some((from, _)) = s.levels {
+            (0, from, 1)
         } else if s.endgame {
             (1, 0, endgame_rank(&s.title))
         } else {
@@ -423,6 +499,64 @@ mod tests {
             fallback_gem_name("Metadata/Items/Gem/SkillGemFooBar"),
             "Foo Bar"
         );
+    }
+
+    #[test]
+    fn levels_from_title() {
+        assert_eq!(parse_levels("1-21"), Some((1, 21)));
+        assert_eq!(parse_levels("Level 22 - 32"), Some((22, 32)));
+        assert_eq!(parse_levels("41-Maps"), Some((41, 100)));
+        assert_eq!(parse_levels("Lv. 65+"), Some((65, 100)));
+        for t in ["Mapping", "Act 1", "1.0 Endgame", "3 Curse"] {
+            assert_eq!(parse_levels(t), None, "{t}");
+        }
+    }
+
+    /// Guide chia theo level, có biểu tượng trước tên và danh sách thuộc tính lặp ở cuối.
+    #[test]
+    fn level_stages_and_repeated_attributes() {
+        let g = graph();
+        let pick = |f: &dyn Fn(&crate::data::Node) -> bool, n: usize| -> Vec<&str> {
+            let mut l: Vec<&str> = g.nodes.iter().filter(|x| f(x)).map(|x| &x.id[..]).collect();
+            l.truncate(n);
+            l
+        };
+        let attr = pick(&|n| n.kind == NodeKind::Attribute && n.asc.is_none(), 3);
+        let small = pick(&|n| n.kind == NodeKind::Small && n.asc.is_none(), 1);
+        let asc = pick(&|n| n.kind == NodeKind::Notable && n.asc.is_some(), 1);
+        let skill = "Metadata/Items/Gems/SkillGemShroud";
+        // Node thuộc tính thứ hai và thứ ba chỉ có trong phần lặp: giai đoạn này chưa cộng.
+        let list = [small[0], attr[0], asc[0], attr[0], attr[1], attr[2]];
+        let files: Vec<BuildFile> = [
+            "💀Min/Max (WIP)",
+            "⭐Mapping",
+            "🔰41-Maps",
+            "🔰1-21",
+            "🔰22-32",
+        ]
+        .iter()
+        .map(|n| file(n, skill, &list))
+        .collect();
+        let book = import(&files, "").unwrap();
+        let got: Vec<_> = book
+            .stages
+            .iter()
+            .map(|s| (s.title.as_str(), s.levels, s.endgame))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("1-21", Some((1, 21)), false),
+                ("22-32", Some((22, 32)), false),
+                ("41-Maps", Some((41, 100)), false),
+                ("Mapping", None, true),
+                ("Min/Max (WIP)", None, true),
+            ]
+        );
+        assert_eq!(book.stages[0].passive_ids, [small[0], attr[0], asc[0]]);
+        // Không lặp lại node nào thì giữ nguyên: đó là điểm cộng thật.
+        let plain = import(&[file("Mapping", skill, &[small[0], asc[0], attr[1]])], "").unwrap();
+        assert_eq!(plain.stages[0].passive_ids.len(), 3);
     }
 
     fn file(name: &str, skill: &str, passives: &[&str]) -> BuildFile {

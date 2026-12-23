@@ -180,7 +180,15 @@ const damage = computed(() => {
 });
 
 // ---- Cây passive ----
-const nodeInfo = computed(() => new Map((map.value?.nodes ?? []).map((n) => [n.h, n])));
+const nodeInfo = computed(() => {
+  const info = new Map((map.value?.nodes ?? []).map((n) => [n.h, n]));
+  // Node có tên và chỉ số riêng theo class của build.
+  for (const s of map.value?.swaps ?? []) {
+    const n = info.get(s.h);
+    if (n && (s.of === props.build.class_name || s.of === ascId.value?.id)) info.set(s.h, { ...n, name: s.name, stats: s.stats });
+  }
+  return info;
+});
 const ascId = computed(() => map.value?.ascendancies.find((a) => a.name === props.build.ascendancy) ?? null);
 const taken = computed(() => (data.value?.nodes ?? []).flatMap((h) => nodeInfo.value.get(h) ?? []).filter((n) => n.kind !== "class_start" && n.kind !== "asc_start"));
 const ascNodes = computed(() => taken.value.filter((n) => n.asc));

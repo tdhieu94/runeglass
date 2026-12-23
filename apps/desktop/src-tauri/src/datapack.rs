@@ -20,6 +20,7 @@ const FILES: &[(&str, &str)] = &[
     ("poe2.json", "crates/parser/data/poe2.json"),
     ("poe2_graph.json", "crates/buildgen/data/poe2_graph.json"),
     ("poe2_gems.json", "crates/buildgen/data/poe2_gems.json"),
+    ("poe2_lab.json", "crates/buildgen/data/poe2_lab.json"),
     (
         "poe2_item_art.json",
         "crates/buildgen/data/poe2_item_art.json",
@@ -177,6 +178,7 @@ pub fn apply(dir: &Path) -> Vec<String> {
             "poe2.json" => runeglass_parser::bases::set_override(Game::Poe2, json),
             "poe2_graph.json" => runeglass_buildgen::data::set_graph_override(json),
             "poe2_gems.json" => runeglass_buildgen::data::set_gems_override(json),
+            "poe2_lab.json" => runeglass_buildgen::lab::set_catalog_override(json),
             "poe2_item_art.json" => runeglass_buildgen::art::set_item_art_override(json),
             "poe2_tree.json" => runeglass_pob::planner::set_tree_override(json),
             "buildscore_bench.json" => runeglass_buildscore::set_benchmarks_override(json),

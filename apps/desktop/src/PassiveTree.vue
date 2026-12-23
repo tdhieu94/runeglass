@@ -28,6 +28,14 @@ interface Drawn { n: TreeMapNode; x: number; y: number; r: number; on: boolean; 
 
 const wanted = (d: Drawn) => d.mark === "next" || d.mark === "add";
 
+// Một số node có tên và chỉ số riêng theo class; id ascendancy "Monk3" cho biết class.
+const swaps = computed(() => {
+  const asc = props.ascendancy ?? "";
+  const cls = asc.replace(/\d+\w*$/, "");
+  return new Map(props.map.swaps.filter((s) => s.of === cls || s.of === asc).map((s) => [s.h, s]));
+});
+const statsOf = (n: TreeMapNode) => swaps.value.get(n.h)?.stats ?? n.stats;
+
 const scene = computed(() => {
   const asc = props.map.nodes.filter((n) => n.asc && n.asc === props.ascendancy);
   let place = (x: number, y: number) => ({ x, y });
@@ -248,7 +256,7 @@ watch(
 const attrName = { str: "Strength", dex: "Dexterity", int: "Intelligence" };
 const title = (n: TreeMapNode) => {
   const a = props.attributes[n.h];
-  return a ? attrName[a] : n.name;
+  return a ? attrName[a] : (swaps.value.get(n.h)?.name ?? n.name);
 };
 </script>
 
@@ -267,7 +275,7 @@ const title = (n: TreeMapNode) => {
     />
     <div v-if="hover" class="tip" :style="{ left: `${hover.x}px`, top: `${hover.y}px`, transform: `translate(${hover.flipX ? 'calc(-100% - 14px)' : '14px'}, ${hover.flipY ? 'calc(-100% - 8px)' : '8px'})` }">
       <strong>{{ title(hover.node) }}</strong>
-      <template v-if="!attributes[hover.node.h]"><p v-for="(s, i) in hover.node.stats" :key="i">{{ s }}</p></template>
+      <template v-if="!attributes[hover.node.h]"><p v-for="(s, i) in statsOf(hover.node)" :key="i">{{ s }}</p></template>
       <p class="state" :class="{ on: allocated.has(hover.node.h) }">{{ allocated.has(hover.node.h) ? t.chTaken : t.chNotTaken }}</p>
       <p v-if="marks?.[hover.node.h]" :class="['state', marks[hover.node.h]]">{{ t.treeMark[marks[hover.node.h]] }}</p>
     </div>

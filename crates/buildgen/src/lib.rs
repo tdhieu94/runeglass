@@ -15,6 +15,7 @@ pub mod art;
 pub mod data;
 pub mod guidebook;
 pub mod guidetree;
+pub mod lab;
 
 use data::{gems, graph, Gem, NodeKind};
 use serde::{Deserialize, Serialize};
@@ -130,6 +131,30 @@ pub struct Generated {
     pub ascendancy_nodes: Vec<Alloc>,
     /// Từ khoá dùng để chấm điểm (để người dùng hiểu vì sao chọn node).
     pub keywords: Vec<String>,
+    /// Aura/buff giữ Spirit đi kèm (chỉ build từ phòng thử).
+    #[serde(default)]
+    pub auras: Vec<GemPick>,
+    /// Skill phụ kết hợp với skill chính (chỉ build từ phòng thử).
+    #[serde(default)]
+    pub extras: Vec<ExtraSkill>,
+    /// Đồ rare nên tìm cho từng ô (chỉ build từ phòng thử).
+    #[serde(default)]
+    pub gear: Vec<lab::GearPiece>,
+    /// Loại vũ khí theo tên của PoB (chỉ build từ phòng thử).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weapon: Option<String>,
+}
+
+/// Skill phụ và việc nó làm cho cả build.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExtraSkill {
+    pub gem: GemPick,
+    pub role: lab::Role,
+    /// Điều kiện trên kẻ địch mà skill tạo ra (tên biến của PoB, ví dụ "conditionEnemyShocked").
+    #[serde(default)]
+    pub gives: Vec<String>,
+    /// Support GGG gợi ý cho skill này; chưa đo riêng.
+    pub supports: Vec<GemPick>,
 }
 
 /// Dữ liệu gửi cho Path of Building chạy ngầm (crate pobengine) để tính chỉ số.
@@ -143,6 +168,17 @@ pub struct PobRequest {
     pub nodes: Vec<u32>,
     /// Gem chính trước, rồi các support.
     pub gems: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub auras: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub extras: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub items: Vec<lab::GearPiece>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub weapon: Option<String>,
+    /// "rare": tính với bộ đồ rare tầm trung thay vì đồ trắng.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gear: Option<&'static str>,
 }
 
 pub fn pob_request(b: &Generated) -> PobRequest {
@@ -163,6 +199,11 @@ pub fn pob_request(b: &Generated) -> PobRequest {
         defence: b.defence.label(),
         nodes,
         gems,
+        auras: b.auras.iter().map(|g| g.id.clone()).collect(),
+        extras: b.extras.iter().map(|x| x.gem.id.clone()).collect(),
+        items: b.gear.clone(),
+        weapon: b.weapon.clone(),
+        gear: b.weapon.is_some().then_some("rare"),
     }
 }
 
@@ -182,6 +223,8 @@ pub struct SkillInfo {
     pub unlock: u32,
     /// Thuộc tính chính của gem trùng thuộc tính chính của class.
     pub fits_class: bool,
+    /// Phần thuộc tính của gem đúng với class (0..1).
+    pub fit: f64,
     pub icon: String,
 }
 
@@ -282,6 +325,7 @@ pub fn skills_for(class: &str, stage: Option<Stage>) -> Result<Vec<SkillInfo>, G
                 tags: g.tags.clone(),
                 unlock: g.unlock_level(),
                 icon: g.icon_url(),
+                fit: lab::class_fit(c.attributes, g.attributes),
                 fits_class: gmax > 0
                     && (0..3).any(|i| g.attributes[i] == gmax && c.attributes[i] == cmax),
             }
@@ -430,9 +474,9 @@ impl Scorer {
         }
     }
 
-    fn score(&self, n: &data::Node) -> f32 {
+    fn score(&self, n: &data::Node, stats: &[String]) -> f32 {
         let mut s = 0.0;
-        for line in &n.stats {
+        for line in stats {
             let l = line.to_lowercase();
             if self.avoid.iter().any(|a| l.contains(a)) {
                 s -= 1.0;
@@ -480,7 +524,7 @@ fn grow(
         };
         while let Some(u) = q.pop_front() {
             for &w in &g.adj[u] {
-                if dist.contains_key(&w) || !allowed(w) {
+                if dist.contains_key(&w) || !allowed(w) || g.locked(w, alloc) {
                     continue;
                 }
                 let s = score[w];
@@ -530,6 +574,25 @@ fn pick(g: &Gem) -> GemPick {
     }
 }
 
+/// Gem theo id game; gem chưa có trong dữ liệu thì tạm lấy tên từ id.
+fn gem_pick(id: &str) -> GemPick {
+    match gems().get(id) {
+        Some(g) => pick(g),
+        None => GemPick {
+            id: id.to_string(),
+            name: id
+                .rsplit('/')
+                .next()
+                .unwrap_or(id)
+                .trim_start_matches("SupportGem")
+                .to_string(),
+            text: String::new(),
+            unlock: 0,
+            icon: String::new(),
+        },
+    }
+}
+
 /// Bỏ hậu tố bậc ("Two", "Three") để mỗi họ support chỉ lấy một bậc.
 fn family(id: &str) -> &str {
     id.trim_end_matches("Three").trim_end_matches("Two")
@@ -565,19 +628,27 @@ fn supports(main: &Gem, level: u32) -> Vec<GemPick> {
     best.into_iter().take(5).map(|(_, g)| pick(g)).collect()
 }
 
-fn alloc_list(order: &[usize], level_of: impl Fn(usize) -> u32) -> Vec<Alloc> {
+fn alloc_list(
+    order: &[usize],
+    swaps: &HashMap<u32, &data::Swap>,
+    level_of: impl Fn(usize) -> u32,
+) -> Vec<Alloc> {
     let g = graph();
     order
         .iter()
         .enumerate()
         .map(|(k, &i)| {
             let n = &g.nodes[i];
+            let (name, stats) = swaps
+                .get(&n.h)
+                .map_or((&n.name, &n.stats), |s| (&s.name, &s.stats));
             Alloc {
                 hash: n.h,
+                // Id gốc: file .build và PoB tra theo node, không theo biến thể của class.
                 id: n.id.clone(),
-                name: n.name.clone(),
+                name: name.clone(),
                 notable: matches!(n.kind, NodeKind::Notable | NodeKind::Keystone),
-                stats: n.stats.clone(),
+                stats: stats.clone(),
                 level: level_of(k),
             }
         })
@@ -612,13 +683,14 @@ pub fn generate(req: &Request) -> Result<Generated, GenError> {
         .ok_or_else(|| GenError::Skill(req.main_skill.clone()))?;
     let defence = req.defence.unwrap_or(Defence::for_class(class.attributes));
     let scorer = Scorer::new(main, defence);
+    let swaps = g.swaps(&class.name, &asc.id);
     let score: Vec<f32> = g
         .nodes
         .iter()
         .map(|n| match n.kind {
             // Keystone đổi lối chơi rất mạnh, jewel cần đồ: không tự chọn.
             NodeKind::Keystone | NodeKind::Jewel | NodeKind::ClassStart | NodeKind::AscStart => 0.0,
-            _ => scorer.score(n),
+            _ => scorer.score(n, swaps.get(&n.h).map_or(&n.stats, |s| &s.stats)),
         })
         .collect();
 
@@ -641,7 +713,7 @@ pub fn generate(req: &Request) -> Result<Generated, GenError> {
         true,
     );
     let n_main = main_order.len().max(1);
-    let passives = alloc_list(&main_order, |k| main_level(k, n_main, level));
+    let passives = alloc_list(&main_order, &swaps, |k| main_level(k, n_main, level));
 
     let astart = g.index[&asc.start];
     let mut aalloc = HashSet::from([astart]);
@@ -659,7 +731,7 @@ pub fn generate(req: &Request) -> Result<Generated, GenError> {
         |i| g.nodes[i].asc.as_deref() == Some(asc.id.as_str()),
         true,
     );
-    let ascendancy_nodes = alloc_list(&asc_order, asc_level);
+    let ascendancy_nodes = alloc_list(&asc_order, &swaps, asc_level);
 
     Ok(Generated {
         class: class.name.clone(),
@@ -677,6 +749,10 @@ pub fn generate(req: &Request) -> Result<Generated, GenError> {
             .filter(|(_, w)| *w >= 2.0)
             .map(|(k, _)| k.clone())
             .collect(),
+        auras: Vec::new(),
+        extras: Vec::new(),
+        gear: Vec::new(),
+        weapon: None,
     })
 }
 
@@ -757,6 +833,7 @@ pub fn apply_optimized(base: &Generated, nodes: &[u32], gem_ids: &[String]) -> G
     let old_asc = rank_of(&base.ascendancy_nodes);
     let class = g.classes.iter().find(|c| c.name == base.class);
     let asc = class.and_then(|c| c.ascendancies.iter().find(|a| a.id == base.ascendancy_id));
+    let swaps = g.swaps(&base.class, &base.ascendancy_id);
     let mut out = base.clone();
     if let (Some(class), Some(asc)) = (class, asc) {
         let (main_set, asc_set): (HashSet<usize>, HashSet<usize>) =
@@ -765,31 +842,13 @@ pub fn apply_optimized(base: &Generated, nodes: &[u32], gem_ids: &[String]) -> G
             old_main.get(&i).copied().unwrap_or(usize::MAX / 2 + i)
         });
         let n = order.len();
-        out.passives = alloc_list(&order, |k| main_level(k, n, base.level));
+        out.passives = alloc_list(&order, &swaps, |k| main_level(k, n, base.level));
         let aorder = connected_order(g.index[&asc.start], &asc_set, |i| {
             old_asc.get(&i).copied().unwrap_or(usize::MAX / 2 + i)
         });
-        out.ascendancy_nodes = alloc_list(&aorder, asc_level);
+        out.ascendancy_nodes = alloc_list(&aorder, &swaps, asc_level);
     }
-    let all = gems();
-    let picks: Vec<GemPick> = gem_ids
-        .iter()
-        .map(|id| match all.get(id) {
-            Some(gm) => pick(gm),
-            None => GemPick {
-                id: id.clone(),
-                name: id
-                    .rsplit('/')
-                    .next()
-                    .unwrap_or(id)
-                    .trim_start_matches("SupportGem")
-                    .to_string(),
-                text: String::new(),
-                unlock: 0,
-                icon: String::new(),
-            },
-        })
-        .collect();
+    let picks: Vec<GemPick> = gem_ids.iter().map(|id| gem_pick(id)).collect();
     if let Some((main, rest)) = picks.split_first() {
         if main.id == base.main_skill.id {
             out.supports = rest.to_vec();
@@ -800,7 +859,9 @@ pub fn apply_optimized(base: &Generated, nodes: &[u32], gem_ids: &[String]) -> G
 
 /// Chuyển build đã tạo thành file Build Planner (PoE2).
 pub fn to_planner(b: &Generated, name: &str) -> runeglass_pob::planner::PlannerBuild {
-    use runeglass_pob::planner::{InventorySlot, Passive, PlannerBuild, Skill, Support};
+    use runeglass_pob::planner::{
+        inventory_slot, InventorySlot, Passive, PlannerBuild, Skill, Support,
+    };
     let passive = |a: &Alloc| Passive::Full {
         id: a.id.clone(),
         weapon_set: 0,
@@ -816,6 +877,24 @@ pub fn to_planner(b: &Generated, name: &str) -> runeglass_pob::planner::PlannerB
         unique_name: None,
         additional_text: text,
     };
+    // Build phòng thử biết rõ từng món: ghi base và các dòng cần tìm, quan trọng nhất trước.
+    let gear: Vec<InventorySlot> = b
+        .gear
+        .iter()
+        .filter_map(|g| {
+            let (inventory_id, slot_x) = inventory_slot(&g.slot)?;
+            let mut text = g.base.clone();
+            for (i, m) in g.mods.iter().enumerate() {
+                text.push_str(&format!("\n{}. {m}", i + 1));
+            }
+            Some(InventorySlot {
+                inventory_id,
+                slot_x,
+                unique_name: None,
+                additional_text: text,
+            })
+        })
+        .collect();
     let dmg = b
         .keywords
         .iter()
@@ -832,7 +911,7 @@ pub fn to_planner(b: &Generated, name: &str) -> runeglass_pob::planner::PlannerB
         ),
         ascendancy: Some(b.ascendancy_id.clone()),
         passives,
-        skills: vec![Skill {
+        skills: std::iter::once(Skill {
             id: b.main_skill.id.clone(),
             additional_text: Some("Main skill".into()),
             support_skills: b
@@ -840,9 +919,32 @@ pub fn to_planner(b: &Generated, name: &str) -> runeglass_pob::planner::PlannerB
                 .iter()
                 .map(|s| Support::Id(s.id.clone()))
                 .collect(),
-        }],
-        inventory_slots: vec![
-            slot("Weapon1", format!("Weapon for {}: {dmg}", b.main_skill.name)),
+        })
+        .chain(b.auras.iter().map(|a| Skill {
+            id: a.id.clone(),
+            additional_text: Some("Spirit".into()),
+            support_skills: Vec::new(),
+        }))
+        .chain(b.extras.iter().map(|x| {
+            Skill {
+                id: x.gem.id.clone(),
+                additional_text: Some(x.role.label().into()),
+                support_skills: x
+                    .supports
+                    .iter()
+                    .map(|s| Support::Id(s.id.clone()))
+                    .collect(),
+            }
+        }))
+        .collect(),
+        inventory_slots: if !gear.is_empty() { gear } else { vec![
+            slot(
+                "Weapon1",
+                match &b.weapon {
+                    Some(w) => format!("{w}: {dmg}"),
+                    None => format!("Weapon for {}: {dmg}", b.main_skill.name),
+                },
+            ),
             slot("Helm1", format!("{def}, Life, Resistances")),
             slot("BodyArmour1", format!("{def}, Life, Resistances")),
             slot("Gloves1", format!("{def}, Life, Resistances")),
@@ -851,7 +953,7 @@ pub fn to_planner(b: &Generated, name: &str) -> runeglass_pob::planner::PlannerB
             slot("Amulet1", format!("Life, {dmg}")),
             slot("Ring1", "Life, Resistances".into()),
             slot("Ring2", "Life, Resistances".into()),
-        ],
+        ] },
     }
 }
 

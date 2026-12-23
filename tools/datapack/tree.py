@@ -41,13 +41,28 @@ def kind(node: dict) -> str:
     return "small"
 
 
+def swaps(data: dict, pairs, nodes: dict) -> list:
+    """Node đổi tác dụng theo class/ascendancy: cùng vị trí trên cây, khác id, tên và chỉ số."""
+    out = []
+    # Không có cặp nào thì bản xuất ghi [] thay cho {}.
+    for base, over in sorted((pairs or {}).items(), key=lambda kv: int(kv[0])):
+        o = data.get("skillOverrides", {}).get(str(over))
+        if int(base) not in nodes or not o:
+            continue
+        entry = {"h": int(base), "id": o["id"], "name": o.get("name", ""), "stats": [clean(s) for s in o.get("stats", [])]}
+        if o.get("isNotable") and o.get("icon", "").startswith("Art/"):
+            entry["icon"] = o["icon"].rsplit(".", 1)[0]
+        out.append(entry)
+    return out
+
+
 def graph(data: dict, version: str) -> dict:
     nodes = {}
     for key, node in data["nodes"].items():
         if not key.isdigit() or not node.get("id"):
             continue
-        # Lựa chọn con của node thuộc tính và node đặc biệt không cấp được như node thường.
-        if node.get("isMultipleChoiceOption") or node.get("isBlighted") or node.get("unlockConstraint"):
+        # Lựa chọn con của node thuộc tính và node chỉ riêng một ascendancy mở được (Oracle) không cấp được như node thường.
+        if node.get("isMultipleChoiceOption") or node.get("isBlighted") or "ascendancy" in (node.get("unlockConstraint") or {}):
             continue
         nodes[int(key)] = node
     edges = set()
@@ -84,6 +99,9 @@ def graph(data: dict, version: str) -> dict:
         if stats:
             entry["stats"] = stats
         entry["adj"] = adj[h]
+        # Phải cộng các node này trước thì node mới mở.
+        if needs := (node.get("unlockConstraint") or {}).get("nodes"):
+            entry["needs"] = [int(n) for n in needs]
         # Vị trí để vẽ bản đồ cây; ảnh chỉ cần cho node hiện trong danh sách nổi bật.
         # Mastery chỉ là hình trang trí, không có vị trí để khỏi vẽ đè lên node thật.
         if "x" in node and not node.get("isMastery"):
@@ -102,14 +120,20 @@ def graph(data: dict, version: str) -> dict:
                 continue
             astart = [h for h, n in nodes.items() if n.get("ascendancyId") == asc["id"] and n.get("isAscendancyStart")]
             if astart:
-                ascs.append({"id": asc["id"], "name": asc["name"], "start": astart[0], "image": (asc.get("image") or "").rsplit(".", 1)[0]})
+                entry = {"id": asc["id"], "name": asc["name"], "start": astart[0], "image": (asc.get("image") or "").rsplit(".", 1)[0]}
+                if swap := swaps(data, asc.get("overridePairs"), nodes):
+                    entry["swap"] = swap
+                ascs.append(entry)
         if starts and ascs:
-            classes.append({
+            entry = {
                 "name": cls["name"],
                 "start": starts[0],
                 "attributes": [cls.get("base_str", 0), cls.get("base_dex", 0), cls.get("base_int", 0)],
                 "ascendancies": ascs,
-            })
+            }
+            if swap := swaps(data, cls.get("overridePairs"), nodes):
+                entry["swap"] = swap
+            classes.append(entry)
     return {"version": version, "classes": classes, "nodes": out_nodes}
 
 

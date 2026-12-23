@@ -71,11 +71,22 @@ pub struct MapAscendancy {
 }
 
 #[derive(Serialize)]
+pub struct MapSwap {
+    /// Tên class hoặc id ascendancy.
+    pub of: &'static str,
+    pub h: u32,
+    pub name: &'static str,
+    pub stats: &'static [String],
+}
+
+#[derive(Serialize)]
 pub struct TreeMap {
     pub nodes: Vec<MapNode>,
     /// [a, b] là đoạn thẳng; [a, b, cx, cy] là cung tròn quanh (cx, cy).
     pub edges: Vec<Vec<i64>>,
     pub ascendancies: Vec<MapAscendancy>,
+    /// Node có tên và chỉ số riêng cho một class hoặc ascendancy.
+    pub swaps: Vec<MapSwap>,
 }
 
 /// Bản đồ cây passive để vẽ: node có vị trí, đường nối, ảnh ascendancy.
@@ -134,10 +145,29 @@ pub fn tree_map() -> TreeMap {
             image: image(&a.image),
         })
         .collect();
+    let swaps = g
+        .classes
+        .iter()
+        .flat_map(|c| {
+            let own = c.swap.iter().map(|s| (c.name.as_str(), s));
+            let asc = c
+                .ascendancies
+                .iter()
+                .flat_map(|a| a.swap.iter().map(|s| (a.id.as_str(), s)));
+            own.chain(asc)
+        })
+        .map(|(of, s)| MapSwap {
+            of,
+            h: s.h,
+            name: &s.name,
+            stats: &s.stats,
+        })
+        .collect();
     TreeMap {
         nodes,
         edges,
         ascendancies,
+        swaps,
     }
 }
 

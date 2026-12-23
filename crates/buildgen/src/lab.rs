@@ -1,0 +1,686 @@
+//! Phòng thử build: từ hàng trăm skill đã được PoB đo, chọn ra các build mạnh **và khác kiểu nhau**.
+//! Chỉ dùng dữ liệu game và số đo, không dùng build của người khác.
+
+use crate::{
+    apply_optimized, data, gem_pick, generate, supports, ExtraSkill, GemPick, GenError, Generated,
+    Request,
+};
+use serde::{Deserialize, Serialize};
+use std::sync::OnceLock;
+
+/// Cách gây sát thương của skill: hai build khác cách đánh là hai build khác nhau.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Delivery {
+    Minion,
+    Totem,
+    Trap,
+    Grenade,
+    Slam,
+    Strike,
+    Melee,
+    Projectile,
+    SpellProjectile,
+    Spell,
+    AttackArea,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Element {
+    Fire,
+    Cold,
+    Lightning,
+    Chaos,
+    Physical,
+    Mixed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Style {
+    pub delivery: Delivery,
+    pub element: Element,
+}
+
+pub fn style(tags: &[String]) -> Style {
+    let has = |t: &str| tags.iter().any(|x| x == t);
+    let delivery = if has("minion") {
+        Delivery::Minion
+    } else if has("totem") {
+        Delivery::Totem
+    } else if has("trap") {
+        Delivery::Trap
+    } else if has("grenade") {
+        Delivery::Grenade
+    } else if has("slam") {
+        Delivery::Slam
+    } else if has("strike") {
+        Delivery::Strike
+    } else if has("melee") {
+        Delivery::Melee
+    } else if has("projectile") && has("spell") {
+        Delivery::SpellProjectile
+    } else if has("projectile") {
+        Delivery::Projectile
+    } else if has("spell") {
+        Delivery::Spell
+    } else {
+        Delivery::AttackArea
+    };
+    let elements: Vec<Element> = [
+        ("fire", Element::Fire),
+        ("cold", Element::Cold),
+        ("lightning", Element::Lightning),
+        ("chaos", Element::Chaos),
+    ]
+    .into_iter()
+    .filter(|(t, _)| has(t))
+    .map(|(_, e)| e)
+    .collect();
+    let element = match elements[..] {
+        [] => Element::Physical,
+        [e] => e,
+        _ => Element::Mixed,
+    };
+    Style { delivery, element }
+}
+
+/// Skill tự gánh được cả build: dùng liên tục, không cần dấu ấn, xác hay skill khác dọn đường.
+pub fn can_be_main(tags: &[String]) -> bool {
+    let has = |t: &str| tags.iter().any(|x| x == t);
+    let needs_setup = ["payoff", "conditional", "travel", "detonator"]
+        .iter()
+        .any(|t| has(t));
+    !needs_setup && (has("minion") || !(has("persistent") || has("buff")))
+}
+
+/// Tag không nói hết: thú cưỡi không phải cách đánh, còn Raging Spirits chỉ ra khi dùng phép lửa khác.
+pub fn is_plan(gem_id: &str) -> bool {
+    !["SkillGemRhoaMount", "SkillGemRagingSpirits"]
+        .iter()
+        .any(|g| gem_id.ends_with(g))
+}
+
+/// Một (skill, Ascendancy) đã được PoB đo.
+#[derive(Debug, Clone)]
+pub struct Candidate {
+    pub skill: String,
+    pub ascendancy: String,
+    pub style: Style,
+    pub weapon: String,
+    pub dps: f64,
+    pub ehp: f64,
+    /// Thuộc tính còn thiếu sau khi đã dùng hết node thuộc tính trên cây.
+    pub shortage: f64,
+    /// Skill hợp với class tới đâu (xem `class_fit`).
+    pub fit: f64,
+}
+
+/// Phần yêu cầu thuộc tính của gem trùng thuộc tính chính của class (0..1).
+/// PoE2 cho mọi class dùng mọi skill, nhưng skill đúng chất class dễ chơi và dễ kiếm đồ hơn.
+pub fn class_fit(class: [u32; 3], gem: [u32; 3]) -> f64 {
+    let main = class.iter().copied().max().unwrap_or(0);
+    let total: u32 = gem.iter().sum();
+    if total == 0 {
+        return 1.0;
+    }
+    let own: u32 = (0..3).filter(|&i| class[i] == main).map(|i| gem[i]).sum();
+    f64::from(own) / f64::from(total)
+}
+
+/// Thiếu tối đa chừng này thuộc tính thì vài dòng trên đồ bù được.
+const MAX_SHORTAGE: f64 = 60.0;
+/// Yếu hơn mức này so với nhóm đầu thì không đáng đề xuất.
+const MIN_SHARE: f64 = 0.15;
+/// Cao hơn mức này so với nhóm đầu thì nghi PoB tính quá (giả định luôn đủ điều kiện).
+const OUTLIER: f64 = 3.0;
+
+/// DPS trung vị của 10 lựa chọn mạnh nhất: mốc so sánh, không bị một con số lạ kéo lệch.
+fn reference_dps(dps: impl Iterator<Item = f64>) -> f64 {
+    let mut d: Vec<f64> = dps.collect();
+    d.sort_by(|a, b| b.total_cmp(a));
+    d.truncate(10);
+    d.get(d.len() / 2).copied().unwrap_or(0.0)
+}
+
+/// Con số nào cao bất thường so với cả nhóm.
+pub fn outliers(dps: &[f64]) -> Vec<bool> {
+    let top = reference_dps(dps.iter().copied());
+    dps.iter().map(|d| *d > OUTLIER * top).collect()
+}
+
+/// Hai build giống nhau tới đâu (0 = khác hẳn).
+fn similarity(a: &Candidate, b: &Candidate) -> f64 {
+    let mut s = 0.0;
+    if a.style.delivery == b.style.delivery {
+        s += 0.35;
+    }
+    if a.style.element == b.style.element {
+        s += 0.25;
+    }
+    if a.weapon == b.weapon {
+        s += 0.2;
+    }
+    if a.ascendancy == b.ascendancy {
+        s += 0.2;
+    }
+    s
+}
+
+/// Chọn tối đa `n` build: mỗi lần lấy build mạnh nhất sau khi trừ điểm vì giống các build đã lấy.
+pub fn choose(c: &[Candidate], n: usize) -> Vec<usize> {
+    let playable: Vec<usize> = (0..c.len())
+        .filter(|&i| c[i].dps > 0.0 && c[i].ehp > 0.0 && c[i].shortage <= MAX_SHORTAGE)
+        .collect();
+    let pool: Vec<Candidate> = playable.iter().map(|&i| c[i].clone()).collect();
+    let top = reference_dps(pool.iter().map(|x| x.dps));
+    let strength = |x: &Candidate| {
+        0.6 * x.dps.min(OUTLIER * top).max(1.0).ln() + 0.4 * x.ehp.max(1.0).ln() + 1.2 * x.fit
+    };
+    let mut left: Vec<usize> = playable
+        .into_iter()
+        .filter(|&i| c[i].dps >= MIN_SHARE * top)
+        .collect();
+    let mut chosen: Vec<usize> = Vec::new();
+    while chosen.len() < n {
+        let value = |i: usize| {
+            // Giống nhất với build nào thì tính theo build đó, cộng một phần nhỏ của các build còn lại.
+            let sims = chosen.iter().map(|&j| similarity(&c[i], &c[j]));
+            let max = sims.clone().fold(0.0, f64::max);
+            let sum: f64 = sims.sum();
+            strength(&c[i]) - max - 0.15 * (sum - max)
+        };
+        let Some(best) = left
+            .iter()
+            .copied()
+            .max_by(|&a, &b| value(a).total_cmp(&value(b)).then(b.cmp(&a)))
+        else {
+            break;
+        };
+        left.retain(|&i| c[i].skill != c[best].skill);
+        chosen.push(best);
+    }
+    chosen
+}
+
+// ===== Danh sách build phòng thử đã làm sẵn =====
+
+/// Việc của skill phụ trong build.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Role {
+    Curse,
+    Mark,
+    /// Warcry, buff bấm tay.
+    Buff,
+    /// Mở đường: tạo điều kiện (Shock, Poison...) cho skill chính.
+    Opener,
+    /// Di chuyển: chọn theo luật, PoB không đo được.
+    Move,
+}
+
+impl Role {
+    pub fn label(self) -> &'static str {
+        match self {
+            Role::Curse => "Curse",
+            Role::Mark => "Mark",
+            Role::Buff => "Buff",
+            Role::Opener => "Opener",
+            Role::Move => "Movement",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Extra {
+    pub id: String,
+    pub role: Role,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gives: Vec<String>,
+}
+
+/// Skill phụ người chơi có thể cắt từ Uncut Skill Gem và tự bấm.
+/// Đệ và skill giữ Spirit đã được xét ở bước aura.
+pub fn extra_pool(level: u32) -> Vec<String> {
+    let mut ids: Vec<String> = data::gems()
+        .list
+        .iter()
+        .filter(|g| !g.support && g.has_tag("grants_active_skill"))
+        .filter(|g| g.id.contains("/SkillGem") && !g.id.contains("Unique"))
+        .filter(|g| g.tier > 0 && g.unlock_level() <= level && !g.name.contains("DNT"))
+        .filter(|g| {
+            !["minion", "persistent", "detonator"]
+                .iter()
+                .any(|t| g.has_tag(t))
+        })
+        .map(|g| g.id.clone())
+        .collect();
+    ids.sort();
+    ids
+}
+
+/// Số support cho mỗi skill phụ: ít hơn skill chính vì ô support có hạn.
+const EXTRA_SUPPORTS: usize = 3;
+
+/// Một món rare nên tìm cho một ô. Dòng quan trọng nhất đứng đầu.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GearPiece {
+    /// Tên ô của PoB, ví dụ "Body Armour".
+    pub slot: String,
+    pub base: String,
+    #[serde(default)]
+    pub implicit: Vec<String>,
+    pub mods: Vec<String>,
+}
+
+/// Unique mạnh hơn món rare ở cùng ô theo PoB; không tính vào số của build.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UniqueTip {
+    pub slot: String,
+    pub name: String,
+    pub base: String,
+    /// Mức tăng của điểm chung DPS và EHP (0,1 là khoảng 10%).
+    pub gain: f64,
+}
+
+/// Một build đã tối ưu, lưu gọn (id và hash); mở ra thành `Generated` khi người dùng xem.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Entry {
+    pub class: String,
+    pub ascendancy: String,
+    pub level: u32,
+    pub style: Style,
+    pub weapon: String,
+    /// Số đệ giữ bằng Spirit (1 với skill thường).
+    pub minions: u32,
+    pub nodes: Vec<u32>,
+    /// Gem chính rồi các support.
+    pub gems: Vec<String>,
+    pub auras: Vec<String>,
+    #[serde(default)]
+    pub extras: Vec<Extra>,
+    #[serde(default)]
+    pub gear: Vec<GearPiece>,
+    #[serde(default)]
+    pub uniques: Vec<UniqueTip>,
+    pub dps: f64,
+    pub ehp: f64,
+    pub life: f64,
+    pub energy_shield: f64,
+    /// Str/Dex/Int còn thiếu, cần lấy trên đồ.
+    pub shortage: f64,
+    /// Phần thời gian đủ mana (0..1).
+    pub mana_uptime: f64,
+    /// DPS cao bất thường so với các build cùng class: có thể PoB tính quá.
+    pub doubtful: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Catalog {
+    /// Phiên bản cây passive lúc đo.
+    pub version: String,
+    pub builds: Vec<Entry>,
+}
+
+/// Dòng trong danh sách cho giao diện.
+#[derive(Debug, Clone, Serialize)]
+pub struct CardExtra {
+    pub gem: GemPick,
+    pub role: Role,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Card {
+    /// Vị trí trong danh sách chung, dùng để mở.
+    pub index: usize,
+    pub skill: GemPick,
+    pub auras: Vec<GemPick>,
+    /// Skill phụ kèm tên gem (`entry.extras` chỉ có id).
+    pub combo: Vec<CardExtra>,
+    #[serde(flatten)]
+    pub entry: Entry,
+}
+
+static OVERRIDE: OnceLock<String> = OnceLock::new();
+
+/// Dùng danh sách mới hơn (tải lúc chạy) thay bản nhúng. Gọi trước lần dùng đầu tiên.
+pub fn set_catalog_override(json: String) {
+    let _ = OVERRIDE.set(json);
+}
+
+pub fn catalog() -> &'static Catalog {
+    static C: OnceLock<Catalog> = OnceLock::new();
+    C.get_or_init(|| {
+        data::load(
+            &OVERRIDE,
+            include_str!("../data/poe2_lab.json"),
+            "poe2_lab.json",
+        )
+    })
+}
+
+/// Các build của một class: mạnh trước, build có số đáng ngờ để cuối.
+pub fn cards(class: &str) -> Vec<Card> {
+    let mut out: Vec<Card> = catalog()
+        .builds
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| e.class == class)
+        .filter_map(|(index, e)| {
+            Some(Card {
+                index,
+                skill: gem_pick(e.gems.first()?),
+                auras: e.auras.iter().map(|a| gem_pick(a)).collect(),
+                combo: e
+                    .extras
+                    .iter()
+                    .map(|x| CardExtra {
+                        gem: gem_pick(&x.id),
+                        role: x.role,
+                    })
+                    .collect(),
+                entry: e.clone(),
+            })
+        })
+        .collect();
+    out.sort_by(|a, b| {
+        (a.entry.doubtful, b.entry.dps)
+            .partial_cmp(&(b.entry.doubtful, a.entry.dps))
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    out
+}
+
+/// Mở một build trong danh sách thành build đầy đủ như trình tạo build trả về.
+pub fn open(e: &Entry) -> Result<Generated, GenError> {
+    let main = e
+        .gems
+        .first()
+        .ok_or_else(|| GenError::Skill(String::new()))?;
+    let base = generate(&Request {
+        class: e.class.clone(),
+        ascendancy: e.ascendancy.clone(),
+        main_skill: main.clone(),
+        level: e.level,
+        defence: None,
+    })?;
+    let mut b = apply_optimized(&base, &e.nodes, &e.gems);
+    b.auras = e.auras.iter().map(|a| gem_pick(a)).collect();
+    b.extras = e
+        .extras
+        .iter()
+        .map(|x| ExtraSkill {
+            gem: gem_pick(&x.id),
+            role: x.role,
+            gives: x.gives.clone(),
+            supports: data::gems()
+                .get(&x.id)
+                .map(|g| supports(g, e.level))
+                .unwrap_or_default()
+                .into_iter()
+                .take(EXTRA_SUPPORTS)
+                .collect(),
+        })
+        .collect();
+    b.gear = e.gear.clone();
+    b.weapon = Some(e.weapon.clone());
+    Ok(b)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tags(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| s.to_string()).collect()
+    }
+
+    fn cand(skill: &str, asc: &str, t: &[&str], weapon: &str, dps: f64) -> Candidate {
+        Candidate {
+            skill: skill.into(),
+            ascendancy: asc.into(),
+            style: style(&tags(t)),
+            weapon: weapon.into(),
+            dps,
+            ehp: 8000.0,
+            shortage: 0.0,
+            fit: 1.0,
+        }
+    }
+
+    #[test]
+    fn fit_is_the_share_of_the_gem_that_matches_the_class() {
+        // Witch (Int) với gem Dex/Int một nửa, gem Int trọn vẹn; Shadow (Dex/Int) trọn vẹn cả hai.
+        assert_eq!(class_fit([7, 7, 15], [0, 50, 50]), 0.5);
+        assert_eq!(class_fit([7, 7, 15], [0, 0, 100]), 1.0);
+        assert_eq!(class_fit([7, 11, 11], [0, 50, 50]), 1.0);
+        assert_eq!(class_fit([7, 7, 15], [100, 0, 0]), 0.0);
+    }
+
+    #[test]
+    fn choose_prefers_skills_that_belong_to_the_class() {
+        let mut foreign = cand(
+            "Ice Strike",
+            "A",
+            &["attack", "strike", "cold"],
+            "Staff",
+            9000.0,
+        );
+        foreign.fit = 0.5;
+        let own = cand(
+            "Essence Drain",
+            "A",
+            &["spell", "projectile", "chaos"],
+            "Wand",
+            7500.0,
+        );
+        assert_eq!(choose(&[foreign, own], 1), vec![1]);
+    }
+
+    #[test]
+    fn style_reads_delivery_and_element_from_tags() {
+        let s = style(&tags(&["attack", "projectile", "area", "lightning"]));
+        assert_eq!(
+            (s.delivery, s.element),
+            (Delivery::Projectile, Element::Lightning)
+        );
+        let s = style(&tags(&["spell", "minion", "persistent", "fire"]));
+        assert_eq!(s.delivery, Delivery::Minion);
+        let s = style(&tags(&["attack", "melee", "slam", "area"]));
+        assert_eq!((s.delivery, s.element), (Delivery::Slam, Element::Physical));
+        let s = style(&tags(&["spell", "area", "cold", "fire", "lightning"]));
+        assert_eq!(s.element, Element::Mixed);
+    }
+
+    #[test]
+    fn main_skill_must_work_on_its_own() {
+        assert!(can_be_main(&tags(&["attack", "projectile", "lightning"])));
+        assert!(can_be_main(&tags(&["minion", "persistent"])));
+        // Kết liễu, cần điều kiện, đi lại, nổ xác, aura: không tự nuôi được cả build.
+        for t in ["payoff", "conditional", "travel", "detonator"] {
+            assert!(!can_be_main(&tags(&["attack", "melee", t])), "{t}");
+        }
+        assert!(!can_be_main(&tags(&["spell", "persistent", "buff"])));
+    }
+
+    #[test]
+    fn mounts_and_helper_minions_are_not_a_build() {
+        assert!(!is_plan("Metadata/Items/Gems/SkillGemRhoaMount"));
+        assert!(!is_plan("Metadata/Items/Gem/SkillGemRagingSpirits"));
+        assert!(is_plan("Metadata/Items/Gem/SkillGemRavenousSwarm"));
+    }
+
+    #[test]
+    fn choose_prefers_a_different_style_over_a_slightly_stronger_twin() {
+        let c = [
+            cand(
+                "Lightning Arrow",
+                "Deadeye",
+                &["attack", "projectile", "lightning"],
+                "Bow",
+                10000.0,
+            ),
+            cand(
+                "Stormcaller Arrow",
+                "Deadeye",
+                &["attack", "projectile", "lightning"],
+                "Bow",
+                9500.0,
+            ),
+            cand(
+                "Ice Strike",
+                "Pathfinder",
+                &["attack", "melee", "strike", "cold"],
+                "Staff",
+                8000.0,
+            ),
+        ];
+        assert_eq!(choose(&c, 2), vec![0, 2]);
+    }
+
+    #[test]
+    fn choose_takes_each_skill_once_and_skips_unplayable() {
+        let mut weak = cand("Weak", "A", &["spell", "chaos"], "Staff", 500.0);
+        weak.ehp = 8000.0;
+        let mut greedy = cand(
+            "Needs Str",
+            "A",
+            &["attack", "melee", "slam"],
+            "Mace",
+            9000.0,
+        );
+        greedy.shortage = 200.0;
+        let c = [
+            cand("Arc", "A", &["spell", "lightning"], "Staff", 10000.0),
+            cand("Arc", "B", &["spell", "lightning"], "Staff", 9900.0),
+            weak,
+            greedy,
+        ];
+        assert_eq!(choose(&c, 10), vec![0]);
+    }
+
+    #[test]
+    fn choose_does_not_let_one_inflated_number_hide_the_rest() {
+        let mut c: Vec<Candidate> = (0..10)
+            .map(|i| {
+                cand(
+                    &format!("S{i}"),
+                    "A",
+                    &["spell", "fire"],
+                    "Staff",
+                    8000.0 + i as f64,
+                )
+            })
+            .collect();
+        c.push(cand("Bug", "A", &["spell", "cold"], "Staff", 5_000_000.0));
+        assert!(choose(&c, 5).len() == 5);
+        let odd = outliers(&c.iter().map(|x| x.dps).collect::<Vec<_>>());
+        assert!(odd[10] && !odd[0]);
+    }
+
+    #[test]
+    fn choose_covers_every_ascendancy_when_strength_is_close() {
+        let c = [
+            cand("S1", "A", &["spell", "fire"], "Staff", 10000.0),
+            cand("S2", "A", &["spell", "cold"], "Staff", 9900.0),
+            cand("S3", "A", &["spell", "lightning"], "Staff", 9800.0),
+            cand("S4", "B", &["spell", "chaos"], "Staff", 8000.0),
+        ];
+        let got = choose(&c, 3);
+        assert!(got.contains(&3), "{got:?}");
+    }
+
+    #[test]
+    fn catalog_offers_five_to_ten_different_builds_per_class() {
+        for c in crate::classes() {
+            let cards = cards(&c.name);
+            assert!(
+                (5..=10).contains(&cards.len()),
+                "{}: {}",
+                c.name,
+                cards.len()
+            );
+            let mut skills: Vec<&str> = cards.iter().map(|c| c.skill.id.as_str()).collect();
+            skills.sort_unstable();
+            skills.dedup();
+            assert_eq!(skills.len(), cards.len(), "{}: trùng skill", c.name);
+        }
+    }
+
+    #[test]
+    fn extra_pool_has_hand_cast_helpers_only() {
+        let pool = extra_pool(90);
+        let has = |n: &str| pool.iter().any(|id| gem_pick(id).name == n);
+        assert!(has("Vulnerability") && has("Sniper's Mark") && has("Leap Slam"));
+        // Đệ, aura và gem chưa phát hành không phải skill phụ bấm tay.
+        assert!(!has("Skeletal Sniper") && !has("Elemental Conflux"));
+        assert!(!pool.iter().any(|id| gem_pick(id).name.contains("DNT")));
+    }
+
+    #[test]
+    fn catalog_builds_come_with_gear() {
+        for e in &catalog().builds {
+            let what = format!("{} {}", e.class, e.gems[0]);
+            // Đủ vũ khí, 4 món giáp, 3 trang sức, đai; tay trái tuỳ vũ khí.
+            assert!((9..=10).contains(&e.gear.len()), "{what} {}", e.gear.len());
+            for g in &e.gear {
+                assert!(
+                    !g.base.is_empty() && !g.mods.is_empty(),
+                    "{what} {}",
+                    g.slot
+                );
+            }
+            // Đồ và cây phải để lại một nhân vật sống được, không chỉ có DPS.
+            assert!(e.ehp >= 5000.0, "{what} EHP {}", e.ehp);
+            assert!(e.shortage <= 2.0, "{what} thiếu {}", e.shortage);
+            let boots = e.gear.iter().find(|g| g.slot == "Boots").unwrap();
+            assert!(boots.mods.iter().any(|m| m.contains("Movement Speed")));
+
+            let b = open(e).unwrap();
+            assert_eq!(crate::pob_request(&b).items, e.gear);
+            let plan = crate::to_planner(&b, "x");
+            assert_eq!(plan.inventory_slots.len(), e.gear.len());
+            assert!(plan.inventory_slots[0].additional_text.contains("\n1. "));
+        }
+    }
+
+    #[test]
+    fn catalog_builds_combine_several_skills() {
+        let mut several = 0;
+        for e in &catalog().builds {
+            let b = open(e).unwrap();
+            assert_eq!(b.extras.len(), e.extras.len());
+            assert!(b.extras.iter().all(|x| x.gem.id != b.main_skill.id));
+            assert!(b.extras.iter().all(|x| x.supports.len() <= EXTRA_SUPPORTS));
+            // Kẻ địch chỉ chịu một curse và một mark cùng lúc.
+            for role in [Role::Curse, Role::Mark, Role::Move] {
+                assert!(b.extras.iter().filter(|x| x.role == role).count() <= 1);
+            }
+            let plan = crate::to_planner(&b, "x");
+            assert_eq!(plan.skills.len(), 1 + b.auras.len() + b.extras.len());
+            several += usize::from(!b.extras.is_empty());
+        }
+        assert!(several * 10 >= catalog().builds.len() * 9, "{several}");
+    }
+
+    #[test]
+    fn every_catalog_build_opens_complete_and_connected() {
+        for e in &catalog().builds {
+            let b = open(e).unwrap();
+            let what = format!("{} {}", e.class, b.main_skill.name);
+            // Cây liền mạch: không node nào bị rơi khi sắp lại thứ tự cộng điểm.
+            assert_eq!(
+                b.passives.len() + b.ascendancy_nodes.len(),
+                e.nodes.len(),
+                "{what}"
+            );
+            assert!(
+                b.passives.len() <= crate::passive_points(e.level) as usize,
+                "{what}"
+            );
+            assert!(b.ascendancy_nodes.len() <= 8, "{what}");
+            assert_eq!(b.supports.len() + 1, e.gems.len(), "{what}");
+            assert!(b.main_skill.name != b.main_skill.id, "{what}");
+        }
+    }
+}
