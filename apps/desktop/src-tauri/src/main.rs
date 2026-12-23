@@ -923,13 +923,10 @@ async fn equip_item(app: AppHandle, slot: String) -> Result<runeglass_pob::Build
     engine::equip_last_item(&app, slot).await
 }
 
-/// Gợi ý đổi passive và support cho build đã import (PoB trên máy).
+/// Cố vấn cho build đã import: chỗ yếu, thứ nên đổi, món nên mua (PoB trên máy).
 #[tauri::command]
-async fn build_tweak_suggest(
-    app: AppHandle,
-    goal: engine::Goal,
-) -> Result<engine::BuildTweak, String> {
-    engine::suggest_tweaks(&app, goal).await
+async fn build_advise(app: AppHandle, goal: engine::Goal) -> Result<engine::BuildAdvice, String> {
+    engine::advise(&app, goal).await
 }
 
 #[tauri::command]
@@ -945,12 +942,6 @@ fn build_tweak_undo(app: AppHandle) -> Result<runeglass_pob::Build, String> {
 #[tauri::command]
 fn build_tweak_code(app: AppHandle) -> Result<String, String> {
     engine::tweak_code(&app)
-}
-
-/// Chấm điểm build đã import (PoE2) và xếp việc nên sửa.
-#[tauri::command]
-async fn build_score(app: AppHandle) -> Result<engine::BuildScore, String> {
-    engine::score_imported(&app).await
 }
 
 /// Dòng mod cần tìm cho từng ô đồ của build đã import (PoB tính, lưu theo build).
@@ -1527,10 +1518,9 @@ fn main() {
             character_calc,
             character_code,
             passive_tree,
-            build_score,
             item_fit,
             equip_item,
-            build_tweak_suggest,
+            build_advise,
             build_tweak_apply,
             build_tweak_undo,
             build_tweak_code,

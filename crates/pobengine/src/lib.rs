@@ -9,6 +9,7 @@
 //!
 //! Chỉ tính toán trên máy người dùng; không đọc/ghi file game, không tương tác với game.
 
+pub mod advise;
 pub mod install;
 mod job;
 pub mod lab;
@@ -398,12 +399,6 @@ impl Engine {
     ) -> Result<String, EngineError> {
         let arg = serde_json::json!({ "xml": xml, "item": item_text, "slot": slot }).to_string();
         self.call("equip_item", &arg)
-    }
-
-    /// Gợi ý chỉnh build đã import: JSON {xml, weight, seconds, support_pool, max_steps};
-    /// trả JSON thô {before, after, steps[], xml} (xml = build sau khi đổi, nếu có đổi).
-    pub fn suggest_build(&mut self, req_json: &str) -> Result<String, EngineError> {
-        self.call("suggest_build", req_json)
     }
 
     /// Kiến thức game (kỹ năng, support, passive kèm mod và điều kiện) từ dữ liệu của PoB đang

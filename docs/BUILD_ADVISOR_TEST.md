@@ -1,0 +1,16 @@
+# Kiểm tra cố vấn build
+
+Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhân vật bạn đang chơi, chọn đúng skill chính trong PoB trước khi xuất mã.
+
+1. Bấm **Xem build giúp tôi**. Ghi lại thời gian (máy thử: 15 đến 35 giây). Trong lúc chờ, cửa sổ app vẫn bấm được.
+2. Bảng số dòng "Hiện tại" khớp DPS, EHP, kháng trong Path of Building của bạn.
+3. "Chỗ yếu" đúng với nhân vật: kháng thiếu, thiếu Str/Dex/Int, hết mana, điểm passive chưa cộng.
+4. "Nên đổi, không cần mua đồ" có ba nhóm: gem và support, cây passive, aura và skill phụ. Mỗi dòng ghi DPS và chịu đòn thay đổi bao nhiêu. Ghi lại dòng nào bạn thấy vô lý.
+5. Đổi mục tiêu (cân bằng, sát thương, phòng thủ): lời khuyên đổi theo.
+6. Bấm **Chép mã PoB của build sau khi đổi**, dán vào Path of Building: build mở được, có cả đồ gợi ý tên "Runeglass".
+7. Bấm **Áp dụng phần không cần mua đồ**: build đã lưu đổi gem và passive, trang bị giữ nguyên; phần "Trang bị nên thay" vẫn còn. Bấm hoàn tác: build về như cũ.
+8. "Trang bị nên thay": món đứng đầu là ô yếu nhất. **Xem giá**, **Tra giá cả bộ** và danh sách nên mua chạy như ở tab Tạo build.
+9. "Giữ nguyên": unique không bao giờ bị đề nghị bỏ, chỉ có ghi chú.
+10. Build dùng Impale: có dòng cảnh báo Path of Building chưa tính Impale.
+11. Tab Build không còn thẻ chấm điểm.
+12. Build PoE1: không có thẻ cố vấn, các thẻ khác vẫn chạy.

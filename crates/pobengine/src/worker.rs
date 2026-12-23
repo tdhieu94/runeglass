@@ -96,9 +96,6 @@ pub fn run(dir: &Path) -> i32 {
                 "slot_weights" => lua
                     .call(c"runeglass_slot_weights", &req.arg)
                     .map_err(|e| e.to_string()),
-                "suggest_build" => lua
-                    .call(c"runeglass_suggest_build", &req.arg)
-                    .map_err(|e| e.to_string()),
                 "equip_item" => lua
                     .call(c"runeglass_equip_item", &req.arg)
                     .map_err(|e| e.to_string()),
@@ -129,6 +126,9 @@ pub fn run(dir: &Path) -> i32 {
                     .map_err(|e| e.to_string()),
                 "lab_gains" => lua
                     .call(c"runeglass_lab_gains", &req.arg)
+                    .map_err(|e| e.to_string()),
+                "advise" => lua
+                    .call(c"runeglass_advise", &req.arg)
                     .map_err(|e| e.to_string()),
                 "calc_gen" => lua
                     .call(c"runeglass_calc_gen", &req.arg)

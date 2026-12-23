@@ -192,3 +192,16 @@ Giới hạn:
 - Chỉ có mốc level 90. Đường đi leveling được suy từ thứ tự cộng điểm, chưa đo riêng từng chặng.
 - DPS gấp hơn 3 lần nhóm đầu của class bị gắn dấu ngờ (`doubtful`), không bị loại.
 - Mana bình (40 mỗi giây) và mức thiếu thuộc tính bù được bằng đồ (60) là ước lượng.
+
+## Cố vấn cho build đang chơi
+
+`runeglass_advise` (gọi từ `pobengine::advise`) xem build người chơi đã nhập:
+
+1. Gem chính: level cao nhất dùng được với thuộc tính đang có, rồi chất lượng.
+2. Support: đổi cái yếu, thêm vào ô trống. Support hợp với skill mà PoB thấy không có tác dụng thì giữ nguyên và báo cho người chơi.
+3. Passive: cộng điểm chắc chắn còn dư, rồi đổi tối đa 8 lần, mỗi lần đo lại sau khi đổi thật. Không đề nghị bỏ node về tốc độ chạy, Impale và độ bền của đệ, vì PoB không đo được.
+4. Aura và skill phụ còn thiếu (curse, mark, buff, di chuyển).
+5. Trang bị: thay dần từ ô có ích nhất bằng đồ rare tầm trung, đo lại sau mỗi món. Unique chỉ ghi chú.
+
+Trước bước trang bị, DPS và mức chịu đòn không được tụt quá 5% trong mỗi nhóm thay đổi, và thiếu kháng gần như không tính, vì đồ bù kháng rẻ hơn passive.
+Chỗ yếu lấy từ `runeglass_buildscore::findings`. App không cho điểm build.

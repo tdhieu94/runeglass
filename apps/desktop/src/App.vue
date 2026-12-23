@@ -11,7 +11,9 @@ import { routeView } from "./actRoute";
 import RegexTool from "./RegexTool.vue";
 import QuestList from "./QuestList.vue";
 import CharacterView from "./CharacterView.vue";
-import type { BuildTweak, TweakStep, BuildScore, ScoreSuggestion, SlotWeights, EngineStatus, Game, GenBuild, GenClass, GenSkill, HistoryEntry, League, PerfStats, PlannerResult, OptimizeResult, PobBuild, PobStats, LabCard, GearPiece, GearPrice, GearPlan, Suggestion, RateBoard, Settings, UpdateInfo, WatchView, Whisper, GuideState, MapsView, MapRun, DataStatus, FilterAutoBuilt } from "./types";
+import Advisor from "./Advisor.vue";
+import GearList from "./GearList.vue";
+import type { SlotWeights, EngineStatus, Game, GenBuild, GenClass, GenSkill, HistoryEntry, League, PerfStats, PlannerResult, OptimizeResult, PobBuild, PobStats, LabCard, Suggestion, RateBoard, Settings, UpdateInfo, WatchView, Whisper, GuideState, MapsView, MapRun, DataStatus, FilterAutoBuilt } from "./types";
 
 const game = ref<Game | null>(null);
 const history = ref<HistoryEntry[]>([]);
@@ -396,6 +398,8 @@ function weaponName(weapon: string, delivery: string | undefined) {
   return weapon === "Staff" && !["spell", "spell_projectile"].includes(delivery ?? "") ? "Quarterstaff" : weapon;
 }
 const labOpened = ref<LabCard | null>(null);
+/** Khoá nhớ món đã có của build đang xem. */
+const gearKey = computed(() => (labOpened.value ? `${labOpened.value.ascendancy}:${labOpened.value.skill.id}:${labOpened.value.level}` : null));
 /** "conditionEnemyShocked" -> "Shocked". */
 const givesText = (v: string) => v.replace(/^conditionEnemy/, "").replace(/([a-z])([A-Z])/g, "$1 $2");
 async function openLab(card: LabCard) {
@@ -435,86 +439,6 @@ async function buildFull() {
     fullBusy.value = false;
   }
 }
-
-// Giá đồ của build phòng thử và thứ tự nên mua. Chỉ gọi trang trade khi người dùng bấm.
-const gearPrices = ref<Record<string, GearPrice>>({});
-const gearErrors = ref<Record<string, string>>({});
-const gearOwned = ref<string[]>([]);
-const gearBusy = ref<string | null>(null);
-const gearStep = ref<{ n: number; all: number } | null>(null);
-const gearStop = ref(false);
-const gearBudget = ref(1);
-const gearUnit = ref<"primary" | "secondary">("primary");
-const gearPlan = ref<GearPlan | null>(null);
-const labGear = computed(() => genResult.value?.gear ?? []);
-const gearKey = computed(() => (labOpened.value && labGear.value.length ? `lab-owned:${labOpened.value.ascendancy}:${labOpened.value.skill.id}:${labOpened.value.level}` : null));
-watch(genResult, (now, before) => {
-  if (now?.gear === before?.gear) return;
-  gearPrices.value = {};
-  gearErrors.value = {};
-  gearStop.value = true;
-});
-watch(gearKey, (k) => (gearOwned.value = k ? JSON.parse(localStorage.getItem(k) ?? "[]") : []));
-function saveOwned() {
-  if (gearKey.value) localStorage.setItem(gearKey.value, JSON.stringify(gearOwned.value));
-}
-const gearRate = computed(() => Object.values(gearPrices.value)[0] ?? null);
-function gearMoney(v: number) {
-  const r = gearRate.value;
-  if (r?.secondary && r.rate && v < 1) return `${fmtN(Math.round(v * r.rate))} ${r.secondary}`;
-  return `${Number(v.toFixed(v < 10 ? 1 : 0))} ${r?.primary ?? "divine"}`;
-}
-const gainText = (v: number) => `+${(v * 100).toFixed(0)}%`;
-function gearWhy(g: GearPiece) {
-  const out: string[] = [];
-  if (g.dps_gain >= 0.01) out.push(t.gpDps(gainText(g.dps_gain)));
-  if (g.hit_gain >= 0.01) out.push(t.gpHit(gainText(g.hit_gain)));
-  // Phần điểm không đến từ DPS và chịu đòn là phần bù chỗ thiếu.
-  if (g.gain - 0.6 * Math.log(1 + Math.max(0, g.dps_gain)) - 0.4 * Math.log(1 + Math.max(0, g.hit_gain)) > 0.15) out.push(t.gpNeeds);
-  return out.join(", ");
-}
-async function priceGear(g: GearPiece) {
-  const build = genResult.value;
-  if (!build || gearBusy.value) return;
-  gearBusy.value = g.slot;
-  delete gearErrors.value[g.slot];
-  try {
-    const p = await invoke<GearPrice>("gear_price", { want: g, level: build.level });
-    if (genResult.value?.gear === build.gear) gearPrices.value[g.slot] = p;
-  } catch (e) {
-    if (genResult.value?.gear === build.gear) gearErrors.value[g.slot] = String(e);
-  } finally {
-    gearBusy.value = null;
-  }
-}
-async function priceAllGear() {
-  const list = labGear.value.filter((g) => !gearOwned.value.includes(g.slot) && !gearPrices.value[g.slot]);
-  gearStop.value = false;
-  for (const [i, g] of list.entries()) {
-    if (gearStop.value) break;
-    gearStep.value = { n: i + 1, all: list.length };
-    await priceGear(g);
-    // Trang trade từ chối thì dừng, không gọi tiếp.
-    if (gearErrors.value[g.slot]) break;
-  }
-  gearStep.value = null;
-}
-const gearUnpriced = computed(() => labGear.value.filter((g) => !gearOwned.value.includes(g.slot) && gearPrices.value[g.slot]?.price == null).length);
-watch([gearPrices, gearOwned, gearBudget, gearUnit], async () => {
-  const offers = labGear.value
-    .filter((g) => !gearOwned.value.includes(g.slot))
-    .flatMap((g) => {
-      const price = gearPrices.value[g.slot]?.price;
-      return price ? [{ slot: g.slot, gain: g.gain, price }] : [];
-    });
-  if (!offers.length) {
-    gearPlan.value = null;
-    return;
-  }
-  const amount = Number(gearBudget.value) || 0;
-  const budget = gearUnit.value === "secondary" ? amount / (gearRate.value?.rate || 1) : amount;
-  gearPlan.value = await invoke<GearPlan>("gear_plan", { offers, budget });
-}, { deep: true });
 
 // Gợi ý: PoB tính từng kỹ năng hợp class ở giai đoạn đã chọn, lấy 5 build điểm cao nhất.
 const genSuggest = ref<Suggestion[]>([]);
@@ -608,114 +532,7 @@ async function removeEngine() {
   genStats.value = null;
   await loadEngine();
 }
-// Chấm điểm build đã import: PoB tính, crate buildscore chấm 6 mục và xếp việc nên sửa.
-const score = ref<BuildScore | null>(null);
-const scoreBusy = ref(false);
-const scoreError = ref<string | null>(null);
-async function runScore() {
-  scoreBusy.value = true;
-  scoreError.value = null;
-  try {
-    score.value = await invoke<BuildScore>("build_score");
-  } catch (e) {
-    scoreError.value = String(e);
-  } finally {
-    scoreBusy.value = false;
-  }
-}
 const pobSlotName = (s: string) => t.scSlots[s] ?? s;
-function todoText(x: ScoreSuggestion): string {
-  switch (x.kind) {
-    case "resist":
-      return t.scResist(t.scEl[x.element], Math.round(x.value), Math.round(x.missing));
-    case "chaos":
-      return t.scChaos(Math.round(x.value), Math.round(x.target));
-    case "ehp":
-      return t.scEhp(fmtN(x.value), fmtN(x.target));
-    case "dps":
-      return t.scDps(fmtN(x.value), fmtN(x.target));
-    case "weak_hit":
-      return t.scWeakHit(t.scEl[x.damage] ?? x.damage, fmtN(x.value), fmtN(x.average));
-    case "mana":
-      return t.scMana(x.cost.toFixed(0), x.supply.toFixed(0));
-    case "spirit":
-      return t.scSpirit(Math.round(x.over));
-    case "attribute":
-      return t.scAttrLine(t.scAttr[x.attr], Math.round(x.have), Math.round(x.need));
-    case "recovery":
-      return t.scRecovery;
-    case "empty_slot":
-      return t.scEmpty(pobSlotName(x.slot));
-    case "weak_slot":
-      return t.scWeakSlot(pobSlotName(x.slot), x.item, x.loss_pct);
-  }
-}
-const scoreTodos = computed(() => (score.value?.score.suggestions ?? []).slice(0, 5));
-// Nhân vật trong Client.txt đã lên level cao hơn build import từ 5 trở lên: nhắc dán lại mã PoB.
-const scoreStale = computed(() => {
-  const built = score.value?.report.level ?? pobBuild.value?.level;
-  const now = guide.value?.character?.level;
-  return built && now && now >= built + 5 ? { built, now } : null;
-});
-const scoreClass = (v: number) => (v >= 80 ? "up" : v >= 50 ? "mid" : "down");
-// Gợi ý đổi passive/support cho build đã import: PoB thử trên bản sao, chỉ ghi build khi bấm áp dụng.
-const twGoal = ref("balanced");
-const tw = ref<BuildTweak | null>(null);
-const twBusy = ref(false);
-const twError = ref<string | null>(null);
-const twMsg = ref<string | null>(null);
-const twCanUndo = ref(false);
-async function twCall<T>(f: () => Promise<T>, msg: string | null = null): Promise<T | undefined> {
-  twBusy.value = true;
-  twError.value = null;
-  twMsg.value = null;
-  try {
-    const r = await f();
-    twMsg.value = msg;
-    return r;
-  } catch (e) {
-    twError.value = String(e);
-  } finally {
-    twBusy.value = false;
-  }
-}
-async function runTweak() {
-  tw.value = null;
-  const r = await twCall(() => invoke<BuildTweak>("build_tweak_suggest", { goal: twGoal.value }));
-  if (r) {
-    tw.value = r;
-    twCanUndo.value = r.can_undo;
-  }
-}
-async function applyTweak() {
-  if (await twCall(() => invoke("build_tweak_apply"), t.twApplied)) {
-    tw.value = null;
-    twCanUndo.value = true;
-  }
-}
-async function undoTweak() {
-  if (await twCall(() => invoke("build_tweak_undo"), t.twUndone)) {
-    tw.value = null;
-    twCanUndo.value = false;
-  }
-}
-async function copyTweak() {
-  await twCall(async () => navigator.clipboard.writeText(await invoke<string>("build_tweak_code")), t.twCodeCopied);
-}
-const twPrev = (i: number) => (i === 0 ? tw.value!.before : tw.value!.steps[i - 1].after);
-function pctText(a: number, b: number): string {
-  if (a <= 0) return b > 0 ? "+" : "0%";
-  const p = (100 * (b - a)) / a;
-  return `${p >= 0 ? "+" : ""}${p.toFixed(1)}%`;
-}
-function twDelta(a: PobStats, b: PobStats) {
-  const out: { label: string; text: string; good: boolean }[] = [];
-  if (Math.abs(b.dps - a.dps) > a.dps * 0.001) out.push({ label: "DPS", text: pctText(a.dps, b.dps), good: b.dps > a.dps });
-  if (Math.abs(b.ehp - a.ehp) > a.ehp * 0.001) out.push({ label: "EHP", text: pctText(a.ehp, b.ehp), good: b.ehp > a.ehp });
-  return out;
-}
-const twStepText = (x: TweakStep) =>
-  x.kind === "support" ? `${t.twSupport} ${x.from} → ${x.to}` : `${t.twAdd} ${x.add.join(", ")}; ${t.twRemove} ${x.remove.join(", ")}`;
 // Dòng mod cần tìm cho từng ô: PoB đo giá trị từng dòng; lưu theo build nên lần sau có ngay.
 const swGoal = ref("balanced");
 const swSlots = ref<SlotWeights[] | null>(null);
@@ -788,8 +605,6 @@ async function calcGen() {
   }
 }
 watch(pobBuild, () => {
-  score.value = null;
-  scoreError.value = null;
   swSlots.value = null;
   swError.value = null;
 });
@@ -1662,42 +1477,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
             <button @click="clearPob">{{ t.pobClear }}</button>
           </template>
         </CharacterView>
-        <section v-show="tab === 'build'" class="card wide score">
-          <h3>{{ t.sc }}</h3>
-          <p v-if="pobBuild.game !== 'poe2'" class="quiet">{{ t.scPoe2 }}</p>
-          <template v-else>
-            <p class="quiet small">{{ t.scHint }}</p>
-            <div class="tabs">
-              <button class="primary" :disabled="!engReady || scoreBusy" @click="runScore">{{ scoreBusy ? t.scRunning : t.scRun }}</button>
-            </div>
-            <p v-if="!engReady" class="quiet small">{{ t.engNeed }}</p>
-            <p v-if="scoreError" class="error small">{{ scoreError }}</p>
-            <p v-if="scoreStale" class="small warn">{{ t.scStale(scoreStale.built, scoreStale.now) }}</p>
-            <template v-if="score">
-              <div class="score-head">
-                <span :class="['score-total', scoreClass(score.score.total)]">{{ Math.round(score.score.total) }}</span>
-                <span>
-                  <strong>{{ t.scTotal }}</strong>
-                  <span v-if="score.previous" class="quiet small"> · {{ t.scPrev(Math.round(score.previous.total), score.score.total - score.previous.total) }}</span>
-                </span>
-              </div>
-              <div v-for="c in score.score.categories" :key="c.key" class="score-row">
-                <span class="small">{{ t.scCats[c.key] }}</span>
-                <span class="score-bar"><span :class="scoreClass(c.score)" :style="{ width: `${c.score}%` }" /></span>
-                <span class="small mono">{{ Math.round(c.score) }}</span>
-              </div>
-              <h4>{{ t.scTodo }}</h4>
-              <p v-if="!scoreTodos.length" class="quiet small">{{ t.scNone }}</p>
-              <ol v-else class="score-todo">
-                <li v-for="(x, i) in scoreTodos" :key="i">
-                  <span>{{ todoText(x) }}</span>
-                  <span v-if="x.gain > 0" class="small up">{{ t.scGain(x.gain) }}</span>
-                </li>
-              </ol>
-              <p class="quiet small">{{ t.scBench(score.score.bench.level, fmtN(score.score.bench.dps), fmtN(score.score.bench.ehp), score.score.bench.version) }}</p>
-            </template>
-          </template>
-        </section>
+        <Advisor v-if="pobBuild.game === 'poe2'" v-show="tab === 'build'" :build="pobBuild" :eng-ready="engReady" :now-level="guide?.character?.level ?? null" />
         <section v-show="tab === 'build'" v-if="pobBuild.game === 'poe2'" class="card wide weights">
           <h3>{{ t.sw }}</h3>
           <p class="quiet small">{{ t.swHint }}</p>
@@ -1734,45 +1514,6 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
             </div>
           </div>
           <p v-if="swSlots && swMaxLevel" class="quiet small">{{ t.swLevel(swMaxLevel) }}</p>
-        </section>
-        <section v-show="tab === 'build'" v-if="pobBuild.game === 'poe2'" class="card wide tweak">
-          <h3>{{ t.tw }}</h3>
-          <p class="quiet small">{{ t.twHint }}</p>
-          <div class="tabs">
-            <label>{{ t.swGoal }}
-              <select v-model="twGoal">
-                <option v-for="g in ['balanced', 'offence', 'defence']" :key="g" :value="g">{{ t.swGoals[g] }}</option>
-              </select>
-            </label>
-            <button class="primary" :disabled="!engReady || twBusy" @click="runTweak">{{ twBusy && !tw ? t.twRunning : t.twRun }}</button>
-            <button v-if="twCanUndo" :disabled="twBusy" @click="undoTweak">{{ t.twUndo }}</button>
-          </div>
-          <p v-if="!engReady" class="quiet small">{{ t.engNeed }}</p>
-          <p v-if="twError" class="error small">{{ twError }}</p>
-          <p v-if="twMsg" class="small up">✓ {{ twMsg }}</p>
-          <template v-if="tw">
-            <p v-if="!tw.steps.length" class="quiet small">{{ t.twNone }}</p>
-            <template v-else>
-              <ol class="tw-steps">
-                <li v-for="(x, i) in tw.steps" :key="i">
-                  <span :class="['chip', x.kind === 'support' ? 'useful' : 'need']">{{ x.kind === "support" ? "Support" : "Passive" }}</span>
-                  <span class="small">{{ twStepText(x) }}</span>
-                  <span class="small tw-d">
-                    <span v-for="d in twDelta(twPrev(i), x.after)" :key="d.label" :class="d.good ? 'up' : 'down'">{{ d.label }} {{ d.text }}</span>
-                  </span>
-                </li>
-              </ol>
-              <p class="small">
-                {{ t.twTotal }}
-                <span v-for="d in twDelta(tw.before, tw.after)" :key="d.label" :class="['tw-total', d.good ? 'up' : 'down']">{{ d.label }} {{ d.text }}</span>
-              </p>
-              <p class="quiet small">{{ t.twRespec }}</p>
-              <div class="tabs">
-                <button class="primary" :disabled="twBusy" @click="applyTweak">{{ t.twApply }}</button>
-                <button :disabled="twBusy" @click="copyTweak">{{ t.twCode }}</button>
-              </div>
-            </template>
-          </template>
         </section>
         <section v-show="tab === 'build'" class="card wide">
           <h3>{{ t.bp }}</h3>
@@ -1974,47 +1715,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
             <template v-if="genResult.gear?.length">
               <h4>{{ t.labGear }}</h4>
               <p class="quiet small">{{ t.labGearHint }}</p>
-              <div class="gear-budget">
-                <label>{{ t.gpBudget }} <input v-model.number="gearBudget" type="number" min="0" step="any" /></label>
-                <select v-model="gearUnit" :aria-label="t.gpBudget">
-                  <option value="primary">{{ gearRate?.primary ?? "divine" }}</option>
-                  <option v-if="!gearRate || gearRate.secondary" value="secondary">{{ gearRate?.secondary ?? "exalted" }}</option>
-                </select>
-                <button v-if="gearStep" @click="gearStop = true">{{ t.gpStop }}</button>
-                <button v-else class="primary" :disabled="!!gearBusy" @click="priceAllGear">{{ t.gpAll }}</button>
-              </div>
-              <p class="quiet small">{{ gearStep ? t.gpProgress(gearStep.n, gearStep.all) : t.gpHint }}</p>
-              <div v-if="gearPlan" class="gear-plan">
-                <strong>{{ t.gpPlan }}</strong>
-                <ol v-if="gearPlan.buy.length">
-                  <li v-for="s in gearPlan.buy" :key="s">{{ t.labSlot[s] ?? s }} <span class="accent">{{ gearMoney(gearPrices[s]?.price ?? 0) }}</span></li>
-                </ol>
-                <p class="small">{{ gearPlan.buy.length ? t.gpPlanSum(gearMoney(gearPlan.total), gearMoney(gearPlan.left)) : t.gpPlanNone }}</p>
-                <p v-if="gearPlan.later.length" class="quiet small">{{ t.gpLater }}: {{ gearPlan.later.map((s) => `${t.labSlot[s] ?? s} (${gearMoney(gearPrices[s]?.price ?? 0)})`).join(", ") }}</p>
-                <p v-if="gearUnpriced && !gearStep" class="quiet small">{{ t.gpUnpriced(gearUnpriced) }}</p>
-              </div>
-              <div class="lab-gear">
-                <div v-for="g in genResult.gear" :key="g.slot" class="lab-item">
-                  <div class="quiet small">{{ t.labSlot[g.slot] ?? g.slot }}</div>
-                  <strong>{{ g.base }}</strong>
-                  <div v-for="l in g.implicit" :key="l" class="quiet small">{{ l }}</div>
-                  <ol class="small">
-                    <li v-for="m in g.mods" :key="m">{{ m.replaceAll("\n", " · ") }}</li>
-                  </ol>
-                  <p v-if="gearWhy(g)" class="small">{{ t.gpNow }}: {{ gearWhy(g) }}</p>
-                  <template v-if="gearPrices[g.slot]">
-                    <p v-if="gearPrices[g.slot].price != null" class="small accent">{{ t.gpPrice(gearMoney(gearPrices[g.slot].price!), gearPrices[g.slot].total) }}</p>
-                    <p v-else class="small">{{ gearPrices[g.slot].total ? t.gpNoRate : t.gpNone }}</p>
-                    <p v-if="gearPrices[g.slot].loose && gearPrices[g.slot].total" class="quiet small">{{ t.gpLoose }}</p>
-                  </template>
-                  <p v-if="gearErrors[g.slot]" class="error small">{{ gearErrors[g.slot] }}</p>
-                  <div class="gear-actions">
-                    <label class="check"><input v-model="gearOwned" type="checkbox" :value="g.slot" @change="saveOwned" /> {{ t.gpOwned }}</label>
-                    <button v-if="g.kind" :disabled="!!gearBusy" @click="priceGear(g)">{{ gearBusy === g.slot ? t.gpBusy : gearPrices[g.slot] ? t.gpAgain : t.gpOne }}</button>
-                    <button v-if="gearPrices[g.slot]" @click="openUrl(gearPrices[g.slot].trade_url)">{{ t.gpOpen }}</button>
-                  </div>
-                </div>
-              </div>
+              <GearList :gear="genResult.gear" :level="genResult.level" :store-key="gearKey" />
               <p v-if="labOpened?.uniques.length" class="small">{{ t.labUniques }}: {{ labOpened.uniques.map((u) => `${u.name} (${t.labSlot[u.slot] ?? u.slot})`).join(", ") }}. <span class="quiet">{{ t.labUniquesHint }}</span></p>
             </template>
           </div>
@@ -2148,19 +1849,6 @@ footer { font-size: 12px; text-align: center; color: var(--quiet); padding: 8px 
 .down { color: var(--bad); margin-left: 6px; }
 .mid { color: var(--accent); }
 .warn { color: var(--accent); }
-.score-head { display: flex; align-items: center; gap: 12px; margin: 10px 0; }
-.score-total { font-size: 34px; font-weight: 700; line-height: 1; margin-left: 0; }
-.score-row { display: grid; grid-template-columns: 280px minmax(0, 1fr) 32px; max-width: 760px; align-items: center; gap: 10px; padding: 3px 0; }
-.score-row .mono { text-align: right; }
-.score-bar { display: block; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
-.score-bar > span { display: block; height: 100%; margin: 0; }
-.score-bar > .up { background: var(--good); }
-.score-bar > .mid { background: var(--accent); }
-.score-bar > .down { background: var(--bad); }
-.score h4 { margin: 14px 0 6px; }
-.score-todo { margin: 0 0 8px; padding-left: 20px; }
-.score-todo li { padding: 3px 0; }
-.score-todo li .up { white-space: nowrap; }
 .sw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; margin-top: 10px; }
 .sw-slot { border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 10px 12px; }
 .sw-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; margin-bottom: 6px; }
@@ -2168,10 +1856,6 @@ footer { font-size: 12px; text-align: center; color: var(--quiet); padding: 8px 
 .sw-lines li { display: grid; grid-template-columns: 56px minmax(0, 1fr) 60px; align-items: center; gap: 8px; padding: 2px 0; }
 .sw-bar { display: block; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
 .sw-bar > span { display: block; height: 100%; background: var(--accent); }
-.tw-steps { margin: 10px 0 6px; padding-left: 22px; }
-.tw-steps li { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 3px 0; }
-.tw-d { display: flex; gap: 10px; white-space: nowrap; }
-.tw-total { margin-left: 10px; font-weight: 600; }
 .chip { font-size: 11px; text-align: center; border-radius: 4px; padding: 1px 4px; }
 .chip.need { background: rgba(116, 194, 122, 0.18); color: var(--good); }
 .chip.useful { background: rgba(255, 255, 255, 0.06); color: var(--muted, #b4c0d3); }
