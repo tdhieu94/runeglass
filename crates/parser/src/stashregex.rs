@@ -16,6 +16,10 @@ pub struct RegexSpec {
     pub avoid: Vec<String>,
     /// Chỉ giữ item có mod chứa một trong các cụm này.
     pub want: Vec<String>,
+    /// Như `want` nhưng đã là regex (các mục chọn sẵn cho vendor, tablet, relic).
+    pub want_raw: Vec<String>,
+    /// Phải có đủ mọi cụm trong `want` và `want_raw`, không phải chỉ một.
+    pub all: bool,
     pub min_quantity: Option<u32>,
     pub min_rarity: Option<u32>,
     pub min_pack_size: Option<u32>,
@@ -69,21 +73,32 @@ fn escape(p: &str) -> String {
     out
 }
 
-fn alternation(list: &[String]) -> Option<String> {
-    let items: Vec<String> = list
-        .iter()
+fn escaped(list: &[String]) -> Vec<String> {
+    list.iter()
         .map(|p| escape(p))
         .filter(|p| !p.is_empty())
-        .collect();
+        .collect()
+}
+
+fn alternation(items: Vec<String>) -> Option<String> {
     (!items.is_empty()).then(|| items.join("|"))
 }
 
 pub fn build(spec: &RegexSpec) -> String {
     let mut terms = Vec::new();
-    if let Some(a) = alternation(&spec.avoid) {
+    if let Some(a) = alternation(escaped(&spec.avoid)) {
         terms.push(format!("\"!{a}\""));
     }
-    if let Some(w) = alternation(&spec.want) {
+    let mut want = escaped(&spec.want);
+    want.extend(
+        spec.want_raw
+            .iter()
+            .map(|p| p.replace('"', ""))
+            .filter(|p| !p.is_empty()),
+    );
+    if spec.all {
+        terms.extend(want.iter().map(|w| format!("\"{w}\"")));
+    } else if let Some(w) = alternation(want) {
         terms.push(format!("\"{w}\""));
     }
     for (key, v) in [
@@ -164,6 +179,7 @@ mod tests {
             min_quantity: Some(80),
             min_rarity: None,
             min_pack_size: Some(0),
+            ..Default::default()
         };
         assert_eq!(
             build(&spec),
@@ -175,5 +191,13 @@ mod tests {
         };
         assert_eq!(build(&spec), "\"\\+1 to \\(level\\)|quoted\"");
         assert_eq!(build(&RegexSpec::default()), "");
+        let mut spec = RegexSpec {
+            want: vec!["Spirit".into()],
+            want_raw: vec!["sed mov".into(), "(-\\w){3}".into(), "\"".into()],
+            ..Default::default()
+        };
+        assert_eq!(build(&spec), "\"spirit|sed mov|(-\\w){3}\"");
+        spec.all = true;
+        assert_eq!(build(&spec), "\"spirit\" \"sed mov\" \"(-\\w){3}\"");
     }
 }

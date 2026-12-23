@@ -30,6 +30,8 @@ const FILES: &[(&str, &str)] = &[
         "buildscore_bench.json",
         "crates/buildscore/data/benchmarks.json",
     ),
+    ("poe1_exchange.json", "crates/trade/data/poe1_exchange.json"),
+    ("poe2_exchange.json", "crates/trade/data/poe2_exchange.json"),
 ];
 
 const ETAGS: &str = "etags.json";
@@ -165,6 +167,7 @@ fn read(dir: &Path, name: &str) -> Option<String> {
 /// Trả về tên các file đang dùng bản tải về.
 pub fn apply(dir: &Path) -> Vec<String> {
     let mut active = Vec::new();
+    let mut exchange = std::collections::HashMap::new();
     for (name, _) in FILES {
         let Some(json) = read(dir, name) else {
             continue;
@@ -177,11 +180,18 @@ pub fn apply(dir: &Path) -> Vec<String> {
             "poe2_item_art.json" => runeglass_buildgen::art::set_item_art_override(json),
             "poe2_tree.json" => runeglass_pob::planner::set_tree_override(json),
             "buildscore_bench.json" => runeglass_buildscore::set_benchmarks_override(json),
+            "poe1_exchange.json" => {
+                exchange.insert(Game::Poe1, json);
+            }
+            "poe2_exchange.json" => {
+                exchange.insert(Game::Poe2, json);
+            }
             // Lộ trình act do giao diện đọc qua lệnh datapack_acts.
             _ => {}
         }
         active.push(name.to_string());
     }
+    runeglass_trade::exchange::set_names_override(exchange);
     if !active.is_empty() {
         log::info!("dùng gói dữ liệu tải về: {active:?}");
     }

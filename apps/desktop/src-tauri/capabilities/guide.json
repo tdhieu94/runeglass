@@ -11,6 +11,7 @@
     "allow-window-drag",
     "allow-guide-move",
     "allow-guide-get",
+    "allow-guide-tree",
     "allow-datapack-acts"
   ]
 }

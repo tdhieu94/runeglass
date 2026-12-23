@@ -1,6 +1,8 @@
 // Ẩn cửa sổ console ở bản release trên Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod actclock;
+mod chatkeys;
 mod clientlog;
 mod datapack;
 mod dock;
@@ -18,6 +20,7 @@ mod quests;
 mod sheets;
 mod store;
 mod trade_http;
+mod tree;
 mod update;
 mod watch;
 mod winpos;
@@ -124,6 +127,10 @@ pub struct Settings {
     pub price_key: String,
     /// Phím kiểm giá giữ panel (ví dụ "Ctrl+Alt+D").
     pub pinned_key: String,
+    /// Phím về hideout (gửi một lệnh chat `/hideout`). Để trống = tắt.
+    pub hideout_key: String,
+    /// Phím mở trang wiki của món đồ dưới con trỏ. Để trống = tắt.
+    pub wiki_key: String,
 }
 
 impl Default for Settings {
@@ -147,6 +154,8 @@ impl Default for Settings {
             ui_zoom: 100,
             price_key: DEFAULT_PRICE_KEY.into(),
             pinned_key: DEFAULT_PINNED_KEY.into(),
+            hideout_key: "F5".into(),
+            wiki_key: "Alt+W".into(),
         }
     }
 }
@@ -230,6 +239,45 @@ fn pinned_check_shortcut(app: &AppHandle) -> Shortcut {
     parse_key(&key, DEFAULT_PINNED_KEY)
 }
 
+/// Phím tắt có thể để trống (tắt): về hideout, mở wiki.
+fn optional_shortcut(app: &AppHandle, pick: fn(&Settings) -> &String) -> Option<Shortcut> {
+    let s = app.state::<AppState>();
+    let key = pick(&s.settings.lock().unwrap()).trim().to_string();
+    key.parse().ok()
+}
+
+fn hideout_shortcut(app: &AppHandle) -> Option<Shortcut> {
+    optional_shortcut(app, |s| &s.hideout_key)
+}
+
+fn wiki_shortcut(app: &AppHandle) -> Option<Shortcut> {
+    optional_shortcut(app, |s| &s.wiki_key)
+}
+
+/// Kiểm tra các phím tắt người dùng nhập: đọc được và không trùng nhau.
+fn check_keys(s: &Settings) -> Result<(), String> {
+    let mut used = vec![guide_shortcut(), hub_shortcut(), tree_shortcut()];
+    for (key, optional) in [
+        (&s.price_key, false),
+        (&s.pinned_key, false),
+        (&s.hideout_key, true),
+        (&s.wiki_key, true),
+    ] {
+        if optional && key.trim().is_empty() {
+            continue;
+        }
+        let sc: Shortcut = key
+            .trim()
+            .parse()
+            .map_err(|_| format!("phím tắt không hợp lệ: {key}"))?;
+        if used.contains(&sc) {
+            return Err(format!("phím tắt bị trùng: {key}"));
+        }
+        used.push(sc);
+    }
+    Ok(())
+}
+
 /// Đăng ký các phím tắt (chỉ khi cửa sổ game đang ở trước).
 fn register_shortcuts(app: &AppHandle) {
     let gs = app.global_shortcut();
@@ -238,7 +286,12 @@ fn register_shortcuts(app: &AppHandle) {
         pinned_check_shortcut(app),
         guide_shortcut(),
         hub_shortcut(),
-    ] {
+        tree_shortcut(),
+    ]
+    .into_iter()
+    .chain(hideout_shortcut(app))
+    .chain(wiki_shortcut(app))
+    {
         if let Err(e) = gs.register(sc) {
             log::warn!("không đăng ký được phím tắt {sc}: {e}");
         }
@@ -253,6 +306,11 @@ fn guide_shortcut() -> Shortcut {
 /// Bật/tắt overlay trung tâm (chỉ hiện/ẩn cửa sổ của Runeglass).
 fn hub_shortcut() -> Shortcut {
     Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyH)
+}
+
+/// Bật/tắt cây passive trên game (chỉ hiện/ẩn cửa sổ của Runeglass).
+fn tree_shortcut() -> Shortcut {
+    Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyT)
 }
 
 /// Lấy bảng stat của game; lần đầu thì tải (hoặc đọc cache), tối đa 3 giây.
@@ -486,14 +544,13 @@ fn set_settings(
     settings: Settings,
 ) -> Result<(), String> {
     log::info!("lưu settings: {:?}", settings);
-    for key in [&settings.price_key, &settings.pinned_key] {
-        key.trim()
-            .parse::<Shortcut>()
-            .map_err(|_| format!("phím tắt không hợp lệ: {key}"))?;
-    }
+    check_keys(&settings)?;
     let keys_changed = {
         let old = state.settings.lock().unwrap();
-        old.price_key != settings.price_key || old.pinned_key != settings.pinned_key
+        old.price_key != settings.price_key
+            || old.pinned_key != settings.pinned_key
+            || old.hideout_key != settings.hideout_key
+            || old.wiki_key != settings.wiki_key
     };
     store::write_json(&state.paths.settings_file, &settings).map_err(|e| {
         log::error!("lưu settings lỗi: {e}");
@@ -668,6 +725,14 @@ fn watch_client_logs(app: AppHandle) {
                 }
                 let Ok(lines) = tail.poll() else { continue };
                 for line in lines {
+                    if game == Game::Poe2 {
+                        if let Some(t) = clientlog::line_time(&line) {
+                            guide::on_time(&app, t);
+                        }
+                        if let Some((add, id)) = clientlog::parse_passive(&line) {
+                            guide::on_passive(&app, add, id);
+                        }
+                    }
                     if let Some(lv) = clientlog::parse_level(game, &line) {
                         if game == Game::Poe2 && !guide::is_own_level(&app, &lv.character, &others)
                         {
@@ -745,13 +810,13 @@ fn client_log_exists(path: String) -> bool {
     !path.trim().is_empty() && std::path::Path::new(path.trim()).is_file()
 }
 
-/// Bảng tỷ giá currency từ backend Runeglass (dữ liệu poe.ninja), không gọi tới GGG.
+/// Bảng tỷ giá currency: API Currency Exchange của GGG, dự phòng poe.ninja qua backend.
 #[tauri::command]
 async fn currency_rates(
     state: State<'_, AppState>,
     game: Game,
 ) -> Result<Option<runeglass_trade::RateBoard>, String> {
-    let table = prices::table_for(&state, game)
+    let table = prices::rates_for(&state, game)
         .await
         .map_err(|e| e.to_string())?;
     Ok(table.map(|t| t.currency_board(40)))
@@ -1163,10 +1228,16 @@ fn main() {
                         hub::toggle(app);
                     } else if shortcut == &guide_shortcut() {
                         guide::toggle(app);
+                    } else if shortcut == &tree_shortcut() {
+                        tree::toggle(app);
                     } else if shortcut == &pinned_check_shortcut(app) {
                         run_price_check(app.clone(), true);
                     } else if shortcut == &price_check_shortcut(app) {
                         run_price_check(app.clone(), false);
+                    } else if hideout_shortcut(app).as_ref() == Some(shortcut) {
+                        chatkeys::go_hideout(code_to_vk(shortcut.key));
+                    } else if wiki_shortcut(app).as_ref() == Some(shortcut) {
+                        chatkeys::open_wiki(app.clone(), code_to_vk(shortcut.key));
                     }
                 })
                 .build(),
@@ -1290,6 +1361,8 @@ fn main() {
             sheets::sheets_list,
             sheets::sheets_save_note,
             sheets::sheets_open_folder,
+            guide::guide_tree,
+            tree::tree_show,
             guide::guide_reset_route,
             guide::guide_quest_set,
             guide::guidebook_import,
@@ -1373,6 +1446,23 @@ mod key_tests {
         assert_eq!(code_to_vk(Code::Digit1), Some(0x31));
         assert_eq!(code_to_vk(Code::F2), Some(0x71));
         assert_eq!(code_to_vk(Code::Space), None);
+    }
+
+    #[test]
+    fn keys_must_not_clash() {
+        let ok = Settings::default();
+        assert!(check_keys(&ok).is_ok());
+        let with = |hideout: &str, wiki: &str| Settings {
+            hideout_key: hideout.into(),
+            wiki_key: wiki.into(),
+            ..Settings::default()
+        };
+        // Để trống = tắt.
+        assert!(check_keys(&with("", " ")).is_ok());
+        assert!(check_keys(&with("ctrl+d", "")).is_err());
+        assert!(check_keys(&with("F5", "F5")).is_err());
+        assert!(check_keys(&with("Ctrl+Alt+T", "")).is_err());
+        assert!(check_keys(&with("F55", "")).is_err());
     }
 
     #[test]

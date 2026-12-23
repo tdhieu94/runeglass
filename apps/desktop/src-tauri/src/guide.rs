@@ -5,10 +5,12 @@
 //! Chỉ HIỂN THỊ. Không gửi phím, không tương tác với game; khung không nhận chuột, trừ khi
 //! người chơi bật chế độ di chuyển để kéo khung sang chỗ khác.
 
+use crate::actclock::{self, ActTimes, Clock};
 use crate::clientlog::{Area, LevelUp};
 use crate::quests::{self, Mark, Marks};
 use crate::{store, AppState};
 use runeglass_buildgen::guidebook::{self, BuildFile, GuideBook};
+use runeglass_buildgen::guidetree::{self, Target, TreePlan};
 use runeglass_buildgen::Generated;
 use runeglass_parser::Game;
 use serde::Serialize;
@@ -33,6 +35,9 @@ pub struct GuideSlot {
     pub visited: Mutex<Visited>,
     /// Build guide nhiều giai đoạn người dùng đang theo (ưu tiên hơn `plan`).
     pub book: Mutex<SavedBook>,
+    pub clock: Mutex<Clock>,
+    /// Lúc gửi đồng hồ act cho giao diện lần gần nhất.
+    pub clock_sent: Mutex<Option<std::time::Instant>>,
 }
 
 /// Guide đã nhập và giai đoạn người dùng ghim (None = tự chọn theo act).
@@ -55,6 +60,12 @@ pub struct Visited {
     /// Quest đã xong theo nhân vật (tự nhận từ log hoặc người chơi đánh dấu).
     #[serde(default)]
     pub quests: BTreeMap<String, Marks>,
+    /// Node passive đã cộng theo nhân vật (đọc từ log).
+    #[serde(default)]
+    pub passives: BTreeMap<String, Vec<String>>,
+    /// Thời gian từng act theo nhân vật.
+    #[serde(default)]
+    pub acts: actclock::Times,
 }
 
 use crate::clientlog::is_campaign;
@@ -75,6 +86,13 @@ pub fn on_level(app: &AppHandle, character: &str) {
     let state = app.state::<AppState>();
     {
         let mut v = state.guide.visited.lock().unwrap();
+        let v = &mut *v;
+        state
+            .guide
+            .clock
+            .lock()
+            .unwrap()
+            .level(&mut v.acts, character);
         if v.last != character {
             v.last = character.to_string();
             let _ = store::write_json(&state.paths.guide_progress_file, &*v);
@@ -98,6 +116,117 @@ pub struct GuideState {
     pub book: Option<GuideBook>,
     /// Giai đoạn người dùng ghim; None = tự chọn theo act đang chơi.
     pub pinned: Option<usize>,
+    pub clock: ClockView,
+}
+
+/// Đồng hồ act của nhân vật đang chơi.
+#[derive(Clone, Default, Serialize)]
+pub struct ClockView {
+    pub times: ActTimes,
+    /// Giờ của dòng log gần nhất (giây, giờ máy); giao diện tự chạy tiếp từ đây.
+    pub last: Option<i64>,
+}
+
+fn clock_view(app: &AppHandle) -> ClockView {
+    let state = app.state::<AppState>();
+    let v = state.guide.visited.lock().unwrap();
+    let c = state.guide.clock.lock().unwrap();
+    ClockView {
+        times: v.acts.get(&c.who).cloned().unwrap_or_default(),
+        last: c.last,
+    }
+}
+
+/// Có dòng log PoE2 mới lúc `t`: chạy đồng hồ act, 30 giây báo giao diện một lần.
+pub fn on_time(app: &AppHandle, t: i64) {
+    let state = app.state::<AppState>();
+    {
+        let mut v = state.guide.visited.lock().unwrap();
+        state.guide.clock.lock().unwrap().tick(&mut v.acts, t);
+    }
+    let due = {
+        let mut sent = state.guide.clock_sent.lock().unwrap();
+        let due = sent.is_none_or(|s| s.elapsed().as_secs() >= 30);
+        if due {
+            *sent = Some(std::time::Instant::now());
+        }
+        due
+    };
+    if due {
+        let _ = app.emit("guide-clock", clock_view(app));
+    }
+}
+
+/// Nhân vật vừa cộng (`add`) hoặc hoàn một điểm passive.
+pub fn on_passive(app: &AppHandle, add: bool, id: &str) {
+    let who = current_character(app);
+    if who.is_empty() {
+        return;
+    }
+    let state = app.state::<AppState>();
+    {
+        let mut v = state.guide.visited.lock().unwrap();
+        let list = v.passives.entry(who).or_default();
+        let had = list.iter().any(|x| x == id);
+        if had == add {
+            return;
+        }
+        if add {
+            list.push(id.to_string());
+        } else {
+            list.retain(|x| x != id);
+        }
+        let _ = store::write_json(&state.paths.guide_progress_file, &*v);
+    }
+    broadcast(app);
+}
+
+/// Điểm passive kế tiếp theo guide (giai đoạn `stage` do giao diện chọn) hoặc build đang theo.
+#[tauri::command]
+pub async fn guide_tree(app: AppHandle, stage: Option<usize>) -> Option<TreePlan> {
+    let state = app.state::<AppState>();
+    let who = current_character(&app);
+    let taken = {
+        let v = state.guide.visited.lock().unwrap();
+        v.passives.get(&who).cloned().unwrap_or_default()
+    };
+    let saved = state.guide.book.lock().unwrap().book.clone();
+    if let Some(book) = saved {
+        let i = stage?;
+        let now = book.stages.get(i)?;
+        let later: Vec<String> = book.stages[i + 1..]
+            .iter()
+            .flat_map(|s| s.passive_ids.clone())
+            .collect();
+        let target = Target {
+            ids: &now.passive_ids,
+            prev: match i {
+                0 => &[],
+                _ => &book.stages[i - 1].passive_ids,
+            },
+            later: &later,
+            ascendancy: &book.ascendancy,
+        };
+        return Some(guidetree::plan(target, &taken));
+    }
+    let plan = state.guide.plan.lock().unwrap().clone()?;
+    let level = {
+        let levels = state.levels.lock().unwrap();
+        levels.get(&Game::Poe2).map(|l| l.level).unwrap_or(1)
+    };
+    let nodes = || plan.passives.iter().chain(&plan.ascendancy_nodes);
+    let ids: Vec<String> = nodes().map(|a| a.id.clone()).collect();
+    let prev: Vec<String> = nodes()
+        .filter(|a| a.level <= level)
+        .map(|a| a.id.clone())
+        .collect();
+    let target = Target {
+        ids: &ids,
+        prev: &prev,
+        later: &[],
+        ascendancy: &plan.ascendancy_id,
+    };
+    Some(guidetree::plan(target, &taken))
 }
 
 pub fn snapshot(app: &AppHandle) -> GuideState {
@@ -120,6 +249,7 @@ pub fn snapshot(app: &AppHandle) -> GuideState {
     GuideState {
         book: saved.book,
         pinned: saved.pinned,
+        clock: clock_view(app),
         plan,
         character,
         area,
@@ -156,14 +286,24 @@ pub fn on_area_line(app: &AppHandle, line: crate::clientlog::AreaLine) {
             }
             let (id, level) = pending.unwrap_or_default();
             let safe = is_safe_area(&id);
-            if !safe && is_campaign(&id) {
-                let who = current_character(app);
+            let who = current_character(app);
+            {
                 let mut visited = state.guide.visited.lock().unwrap();
-                let list = visited.chars.entry(who).or_default();
-                if !list.contains(&id) {
-                    list.push(id.clone());
-                    let _ = store::write_json(&state.paths.guide_progress_file, &*visited);
+                let visited = &mut *visited;
+                state
+                    .guide
+                    .clock
+                    .lock()
+                    .unwrap()
+                    .area(&mut visited.acts, &id);
+                if !safe && is_campaign(&id) {
+                    let list = visited.chars.entry(who).or_default();
+                    if !list.contains(&id) {
+                        list.push(id.clone());
+                    }
                 }
+                // Ghi cả khi khu vực đã đi rồi, để giữ thời gian chơi act.
+                let _ = store::write_json(&state.paths.guide_progress_file, &*visited);
             }
             *state.guide.area.lock().unwrap() = Some(Area {
                 id,
@@ -238,6 +378,17 @@ pub fn apply_history(app: &AppHandle, h: &crate::clientlog::History) {
         for (who, marks) in &h.quests {
             quests::merge(v.quests.entry(who.clone()).or_default(), marks);
         }
+        for (who, nodes) in &h.passives {
+            let list = v.passives.entry(who.clone()).or_default();
+            list.retain(|id| nodes.get(id) != Some(&false));
+            for (id, _) in nodes.iter().filter(|(_, on)| **on) {
+                if !list.contains(id) {
+                    list.push(id.clone());
+                }
+            }
+        }
+        actclock::merge(&mut v.acts, &h.acts);
+        *state.guide.clock.lock().unwrap() = h.clock.clone();
         if let Some(lv) = &h.level {
             v.last = lv.character.clone();
         }
@@ -379,6 +530,8 @@ pub fn guide_reset_route(app: AppHandle, state: State<'_, AppState>) {
         let mut visited = state.guide.visited.lock().unwrap();
         visited.chars.remove(&who);
         visited.quests.remove(&who);
+        visited.passives.remove(&who);
+        visited.acts.remove(&who);
         let _ = store::write_json(&state.paths.guide_progress_file, &*visited);
     }
     broadcast(&app);

@@ -13,14 +13,19 @@ chính xác Runeglass đọc gì và gửi gì vào game, để người chơi t
 | Đọc clipboard **một** lần | Ngay sau lệnh copy ở trên | "Reading from the screen or clipboard may only be performed once per manual key press" |
 | Gọi trade API tìm kiếm (`/search`, `/fetch`) | Chỉ khi người chơi bấm **Tìm giá** | Tôn trọng `X-Rate-Limit-*`, `Retry-After`, User-Agent theo mẫu của GGG |
 | Tải dữ liệu tĩnh của trade site (`/data/stats`, `/data/leagues`) | Tối đa một lần mỗi 24 giờ cho mỗi game, lưu cache trên đĩa | Cùng bộ giới hạn tốc độ ở trên |
+| Về hideout (`F5`, đổi hoặc tắt được trong Cài đặt) | Chỉ khi người chơi nhấn phím trong game: mở ô chat, dán `/hideout`, nhấn Enter. Clipboard được trả lại nội dung cũ ngay sau đó | Một lần nhấn phím = một lệnh chat của game. Chuỗi lệnh cố định trong app, không có timer hay điều kiện tự kích hoạt |
+| Mở wiki của món đồ (`Alt+W`, đổi hoặc tắt được trong Cài đặt) | Chỉ khi người chơi nhấn phím: gửi một tổ hợp copy, đọc clipboard một lần, mở trình duyệt tới poe2wiki.net / poewiki.net | Giống `Ctrl+D`: một lần nhấn = một lần copy. Không gọi tới máy chủ GGG |
+| Tỷ giá currency từ Currency Exchange của GGG | Khi overlay mở, khi xem thẻ Tỷ giá, hoặc khi làm mới danh sách theo dõi: tải bản tổng hợp theo giờ (`web.poecdn.com/api/currency-exchange`), dùng lại trong giờ đó | API công khai có trong tài liệu developer của GGG, không cần đăng nhập, không gửi gì về người chơi |
 | Lấy bảng giá tham khảo từ backend Runeglass (dữ liệu gốc của poe.ninja) | Khi overlay mở hoặc khi xem thẻ Tỷ giá, và đã cấu hình backend; tối đa một lần mỗi 30 phút cho mỗi game và league | Không gọi tới máy chủ GGG. Backend chỉ gửi tên league, không gửi gì về người chơi |
 | Làm mới giá các item đang theo dõi | Mỗi 30 phút khi cửa sổ chính mở, hoặc khi bấm Làm mới; chỉ đọc bảng giá từ backend Runeglass | Không gọi trade API của GGG ở chế độ nền, không tương tác với game |
 | Đọc phần mới ghi thêm của `Client.txt` | Chỉ khi người dùng tự bật mục "Thông báo mua bán" (mặc định tắt); kiểm tra mỗi giây, bắt đầu từ cuối file | "Logs may be read if the user is aware". Chỉ hiển thị whisper và thông báo Windows, không gửi gì vào game |
 | Khung hướng dẫn leveling (`Ctrl+Alt+G`) | Đọc thêm từ `Client.txt` (khi đã bật) các dòng lên cấp và vào khu vực (`Generating level … area`, `[SCENE] Set Source`) để hiện gem/passive theo build người dùng chọn | Chỉ hiển thị một cửa sổ của Runeglass, chuột đi xuyên qua (trừ khi người chơi bật chế độ di chuyển khung); phím tắt chỉ ẩn/hiện cửa sổ này, không gửi gì vào game |
 | Kéo cửa sổ nhỏ (icon, overlay trung tâm, khung leveling, bảng giá) | Chỉ trong lúc người chơi giữ chuột trên cửa sổ của Runeglass: vị trí con trỏ và nút chuột trái | Chỉ đổi vị trí cửa sổ của Runeglass; giữ focus khi đang kéo rồi trả lại cho game, không gửi phím hay chuột vào game |
+| Cây passive trên game (`Ctrl+Alt+T`) | Đọc thêm từ `Client.txt` (khi đã bật) dòng `Successfully allocated / unallocated passive skill id` để biết điểm nào đã cộng, rồi chỉ điểm kế tiếp theo guide | Chỉ hiển thị trong cửa sổ của Runeglass. App không cộng điểm và không bấm vào cây trong game |
+| Đồng hồ act và mức XP trong khung leveling | Tính từ giờ và khu vực trong `Client.txt` (khi đã bật); lưu trên máy theo tên nhân vật | Chỉ hiển thị, không gửi gì vào game |
 | Theo dõi quest cốt truyện PoE2 | Đọc thêm từ `Client.txt` (khi đã bật) dòng "You have received 2 Passive Skill Points", lời thoại của vài boss/NPC cốt truyện, dòng cộng điểm ascendancy và "has joined/left the area" (để không nhầm người chơi khác); quest còn lại người chơi tự đánh dấu. Lưu trên máy theo tên nhân vật | Chỉ đọc log và hiển thị; bấm đánh dấu chỉ đổi dữ liệu của Runeglass, không gửi gì vào game |
 | Thống kê phiên farm map | Dùng cùng các dòng vào khu vực trong `Client.txt` (khi đã bật) để đếm lượt map và thời gian; lưu lịch sử trên máy | Chỉ đọc log và hiển thị trong cửa sổ chính, không gửi gì vào game |
-| Overlay trung tâm (`Ctrl+Alt+H`) | Hiện/ẩn một cửa sổ của Runeglass (không lấy focus của game) với tỷ giá, phiên map, whisper, build; nút chỉ ghi vào clipboard Windows | Không gửi phím hay lệnh chat vào game: người chơi tự dán bằng Ctrl+V |
+| Overlay trung tâm (`Ctrl+Alt+H`) | Hiện/ẩn một cửa sổ của Runeglass (không lấy focus của game) với tỷ giá, phiên map, whisper, build; nút chỉ ghi vào clipboard Windows | Các nút không gửi phím hay lệnh chat vào game: người chơi tự dán bằng Ctrl+V |
 | Icon Runeglass bám cạnh cửa sổ game | Hiện khi game ở foreground (tắt được trong Cài đặt); bấm để mở menu overlay trung tâm / khung leveling / cửa sổ chính | Chỉ hiện/ẩn cửa sổ của Runeglass, không lấy focus và không gửi gì vào game |
 | Copy `@tên` hoặc `/invite tên` vào clipboard | Khi người dùng bấm nút trong cửa sổ Runeglass | Người chơi tự dán và tự nhấn Enter trong game |
 | Tải mã build từ link pobb.in / pastebin.com / poe.ninja/pob | Chỉ khi người dùng dán link và bấm Import | Không gọi tới máy chủ GGG; mã build được giải mã trên máy |
@@ -39,7 +44,8 @@ chính xác Runeglass đọc gì và gửi gì vào game, để người chơi t
 - Đọc hoặc ghi bộ nhớ của game, chèn DLL, hook đồ hoạ.
 - Đọc, sửa hoặc thay file của game (GGPK, bundle…) khi đang chạy.
 - Gửi nhiều hành động cho một lần nhấn phím, hoặc tự gửi hành động vào game theo timer hay theo nội dung màn hình/log.
-- Tự di chuyển chuột, tự click, tự nhặt đồ, tự gửi tin nhắn kèm Enter.
+- Tự di chuyển chuột, tự click, tự nhặt đồ.
+- Tự gửi tin nhắn cho người chơi khác. Lệnh chat duy nhất app gửi là `/hideout`, và chỉ khi người chơi nhấn phím.
 
 ## Dữ liệu tĩnh của game
 
@@ -47,7 +53,7 @@ Danh sách mod, stat, base item được trích xuất **ở phía dự án** (C
 RePoE và Data Exports của GGG, rồi phát hành thành gói JSON. Máy người chơi không trích xuất gì từ game.
 
 Cụ thể: workflow `Data pack` chạy mỗi ngày, lấy bản xuất RePoE của PoE2 ([repoe-fork/poe2](https://github.com/repoe-fork/poe2)) và PoE1 ([repoe-fork/repoe-fork.github.io](https://github.com/repoe-fork/repoe-fork.github.io)),
-chạy `tools/datapack/build.py` và mở PR khi patch mới làm dữ liệu thay đổi. Gói được nhúng vào app lúc build.
+chạy các script trong `tools/datapack` (mod, tên currency cho Currency Exchange, cụm regex tablet/relic) và mở PR khi patch mới làm dữ liệu thay đổi. Gói được nhúng vào app lúc build.
 
 Bảng tra cây passive PoE2 (`crates/pob/data/poe2_tree.json`) lấy từ bản xuất chính thức của GGG
 [grindinggear/poe2-skilltree-export](https://github.com/grindinggear/poe2-skilltree-export), tạo trong CI bằng `tools/datapack/tree.py`.

@@ -18,6 +18,7 @@ const game = ref<Game>("poe2");
 const settings = ref<Settings | null>(null);
 const rates = ref<RateBoard | null>(null);
 const ratesError = ref("");
+const ratesLoaded = ref(false);
 const conv = ref({ amount: 1, from: "", to: "" });
 const maps = ref<MapsView | null>(null);
 const whispers = ref<Whisper[]>([]);
@@ -49,7 +50,6 @@ const gameLabel = (g: Game) => (g === "poe2" ? "PoE2" : "PoE1");
 
 async function loadRates() {
   ratesError.value = "";
-  if (!settings.value?.price_api_url.trim()) return;
   try {
     loadIcons(game.value);
     rates.value = await invoke<RateBoard | null>("currency_rates", { game: game.value });
@@ -58,6 +58,8 @@ async function loadRates() {
     if (!names.includes(conv.value.to)) conv.value.to = names.find((n) => n !== conv.value.from) ?? "";
   } catch (e) {
     ratesError.value = String(e);
+  } finally {
+    ratesLoaded.value = true;
   }
 }
 const converted = computed(() => {
@@ -174,7 +176,7 @@ onUnmounted(() => {
       <QuestList v-if="tab === 'quest'" :guide="guide" />
 
       <template v-else-if="tab === 'rates'">
-        <p v-if="!settings?.price_api_url.trim()" class="quiet">{{ t.hubNoBackend }}</p>
+        <p v-if="ratesLoaded && !rates && !ratesError" class="quiet">{{ t.ratesNone }}</p>
         <p v-if="ratesError" class="error small">{{ ratesError }}</p>
         <template v-if="rates?.rows.length">
           <div class="conv">
@@ -183,10 +185,11 @@ onUnmounted(() => {
             <strong class="accent">= {{ converted === null ? "–" : fmtPrice(converted) }}</strong>
             <select v-model="conv.to"><option v-for="r in rates.rows" :key="r.name" :value="r.name">{{ r.name }}</option></select>
           </div>
-          <div v-for="r in rates.rows.slice(0, 14)" :key="r.name" class="rate">
+          <div v-for="r in rates.rows.slice(0, 20)" :key="r.name" class="rate">
             <span><img v-if="iconFor(game, { name: r.name })" :src="iconFor(game, { name: r.name })" alt="" />{{ r.name }}</span>
             <strong>{{ fmtPrice(r.value) }} <span class="quiet small">{{ rates.primary }}</span></strong>
           </div>
+          <p class="quiet small">{{ t.ratesFrom(rates.source, new Date(rates.updated_at)) }}</p>
         </template>
       </template>
 

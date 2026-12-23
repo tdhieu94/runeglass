@@ -1,4 +1,4 @@
-//! Cửa sổ phụ ít dùng (hub, khung leveling) chỉ được tạo khi mở lần đầu, và đóng hẳn
+//! Cửa sổ phụ ít dùng (hub, khung leveling, cây passive) chỉ được tạo khi mở lần đầu, và đóng hẳn
 //! sau `IDLE` bị ẩn để trả lại RAM của tiến trình WebView2. Mở lại thì tạo mới; trang tự
 //! lấy lại trạng thái khi mount (guide_get, get_settings, game_status...).
 
@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, WebviewWindow};
 
 /// Cửa sổ được tạo khi cần và tự đóng khi ẩn lâu.
-pub const LAZY: [&str; 2] = [crate::hub::LABEL, crate::guide::LABEL];
+pub const LAZY: [&str; 3] = [crate::hub::LABEL, crate::guide::LABEL, crate::tree::LABEL];
 const IDLE: Duration = Duration::from_secs(10 * 60);
 
 /// Kiểu overlay chung: không lấy focus khỏi game, giảm RAM khi ẩn; khung leveling để chuột đi xuyên qua.

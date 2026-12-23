@@ -1,12 +1,13 @@
-//! Giá tham khảo từ backend Runeglass (dữ liệu gốc của poe.ninja), cho cả PoE1 và PoE2.
+//! Giá currency lấy từ API Currency Exchange chính thức của GGG (công khai, mỗi giờ một bản).
+//! Giá unique và các món khác là giá tham khảo từ backend Runeglass (dữ liệu gốc của poe.ninja), cho cả PoE1 và PoE2.
 //! poe.ninja đề nghị app desktop đi qua backend riêng, nên app không gọi thẳng poe.ninja.
 //! Bảng giá được cache trên đĩa 30 phút; mạng lỗi thì dùng bản cũ.
 
 use crate::store;
 use crate::trade_http::TradeError;
 use crate::AppState;
-use runeglass_parser::{Game, ParsedItem};
-use runeglass_trade::{PriceRef, PriceTable};
+use runeglass_parser::{Game, ParsedItem, Rarity};
+use runeglass_trade::{exchange, PriceRef, PriceTable};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -104,11 +105,111 @@ pub async fn table_for(
     Ok(Some(table))
 }
 
-/// Trả về None khi chưa cấu hình backend hoặc item không có giá cố định.
+/// Bản tổng hợp giao dịch của GGG cập nhật mỗi giờ.
+const EXCHANGE_TTL: Duration = Duration::from_secs(60 * 60);
+/// Giờ gần nhất có thể chưa công bố: lùi tối đa từng này giờ.
+const EXCHANGE_BACK: u64 = 3;
+
+async fn load_exchange(
+    state: &AppState,
+    game: Game,
+    league: &str,
+) -> Result<Option<PriceTable>, TradeError> {
+    let latest = exchange::latest_hour(store::now_secs());
+    for back in 0..EXCHANGE_BACK {
+        let hour = latest - back * 3600;
+        let resp = state
+            .http
+            .get(exchange::url(game, hour))
+            .timeout(Duration::from_secs(30))
+            .send()
+            .await?;
+        if !resp.status().is_success() {
+            return Err(TradeError(format!(
+                "Currency Exchange trả về {}",
+                resp.status()
+            )));
+        }
+        let body = resp.text().await?;
+        let table = exchange::table(game, league, hour, &body)
+            .map_err(|e| TradeError(format!("Currency Exchange lỗi: {e}")))?;
+        if table.is_some() {
+            return Ok(table);
+        }
+    }
+    Ok(None)
+}
+
+/// Tỷ giá chính thức của GGG theo league đang chọn; None khi league không có giao dịch
+/// (SSF, private league). Mỗi giờ tải nhiều nhất một lần; mạng lỗi thì dùng bản cũ.
+pub async fn exchange_for(
+    state: &AppState,
+    game: Game,
+) -> Result<Option<Arc<PriceTable>>, TradeError> {
+    let league = state.settings.lock().unwrap().league(game).to_string();
+    let key = format!("exchange:{}:{league}", game_key(game));
+    let cached = state.prices.lock().unwrap().get(&key).cloned();
+    if let Some((_, t)) = cached.filter(|(at, _)| at.elapsed() < EXCHANGE_TTL) {
+        return Ok(Some(t).filter(|t| !t.entries.is_empty()));
+    }
+    let dir = &state.paths.cache_dir;
+    let name = cache_name(game, &league).replacen("ninja", "exchange", 1);
+    let read = |s: String| serde_json::from_str::<PriceTable>(&s).ok();
+    let table = match store::cache_get(dir, &name, EXCHANGE_TTL).and_then(read) {
+        Some(t) => t,
+        None => match load_exchange(state, game, &league).await {
+            Ok(Some(t)) => {
+                if let Ok(body) = serde_json::to_string(&t) {
+                    store::cache_put(dir, &name, &body);
+                }
+                t
+            }
+            // Nhớ cả kết quả rỗng để không tải lại liên tục.
+            Ok(None) => PriceTable::empty(&league),
+            Err(e) => store::cache_get_stale(dir, &name).and_then(read).ok_or(e)?,
+        },
+    };
+    let table = Arc::new(table);
+    state
+        .prices
+        .lock()
+        .unwrap()
+        .insert(key, (std::time::Instant::now(), table.clone()));
+    Ok(Some(table).filter(|t| !t.entries.is_empty()))
+}
+
+/// Bảng tỷ giá currency: nguồn chính thức trước, không có thì dùng poe.ninja qua backend.
+pub async fn rates_for(
+    state: &AppState,
+    game: Game,
+) -> Result<Option<Arc<PriceTable>>, TradeError> {
+    match exchange_for(state, game).await {
+        Ok(Some(t)) => Ok(Some(t)),
+        Ok(None) => table_for(state, game).await,
+        Err(e) => {
+            log::warn!("{e}");
+            table_for(state, game).await?.map(Some).ok_or(e)
+        }
+    }
+}
+
+/// Trả về None khi item không có giá cố định, hoặc cần poe.ninja mà chưa cấu hình backend.
 pub async fn price_for(
     state: &AppState,
     item: &ParsedItem,
 ) -> Result<Option<PriceRef>, TradeError> {
+    // Đồ có thể đổi trên Currency Exchange thì dùng giá chính thức.
+    if matches!(item.rarity, Rarity::Rare | Rarity::Magic | Rarity::Normal) {
+        return Ok(None);
+    }
+    if item.rarity != Rarity::Unique {
+        if let Ok(Some(p)) = exchange_for(state, item.game)
+            .await
+            .map(|t| t.and_then(|t| t.lookup(item)))
+        {
+            return Ok(Some(p));
+        }
+    }
     Ok(table_for(state, item.game)
         .await?
         .and_then(|t| t.lookup(item)))

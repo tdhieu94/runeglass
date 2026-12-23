@@ -1,6 +1,7 @@
 // Chọn giai đoạn của build guide theo act đang chơi, và so với giai đoạn trước để biết cần đổi gì.
+import { routeView } from "./actRoute";
 import { t } from "./i18n";
-import type { GuideBook, GuideBookItem, GuideBookNode, GuideBookSkill, GuideBookStage } from "./types";
+import type { GuideBook, GuideBookItem, GuideBookNode, GuideBookSkill, GuideBookStage, GuideState } from "./types";
 
 /** Khu vực endgame (map, hideout sau cốt truyện...): không thuộc act nào của cốt truyện. */
 export function isEndgameArea(areaId: string | null, level: number): boolean {
@@ -28,6 +29,15 @@ export function pickStage(book: GuideBook, act: number, endgame: boolean, pinned
     if (s.acts.length && Math.min(...s.acts) <= act) best = i;
   });
   return best >= 0 ? best : 0;
+}
+
+/** Giai đoạn đang theo tính từ trạng thái leveling; null khi không theo guide nào. */
+export function currentStage(st: GuideState | null): number | null {
+  if (!st?.book) return null;
+  const areaId = st.area?.id ?? null;
+  const act = routeView(st.visited, areaId).act.act;
+  const i = pickStage(st.book, act, isEndgameArea(areaId, st.character?.level ?? 1), st.pinned);
+  return i < 0 ? null : i;
 }
 
 export interface SkillView extends GuideBookSkill {

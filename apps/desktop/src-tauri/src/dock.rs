@@ -1,5 +1,5 @@
 //! Icon nhỏ bám cạnh trái cửa sổ game (hiện khi game ở foreground). Bấm để mở
-//! menu: overlay trung tâm, khung leveling, cửa sổ chính. Thay cho việc nhớ phím tắt.
+//! menu: overlay trung tâm, khung leveling, cây passive, cửa sổ chính. Thay cho việc nhớ phím tắt.
 //!
 //! Giữ và kéo icon để dời sang chỗ khác (xem winpos.rs).
 //!
@@ -14,7 +14,7 @@ use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, WebviewWindow};
 pub const LABEL: &str = "dock";
 const WIDTH: f64 = 44.0;
 const COLLAPSED: f64 = 44.0;
-const EXPANDED: f64 = 214.0;
+const EXPANDED: f64 = 250.0;
 
 static OPEN: AtomicBool = AtomicBool::new(false);
 /// Vùng client của game lần gần nhất, để mở menu khi game vừa mất foreground.
@@ -82,6 +82,7 @@ pub async fn dock_action(app: AppHandle, action: String) {
     match action.as_str() {
         "hub" => crate::hub::toggle(&app),
         "guide" => crate::guide::toggle(&app),
+        "tree" => crate::tree::toggle(&app),
         "move-guide" => crate::guide::toggle_moving(&app),
         "main" => {
             if let Some(m) = app.get_webview_window("main") {

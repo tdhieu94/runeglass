@@ -20,6 +20,8 @@
     "allow-sheets-list",
     "allow-sheets-save-note",
     "allow-sheets-open-folder",
+    "allow-guide-tree",
+    "allow-tree-show",
     "allow-guide-reset-route",
     "allow-guide-quest-set",
     "allow-guidebook-import",

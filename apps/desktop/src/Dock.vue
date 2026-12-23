@@ -20,7 +20,7 @@ async function toggle() {
   open.value = !open.value;
   await invoke("dock_expand", { expand: open.value });
 }
-async function act(action: "hub" | "guide" | "move-guide" | "main") {
+async function act(action: "hub" | "guide" | "tree" | "move-guide" | "main") {
   await invoke("dock_action", { action });
   open.value = false;
   await invoke("dock_expand", { expand: false });
@@ -44,6 +44,9 @@ onMounted(async () => {
       </button>
       <button :title="t.guideTitle" @click="act('guide')">
         <svg viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 21V5M8 7h7M8 11h5" /></svg>
+      </button>
+      <button :title="t.treeTitle" @click="act('tree')">
+        <svg viewBox="0 0 24 24"><path d="M12 21v-7M12 14l-6-4M12 14l6-4M12 14V6" /><circle cx="12" cy="4" r="2" /><circle cx="5" cy="9" r="2" /><circle cx="19" cy="9" r="2" /></svg>
       </button>
       <button :title="t.dockMoveGuide" @click="act('move-guide')">
         <svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3" /></svg>
