@@ -2,7 +2,7 @@
 //! `tools/datapack/tree.py` và `tools/datapack/gems.py`.
 
 use serde::Deserialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, serde::Serialize)]
@@ -28,6 +28,9 @@ pub struct Node {
     #[serde(default)]
     pub stats: Vec<String>,
     pub adj: Vec<u32>,
+    /// Các node phải cộng trước thì node này mới mở.
+    #[serde(default)]
+    pub needs: Vec<u32>,
     /// Vị trí trên bản đồ cây.
     #[serde(default)]
     pub p: Option<[i32; 2]>,
@@ -92,6 +95,14 @@ pub struct Graph {
 
 impl Graph {
     /// Các node đổi tác dụng với class (và ascendancy, theo id hoặc tên) này.
+    /// Node còn khoá: chưa cộng đủ các node mở nó.
+    pub fn locked(&self, i: usize, have: &HashSet<usize>) -> bool {
+        self.nodes[i]
+            .needs
+            .iter()
+            .any(|h| self.index.get(h).is_none_or(|k| !have.contains(k)))
+    }
+
     pub fn swaps(&self, class: &str, ascendancy: &str) -> HashMap<u32, &Swap> {
         let class = self.classes.iter().find(|c| c.name == class);
         let asc = class.and_then(|c| {

@@ -480,7 +480,7 @@ fn grow(
         };
         while let Some(u) = q.pop_front() {
             for &w in &g.adj[u] {
-                if dist.contains_key(&w) || !allowed(w) {
+                if dist.contains_key(&w) || !allowed(w) || g.locked(w, alloc) {
                     continue;
                 }
                 let s = score[w];

@@ -12,16 +12,22 @@ export function isEndgameArea(areaId: string | null, level: number): boolean {
 
 /**
  * Giai đoạn nên theo: ghim > endgame (giai đoạn endgame đầu tiên) > giai đoạn có act đang chơi >
- * giai đoạn act gần nhất trước đó > giai đoạn đầu.
+ * giai đoạn act gần nhất trước đó > giai đoạn đầu. Guide chia theo level ("22-32") thì chọn
+ * giai đoạn cuối cùng nhân vật đã đủ level.
  */
-export function pickStage(book: GuideBook, act: number, endgame: boolean, pinned: number | null): number {
+export function pickStage(book: GuideBook, act: number, level: number, endgame: boolean, pinned: number | null): number {
   const n = book.stages.length;
   if (!n) return -1;
   if (pinned !== null && pinned >= 0 && pinned < n) return pinned;
   if (endgame) {
-    const e = book.stages.findIndex((s) => s.endgame || !s.acts.length);
+    const e = book.stages.findIndex((s) => s.endgame || (!s.acts.length && !s.levels));
     if (e >= 0) return e;
   }
+  let byLevel = -1;
+  book.stages.forEach((s, i) => {
+    if (s.levels && s.levels[0] <= level) byLevel = i;
+  });
+  if (byLevel >= 0) return byLevel;
   const exact = book.stages.findIndex((s) => s.acts.includes(act));
   if (exact >= 0) return exact;
   let best = -1;
@@ -36,7 +42,8 @@ export function currentStage(st: GuideState | null): number | null {
   if (!st?.book) return null;
   const areaId = st.area?.id ?? null;
   const act = routeView(st.visited, areaId).act.act;
-  const i = pickStage(st.book, act, isEndgameArea(areaId, st.character?.level ?? 1), st.pinned);
+  const level = st.character?.level ?? 1;
+  const i = pickStage(st.book, act, level, isEndgameArea(areaId, level), st.pinned);
   return i < 0 ? null : i;
 }
 

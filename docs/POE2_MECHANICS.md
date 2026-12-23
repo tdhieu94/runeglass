@@ -53,6 +53,21 @@ Hệ quả khi chọn đồ và passive:
 | Poison | 20% | 4 giây |
 | Ignite | 20% | 5 giây |
 
+## Impale, PoB chưa tính
+
+Theo [poe2db](https://poe2db.tw/us/Impale):
+
+- Hit gây Impale lưu 30% sát thương Physical (trước giảm trừ) của chính hit đó. Impale Magnitude nhân vào phần này.
+- Mỗi hit Attack vào mục tiêu đã dính sẽ rút một Impale, lấy cái mạnh nhất trước, và cộng phần đã lưu vào hit. Phần cộng thêm không
+  được khuếch đại lần nữa.
+- Mục tiêu giữ tối đa 20 Impale; có đồ và passive nâng trần này. Hit có thể gây Impale thì không rút được Impale.
+- Rút từ mục tiêu đang dính Poison gây thêm một vụ nổ bằng 20% phần đã lưu trong 1,5 mét.
+- Spectral Impale cộng Chaos thay vì Physical, vụ nổ bằng 60% phần đã lưu.
+
+Vì vậy build Impale chia làm hai việc: một skill bắn nhiều hit để chất đầy, một skill khác để rút. Sát thương nằm ở **cả vòng**, không ở
+DPS của một skill. PoB 0.27.0 đặt cứng `ImpaleChance = 0` trong `CalcOffence.lua` và không đọc được các dòng "Maximum Impales", "Impale
+Magnitude", "Extract", "Ambushing", nên những lựa chọn cốt lõi của build kiểu này đều ra 0.
+
 ## Phòng thủ
 
 - Kháng nguyên tố bị trừ dần theo act, tới -60% ở endgame. Trần mặc định 75%, tối đa 90%.
@@ -81,6 +96,8 @@ Hệ quả khi chọn đồ và passive:
 - PoB mặc định coi các điều kiện là **tắt**. Passive "chống kẻ địch bị Shock" sẽ ra 0 dù build gây Shock liên tục. Bộ tối ưu phải bật điều kiện
   mà build thật sự tạo ra được trước khi so sánh.
 - Điểm mới tính DPS của kỹ năng chính. Herald và aura phòng thủ ra 0 vì tác dụng nằm ở vụ nổ riêng hoặc ở EHP.
+- Điểm 0 có hai nghĩa: "không có tác dụng" hoặc "PoB không hiểu". Cố vấn phải tách hai trường hợp này, không được khuyên bỏ một lựa chọn
+  chỉ vì PoB không đọc được nó.
 - Đo với đồ trắng, nên con số chỉ dùng để kiểm chứng cách làm. Lời khuyên phải đo trên build thật.
 - Không đo được độ dễ chơi, tầm đánh, độ mượt.
 - `links` (suy lý do từ mod) còn thô: phần lớn cặp đo được chưa có lời giải thích tự động.

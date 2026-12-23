@@ -131,7 +131,7 @@ const guideStage = computed(() => {
   if (!b) return null;
   const lv = g.character?.level ?? 1;
   const act = routeView(g.visited ?? [], g.area?.id ?? null).act.act;
-  return b.stages[pickStage(b, act, isEndgameArea(g.area?.id ?? null, lv), g.pinned ?? null)] ?? null;
+  return b.stages[pickStage(b, act, lv, isEndgameArea(g.area?.id ?? null, lv), g.pinned ?? null)] ?? null;
 });
 const guideChecks = computed(() => (item.value && guideStage.value && fitApplies(item.value, isMap.value) ? checkItem(guideStage.value, item.value) : []));
 const guideBest = computed(() => guideChecks.value[0] ?? null);

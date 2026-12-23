@@ -406,6 +406,8 @@ export interface GuideBookStage {
   title: string;
   acts: number[];
   endgame: boolean;
+  /** [từ, đến] khi guide chia giai đoạn theo level; guide nhập từ bản cũ không có. */
+  levels?: [number, number] | null;
   skills: GuideBookSkill[];
   passive_ids: string[];
   key_nodes: GuideBookNode[];

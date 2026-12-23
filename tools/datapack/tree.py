@@ -61,8 +61,8 @@ def graph(data: dict, version: str) -> dict:
     for key, node in data["nodes"].items():
         if not key.isdigit() or not node.get("id"):
             continue
-        # Lựa chọn con của node thuộc tính và node đặc biệt không cấp được như node thường.
-        if node.get("isMultipleChoiceOption") or node.get("isBlighted") or node.get("unlockConstraint"):
+        # Lựa chọn con của node thuộc tính và node chỉ riêng một ascendancy mở được (Oracle) không cấp được như node thường.
+        if node.get("isMultipleChoiceOption") or node.get("isBlighted") or "ascendancy" in (node.get("unlockConstraint") or {}):
             continue
         nodes[int(key)] = node
     edges = set()
@@ -99,6 +99,9 @@ def graph(data: dict, version: str) -> dict:
         if stats:
             entry["stats"] = stats
         entry["adj"] = adj[h]
+        # Phải cộng các node này trước thì node mới mở.
+        if needs := (node.get("unlockConstraint") or {}).get("nodes"):
+            entry["needs"] = [int(n) for n in needs]
         # Vị trí để vẽ bản đồ cây; ảnh chỉ cần cho node hiện trong danh sách nổi bật.
         # Mastery chỉ là hình trang trí, không có vị trí để khỏi vẽ đè lên node thật.
         if "x" in node and not node.get("isMastery"):

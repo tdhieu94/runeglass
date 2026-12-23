@@ -284,7 +284,7 @@ const bookStageIdx = computed(() => {
   const b = guide.value?.book;
   if (!b) return -1;
   const lv = guide.value?.character?.level ?? 1;
-  return pickStage(b, route.value.act.act, isEndgameArea(guide.value?.area?.id ?? null, lv), guide.value?.pinned ?? null);
+  return pickStage(b, route.value.act.act, lv, isEndgameArea(guide.value?.area?.id ?? null, lv), guide.value?.pinned ?? null);
 });
 const bookView = computed(() => (guide.value?.book ? stageView(guide.value.book, bookStageIdx.value) : null));
 async function onBookFiles(e: Event) {

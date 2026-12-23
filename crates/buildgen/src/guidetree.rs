@@ -79,7 +79,7 @@ fn order(g: &Graph, mut inside: HashSet<usize>, want: &[usize]) -> Vec<usize> {
         let mut dist: HashMap<usize, usize> = HashMap::new();
         let mut queue = VecDeque::new();
         for &i in &left {
-            if g.adj[i].iter().any(|w| inside.contains(w)) {
+            if !g.locked(i, &inside) && g.adj[i].iter().any(|w| inside.contains(w)) {
                 dist.insert(i, 0);
             }
         }
@@ -88,7 +88,7 @@ fn order(g: &Graph, mut inside: HashSet<usize>, want: &[usize]) -> Vec<usize> {
         queue.extend(first.iter().copied());
         while let Some(u) = queue.pop_front() {
             for &w in &g.adj[u] {
-                if left.contains(&w) && !dist.contains_key(&w) {
+                if left.contains(&w) && !dist.contains_key(&w) && !g.locked(w, &inside) {
                     dist.insert(w, dist[&u] + 1);
                     from.insert(w, u);
                     queue.push_back(w);
@@ -242,6 +242,34 @@ mod tests {
             "{:?}",
             p.next[0].stats
         );
+    }
+
+    /// The Hollowkeeper chỉ mở sau khi cộng hai notable khác, dù guide ghi nó ở đầu.
+    #[test]
+    fn locked_nodes_come_after_what_opens_them() {
+        let g = graph();
+        let i = g
+            .nodes
+            .iter()
+            .position(|n| n.name == "The Hollowkeeper")
+            .unwrap();
+        let needs: Vec<usize> = g.nodes[i].needs.iter().map(|h| g.index[h]).collect();
+        assert_eq!(needs.len(), 2);
+        let near = g.nodes[needs[0]]
+            .adj
+            .iter()
+            .map(|h| g.index[h])
+            .find(|&k| k != i)
+            .unwrap();
+        let far = g.nodes[needs[1]]
+            .adj
+            .iter()
+            .map(|h| g.index[h])
+            .find(|&k| k != i)
+            .unwrap();
+        let out = order(g, HashSet::from([near, far]), &[i, needs[0], needs[1]]);
+        assert_eq!(out.len(), 3);
+        assert_eq!(out[2], i);
     }
 
     use super::*;
