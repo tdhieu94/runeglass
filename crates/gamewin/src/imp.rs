@@ -11,13 +11,15 @@ use windows_sys::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, 
 use windows_sys::Win32::System::Ole::CF_UNICODETEXT;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT,
-    KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC, VIRTUAL_KEY, VK_C, VK_CONTROL, VK_MENU,
+    KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC, VIRTUAL_KEY, VK_C, VK_CONTROL, VK_LBUTTON, VK_MENU,
+    VK_RBUTTON,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GetClientRect, GetCursorPos, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect,
-    GetWindowTextW, GetWindowThreadProcessId, IsWindow, IsWindowVisible, SetForegroundWindow,
-    SetWindowLongPtrW, ShowWindow, SwitchToThisWindow, GWL_EXSTYLE, SW_HIDE, SW_SHOWNOACTIVATE,
-    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    GetClientRect, GetCursorPos, GetForegroundWindow, GetSystemMetrics, GetWindowLongPtrW,
+    GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsWindow, IsWindowVisible,
+    SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow, SwitchToThisWindow,
+    GWL_EXSTYLE, SM_SWAPBUTTON, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE,
+    SW_SHOWNOACTIVATE, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
 };
 
 /// Cửa sổ đang ở foreground có thuộc chính tiến trình Runeglass không
@@ -125,6 +127,28 @@ pub fn send_copy(advanced: bool, release_vk: Option<u16>) -> Result<(), GameWinE
 /// Phím Ctrl đang được giữ (giữ Ctrl thì bảng giá không tự đóng khi rê chuột, như EE2).
 pub fn ctrl_down() -> bool {
     is_down(VK_CONTROL)
+}
+
+/// Nút chuột trái (theo nghĩa người dùng, kể cả khi Windows đảo hai nút) đang được giữ.
+/// Chỉ dùng trong lúc người chơi kéo cửa sổ của Runeglass.
+pub fn left_button_down() -> bool {
+    let swapped = unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0;
+    is_down(if swapped { VK_RBUTTON } else { VK_LBUTTON })
+}
+
+/// Dời cửa sổ của Runeglass, giữ nguyên cỡ và không lấy focus.
+pub fn move_window(hwnd: isize, x: i32, y: i32) {
+    unsafe {
+        SetWindowPos(
+            hwnd as HWND,
+            null_mut(),
+            x,
+            y,
+            0,
+            0,
+            SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOZORDER,
+        );
+    }
 }
 
 /// HWND đang ở foreground (0 nếu không có cửa sổ nào).
@@ -248,6 +272,18 @@ pub fn make_overlay_window(hwnd: isize) {
             GWL_EXSTYLE,
             ex | (WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW) as isize,
         );
+    }
+}
+
+/// Bật/tắt cho chuột đi xuyên qua cửa sổ, giữ nguyên các kiểu mở rộng khác.
+/// `set_ignore_cursor_events` của Tauri ghi lại toàn bộ kiểu cửa sổ theo cờ của tao, làm mất
+/// WS_EX_NOACTIVATE (và cả WS_VISIBLE vì tao không biết cửa sổ đang hiện).
+pub fn set_click_through(hwnd: isize, on: bool) {
+    unsafe {
+        let h = hwnd as HWND;
+        let bits = (WS_EX_TRANSPARENT | WS_EX_LAYERED) as isize;
+        let ex = GetWindowLongPtrW(h, GWL_EXSTYLE);
+        SetWindowLongPtrW(h, GWL_EXSTYLE, if on { ex | bits } else { ex & !bits });
     }
 }
 

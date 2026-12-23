@@ -4,6 +4,7 @@ import { applyZoom } from "./zoom";
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { dragBar } from "./drag";
 import { setLang, t } from "./i18n";
 import { iconFor, loadIcons } from "./icons";
 import { guideView } from "./guidePlan";
@@ -155,7 +156,7 @@ onUnmounted(() => {
 
 <template>
   <div class="panel">
-    <header>
+    <header class="grab" :title="t.dragHint" @pointerdown="dragBar">
       <div class="brand">
         <strong>{{ t.hubTitle }}</strong>
         <span class="game">{{ gameLabel(game) }}</span>

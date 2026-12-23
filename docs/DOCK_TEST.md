@@ -1,7 +1,7 @@
 # Kiểm tra icon bám cạnh game
 
 1. Mở game (windowed / windowed fullscreen): icon Runeglass hiện ở cạnh trái cửa sổ game, khoảng 1/5 chiều cao từ trên xuống.
-2. Bấm icon: mở ra 3 nút (overlay trung tâm, khung leveling, cửa sổ chính). Game không mất focus.
+2. Bấm icon: mở ra 4 nút (overlay trung tâm, khung leveling, di chuyển khung leveling, cửa sổ chính). Game không mất focus.
 3. Bấm từng nút: mở/ẩn đúng cửa sổ; menu tự thu lại.
 4. Alt+Tab ra khỏi game: icon ẩn. Quay lại game: icon hiện lại.
 5. Kéo/đổi kích thước cửa sổ game: icon đi theo trong khoảng 1 giây.

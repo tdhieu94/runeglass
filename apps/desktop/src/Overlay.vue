@@ -5,6 +5,7 @@ import { computed, onMounted, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { dragBar } from "./drag";
 import { setLang, t } from "./i18n";
 import { checkItem } from "./guideItem";
 import { isEndgameArea, pickStage, slotName } from "./guideBook";
@@ -329,7 +330,7 @@ window.addEventListener("keydown", (e) => {
 
 <template>
   <div v-if="item" class="panel">
-    <div class="bar">
+    <div class="bar grab" :title="t.dragHint" @pointerdown="dragBar">
       <span>{{ league }}</span>
       <button class="x" :title="t.close" @click="close">✕</button>
     </div>

@@ -4,25 +4,17 @@
 //! Cửa sổ không lấy focus của game. Các nút chỉ ghi vào clipboard của Windows hoặc
 //! đổi cửa sổ của Runeglass; người chơi tự dán vào game. Không gửi phím vào game.
 
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition};
+use tauri::{AppHandle, Emitter, Manager};
 
 pub const LABEL: &str = "hub";
 const WIDTH: f64 = 400.0;
 const HEIGHT: f64 = 560.0;
 
 fn place(w: &tauri::WebviewWindow) {
-    let (left, top, width, height) = match runeglass_gamewin::foreground_game() {
-        Some(g) => (g.client.x, g.client.y, g.client.width, g.client.height),
-        None => match w.primary_monitor().ok().flatten() {
-            Some(m) => (
-                m.position().x,
-                m.position().y,
-                m.size().width as i32,
-                m.size().height as i32,
-            ),
-            None => return,
-        },
+    let Some(area) = crate::winpos::area(w) else {
+        return;
     };
+    let (left, top, width, height) = (area.x, area.y, area.width, area.height);
     let scale = w.scale_factor().unwrap_or(1.0);
     let zoom = crate::zoom(w);
     let (pw, ph) = (
@@ -33,7 +25,16 @@ fn place(w: &tauri::WebviewWindow) {
     // Lệch phải giữa màn hình, tránh che nhân vật ở chính giữa.
     let x = (left + width * 2 / 3 - pw / 2).clamp(left, (left + width - pw).max(left));
     let y = (top + (height - ph) / 2).max(top);
-    let _ = w.set_position(PhysicalPosition::new(x, y));
+    crate::winpos::place(w, area, (pw, ph), (x, y));
+}
+
+/// Đặt lại vị trí nếu đang hiện (người chơi vừa đưa các cửa sổ về mặc định).
+pub fn replace(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window(LABEL) {
+        if w.is_visible().unwrap_or(false) {
+            place(&w);
+        }
+    }
 }
 
 pub fn set_visible(app: &AppHandle, show: bool) {

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { applyZoom } from "./zoom";
-// Khung hướng dẫn leveling: chỉ hiển thị, chuột đi xuyên qua (đặt ở backend).
+// Khung hướng dẫn leveling: chỉ hiển thị, chuột đi xuyên qua (đặt ở backend) trừ khi đang ở chế độ di chuyển.
 import { computed, onMounted, ref } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { dragBar } from "./drag";
 import { lang, setLang, t } from "./i18n";
 import { areaGap, guideView } from "./guidePlan";
 import { routeView } from "./actRoute";
@@ -12,6 +13,7 @@ import { isEndgameArea, pickStage, slotName, stageView } from "./guideBook";
 import type { GuideState, Settings } from "./types";
 
 const st = ref<GuideState | null>(null);
+const moving = computed(() => st.value?.moving ?? false);
 const level = computed(() => st.value?.character?.level ?? 1);
 const view = computed(() => (st.value?.plan ? guideView(st.value.plan, level.value) : null));
 const gap = computed(() => areaGap(st.value?.area ?? null, level.value));
@@ -57,7 +59,11 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="panel">
+  <div :class="['panel', { moving, grab: moving }]" @pointerdown="moving && dragBar($event)">
+    <div v-if="moving" class="mover">
+      <span>{{ t.guideMoving }}</span>
+      <button class="primary small" @click="invoke('guide_move', { on: false })">{{ t.guideMoveDone }}</button>
+    </div>
     <header>
       <div>
         <div class="kicker">{{ t.guideTitle }}</div>
@@ -189,6 +195,8 @@ onMounted(async () => {
   border-radius: var(--r-lg); background: rgba(20, 26, 36, 0.88); max-height: 848px; overflow: hidden;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); font-size: 13px;
 }
+.panel.moving { border-color: var(--accent); box-shadow: var(--ring); }
+.mover { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; padding: 6px 8px; background: var(--accent-soft); border-radius: var(--r); }
 header { display: flex; justify-content: space-between; gap: 8px; }
 .kicker { font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--accent); }
 .who strong { font-size: 18px; }

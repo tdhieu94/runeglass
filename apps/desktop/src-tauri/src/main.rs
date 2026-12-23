@@ -20,6 +20,7 @@ mod store;
 mod trade_http;
 mod update;
 mod watch;
+mod winpos;
 
 use runeglass_parser::{mapwarn, parse_item, Game, ParsedItem};
 use runeglass_trade::{
@@ -52,6 +53,8 @@ pub struct Paths {
     pub guidebook_file: PathBuf,
     /// Lịch sử các lượt map đọc từ Client.txt.
     pub maps_file: PathBuf,
+    /// Vị trí các cửa sổ nhỏ người chơi đã kéo.
+    pub layout_file: PathBuf,
     /// Gói dữ liệu game tải về lúc chạy.
     pub datapack_dir: PathBuf,
     pub cache_dir: PathBuf,
@@ -81,6 +84,7 @@ pub struct AppState {
     pub engine: engine::EngineSlot,
     pub guide: guide::GuideSlot,
     pub maps: Mutex<maps::Trackers>,
+    pub layout: Mutex<winpos::Layout>,
     /// Text Ctrl+C của món đồ kiểm giá gần nhất (chỉ trong RAM), để so sánh với build khi người dùng bấm.
     pub last_item: Mutex<Option<(Game, String)>>,
     pub datapack: datapack::DataSlot,
@@ -1181,6 +1185,7 @@ fn main() {
                 guide_progress_file: path.app_data_dir()?.join("guide_progress.json"),
                 guidebook_file: path.app_data_dir()?.join("guidebook.json"),
                 maps_file: path.app_data_dir()?.join("maps.json"),
+                layout_file: path.app_data_dir()?.join("window_layout.json"),
                 datapack_dir: path.app_data_dir()?.join("datapack"),
                 cache_dir: path.app_cache_dir()?,
             };
@@ -1207,6 +1212,7 @@ fn main() {
             let guidebook: guide::SavedBook =
                 store::read_json(&paths.guidebook_file).unwrap_or_default();
             let map_runs: maps::Trackers = store::read_json(&paths.maps_file).unwrap_or_default();
+            let layout: winpos::Layout = store::read_json(&paths.layout_file).unwrap_or_default();
             log::info!("settings: {:?}; lịch sử: {} mục", settings, history.len());
             let datapack_active = datapack::apply(&paths.datapack_dir);
             app.manage(AppState {
@@ -1232,6 +1238,7 @@ fn main() {
                     ..Default::default()
                 },
                 maps: Mutex::new(map_runs),
+                layout: Mutex::new(layout),
                 last_item: Mutex::new(None),
                 datapack: datapack::DataSlot {
                     active: datapack_active,
@@ -1277,6 +1284,9 @@ fn main() {
             guide::guide_set,
             guide::guide_clear,
             guide::guide_show,
+            guide::guide_move,
+            winpos::window_drag,
+            winpos::windows_reset,
             sheets::sheets_list,
             sheets::sheets_save_note,
             sheets::sheets_open_folder,

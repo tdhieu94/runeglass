@@ -8,6 +8,7 @@
   "permissions": [
     "core:default",
     "allow-get-settings",
+    "allow-window-drag",
     "allow-hub-show",
     "allow-copy-text",
     "allow-build-stash-regex",

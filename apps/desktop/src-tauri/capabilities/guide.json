@@ -1,13 +1,15 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "guide",
-  "description": "Khung leveling: chỉ đọc",
+  "description": "Khung leveling: chỉ đọc và di chuyển khung",
   "windows": [
     "guide"
   ],
   "permissions": [
     "core:default",
     "allow-get-settings",
+    "allow-window-drag",
+    "allow-guide-move",
     "allow-guide-get",
     "allow-datapack-acts"
   ]

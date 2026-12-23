@@ -30,6 +30,8 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); }
 body.overlay-body { background: transparent; overflow: hidden; }
+/* Chỗ nắm để kéo cửa sổ nhỏ. */
+.grab { cursor: move; user-select: none; }
 a { color: var(--accent); }
 button {
   font: inherit; font-size: 13px; color: var(--ink); background: var(--panel-2);

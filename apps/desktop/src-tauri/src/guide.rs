@@ -2,7 +2,8 @@
 //! gem/support/passive cần lấy theo build người dùng đã chọn, dựa trên level và
 //! khu vực đọc từ Client.txt (người dùng tự bật).
 //!
-//! Chỉ HIỂN THỊ. Không gửi phím, không tương tác với game; khung không nhận chuột.
+//! Chỉ HIỂN THỊ. Không gửi phím, không tương tác với game; khung không nhận chuột, trừ khi
+//! người chơi bật chế độ di chuyển để kéo khung sang chỗ khác.
 
 use crate::clientlog::{Area, LevelUp};
 use crate::quests::{self, Mark, Marks};
@@ -12,12 +13,15 @@ use runeglass_buildgen::Generated;
 use runeglass_parser::Game;
 use serde::Serialize;
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 pub const LABEL: &str = "guide";
 const WIDTH: f64 = 340.0;
 const HEIGHT: f64 = 860.0;
+
+static MOVING: AtomicBool = AtomicBool::new(false);
 
 #[derive(Default)]
 pub struct GuideSlot {
@@ -89,6 +93,8 @@ pub struct GuideState {
     /// Trạng thái quest của nhân vật hiện tại.
     pub quests: Marks,
     pub visible: bool,
+    /// Đang ở chế độ di chuyển khung (khung nhận chuột).
+    pub moving: bool,
     pub book: Option<GuideBook>,
     /// Giai đoạn người dùng ghim; None = tự chọn theo act đang chơi.
     pub pinned: Option<usize>,
@@ -119,6 +125,7 @@ pub fn snapshot(app: &AppHandle) -> GuideState {
         area,
         visited,
         quests,
+        moving: MOVING.load(Ordering::SeqCst),
         visible: app
             .get_webview_window(LABEL)
             .and_then(|w| w.is_visible().ok())
@@ -250,18 +257,10 @@ pub fn apply_history(app: &AppHandle, h: &crate::clientlog::History) {
 /// Đặt khung ở góc trên bên phải vùng client của cửa sổ game (nếu thấy game).
 /// Không thấy game (bấm từ cửa sổ chính) thì đặt ở góc phải màn hình chính.
 fn place(w: &tauri::WebviewWindow) {
-    let (left, top, width, height) = match runeglass_gamewin::foreground_game() {
-        Some(g) => (g.client.x, g.client.y, g.client.width, g.client.height),
-        None => match w.primary_monitor().ok().flatten() {
-            Some(m) => (
-                m.position().x,
-                m.position().y,
-                m.size().width as i32,
-                m.size().height as i32,
-            ),
-            None => return,
-        },
+    let Some(area) = crate::winpos::area(w) else {
+        return;
     };
+    let (left, top, width, height) = (area.x, area.y, area.width, area.height);
     let scale = w.scale_factor().unwrap_or(1.0);
     let zoom = crate::zoom(w);
     let panel = (WIDTH * zoom * scale) as i32;
@@ -270,7 +269,43 @@ fn place(w: &tauri::WebviewWindow) {
     let margin = (16.0 * scale) as i32;
     let x = (left + width - panel - margin).max(left);
     let y = top + (120.0 * scale) as i32;
-    let _ = w.set_position(PhysicalPosition::new(x, y));
+    crate::winpos::place(w, area, (panel, tall), (x, y));
+}
+
+/// Đặt lại vị trí nếu đang hiện (người chơi vừa đưa các cửa sổ về mặc định).
+pub fn replace(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window(LABEL) {
+        if w.is_visible().unwrap_or(false) {
+            place(&w);
+        }
+    }
+}
+
+/// Bật/tắt chế độ di chuyển: bình thường chuột đi xuyên qua khung, bật lên thì khung nhận
+/// chuột để kéo được. Khung đang ẩn thì hiện ra.
+pub fn set_moving(app: &AppHandle, on: bool) {
+    let visible = app
+        .get_webview_window(LABEL)
+        .is_some_and(|w| w.is_visible().unwrap_or(false));
+    if on && !visible {
+        set_visible(app, true);
+    }
+    let Some(w) = app.get_webview_window(LABEL) else {
+        return;
+    };
+    MOVING.store(on, Ordering::SeqCst);
+    crate::lazywin::set_click_through(&w, !on);
+    broadcast(app);
+}
+
+pub fn toggle_moving(app: &AppHandle) {
+    set_moving(app, !MOVING.load(Ordering::SeqCst));
+}
+
+#[tauri::command]
+// async: có thể phải tạo lại cửa sổ, xem `guide_show`.
+pub async fn guide_move(app: AppHandle, on: bool) {
+    set_moving(&app, on);
 }
 
 pub fn set_visible(app: &AppHandle, show: bool) {
@@ -288,6 +323,9 @@ pub fn set_visible(app: &AppHandle, show: bool) {
         crate::perf::set_low_memory(&w, false);
         crate::lazywin::show_quiet(&w);
     } else {
+        // Lần mở sau khung lại để chuột đi xuyên qua.
+        MOVING.store(false, Ordering::SeqCst);
+        crate::lazywin::set_click_through(&w, true);
         crate::lazywin::hide_quiet(&w);
         crate::perf::set_low_memory(&w, true);
     }
