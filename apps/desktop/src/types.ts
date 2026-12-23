@@ -254,14 +254,26 @@ export interface GenBuild {
   keywords: string[];
   /** Aura/buff giữ Spirit đi kèm (chỉ build từ phòng thử). */
   auras?: GemPick[];
+  extras?: { gem: GemPick; role: string; gives: string[]; supports: GemPick[] }[];
+  gear?: GearPiece[];
   weapon?: string;
 }
 
 /** Build phòng thử đã dựng sẵn, trong danh sách của một class. */
+/** Món rare nên tìm cho một ô, dòng quan trọng nhất đứng đầu. */
+export interface GearPiece {
+  slot: string;
+  base: string;
+  implicit: string[];
+  mods: string[];
+}
+
 export interface LabCard {
   index: number;
   skill: GemPick;
   auras: GemPick[];
+  combo: { gem: GemPick; role: string }[];
+  uniques: { slot: string; name: string; base: string; gain: number }[];
   ascendancy: string;
   style: { delivery: string; element: string };
   weapon: string;

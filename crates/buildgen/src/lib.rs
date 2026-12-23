@@ -134,9 +134,27 @@ pub struct Generated {
     /// Aura/buff giữ Spirit đi kèm (chỉ build từ phòng thử).
     #[serde(default)]
     pub auras: Vec<GemPick>,
+    /// Skill phụ kết hợp với skill chính (chỉ build từ phòng thử).
+    #[serde(default)]
+    pub extras: Vec<ExtraSkill>,
+    /// Đồ rare nên tìm cho từng ô (chỉ build từ phòng thử).
+    #[serde(default)]
+    pub gear: Vec<lab::GearPiece>,
     /// Loại vũ khí theo tên của PoB (chỉ build từ phòng thử).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub weapon: Option<String>,
+}
+
+/// Skill phụ và việc nó làm cho cả build.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExtraSkill {
+    pub gem: GemPick,
+    pub role: lab::Role,
+    /// Điều kiện trên kẻ địch mà skill tạo ra (tên biến của PoB, ví dụ "conditionEnemyShocked").
+    #[serde(default)]
+    pub gives: Vec<String>,
+    /// Support GGG gợi ý cho skill này; chưa đo riêng.
+    pub supports: Vec<GemPick>,
 }
 
 /// Dữ liệu gửi cho Path of Building chạy ngầm (crate pobengine) để tính chỉ số.
@@ -152,6 +170,10 @@ pub struct PobRequest {
     pub gems: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub auras: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub extras: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub items: Vec<lab::GearPiece>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub weapon: Option<String>,
     /// "rare": tính với bộ đồ rare tầm trung thay vì đồ trắng.
@@ -178,6 +200,8 @@ pub fn pob_request(b: &Generated) -> PobRequest {
         nodes,
         gems,
         auras: b.auras.iter().map(|g| g.id.clone()).collect(),
+        extras: b.extras.iter().map(|x| x.gem.id.clone()).collect(),
+        items: b.gear.clone(),
         weapon: b.weapon.clone(),
         gear: b.weapon.is_some().then_some("rare"),
     }
@@ -726,6 +750,8 @@ pub fn generate(req: &Request) -> Result<Generated, GenError> {
             .map(|(k, _)| k.clone())
             .collect(),
         auras: Vec::new(),
+        extras: Vec::new(),
+        gear: Vec::new(),
         weapon: None,
     })
 }
@@ -833,7 +859,9 @@ pub fn apply_optimized(base: &Generated, nodes: &[u32], gem_ids: &[String]) -> G
 
 /// Chuyển build đã tạo thành file Build Planner (PoE2).
 pub fn to_planner(b: &Generated, name: &str) -> runeglass_pob::planner::PlannerBuild {
-    use runeglass_pob::planner::{InventorySlot, Passive, PlannerBuild, Skill, Support};
+    use runeglass_pob::planner::{
+        inventory_slot, InventorySlot, Passive, PlannerBuild, Skill, Support,
+    };
     let passive = |a: &Alloc| Passive::Full {
         id: a.id.clone(),
         weapon_set: 0,
@@ -849,6 +877,24 @@ pub fn to_planner(b: &Generated, name: &str) -> runeglass_pob::planner::PlannerB
         unique_name: None,
         additional_text: text,
     };
+    // Build phòng thử biết rõ từng món: ghi base và các dòng cần tìm, quan trọng nhất trước.
+    let gear: Vec<InventorySlot> = b
+        .gear
+        .iter()
+        .filter_map(|g| {
+            let (inventory_id, slot_x) = inventory_slot(&g.slot)?;
+            let mut text = g.base.clone();
+            for (i, m) in g.mods.iter().enumerate() {
+                text.push_str(&format!("\n{}. {m}", i + 1));
+            }
+            Some(InventorySlot {
+                inventory_id,
+                slot_x,
+                unique_name: None,
+                additional_text: text,
+            })
+        })
+        .collect();
     let dmg = b
         .keywords
         .iter()
@@ -879,8 +925,19 @@ pub fn to_planner(b: &Generated, name: &str) -> runeglass_pob::planner::PlannerB
             additional_text: Some("Spirit".into()),
             support_skills: Vec::new(),
         }))
+        .chain(b.extras.iter().map(|x| {
+            Skill {
+                id: x.gem.id.clone(),
+                additional_text: Some(x.role.label().into()),
+                support_skills: x
+                    .supports
+                    .iter()
+                    .map(|s| Support::Id(s.id.clone()))
+                    .collect(),
+            }
+        }))
         .collect(),
-        inventory_slots: vec![
+        inventory_slots: if !gear.is_empty() { gear } else { vec![
             slot(
                 "Weapon1",
                 match &b.weapon {
@@ -896,7 +953,7 @@ pub fn to_planner(b: &Generated, name: &str) -> runeglass_pob::planner::PlannerB
             slot("Amulet1", format!("Life, {dmg}")),
             slot("Ring1", "Life, Resistances".into()),
             slot("Ring2", "Life, Resistances".into()),
-        ],
+        ] },
     }
 }
 

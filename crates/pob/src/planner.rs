@@ -114,7 +114,7 @@ pub struct Export {
 }
 
 /// Tên ô trang bị của PoB -> ô trong game (theo Data/InventorySlots của PoB PoE2).
-fn inventory_slot(pob: &str) -> Option<(&'static str, u32)> {
+pub fn inventory_slot(pob: &str) -> Option<(&'static str, u32)> {
     Some(match pob {
         "Weapon 1" => ("Weapon1", 0),
         "Weapon 2" => ("Offhand1", 0),

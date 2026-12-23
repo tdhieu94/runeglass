@@ -396,6 +396,8 @@ function weaponName(weapon: string, delivery: string | undefined) {
   return weapon === "Staff" && !["spell", "spell_projectile"].includes(delivery ?? "") ? "Quarterstaff" : weapon;
 }
 const labOpened = ref<LabCard | null>(null);
+/** "conditionEnemyShocked" -> "Shocked". */
+const givesText = (v: string) => v.replace(/^conditionEnemy/, "").replace(/([a-z])([A-Z])/g, "$1 $2");
 async function openLab(card: LabCard) {
   labError.value = null;
   genSent.value = null;
@@ -1729,6 +1731,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
               <div class="small">{{ t.labDelivery[c.style.delivery] ?? c.style.delivery }} · {{ t.labElement[c.style.element] ?? c.style.element }} · {{ weaponName(c.weapon, c.style.delivery) }}</div>
               <div class="small">{{ t.stDps }} <span class="accent">{{ fmtN(c.dps) }}</span> · {{ t.stEhp }} {{ fmtN(c.ehp) }}<template v-if="c.minions > 1"> · {{ t.labMinions(c.minions) }}</template></div>
               <div v-if="c.auras.length" class="quiet small">{{ t.labAuras }}: {{ c.auras.map((a) => a.name).join(", ") }}</div>
+              <div v-if="c.combo.length" class="quiet small">{{ t.labCombo }}: {{ c.combo.map((x) => x.gem.name).join(", ") }}</div>
               <div v-if="c.shortage > 0" class="quiet small">{{ t.labShortage(Math.ceil(c.shortage)) }}</div>
               <div v-if="c.mana_uptime < 0.95" class="quiet small">{{ t.labMana(Math.round(c.mana_uptime * 100)) }}</div>
               <div v-if="c.doubtful" class="quiet small">{{ t.labDoubt }}</div>
@@ -1825,6 +1828,31 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
             <p v-if="!genResult.supports.length" class="quiet small">{{ t.gdNoSupport }}</p>
             <p v-if="genResult.weapon" class="small">{{ t.labWeapon }}: {{ weaponName(genResult.weapon, labOpened?.style.delivery) }}</p>
             <p v-if="genResult.auras?.length" class="small">{{ t.labAuras }}: {{ genResult.auras.map((a) => a.name).join(", ") }}</p>
+            <template v-if="genResult.extras?.length">
+              <h4>{{ t.labCombo }}</h4>
+              <ul class="lab-extras">
+                <li v-for="x in genResult.extras" :key="x.gem.id">
+                  <strong>{{ x.gem.name }}</strong> <span class="pill off">{{ t.labRole[x.role] ?? x.role }}</span>
+                  <div class="quiet small">{{ t.labRoleWhy[x.role] }}<template v-if="x.gives.length"> {{ t.labGives(x.gives.map(givesText).join(", ")) }}</template></div>
+                  <div v-if="x.supports.length" class="small">{{ t.labExtraSupports }}: {{ x.supports.map((s) => s.name).join(", ") }}</div>
+                </li>
+              </ul>
+            </template>
+            <template v-if="genResult.gear?.length">
+              <h4>{{ t.labGear }}</h4>
+              <p class="quiet small">{{ t.labGearHint }}</p>
+              <div class="lab-gear">
+                <div v-for="g in genResult.gear" :key="g.slot" class="lab-item">
+                  <div class="quiet small">{{ t.labSlot[g.slot] ?? g.slot }}</div>
+                  <strong>{{ g.base }}</strong>
+                  <div v-for="l in g.implicit" :key="l" class="quiet small">{{ l }}</div>
+                  <ol class="small">
+                    <li v-for="m in g.mods" :key="m">{{ m.replaceAll("\n", " · ") }}</li>
+                  </ol>
+                </div>
+              </div>
+              <p v-if="labOpened?.uniques.length" class="small">{{ t.labUniques }}: {{ labOpened.uniques.map((u) => `${u.name} (${t.labSlot[u.slot] ?? u.slot})`).join(", ") }}. <span class="quiet">{{ t.labUniquesHint }}</span></p>
+            </template>
           </div>
           <h3>{{ t.gdPob }}</h3>
           <p class="quiet small">{{ t.gdPobHint }}</p>

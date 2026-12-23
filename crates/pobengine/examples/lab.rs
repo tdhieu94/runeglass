@@ -4,8 +4,11 @@
 //! `lab -- <thư mục engine> check <file.json>`: tính lại từng build đã lưu, báo build nào lệch số.
 //! SECONDS=15 đổi thời gian tối ưu mỗi build; BUILDS=8 đổi số build mỗi class.
 use runeglass_buildgen::{
-    classes, generate,
-    lab::{can_be_main, choose, is_plan, open, outliers, style, Candidate, Catalog, Entry},
+    classes, data, generate,
+    lab::{
+        can_be_main, choose, extra_pool, is_plan, open, outliers, style, Candidate, Catalog, Entry,
+        Extra, GearPiece, UniqueTip,
+    },
     pob_request, skills_for, support_pool, Generated, Request, SkillInfo, Stage,
 };
 use runeglass_pobengine::{Engine, LabBuild, LabScreen};
@@ -66,6 +69,9 @@ fn request(b: &Generated, seconds: usize, quick: bool) -> String {
     r["gear"] = "rare".into();
     r["asc_order"] = serde_json::json!(order);
     r["support_pool"] = serde_json::json!(support_pool(LEVEL));
+    let known: Vec<u32> = data::graph().nodes.iter().map(|n| n.h).collect();
+    r["known_nodes"] = serde_json::json!(known);
+    r["extra_pool"] = serde_json::json!(extra_pool(LEVEL));
     r["weight"] = 0.6.into();
     r["seconds"] = seconds.into();
     r["quick"] = quick.into();
@@ -220,6 +226,35 @@ fn main() {
                 nodes: r.nodes.clone(),
                 gems: r.gems.clone(),
                 auras: r.auras.iter().map(|a| a.id.clone()).collect(),
+                extras: r
+                    .combo
+                    .iter()
+                    .map(|c| Extra {
+                        id: c.id.clone(),
+                        role: serde_json::from_value(c.role.clone().into()).unwrap(),
+                        gives: c.gives.clone(),
+                    })
+                    .collect(),
+                gear: r
+                    .items
+                    .iter()
+                    .map(|g| GearPiece {
+                        slot: g.slot.clone(),
+                        base: g.base.clone(),
+                        implicit: g.implicit.clone(),
+                        mods: g.mods.clone(),
+                    })
+                    .collect(),
+                uniques: r
+                    .uniques
+                    .iter()
+                    .map(|u| UniqueTip {
+                        slot: u.slot.clone(),
+                        name: u.name.clone(),
+                        base: u.base.clone(),
+                        gain: (u.gain * 1000.0).round() / 1000.0,
+                    })
+                    .collect(),
                 dps: x.stats.dps.round(),
                 ehp: x.stats.ehp.round(),
                 life: x.stats.life.round(),
@@ -247,7 +282,7 @@ fn main() {
         }
         for e in &done {
             eprintln!(
-                "  {:<34} {:<20} {:<15} DPS {:>7.0}{} EHP {:>6.0} thiếu {:>3.0} mana {:.2} x{} aura {}",
+                "  {:<34} {:<20} {:<15} DPS {:>7.0}{} EHP {:>6.0} thiếu {:>3.0} mana {:.2} x{} aura {} | {}",
                 e.gems[0].rsplit('/').next().unwrap(),
                 e.ascendancy,
                 e.weapon,
@@ -258,7 +293,32 @@ fn main() {
                 e.mana_uptime,
                 e.minions,
                 e.auras.iter().map(|a| a.rsplit('/').next().unwrap()).collect::<Vec<_>>().join(", "),
+                e.extras
+                    .iter()
+                    .map(|x| format!("{:?} {} {}", x.role, x.id.rsplit("SkillGem").next().unwrap(), x.gives.join("+").replace("conditionEnemy", "")))
+                    .collect::<Vec<_>>()
+                    .join("; "),
             );
+            if std::env::var("SHOW_GEAR").is_ok() {
+                for g in &e.gear {
+                    eprintln!(
+                        "      {:<12} {} [{}] {}",
+                        g.slot,
+                        g.base,
+                        g.implicit.join(" / "),
+                        g.mods.join(" / ")
+                    );
+                }
+                for u in &e.uniques {
+                    eprintln!(
+                        "      unique {} {} ({}) +{:.0}%",
+                        u.slot,
+                        u.name,
+                        u.base,
+                        u.gain * 100.0
+                    );
+                }
+            }
         }
         result.extend(done);
         eprintln!("{} xong sau {:?}", c.name, t.elapsed());

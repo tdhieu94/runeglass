@@ -113,6 +113,37 @@ pub struct LabAura {
     pub spirit: f64,
 }
 
+/// Skill phụ và vai trò: curse, mark, buff, opener (mở đường), move (di chuyển, chọn theo luật).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LabCombo {
+    pub id: String,
+    pub name: String,
+    pub role: String,
+    /// Mức tăng mục tiêu đo bằng PoB (0 với skill di chuyển).
+    pub gain: f64,
+    /// Điều kiện trên kẻ địch mà skill này tạo ra cho skill chính.
+    #[serde(default)]
+    pub gives: Vec<String>,
+}
+
+/// Món rare chọn cho một ô, dòng quan trọng nhất đứng đầu.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LabGear {
+    pub slot: String,
+    pub base: String,
+    pub implicit: Vec<String>,
+    pub mods: Vec<String>,
+}
+
+/// Unique hơn món rare ở cùng ô; `gain` là mức tăng mục tiêu.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LabUnique {
+    pub slot: String,
+    pub name: String,
+    pub base: String,
+    pub gain: f64,
+}
+
 /// Điều kiện build tạo được và skill tạo ra nó.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LabCondition {
@@ -129,6 +160,10 @@ pub struct LabBuild {
     /// Gem chính rồi các support.
     pub gems: Vec<String>,
     pub auras: Vec<LabAura>,
+    /// Skill phụ đi cùng skill chính.
+    pub combo: Vec<LabCombo>,
+    pub items: Vec<LabGear>,
+    pub uniques: Vec<LabUnique>,
     pub conditions: Vec<LabCondition>,
     pub before: LabStats,
     pub after: LabStats,

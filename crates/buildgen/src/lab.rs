@@ -1,7 +1,10 @@
 //! Phòng thử build: từ hàng trăm skill đã được PoB đo, chọn ra các build mạnh **và khác kiểu nhau**.
 //! Chỉ dùng dữ liệu game và số đo, không dùng build của người khác.
 
-use crate::{apply_optimized, data, gem_pick, generate, GemPick, GenError, Generated, Request};
+use crate::{
+    apply_optimized, data, gem_pick, generate, supports, ExtraSkill, GemPick, GenError, Generated,
+    Request,
+};
 use serde::{Deserialize, Serialize};
 use std::sync::OnceLock;
 
@@ -202,6 +205,84 @@ pub fn choose(c: &[Candidate], n: usize) -> Vec<usize> {
 
 // ===== Danh sách build phòng thử đã làm sẵn =====
 
+/// Việc của skill phụ trong build.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Role {
+    Curse,
+    Mark,
+    /// Warcry, buff bấm tay.
+    Buff,
+    /// Mở đường: tạo điều kiện (Shock, Poison...) cho skill chính.
+    Opener,
+    /// Di chuyển: chọn theo luật, PoB không đo được.
+    Move,
+}
+
+impl Role {
+    pub fn label(self) -> &'static str {
+        match self {
+            Role::Curse => "Curse",
+            Role::Mark => "Mark",
+            Role::Buff => "Buff",
+            Role::Opener => "Opener",
+            Role::Move => "Movement",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Extra {
+    pub id: String,
+    pub role: Role,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gives: Vec<String>,
+}
+
+/// Skill phụ người chơi có thể cắt từ Uncut Skill Gem và tự bấm.
+/// Đệ và skill giữ Spirit đã được xét ở bước aura.
+pub fn extra_pool(level: u32) -> Vec<String> {
+    let mut ids: Vec<String> = data::gems()
+        .list
+        .iter()
+        .filter(|g| !g.support && g.has_tag("grants_active_skill"))
+        .filter(|g| g.id.contains("/SkillGem") && !g.id.contains("Unique"))
+        .filter(|g| g.tier > 0 && g.unlock_level() <= level && !g.name.contains("DNT"))
+        .filter(|g| {
+            !["minion", "persistent", "detonator"]
+                .iter()
+                .any(|t| g.has_tag(t))
+        })
+        .map(|g| g.id.clone())
+        .collect();
+    ids.sort();
+    ids
+}
+
+/// Số support cho mỗi skill phụ: ít hơn skill chính vì ô support có hạn.
+const EXTRA_SUPPORTS: usize = 3;
+
+/// Một món rare nên tìm cho một ô. Dòng quan trọng nhất đứng đầu.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GearPiece {
+    /// Tên ô của PoB, ví dụ "Body Armour".
+    pub slot: String,
+    pub base: String,
+    #[serde(default)]
+    pub implicit: Vec<String>,
+    pub mods: Vec<String>,
+}
+
+/// Unique mạnh hơn món rare ở cùng ô theo PoB; không tính vào số của build.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UniqueTip {
+    pub slot: String,
+    pub name: String,
+    pub base: String,
+    /// Mức tăng của điểm chung DPS và EHP (0,1 là khoảng 10%).
+    pub gain: f64,
+}
+
 /// Một build đã tối ưu, lưu gọn (id và hash); mở ra thành `Generated` khi người dùng xem.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Entry {
@@ -216,6 +297,12 @@ pub struct Entry {
     /// Gem chính rồi các support.
     pub gems: Vec<String>,
     pub auras: Vec<String>,
+    #[serde(default)]
+    pub extras: Vec<Extra>,
+    #[serde(default)]
+    pub gear: Vec<GearPiece>,
+    #[serde(default)]
+    pub uniques: Vec<UniqueTip>,
     pub dps: f64,
     pub ehp: f64,
     pub life: f64,
@@ -237,11 +324,19 @@ pub struct Catalog {
 
 /// Dòng trong danh sách cho giao diện.
 #[derive(Debug, Clone, Serialize)]
+pub struct CardExtra {
+    pub gem: GemPick,
+    pub role: Role,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct Card {
     /// Vị trí trong danh sách chung, dùng để mở.
     pub index: usize,
     pub skill: GemPick,
     pub auras: Vec<GemPick>,
+    /// Skill phụ kèm tên gem (`entry.extras` chỉ có id).
+    pub combo: Vec<CardExtra>,
     #[serde(flatten)]
     pub entry: Entry,
 }
@@ -276,6 +371,14 @@ pub fn cards(class: &str) -> Vec<Card> {
                 index,
                 skill: gem_pick(e.gems.first()?),
                 auras: e.auras.iter().map(|a| gem_pick(a)).collect(),
+                combo: e
+                    .extras
+                    .iter()
+                    .map(|x| CardExtra {
+                        gem: gem_pick(&x.id),
+                        role: x.role,
+                    })
+                    .collect(),
                 entry: e.clone(),
             })
         })
@@ -303,6 +406,23 @@ pub fn open(e: &Entry) -> Result<Generated, GenError> {
     })?;
     let mut b = apply_optimized(&base, &e.nodes, &e.gems);
     b.auras = e.auras.iter().map(|a| gem_pick(a)).collect();
+    b.extras = e
+        .extras
+        .iter()
+        .map(|x| ExtraSkill {
+            gem: gem_pick(&x.id),
+            role: x.role,
+            gives: x.gives.clone(),
+            supports: data::gems()
+                .get(&x.id)
+                .map(|g| supports(g, e.level))
+                .unwrap_or_default()
+                .into_iter()
+                .take(EXTRA_SUPPORTS)
+                .collect(),
+        })
+        .collect();
+    b.gear = e.gear.clone();
     b.weapon = Some(e.weapon.clone());
     Ok(b)
 }
@@ -485,6 +605,62 @@ mod tests {
             skills.dedup();
             assert_eq!(skills.len(), cards.len(), "{}: trùng skill", c.name);
         }
+    }
+
+    #[test]
+    fn extra_pool_has_hand_cast_helpers_only() {
+        let pool = extra_pool(90);
+        let has = |n: &str| pool.iter().any(|id| gem_pick(id).name == n);
+        assert!(has("Vulnerability") && has("Sniper's Mark") && has("Leap Slam"));
+        // Đệ, aura và gem chưa phát hành không phải skill phụ bấm tay.
+        assert!(!has("Skeletal Sniper") && !has("Elemental Conflux"));
+        assert!(!pool.iter().any(|id| gem_pick(id).name.contains("DNT")));
+    }
+
+    #[test]
+    fn catalog_builds_come_with_gear() {
+        for e in &catalog().builds {
+            let what = format!("{} {}", e.class, e.gems[0]);
+            // Đủ vũ khí, 4 món giáp, 3 trang sức, đai; tay trái tuỳ vũ khí.
+            assert!((9..=10).contains(&e.gear.len()), "{what} {}", e.gear.len());
+            for g in &e.gear {
+                assert!(
+                    !g.base.is_empty() && !g.mods.is_empty(),
+                    "{what} {}",
+                    g.slot
+                );
+            }
+            // Đồ và cây phải để lại một nhân vật sống được, không chỉ có DPS.
+            assert!(e.ehp >= 5000.0, "{what} EHP {}", e.ehp);
+            assert!(e.shortage <= 2.0, "{what} thiếu {}", e.shortage);
+            let boots = e.gear.iter().find(|g| g.slot == "Boots").unwrap();
+            assert!(boots.mods.iter().any(|m| m.contains("Movement Speed")));
+
+            let b = open(e).unwrap();
+            assert_eq!(crate::pob_request(&b).items, e.gear);
+            let plan = crate::to_planner(&b, "x");
+            assert_eq!(plan.inventory_slots.len(), e.gear.len());
+            assert!(plan.inventory_slots[0].additional_text.contains("\n1. "));
+        }
+    }
+
+    #[test]
+    fn catalog_builds_combine_several_skills() {
+        let mut several = 0;
+        for e in &catalog().builds {
+            let b = open(e).unwrap();
+            assert_eq!(b.extras.len(), e.extras.len());
+            assert!(b.extras.iter().all(|x| x.gem.id != b.main_skill.id));
+            assert!(b.extras.iter().all(|x| x.supports.len() <= EXTRA_SUPPORTS));
+            // Kẻ địch chỉ chịu một curse và một mark cùng lúc.
+            for role in [Role::Curse, Role::Mark, Role::Move] {
+                assert!(b.extras.iter().filter(|x| x.role == role).count() <= 1);
+            }
+            let plan = crate::to_planner(&b, "x");
+            assert_eq!(plan.skills.len(), 1 + b.auras.len() + b.extras.len());
+            several += usize::from(!b.extras.is_empty());
+        }
+        assert!(several * 10 >= catalog().builds.len() * 9, "{several}");
     }
 
     #[test]

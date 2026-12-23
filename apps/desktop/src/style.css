@@ -77,5 +77,11 @@ select option { background: #161c26; }
 
 .card .lab-list { list-style: none; margin: 0 0 12px; padding: 0; max-height: none; overflow: visible; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
 .card .lab-card { display: flex; flex-direction: column; gap: 4px; padding: 10px; border: 1px solid var(--line); border-radius: var(--r); }
+.card .lab-extras { list-style: none; margin: 4px 0 0; padding: 0; max-height: none; overflow: visible; }
+.lab-extras li { padding: 6px 0; }
+.lab-gear { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+.lab-item { padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r); }
+.card .lab-item ol { margin: 4px 0 0; padding-left: 18px; max-height: none; overflow: visible; }
+.card .lab-item li { padding: 1px 0; border-bottom: none; }
 .lab-card button { margin-top: auto; align-self: flex-start; }
 .lab-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }

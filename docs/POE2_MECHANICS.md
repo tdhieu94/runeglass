@@ -12,15 +12,15 @@ Danh sách do người dùng đặt ra ngày 23/12/2026. "Có" nghĩa là Cố v
 | --- | --- | --- | --- | --- |
 | 1 | Class | Có | `poe2_graph.json`: 10 class, chỉ số gốc, điểm xuất phát, node riêng | Điểm mạnh/yếu phải rút ra từ kết quả đo |
 | 2 | Ascendancy | Có | `poe2_graph.json`, `Engine::knowledge` | Tác dụng đặc biệt mà PoB chưa tính |
-| 3 | Attributes | Có | PoB | Chưa kiểm tra build có đủ STR/DEX/INT cho gem và đồ |
+| 3 | Attributes | Có | PoB | Phòng thử build đã tính thiếu STR/DEX/INT; phần chấm build nhập vào thì chưa |
 | 4 | Skill gem | Có | `Engine::knowledge`: 587 kỹ năng, loại, mod | |
 | 5 | Support gem | Có | `Engine::knowledge`: 657 support, luật gắn | |
 | 6 | Passive tree | Có | `poe2_graph.json`, `Engine::knowledge` | |
 | 7 | Sát thương | Một phần | PoB, `buildmind::impale` | Ambush, Darkness; tự bật đúng điều kiện của build |
-| 8 | Phòng thủ | Một phần | PoB: EHP, kháng, hồi phục | Cân bằng tấn công và thủ trong bộ tối ưu chung |
+| 8 | Phòng thủ | Một phần | PoB: EHP, kháng, hồi phục | Phòng thử build giữ kháng nguyên tố 75%; chưa xét từng loại đòn của boss |
 | 9 | Đồ và affix | Có | `Engine::items`: 1609 loại đồ, 3199 affix, 507 unique | |
 | 10 | Currency, craft | Thiếu | Chỉ có giá | Luật từng orb, tỉ lệ ra affix (dữ liệu PoB không có) |
-| 11 | Spirit, Mana | Một phần | Giá Spirit của gem, kiểm tra mana | Ngân sách Spirit trong bộ tối ưu chung |
+| 11 | Spirit, Mana | Một phần | Giá Spirit của gem, kiểm tra mana | Đường tăng Spirit từ đồ |
 | 12 | Quái, boss, endgame | Thiếu | Mod map nguy hiểm, theo dõi map | `Bosses.lua` và `ModMap.lua` của PoB 0.27.0 còn là dữ liệu PoE1, không dùng được |
 
 ## Attributes
@@ -173,14 +173,20 @@ cargo run -p runeglass-buildmind --example explore -- knowledge.json "Spark" syn
 1. **Mặt bằng chung.** Mọi build được đo ở level 90 với cùng một kiểu đồ rare tầm trung: base thường, affix bậc cao nhất ra được ở item level bằng 2/3 level nhân vật, giá trị giữa khoảng roll, kèm thưởng quest không phải chọn (Spirit, máu, kháng). Đồ trắng không so được skill đánh thường với phép và đệ.
 2. **Đo mọi skill.** Skill hợp class và tự gánh được build (không phải skill kết liễu, đi lại, nổ xác, aura). Skill dùng được nhiều loại vũ khí thì thử từng loại. Đệ giữ Spirit được nhân với số con nuôi được.
 3. **Chọn build khác kiểu nhau** (`buildgen::lab::choose`). Điểm là log(DPS), log(EHP) và mức hợp class, trừ điểm khi giống build đã chọn về cách đánh, hệ sát thương, vũ khí hay Ascendancy.
-4. **Tối ưu cả bộ** (`runeglass_lab_build`): Ascendancy, support, aura trong phần Spirit còn trống, cây passive, rồi support lần nữa vì cây đã đổi. Điều kiện build tạo được thì bật. Mục tiêu trừ điểm khi thiếu mana hoặc thiếu Str/Dex/Int.
+4. **Tối ưu cả bộ** (`runeglass_lab_build`): Ascendancy, trang bị, support, aura trong phần Spirit còn trống, skill phụ, cây passive, rồi trang bị và support lần nữa vì cây đã đổi. Điều kiện build tạo được thì bật. Mục tiêu trừ điểm khi thiếu mana, thiếu Str/Dex/Int hoặc kháng nguyên tố dưới 75%.
+   - **Skill phụ** (`add_combo`): tối đa một curse, một mark, một buff hoặc warcry, hai skill mở đường và một skill di chuyển. Curse, mark, buff được đo trực tiếp. Skill mở đường chỉ được giữ khi tạo ra trạng thái (Shock, Blind...) mà skill chính chưa tự tạo và trạng thái đó có ích. Skill di chuyển chọn theo vũ khí và thuộc tính, vì PoB không đo được sự cơ động. Support của skill phụ là gợi ý của game, chưa đo.
+   - **Trang bị** (`optimize_gear`): từng ô, thêm dần affix có ích nhất cho cả build, tối đa 3 prefix, 3 suffix và 5 affix mỗi món, chỉ lấy affix ra được trên base đó. Giày luôn có tốc độ chạy. Vũ khí, trang sức và đai được thử nhiều base; giáp theo hệ phòng thủ của build. Spell so gậy hai tay với wand kèm món tay trái. Affix trong danh sách xếp theo mức mất đi khi thiếu nó.
+   - **Unique** chỉ là gợi ý: món hơn đồ rare ở cùng ô ít nhất 3% theo PoB, không tính vào số của build.
 5. **Ghi số đo lại từ bản lưu**, nên app tính lại ra cùng con số.
 
 Chạy lại: `cargo run --release -p runeglass-pobengine --example lab -- <thư mục engine> crates/buildgen/data/poe2_lab.json 4`, kiểm bằng `lab -- <thư mục engine> check <file>`.
 
 Giới hạn:
 
-- Chỉ đo skill chính, chưa có skill phụ, curse, mark, jewel, unique, flask và charm.
+- EHP của PoB đếm theo số đòn nguyên nên nhảy bậc, có khi thêm máu lại làm EHP giảm. Bộ tối ưu của phòng thử lấy 75% điểm phòng thủ từ đòn lớn nhất chịu được (5 hệ, chaos nửa trọng số) cùng tỉ lệ né và chặn, 25% từ EHP. Số EHP hiện trên thẻ vẫn là số của PoB.
+- DPS là của skill chính. Sát thương riêng của skill phụ không được cộng vào.
+- Chưa có jewel, rune, flask, charm và anoint. Chưa tính giá: 5 affix đúng ý trên mọi món là mục tiêu để tìm dần, không phải đồ mua ngay.
+- Kỹ năng có "+X% attack time" riêng (Oil Barrage: +350%) bị PoB 0.27.0 bỏ qua, nên phòng thử chia DPS cho 1 + X/100. Dán mã sang PoB sẽ thấy số cao hơn đúng tỉ lệ đó.
 - Skill có Impale, Ambush, Darkness bị đánh giá thấp vì PoB chưa tính các cơ chế này.
 - Chỉ có mốc level 90. Đường đi leveling được suy từ thứ tự cộng điểm, chưa đo riêng từng chặng.
 - DPS gấp hơn 3 lần nhóm đầu của class bị gắn dấu ngờ (`doubtful`), không bị loại.
