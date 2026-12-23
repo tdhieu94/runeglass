@@ -15,6 +15,7 @@ pub mod art;
 pub mod data;
 pub mod guidebook;
 pub mod guidetree;
+pub mod lab;
 
 use data::{gems, graph, Gem, NodeKind};
 use serde::{Deserialize, Serialize};
@@ -130,6 +131,12 @@ pub struct Generated {
     pub ascendancy_nodes: Vec<Alloc>,
     /// Từ khoá dùng để chấm điểm (để người dùng hiểu vì sao chọn node).
     pub keywords: Vec<String>,
+    /// Aura/buff giữ Spirit đi kèm (chỉ build từ phòng thử).
+    #[serde(default)]
+    pub auras: Vec<GemPick>,
+    /// Loại vũ khí theo tên của PoB (chỉ build từ phòng thử).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weapon: Option<String>,
 }
 
 /// Dữ liệu gửi cho Path of Building chạy ngầm (crate pobengine) để tính chỉ số.
@@ -143,6 +150,13 @@ pub struct PobRequest {
     pub nodes: Vec<u32>,
     /// Gem chính trước, rồi các support.
     pub gems: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub auras: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub weapon: Option<String>,
+    /// "rare": tính với bộ đồ rare tầm trung thay vì đồ trắng.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gear: Option<&'static str>,
 }
 
 pub fn pob_request(b: &Generated) -> PobRequest {
@@ -163,6 +177,9 @@ pub fn pob_request(b: &Generated) -> PobRequest {
         defence: b.defence.label(),
         nodes,
         gems,
+        auras: b.auras.iter().map(|g| g.id.clone()).collect(),
+        weapon: b.weapon.clone(),
+        gear: b.weapon.is_some().then_some("rare"),
     }
 }
 
@@ -182,6 +199,8 @@ pub struct SkillInfo {
     pub unlock: u32,
     /// Thuộc tính chính của gem trùng thuộc tính chính của class.
     pub fits_class: bool,
+    /// Phần thuộc tính của gem đúng với class (0..1).
+    pub fit: f64,
     pub icon: String,
 }
 
@@ -282,6 +301,7 @@ pub fn skills_for(class: &str, stage: Option<Stage>) -> Result<Vec<SkillInfo>, G
                 tags: g.tags.clone(),
                 unlock: g.unlock_level(),
                 icon: g.icon_url(),
+                fit: lab::class_fit(c.attributes, g.attributes),
                 fits_class: gmax > 0
                     && (0..3).any(|i| g.attributes[i] == gmax && c.attributes[i] == cmax),
             }
@@ -530,6 +550,25 @@ fn pick(g: &Gem) -> GemPick {
     }
 }
 
+/// Gem theo id game; gem chưa có trong dữ liệu thì tạm lấy tên từ id.
+fn gem_pick(id: &str) -> GemPick {
+    match gems().get(id) {
+        Some(g) => pick(g),
+        None => GemPick {
+            id: id.to_string(),
+            name: id
+                .rsplit('/')
+                .next()
+                .unwrap_or(id)
+                .trim_start_matches("SupportGem")
+                .to_string(),
+            text: String::new(),
+            unlock: 0,
+            icon: String::new(),
+        },
+    }
+}
+
 /// Bỏ hậu tố bậc ("Two", "Three") để mỗi họ support chỉ lấy một bậc.
 fn family(id: &str) -> &str {
     id.trim_end_matches("Three").trim_end_matches("Two")
@@ -686,6 +725,8 @@ pub fn generate(req: &Request) -> Result<Generated, GenError> {
             .filter(|(_, w)| *w >= 2.0)
             .map(|(k, _)| k.clone())
             .collect(),
+        auras: Vec::new(),
+        weapon: None,
     })
 }
 
@@ -781,25 +822,7 @@ pub fn apply_optimized(base: &Generated, nodes: &[u32], gem_ids: &[String]) -> G
         });
         out.ascendancy_nodes = alloc_list(&aorder, &swaps, asc_level);
     }
-    let all = gems();
-    let picks: Vec<GemPick> = gem_ids
-        .iter()
-        .map(|id| match all.get(id) {
-            Some(gm) => pick(gm),
-            None => GemPick {
-                id: id.clone(),
-                name: id
-                    .rsplit('/')
-                    .next()
-                    .unwrap_or(id)
-                    .trim_start_matches("SupportGem")
-                    .to_string(),
-                text: String::new(),
-                unlock: 0,
-                icon: String::new(),
-            },
-        })
-        .collect();
+    let picks: Vec<GemPick> = gem_ids.iter().map(|id| gem_pick(id)).collect();
     if let Some((main, rest)) = picks.split_first() {
         if main.id == base.main_skill.id {
             out.supports = rest.to_vec();
@@ -842,7 +865,7 @@ pub fn to_planner(b: &Generated, name: &str) -> runeglass_pob::planner::PlannerB
         ),
         ascendancy: Some(b.ascendancy_id.clone()),
         passives,
-        skills: vec![Skill {
+        skills: std::iter::once(Skill {
             id: b.main_skill.id.clone(),
             additional_text: Some("Main skill".into()),
             support_skills: b
@@ -850,9 +873,21 @@ pub fn to_planner(b: &Generated, name: &str) -> runeglass_pob::planner::PlannerB
                 .iter()
                 .map(|s| Support::Id(s.id.clone()))
                 .collect(),
-        }],
+        })
+        .chain(b.auras.iter().map(|a| Skill {
+            id: a.id.clone(),
+            additional_text: Some("Spirit".into()),
+            support_skills: Vec::new(),
+        }))
+        .collect(),
         inventory_slots: vec![
-            slot("Weapon1", format!("Weapon for {}: {dmg}", b.main_skill.name)),
+            slot(
+                "Weapon1",
+                match &b.weapon {
+                    Some(w) => format!("{w}: {dmg}"),
+                    None => format!("Weapon for {}: {dmg}", b.main_skill.name),
+                },
+            ),
             slot("Helm1", format!("{def}, Life, Resistances")),
             slot("BodyArmour1", format!("{def}, Life, Resistances")),
             slot("Gloves1", format!("{def}, Life, Resistances")),

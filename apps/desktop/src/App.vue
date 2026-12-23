@@ -11,7 +11,7 @@ import { routeView } from "./actRoute";
 import RegexTool from "./RegexTool.vue";
 import QuestList from "./QuestList.vue";
 import CharacterView from "./CharacterView.vue";
-import type { BuildTweak, TweakStep, BuildScore, ScoreSuggestion, SlotWeights, EngineStatus, Game, GenBuild, GenClass, GenSkill, HistoryEntry, League, PerfStats, PlannerResult, OptimizeResult, PobBuild, PobStats, Suggestion, RateBoard, Settings, UpdateInfo, WatchView, Whisper, GuideState, MapsView, MapRun, DataStatus, FilterAutoBuilt } from "./types";
+import type { BuildTweak, TweakStep, BuildScore, ScoreSuggestion, SlotWeights, EngineStatus, Game, GenBuild, GenClass, GenSkill, HistoryEntry, League, PerfStats, PlannerResult, OptimizeResult, PobBuild, PobStats, LabCard, Suggestion, RateBoard, Settings, UpdateInfo, WatchView, Whisper, GuideState, MapsView, MapRun, DataStatus, FilterAutoBuilt } from "./types";
 
 const game = ref<Game | null>(null);
 const history = ref<HistoryEntry[]>([]);
@@ -377,6 +377,36 @@ watch(genStage, async (st) => {
   await loadGenSkills();
 });
 const genFitCount = computed(() => genSkills.value.filter((s) => s.fits_class).length);
+
+// Phòng thử build: các build khác kiểu nhau đã được dựng và đo sẵn cho từng class.
+const labCards = ref<LabCard[]>([]);
+const labError = ref<string | null>(null);
+watch(genClass, async (c) => {
+  labError.value = null;
+  try {
+    const cards = c ? await invoke<LabCard[]>("buildlab_list", { class: c }) : [];
+    if (genClass.value === c) labCards.value = cards;
+  } catch (e) {
+    labCards.value = [];
+    labError.value = String(e);
+  }
+});
+// PoB gọi chung gậy phép và quarterstaff là "Staff"; build đánh thường dùng quarterstaff.
+function weaponName(weapon: string, delivery: string | undefined) {
+  return weapon === "Staff" && !["spell", "spell_projectile"].includes(delivery ?? "") ? "Quarterstaff" : weapon;
+}
+const labOpened = ref<LabCard | null>(null);
+async function openLab(card: LabCard) {
+  labError.value = null;
+  genSent.value = null;
+  try {
+    genResult.value = await invoke<GenBuild>("buildlab_open", { index: card.index });
+    genName.value = `${card.ascendancy} ${card.skill.name}`;
+    labOpened.value = card;
+  } catch (e) {
+    labError.value = String(e);
+  }
+}
 
 // Gợi ý: PoB tính từng kỹ năng hợp class ở giai đoạn đã chọn, lấy 5 build điểm cao nhất.
 const genSuggest = ref<Suggestion[]>([]);
@@ -1686,6 +1716,28 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
             </select>
           </label>
         </div>
+        <template v-if="labCards.length">
+          <h3>{{ t.labTitle(genClass, labCards.length) }}</h3>
+          <p class="quiet small">{{ t.labHint }}</p>
+          <ul class="lab-list">
+            <li v-for="c in labCards" :key="c.index" class="lab-card">
+              <div class="lab-head">
+                <img v-if="c.skill.icon" :src="c.skill.icon" class="gem-icon" alt="" />
+                <strong>{{ c.skill.name }}</strong>
+                <span class="quiet small">{{ c.ascendancy }}</span>
+              </div>
+              <div class="small">{{ t.labDelivery[c.style.delivery] ?? c.style.delivery }} · {{ t.labElement[c.style.element] ?? c.style.element }} · {{ weaponName(c.weapon, c.style.delivery) }}</div>
+              <div class="small">{{ t.stDps }} <span class="accent">{{ fmtN(c.dps) }}</span> · {{ t.stEhp }} {{ fmtN(c.ehp) }}<template v-if="c.minions > 1"> · {{ t.labMinions(c.minions) }}</template></div>
+              <div v-if="c.auras.length" class="quiet small">{{ t.labAuras }}: {{ c.auras.map((a) => a.name).join(", ") }}</div>
+              <div v-if="c.shortage > 0" class="quiet small">{{ t.labShortage(Math.ceil(c.shortage)) }}</div>
+              <div v-if="c.mana_uptime < 0.95" class="quiet small">{{ t.labMana(Math.round(c.mana_uptime * 100)) }}</div>
+              <div v-if="c.doubtful" class="quiet small">{{ t.labDoubt }}</div>
+              <button @click="openLab(c)">{{ t.labOpen }}</button>
+            </li>
+          </ul>
+          <h3>{{ t.labCustom }}</h3>
+        </template>
+        <p v-if="labError" class="error small">{{ labError }}</p>
         <label>{{ t.genSkill }}
           <input v-model="genQuery" :placeholder="t.genSearch" />
           <select v-model="genSkill" size="6" class="full">
@@ -1729,7 +1781,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
             <dt>{{ t.stArmour }} / {{ t.stEvasion }}</dt><dd>{{ fmtN(genStats.armour) }} / {{ fmtN(genStats.evasion) }}</dd>
             <dt>{{ t.stRes }}</dt><dd>{{ genStats.fire }}% / {{ genStats.cold }}% / {{ genStats.lightning }}% / {{ genStats.chaos }}%</dd>
           </dl>
-          <p v-if="genStats" class="quiet small">{{ t.engGenNote }}</p>
+          <p v-if="genStats" class="quiet small">{{ genResult.weapon ? t.labGearNote : t.engGenNote }}</p>
           <div class="tabs">
             <label>{{ t.optGoal }}
               <select v-model="genGoal">
@@ -1771,6 +1823,8 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
               </li>
             </ol>
             <p v-if="!genResult.supports.length" class="quiet small">{{ t.gdNoSupport }}</p>
+            <p v-if="genResult.weapon" class="small">{{ t.labWeapon }}: {{ weaponName(genResult.weapon, labOpened?.style.delivery) }}</p>
+            <p v-if="genResult.auras?.length" class="small">{{ t.labAuras }}: {{ genResult.auras.map((a) => a.name).join(", ") }}</p>
           </div>
           <h3>{{ t.gdPob }}</h3>
           <p class="quiet small">{{ t.gdPobHint }}</p>

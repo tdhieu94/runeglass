@@ -81,6 +81,8 @@ const COMMANDS: &[&str] = &[
     "gem_icons",
     "buildgen_skills",
     "buildgen_generate",
+    "buildlab_list",
+    "buildlab_open",
     "buildgen_export",
     "get_whispers",
     "clear_whispers",

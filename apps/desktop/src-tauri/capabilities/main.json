@@ -83,6 +83,8 @@
     "allow-gem-icons",
     "allow-buildgen-skills",
     "allow-buildgen-generate",
+    "allow-buildlab-list",
+    "allow-buildlab-open",
     "allow-buildgen-export",
     "allow-get-whispers",
     "allow-clear-whispers",

@@ -1057,6 +1057,22 @@ fn buildgen_generate(
     runeglass_buildgen::generate(&req).map_err(|e| e.to_string())
 }
 
+/// Các build phòng thử đã dựng sẵn cho một class (chỉ đọc dữ liệu đi kèm app).
+#[tauri::command]
+fn buildlab_list(class: String) -> Vec<runeglass_buildgen::lab::Card> {
+    runeglass_buildgen::lab::cards(&class)
+}
+
+/// Mở một build phòng thử thành build đầy đủ.
+#[tauri::command]
+fn buildlab_open(index: usize) -> Result<runeglass_buildgen::Generated, String> {
+    let entry = runeglass_buildgen::lab::catalog()
+        .builds
+        .get(index)
+        .ok_or("không có build này")?;
+    runeglass_buildgen::lab::open(entry).map_err(|e| e.to_string())
+}
+
 /// Ghi build (đã tạo, có thể đã tối ưu) vào thư mục Build Planner; trả về đường dẫn file.
 #[tauri::command]
 fn buildgen_export(
@@ -1424,6 +1440,8 @@ fn main() {
             gem_icons,
             buildgen_skills,
             buildgen_generate,
+            buildlab_list,
+            buildlab_open,
             buildgen_export,
             get_whispers,
             clear_whispers,

@@ -78,6 +78,13 @@ function runeglass_compare_item(json)
 	})
 end
 
+local function sorted_keys(t)
+	local list = {}
+	for k in pairs(t or {}) do list[#list + 1] = k end
+	table.sort(list)
+	return list
+end
+
 local function esc(s)
 	return (tostring(s):gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"):gsub('"', "&quot;"))
 end
@@ -114,16 +121,134 @@ local function baseline_items(req)
 	return table.concat(items, "\n"), table.concat(slots, "")
 end
 
--- Loại vũ khí kỹ năng cần (nil với spell): lấy loại đầu tiên theo thứ tự tên.
-local function weapon_for(gemId)
+local function gem_of(gemId)
 	local v = data.gemsByGameId[gemId]
-	local g = v and (v[1] or select(2, next(v)))
-	local wt = g and g.grantedEffect and g.grantedEffect.weaponTypes
-	if not wt then return nil end
+	return v and (v[1] or select(2, next(v)))
+end
+
+-- Mọi loại vũ khí kỹ năng dùng được, xếp theo tên (rỗng với spell).
+local function weapon_types(gemId)
+	local g = gem_of(gemId)
 	local list = {}
-	for k in pairs(wt) do list[#list + 1] = k end
+	for k in pairs(g and g.grantedEffect and g.grantedEffect.weaponTypes or {}) do list[#list + 1] = k end
 	table.sort(list)
-	return list[1]
+	return list
+end
+
+-- ===== Bộ đồ rare tầm trung: mặt bằng chung để so các build khác kiểu =====
+
+-- Dòng affix ở giữa khoảng roll: "(10-20)% ..." -> "15% ...".
+local function mid_roll(line)
+	return (line:gsub("%((%-?[%d%.]+)%-(%-?[%d%.]+)%)", function(x, y)
+		local v = (tonumber(x) + tonumber(y)) / 2
+		return x:find(".", 1, true) and string.format("%.2f", v) or tostring(math.floor(v))
+	end))
+end
+
+-- Affix thường (không essence, influence...) bậc cao nhất của `group` ra được trên `base` ở item level `ilvl`.
+local function affix_for(base, group, ilvl)
+	local best
+	for id, m in pairs(data.itemMods.Item) do
+		if m.group == group and (m.type == "Prefix" or m.type == "Suffix") and m.level <= ilvl
+			and (not best or m.level > best.level or (m.level == best.level and id < best.id)) then
+			for i, tag in ipairs(m.weightKey or {}) do
+				if base.tags[tag] or tag == "default" then
+					if m.weightVal[i] > 0 then best = { id = id, level = m.level, mod = m } end
+					break
+				end
+			end
+		end
+	end
+	return best and best.mod
+end
+
+-- Item level của affix trên đồ: khoảng 2/3 level nhân vật, là đồ mua được với giá vừa phải.
+local GEAR_AFFIX_LEVEL = 0.67
+local ARMOUR_LIFE = { "LocalPhysicalDamageReductionRatingPercent", "LocalEvasionRatingIncreasePercent", "LocalEnergyShieldPercent",
+	"LocalArmourAndEvasion", "LocalArmourAndEnergyShield", "LocalEvasionAndEnergyShield", "IncreasedLife" }
+local RESISTS = { "FireResistance", "ColdResistance", "LightningResistance" }
+local WEAPON_AFFIXES = {
+	attack = { "LocalPhysicalDamagePercent", "LocalPhysicalDamage", "LocalIncreasedAttackSpeed", "LocalBaseCriticalStrikeChance", "ManaLeechLocalPermyriad" },
+	spell = { "GlobalIncreaseSpellSkillGemLevelWeapon", "WeaponSpellDamage", "IncreasedCastSpeed", "SpellCriticalStrikeChance", "ManaRegeneration" },
+	minion = { "GlobalIncreaseMinionSpellSkillGemLevelWeapon", "LocalIncreasedSpiritPercent", "MinionLife", "ManaRegeneration" },
+}
+
+-- `key`: khoá trong bảng base của PoB (có thể là đường dẫn Metadata), hoặc tên hiện trong game.
+local function rare_text(key, groups, level)
+	local base = data.itemBases[key]
+	if not base then
+		for _, k in ipairs(sorted_keys(data.itemBases)) do
+			if data.itemBases[k].name == key then base = data.itemBases[k] break end
+		end
+	end
+	if not base then return nil end
+	local lines = { "Rarity: RARE", "Runeglass", base.name or key, "Item Level: " .. level, "Implicits: 0" }
+	for _, line in ipairs({ (base.implicit or ""):match("[^\n]+") }) do
+		lines[5] = "Implicits: 1"
+		lines[6] = mid_roll(line)
+	end
+	for _, group in ipairs(groups) do
+		local m = affix_for(base, group, level * GEAR_AFFIX_LEVEL)
+		for _, line in ipairs(m or {}) do lines[#lines + 1] = mid_roll(line) end
+	end
+	return table.concat(lines, "\n")
+end
+
+-- Base rơi ra bình thường: không phải unique, đồ ẩn hay đồ Runeforged.
+local function ordinary(key, b)
+	return not b.hidden and not b.tags.not_for_sale and not key:find("Unique") and not (b.name or key):find("^Runeforged")
+end
+
+local function weapon_kind(gemId)
+	local g = gem_of(gemId)
+	if g and g.tags and g.tags.minion then return "minion" end
+	return #weapon_types(gemId) > 0 and "attack" or "spell"
+end
+
+local function weapon_power(b)
+	local w = b.weapon
+	if not w then return 0 end
+	return ((w.PhysicalMin or 0) + (w.PhysicalMax or 0)) / 2 * (w.AttackRateBase or 1)
+end
+
+-- Base vũ khí mạnh nhất của một loại ở level này. Gậy phép và quarterstaff cùng loại "Staff", khác subType.
+local function weapon_base(typ, level, kind)
+	local best, power
+	for key, b in pairs(data.itemBases) do
+		local melee = b.subType == "Warstaff"
+		if b.type == typ and ordinary(key, b) and (typ ~= "Staff" or melee == (kind == "attack")) and (b.req and b.req.level or 0) <= level then
+			local p = weapon_power(b) * 1000 + (b.req and b.req.level or 0)
+			if not power or p > power or (p == power and key < best) then best, power = key, p end
+		end
+	end
+	return best
+end
+
+local function rare_items(req)
+	local items, slots = {}, {}
+	local function put(slot, baseName, groups)
+		local text = baseName and rare_text(baseName, groups, req.level)
+		if not text then return end
+		items[#items + 1] = string.format('<Item id="%d">%s\n</Item>', #items + 1, esc(text))
+		slots[#slots + 1] = string.format('<Slot name="%s" itemId="%d"/>', slot, #items)
+	end
+	local function with(list, ...)
+		local out = { unpack(list) }
+		for _, v in ipairs({ ... }) do out[#out + 1] = v end
+		return out
+	end
+	for _, typ in ipairs({ "Helmet", "Body Armour", "Gloves", "Boots" }) do
+		local groups = with(ARMOUR_LIFE, RESISTS[1], RESISTS[2], RESISTS[3])
+		put(typ, best_base(function(b) return b.type == typ and b.subType == req.defence and ordinary("", b) end, req.level), groups)
+	end
+	-- Không chọn base trang sức theo level: mỗi base có dòng riêng làm lệch phép so sánh.
+	put("Ring 1", "Iron Ring", { "IncreasedLife", "IncreasedMana", RESISTS[1], RESISTS[2], "ManaRegeneration" })
+	put("Ring 2", "Iron Ring", { "IncreasedLife", "IncreasedMana", RESISTS[3], RESISTS[1], "ManaRegeneration" })
+	put("Amulet", "Crimson Amulet", { "IncreasedLife", "BaseSpirit", "AllResistances", "AllAttributes" })
+	put("Belt", "Leather Belt", { "IncreasedLife", RESISTS[2], RESISTS[3] })
+	local kind = weapon_kind(req.gems[1])
+	put("Weapon 1", weapon_base(req.weapon, req.level, kind), WEAPON_AFFIXES[kind])
+	return table.concat(items, "\n"), table.concat(slots, "")
 end
 
 -- Build do Runeglass tạo (JSON) -> XML của PoB.
@@ -133,8 +258,8 @@ local function to_xml(req)
 	local classId = tree.classNameMap[req.class]
 	assert(classId, "không có class " .. tostring(req.class))
 	local class = tree.classes[classId]
-	req.weapon = weapon_for(req.gems[1]) or "Staff"
-	local itemsXml, slotsXml = baseline_items(req)
+	req.weapon = req.weapon or weapon_types(req.gems[1])[1] or (req.gear and weapon_kind(req.gems[1]) == "minion" and "Sceptre") or "Staff"
+	local itemsXml, slotsXml = (req.gear == "rare" and rare_items or baseline_items)(req)
 	local parts = {}
 	local function add(s) parts[#parts + 1] = s end
 	add('<?xml version="1.0" encoding="UTF-8"?>\n<PathOfBuilding2>\n')
@@ -143,9 +268,20 @@ local function to_xml(req)
 	for i, g in ipairs(req.gems) do
 		add(string.format('<Gem gemId="%s" level="%d" quality="0" enabled="true"/>\n', esc(g), i == 1 and req.gem_level or 1))
 	end
-	add('</Skill></SkillSet></Skills>\n')
+	add('</Skill>')
+	for _, id in ipairs(req.auras or {}) do
+		add(string.format('<Skill enabled="true" mainActiveSkill="1"><Gem gemId="%s" level="%d" quality="0" enabled="true"/></Skill>\n', esc(id), req.gem_level))
+	end
+	add('</SkillSet></Skills>\n')
+	local nodes = { unpack(req.nodes) }
+	-- Nhân vật xong cốt truyện có sẵn thưởng quest (Spirit, máu, kháng); thưởng phải chọn thì bỏ qua.
+	if req.gear == "rare" and req.level >= 65 then
+		for id, node in pairs(tree.nodes) do
+			if node.isQuestReward and not node.options then nodes[#nodes + 1] = id end
+		end
+	end
 	add(string.format('<Tree activeSpec="1"><Spec treeVersion="%s" classInternalId="%s" ascendancyInternalId="%s" nodes="%s"/></Tree>\n',
-		esc(build.spec.treeVersion), tostring(class.integerId), esc(req.ascendancy_id), table.concat(req.nodes, ",")))
+		esc(build.spec.treeVersion), tostring(class.integerId), esc(req.ascendancy_id), table.concat(nodes, ",")))
 	add(string.format('<Items activeItemSet="1">\n%s\n<ItemSet id="1">%s</ItemSet></Items>\n', itemsXml, slotsXml))
 	add('</PathOfBuilding2>\n')
 	return table.concat(parts)
@@ -154,6 +290,7 @@ end
 -- {class, ascendancy_id, level, defence, nodes[], gems[]} -> chỉ số + XML (để mở trong PoB).
 function runeglass_calc_gen(json)
 	local req = dkjson.decode(json)
+	if req.gear == "rare" then return runeglass_lab_calc(json) end
 	req.gem_level = req.gem_level or math.min(20, math.max(1, math.floor(req.level / 5)))
 	local xml = to_xml(req)
 	loadBuildFromXML(xml, "runeglass")
@@ -164,8 +301,10 @@ end
 
 -- ===== Tối ưu build tự tạo bằng phép tính của PoB (Giai đoạn C2) =====
 
+-- Số đệ cùng loại đang có: PoB tính DPS của một con (chỉ phòng thử build đặt khác 1).
+local minionCount = 1
 local function out_dps(o)
-	local dps = num(o.CombinedDPS) + (o.Minion and num(o.Minion.CombinedDPS) or 0)
+	local dps = num(o.CombinedDPS) + (o.Minion and num(o.Minion.CombinedDPS) * minionCount or 0)
 	if dps <= 0 then dps = num(o.TotalDPS) end
 	return dps
 end
@@ -196,14 +335,32 @@ local function breaks(o)
 	return false
 end
 
+-- Phòng thử build bật cờ này: đồ ở đó là giả định nên mục tiêu phải tự lo mana và thuộc tính.
+local planGear = false
+-- Phần thời gian đủ mana để đánh = hồi / tốn.
+-- Mana bình mana hồi mỗi giây khi dùng đều (ước lượng cho bình tầm trung).
+local MANA_FLASK = 40
+local function mana_uptime(o)
+	local cost = num(o.ManaPerSecondCost)
+	if cost <= 0 then return 1 end
+	return math.min(1, (num(o.ManaRegenRecovery) + num(o.ManaLeechRate) + MANA_FLASK) / cost)
+end
+
 local function objective(o, w)
 	if breaks(o) then return -math.huge end
-	return w * math.log(out_dps(o) + 1) + (1 - w) * math.log(num(o.TotalEHP) + 1)
+	local uptime, lack = 1, 0
+	if planGear then
+		uptime = mana_uptime(o)
+		-- Thiếu thuộc tính trên 30 thì đồ khó bù: mỗi 5 điểm nữa mất 2%.
+		for _, a in ipairs({ "Str", "Dex", "Int" }) do lack = lack + math.max(0, num(o["Req" .. a]) - num(o[a])) end
+		lack = 0.004 * math.max(0, lack - 30)
+	end
+	return -lack + w * math.log(out_dps(o) * uptime + 1) + (1 - w) * math.log(num(o.TotalEHP) + 1)
 end
 
 local function movable(node)
 	return node.modKey ~= "" and not node.ascendancyName and node.type ~= "ClassStart"
-		and node.type ~= "AscendClassStart" and node.type ~= "Socket"
+		and node.type ~= "AscendClassStart" and node.type ~= "Socket" and not node.isQuestReward
 end
 
 local function rebuild()
@@ -386,30 +543,46 @@ local function optimize_supports(w, pool, deadline, log, group, steps)
 	return evals
 end
 
+-- Node người chơi tự cộng: bỏ điểm xuất phát và thưởng quest.
+local function allocated_nodes()
+	local nodes = {}
+	for id, node in pairs(build.spec.allocNodes) do
+		if node.type ~= "ClassStart" and node.type ~= "AscendClassStart" and not node.isQuestReward then nodes[#nodes + 1] = id end
+	end
+	table.sort(nodes)
+	return nodes
+end
+
+-- Id gem của nhóm skill chính.
+local function main_gems()
+	local gems = {}
+	for _, g in ipairs(build.skillsTab.socketGroupList[1].gemList) do
+		gems[#gems + 1] = g.gemData and g.gemData.gameId or g.gemId
+	end
+	return gems
+end
+
 -- {…PobRequest, weight, seconds, support_pool[]} -> {nodes[], gems[], before, after, rounds, evals, log[]}
-function runeglass_optimize(json)
-	local req = dkjson.decode(json)
+local function optimize(req)
 	req.gem_level = req.gem_level or math.min(20, math.max(1, math.floor(req.level / 5)))
 	local w = math.min(1, math.max(0, tonumber(req.weight) or 0.5))
 	local deadline = os.clock() + math.min(120, math.max(1, tonumber(req.seconds) or 20))
 	local lines = {}
 	local function log(s) lines[#lines + 1] = s end
-	loadBuildFromXML(to_xml(req), "runeglass")
-	local before = stats()
+	local lab = req.gear == "rare" and runeglass_lab_prepare(req)
+	if not lab then loadBuildFromXML(to_xml(req), "runeglass") end
+	local before = (lab or stats)()
 	-- Phần lớn thời gian cho cây passive, phần còn lại cho support.
 	local total = deadline - os.clock()
 	local rounds, evals = optimize_tree(w, os.clock() + total * 0.7, log)
 	evals = evals + optimize_supports(w, req.support_pool, deadline, log)
-	local nodes = {}
-	for id, node in pairs(build.spec.allocNodes) do
-		if node.type ~= "ClassStart" and node.type ~= "AscendClassStart" then nodes[#nodes + 1] = id end
-	end
-	table.sort(nodes)
-	local gems = {}
-	for _, g in ipairs(build.skillsTab.socketGroupList[1].gemList) do
-		gems[#gems + 1] = g.gemData and g.gemData.gameId or g.gemId
-	end
-	return dkjson.encode({ nodes = nodes, gems = gems, before = before, after = stats(), rounds = rounds, evals = evals, log = lines })
+	return { nodes = allocated_nodes(), gems = main_gems(), before = before, after = (lab or stats)(), rounds = rounds, evals = evals, log = lines }
+end
+
+function runeglass_optimize(json)
+	local req = dkjson.decode(json)
+	if req.gear == "rare" then return runeglass_lab_run(json, optimize) end
+	return dkjson.encode(optimize(req))
 end
 
 -- ===== Gợi ý chỉnh build đã import (passive + support) =====
@@ -697,13 +870,6 @@ function runeglass_character(json)
 end
 
 -- ===== Kiến thức game: kỹ năng, support, aura, passive và cách chúng tác động (cho Cố vấn build) =====
-
-local function sorted_keys(t)
-	local list = {}
-	for k in pairs(t or {}) do list[#list + 1] = k end
-	table.sort(list)
-	return list
-end
 
 -- Cờ bit của mod -> tên ("Attack", "Spell", "Fire"…).
 local function flag_names(value, names)
@@ -1249,4 +1415,281 @@ function runeglass_items()
 		end
 	end
 	return dkjson.encode({ bases = bases, affixes = affixes, uniques = uniques })
+end
+
+-- ===== Phòng thử build: tự dựng một build hoàn chỉnh từ skill chính =====
+
+local ATTRIBUTES = { "Str", "Dex", "Int" }
+
+-- Thiếu bao nhiêu thuộc tính để dùng gem và đồ (0 = đủ).
+local function attribute_shortage(o)
+	local list, total = {}, 0
+	for i, a in ipairs(ATTRIBUTES) do
+		list[i] = math.max(0, num(o["Req" .. a]) - num(o[a]))
+		total = total + list[i]
+	end
+	return list, total
+end
+
+-- Chọn Str/Dex/Int cho các node thuộc tính đã cộng: bù chỗ thiếu trước, còn lại theo thuộc tính cần nhiều nhất.
+local function assign_attributes()
+	local spec = build.spec
+	local nodes = {}
+	for id, node in pairs(spec.allocNodes) do
+		if node.isAttribute then nodes[#nodes + 1] = id end
+	end
+	if #nodes == 0 then return end
+	table.sort(nodes)
+	-- Đưa hết về một loại rồi mới đo, để biết phần nền không tính các node này.
+	local function apply()
+		spec:BuildAllDependsAndPaths()
+		rebuild()
+	end
+	for _, id in ipairs(nodes) do spec:SwitchAttributeNode(id, 1) end
+	apply()
+	local o = build.calcsTab.mainOutput
+	local need, most = {}, 1
+	for i, a in ipairs(ATTRIBUTES) do
+		need[i] = num(o["Req" .. a]) - num(o[a]) + (i == 1 and #nodes * 5 or 0)
+		if num(o["Req" .. a]) > num(o["Req" .. ATTRIBUTES[most]]) then most = i end
+	end
+	for _, id in ipairs(nodes) do
+		local pick = most
+		for i = 1, 3 do
+			if need[i] > 0 and (need[pick] <= 0 or need[i] > need[pick]) then pick = i end
+		end
+		need[pick] = need[pick] - 5
+		spec:SwitchAttributeNode(id, pick)
+	end
+	apply()
+end
+
+-- Thử từng loại vũ khí skill dùng được trên cùng cây passive; giữ loại cho DPS cao nhất.
+local function best_weapon(req, fixed)
+	local types = weapon_types(req.gems[1])
+	if fixed or #types < 2 then return end
+	local slot = build.itemsTab.slots["Weapon 1"]
+	local calcFunc = build.calcsTab:GetMiscCalculator()
+	local best, bestV
+	for _, typ in ipairs(types) do
+		local base = weapon_base(typ, req.level, "attack")
+		local text = base and rare_text(base, WEAPON_AFFIXES.attack, req.level)
+		local item = text and new("Item"):Item(text)
+		if item and item.base then
+			local ok, o = pcall(calcFunc, { repSlotName = "Weapon 1", repItem = item })
+			local _, short = attribute_shortage(ok and o or {})
+			-- Vũ khí đòi thuộc tính mà class khó có thì kém hấp dẫn hơn.
+			local v = ok and out_dps(o) > 0 and math.log(out_dps(o)) - short / 200
+			if v and (not bestV or v > bestV) then best, bestV = { typ = typ, item = item }, v end
+		end
+	end
+	if best then
+		build.itemsTab:AddItem(best.item, true)
+		slot:SetSelItemId(best.item.id)
+		build.itemsTab:PopulateSlots()
+		rebuild()
+		req.weapon = best.typ
+	end
+end
+
+-- Đệ giữ Spirit: số con triệu hồi được bằng phần Spirit đang có.
+local function count_minions(req)
+	local gem = gem_of(req.gems[1])
+	local e = gem and gem.grantedEffect
+	local cost = gem and gem.tags and gem.tags.minion and e.skillTypes[SkillType.Persistent] and spirit_cost(e, req.gem_level)
+	if not cost or cost <= 0 then return false end
+	if e.skillTypes[SkillType.Buff] then
+		-- Giữ Spirit một lần, tự sinh đệ tới giới hạn (Ravenous Swarm); Spirit còn lại vẫn dùng cho aura.
+		minionCount = math.max(1, num(build.calcsTab.mainOutput.ActiveMinionLimit))
+		return false
+	end
+	minionCount = math.max(1, math.floor(num(build.calcsTab.mainOutput.Spirit) / cost))
+	return true
+end
+
+local ASCENDANCY_POINTS = 8
+
+-- Cộng điểm Ascendancy theo mức tăng mục tiêu đo bằng PoB. Khi không còn gì đo được,
+-- lấy tiếp theo thứ tự gợi ý `fallback` (PoB không hiểu hết node Ascendancy).
+local function optimize_ascendancy(w, deadline, fallback)
+	local spec = build.spec
+	local left = ASCENDANCY_POINTS
+	local function reachable(node)
+		if node.alloc or not node.ascendancyName or node.ascendancyName ~= spec.curAscendClassBaseName and node.ascendancyName ~= spec.curAscendClassName then return false end
+		if node.type == "AscendClassStart" or node.isMultipleChoiceVariant or node.isMultipleChoiceOption then return false end
+		return node.path and #node.path > 0 and #node.path <= left
+	end
+	local function take(node)
+		left = left - #node.path
+		spec:AllocNode(node)
+		rebuild()
+	end
+	while left > 0 and os.clock() < deadline do
+		local calcFunc, base = build.calcsTab:GetMiscCalculator()
+		local b = objective(base, w)
+		local best, bestPer
+		for _, id in ipairs(sorted_keys(spec.nodes)) do
+			local node = spec.nodes[id]
+			if reachable(node) then
+				local ok, o = pcall(calcFunc, { addNodes = set_of(node.path) }, false, nil, false)
+				local per = ok and (objective(o, w) - b) / #node.path
+				if per and per > 0.002 and (not bestPer or per > bestPer) then best, bestPer = node, per end
+			end
+		end
+		if not best then break end
+		take(best)
+	end
+	for _, id in ipairs(fallback or {}) do
+		local node = spec.nodes[id]
+		if left > 0 and node and reachable(node) then take(node) end
+	end
+end
+
+-- Thiếu tối đa chừng này thuộc tính thì vài dòng trên đồ bù được.
+local MAX_SHORTAGE = 60
+
+-- Thêm aura/buff giữ Spirit chừng nào còn đủ Spirit và còn tăng mục tiêu.
+local function add_auras(w, level, used, deadline)
+	local groups = build.skillsTab.socketGroupList
+	local cands, taken = {}, {}
+	for _, key in ipairs(sorted_keys(data.gems)) do
+		local gem = data.gems[key]
+		local e = gem.grantedEffect
+		local cost = e and not e.support and not e.hidden and e.skillTypes and e.skillTypes[SkillType.Persistent] and spirit_cost(e, level)
+		if cost and cost > 0 and not e.skillTypes[SkillType.Minion] and gem.gameId and not used[gem.gameId] and not gem.name:find("DNT") then
+			local g = { enabled = true, gemList = { new_gem(gem, level) }, label = "", mainActiveSkill = 1, mainActiveSkillCalcs = 1, slotEnabled = true }
+			build.skillsTab:ProcessSocketGroup(g)
+			cands[#cands + 1] = { id = gem.gameId, name = gem.name, cost = cost, group = g }
+		end
+	end
+	while os.clock() < deadline do
+		local calcFunc, base = build.calcsTab:GetMiscCalculator()
+		local free, b = num(base.SpiritUnreserved), objective(base, w)
+		local best, bestPer
+		for _, c in ipairs(cands) do
+			if not c.taken and c.cost <= free then
+				groups[#groups + 1] = c.group
+				local ok, o = pcall(calcFunc, nil, false, nil, false)
+				table.remove(groups)
+				local gain = ok and num(o.SpiritUnreserved) >= 0 and objective(o, w) - b or 0
+				if gain > 0.01 and (not bestPer or gain / c.cost > bestPer) then best, bestPer = c, gain / c.cost end
+			end
+		end
+		if not best then break end
+		best.taken = true
+		groups[#groups + 1] = best.group
+		rebuild()
+		assign_attributes()
+		local _, short = attribute_shortage(build.calcsTab.mainOutput)
+		if short > MAX_SHORTAGE then
+			-- Class này không gánh nổi thuộc tính của gem: bỏ, thử aura khác.
+			table.remove(groups)
+			rebuild()
+			assign_attributes()
+		else
+			taken[#taken + 1] = { id = best.id, name = best.name, spirit = best.cost }
+		end
+	end
+	return taken
+end
+
+local function lab_stats()
+	local o = build.calcsTab.mainOutput
+	local s = stats()
+	s.dps = out_dps(o)
+	s.spirit, s.spirit_free = num(o.Spirit), num(o.SpiritUnreserved)
+	local _, short = attribute_shortage(o)
+	s.attribute_shortage = short
+	s.mana_uptime = mana_uptime(o)
+	s.hit_chance = o.HitChance and num(o.HitChance) or nil
+	return s
+end
+
+local function lab_load(req)
+	req.gem_level = req.gem_level or math.min(20, math.max(1, math.floor(req.level / 5)))
+	req.gear = "rare"
+	minionCount, planGear = 1, true
+	loadedXml = nil
+	local fixed = req.weapon ~= nil
+	loadBuildFromXML(to_xml(req), "runeglass")
+	best_weapon(req, fixed)
+	assign_attributes()
+	return count_minions(req)
+end
+
+local function set_ids(list)
+	local s = {}
+	for _, id in ipairs(list) do s[id] = true end
+	return s
+end
+
+function runeglass_lab_run(json, body)
+	local ok, r = pcall(body, dkjson.decode(json))
+	minionCount, planGear = 1, false
+	if not ok then error(r, 0) end
+	return dkjson.encode(r)
+end
+
+-- Nạp build phòng thử để tối ưu tiếp; trả về hàm đo chỉ số.
+function runeglass_lab_prepare(req)
+	lab_load(req)
+	apply_conditions(detect_conditions(req.mode or "map"))
+	return lab_stats
+end
+
+-- Build phòng thử đã xong -> chỉ số đúng như lúc dựng, kèm XML có sẵn đồ, thuộc tính và điều kiện.
+function runeglass_lab_calc(json)
+	return runeglass_lab_run(json, function(req)
+		lab_load(req)
+		apply_conditions(detect_conditions(req.mode or "map"))
+		local s = lab_stats()
+		s.xml = build:SaveDB("runeglass")
+		return s
+	end)
+end
+
+-- Bước 1, nhanh: {…PobRequest} -> {weapon, minions, stats}. Để xếp hạng rất nhiều skill.
+function runeglass_lab_screen(json)
+	return runeglass_lab_run(json, function(req)
+		lab_load(req)
+		return { weapon = req.weapon, minions = minionCount, stats = lab_stats() }
+	end)
+end
+
+-- Bước 2: {…PobRequest, weight, seconds, support_pool[], asc_order[]} -> build hoàn chỉnh.
+-- `quick`: chỉ chọn Ascendancy, để so các Ascendancy với nhau.
+function runeglass_lab_build(json)
+	return runeglass_lab_run(json, function(req)
+		local w = math.min(1, math.max(0, tonumber(req.weight) or 0.5))
+		local start = os.clock()
+		local seconds = math.min(120, math.max(1, tonumber(req.seconds) or 20))
+		local function by(share) return start + seconds * share end
+		local lines = {}
+		local function log(s) lines[#lines + 1] = s end
+		local summoner = lab_load(req)
+		local before = lab_stats()
+		local conditions = detect_conditions(req.mode or "map")
+		apply_conditions(conditions)
+		optimize_ascendancy(w, by(req.quick and 1 or 0.2), req.asc_order)
+		local auras = setmetatable({}, { __jsontype = "array" })
+		if not req.quick then
+			optimize_supports(w, req.support_pool, by(0.4), log)
+			-- Đệ dùng hết Spirit nên không chừa cho aura.
+			if not summoner then auras = add_auras(w, req.gem_level, set_ids(req.gems), by(0.55)) end
+			setmetatable(auras, { __jsontype = "array" })
+			optimize_tree(w, by(0.85), log)
+			assign_attributes()
+			-- Support và cây đã đổi: điều kiện mới có thể bật được, support tốt nhất có thể khác.
+			local more = detect_conditions(req.mode or "map")
+			apply_conditions(more)
+			conditions = more
+			optimize_supports(w, req.support_pool, by(1), log)
+			assign_attributes()
+			count_minions(req)
+		end
+		return {
+			weapon = req.weapon, minions = minionCount, nodes = allocated_nodes(), gems = main_gems(), auras = auras,
+			conditions = conditions, before = before, after = lab_stats(), log = lines, seconds = os.clock() - start,
+		}
+	end)
 end

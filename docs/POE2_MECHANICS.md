@@ -165,3 +165,23 @@ cargo run -p runeglass-buildmind --example explore -- knowledge.json "Spark" syn
 - [Path of Building PoE2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2): `CalcOffence.lua`, `CalcDefence.lua`, `Data/Misc.lua`, `Data/Skills`.
 - [Bản xuất cây passive của GGG](https://github.com/grindinggear/poe2-skilltree-export).
 - [Tóm tắt patch 1.0.0](https://metaroad.gg/poe2/news/poe2-1-0-0-full-release-patch-notes): thời gian Bleed, Poison, Ignite khớp với PoB.
+
+## Phòng thử build: app tự dựng 5 đến 10 build mỗi class
+
+Đầu vào chỉ là dữ liệu game và phép tính của Path of Building. Build người dùng gửi và guide trên mạng không được dùng làm mẫu.
+
+1. **Mặt bằng chung.** Mọi build được đo ở level 90 với cùng một kiểu đồ rare tầm trung: base thường, affix bậc cao nhất ra được ở item level bằng 2/3 level nhân vật, giá trị giữa khoảng roll, kèm thưởng quest không phải chọn (Spirit, máu, kháng). Đồ trắng không so được skill đánh thường với phép và đệ.
+2. **Đo mọi skill.** Skill hợp class và tự gánh được build (không phải skill kết liễu, đi lại, nổ xác, aura). Skill dùng được nhiều loại vũ khí thì thử từng loại. Đệ giữ Spirit được nhân với số con nuôi được.
+3. **Chọn build khác kiểu nhau** (`buildgen::lab::choose`). Điểm là log(DPS), log(EHP) và mức hợp class, trừ điểm khi giống build đã chọn về cách đánh, hệ sát thương, vũ khí hay Ascendancy.
+4. **Tối ưu cả bộ** (`runeglass_lab_build`): Ascendancy, support, aura trong phần Spirit còn trống, cây passive, rồi support lần nữa vì cây đã đổi. Điều kiện build tạo được thì bật. Mục tiêu trừ điểm khi thiếu mana hoặc thiếu Str/Dex/Int.
+5. **Ghi số đo lại từ bản lưu**, nên app tính lại ra cùng con số.
+
+Chạy lại: `cargo run --release -p runeglass-pobengine --example lab -- <thư mục engine> crates/buildgen/data/poe2_lab.json 4`, kiểm bằng `lab -- <thư mục engine> check <file>`.
+
+Giới hạn:
+
+- Chỉ đo skill chính, chưa có skill phụ, curse, mark, jewel, unique, flask và charm.
+- Skill có Impale, Ambush, Darkness bị đánh giá thấp vì PoB chưa tính các cơ chế này.
+- Chỉ có mốc level 90. Đường đi leveling được suy từ thứ tự cộng điểm, chưa đo riêng từng chặng.
+- DPS gấp hơn 3 lần nhóm đầu của class bị gắn dấu ngờ (`doubtful`), không bị loại.
+- Mana bình (40 mỗi giây) và mức thiếu thuộc tính bù được bằng đồ (60) là ước lượng.

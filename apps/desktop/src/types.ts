@@ -252,6 +252,27 @@ export interface GenBuild {
   passives: GenAlloc[];
   ascendancy_nodes: GenAlloc[];
   keywords: string[];
+  /** Aura/buff giữ Spirit đi kèm (chỉ build từ phòng thử). */
+  auras?: GemPick[];
+  weapon?: string;
+}
+
+/** Build phòng thử đã dựng sẵn, trong danh sách của một class. */
+export interface LabCard {
+  index: number;
+  skill: GemPick;
+  auras: GemPick[];
+  ascendancy: string;
+  style: { delivery: string; element: string };
+  weapon: string;
+  minions: number;
+  dps: number;
+  ehp: number;
+  life: number;
+  energy_shield: number;
+  shortage: number;
+  mana_uptime: number;
+  doubtful: boolean;
 }
 
 export interface EngineInfo {
