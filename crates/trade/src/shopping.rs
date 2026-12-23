@@ -1,0 +1,414 @@
+//! Tra giá trang bị của một build và chọn món nên mua trước theo ngân sách.
+
+use crate::{PriceTable, StatIndex};
+use runeglass_parser::ModLine;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+/// Món rare cần tìm. `kind` là loại đồ theo PoB ("Shield", "Bow", "Warstaff"...).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Want {
+    pub slot: String,
+    pub kind: String,
+    #[serde(default)]
+    pub implicit: Vec<String>,
+    /// Mỗi phần tử một affix, dòng quan trọng nhất đứng đầu; affix ghép có nhiều dòng.
+    pub mods: Vec<String>,
+}
+
+/// Loại đồ trên trade site.
+pub fn category(kind: &str) -> Option<&'static str> {
+    Some(match kind {
+        "Helmet" => "armour.helmet",
+        "Body Armour" => "armour.chest",
+        "Gloves" => "armour.gloves",
+        "Boots" => "armour.boots",
+        "Shield" => "armour.shield",
+        "Buckler" => "armour.buckler",
+        "Focus" => "armour.focus",
+        "Quiver" => "armour.quiver",
+        "Amulet" => "accessory.amulet",
+        "Ring" => "accessory.ring",
+        "Belt" => "accessory.belt",
+        "Bow" => "weapon.bow",
+        "Crossbow" => "weapon.crossbow",
+        "Talisman" => "weapon.talisman",
+        "Warstaff" => "weapon.warstaff",
+        "Staff" => "weapon.staff",
+        "Two Hand Sword" => "weapon.twosword",
+        "Two Hand Axe" => "weapon.twoaxe",
+        "Two Hand Mace" => "weapon.twomace",
+        "One Hand Sword" => "weapon.onesword",
+        "One Hand Axe" => "weapon.oneaxe",
+        "One Hand Mace" => "weapon.onemace",
+        "Spear" => "weapon.spear",
+        "Flail" => "weapon.flail",
+        "Sceptre" => "weapon.sceptre",
+        "Wand" => "weapon.wand",
+        "Dagger" => "weapon.dagger",
+        "Claw" => "weapon.claw",
+        _ => return None,
+    })
+}
+
+/// Một stat cần tìm: giá trị gộp của mọi dòng cùng loại trên món.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WantStat {
+    pub id: String,
+    pub value: f64,
+}
+
+const ELEMENTAL: &str = "pseudo.pseudo_total_elemental_resistance";
+
+/// Số hệ nguyên tố mà một dòng kháng cộng vào (0 nếu không phải dòng kháng nguyên tố).
+fn elements(template: &str) -> f64 {
+    match template.trim_start_matches('+') {
+        "#% to Fire Resistance" | "#% to Cold Resistance" | "#% to Lightning Resistance" => 1.0,
+        "#% to Fire and Cold Resistances"
+        | "#% to Fire and Lightning Resistances"
+        | "#% to Cold and Lightning Resistances" => 2.0,
+        "#% to all Elemental Resistances" => 3.0,
+        _ => 0.0,
+    }
+}
+
+/// Dòng này trên món đó là chỉ số cục bộ (chỉ tác dụng lên chính món đồ)?
+fn local(category: &str, template: &str) -> bool {
+    match category.split('.').next() {
+        Some("weapon") => true,
+        Some("armour") => ["Armour", "Evasion", "Energy Shield", "Block"]
+            .iter()
+            .any(|w| template.contains(w)),
+        _ => false,
+    }
+}
+
+/// Đổi các affix của món sang stat của trade. Kháng nguyên tố gộp thành tổng, vì người chơi
+/// xoay được hệ giữa các món. Dòng trade không có thì bỏ qua.
+pub fn want_stats(want: &Want, stats: &StatIndex) -> Vec<WantStat> {
+    let Some(category) = category(&want.kind) else {
+        return Vec::new();
+    };
+    let mut out: Vec<WantStat> = Vec::new();
+    let mut add = |id: &str, value: f64| match out.iter_mut().find(|s| s.id == id) {
+        Some(s) => s.value += value,
+        None => out.push(WantStat {
+            id: id.to_string(),
+            value,
+        }),
+    };
+    for line in want.mods.iter().flat_map(|m| m.lines()) {
+        let m = ModLine::parse(line);
+        if m.values.is_empty() {
+            continue;
+        }
+        // "Adds # to #": trade lọc theo trung bình hai số.
+        let value = m.values.iter().sum::<f64>() / m.values.len() as f64;
+        let n = elements(&m.template);
+        if n > 0.0 {
+            add(ELEMENTAL, value * n);
+            continue;
+        }
+        let bare = m.template.trim_start_matches('+');
+        let id = local(category, &m.template)
+            .then(|| {
+                [m.template.as_str(), bare]
+                    .iter()
+                    .find_map(|t| stats.lookup("explicit", &format!("{t} (Local)")))
+            })
+            .flatten()
+            .or_else(|| stats.lookup_fuzzy("explicit", &m.template));
+        if let Some(id) = id {
+            add(id, value);
+        }
+    }
+    // Tổng kháng của trade tính cả implicit.
+    let implicit: f64 = want
+        .implicit
+        .iter()
+        .flat_map(|l| l.lines())
+        .map(ModLine::parse)
+        .filter_map(|m| Some(m.values.first()? * elements(&m.template)))
+        .sum();
+    if let Some(s) = out.iter_mut().find(|s| s.id == ELEMENTAL) {
+        s.value += implicit;
+    }
+    out
+}
+
+/// Truy vấn tìm món gần giống: bắt buộc có stat quan trọng nhất, các stat còn lại được thiếu
+/// `missing` dòng, mỗi dòng đạt ít nhất 70% giá trị mục tiêu. Rẻ nhất đứng đầu.
+pub fn query(want: &Want, stats: &[WantStat], level: u32, missing: usize) -> Option<Value> {
+    let category = category(&want.kind)?;
+    let filter = |s: &WantStat| json!({ "id": s.id, "value": { "min": (s.value * 0.7 * 10.0).round() / 10.0 } });
+    let (first, rest) = stats.split_first()?;
+    let mut groups = vec![json!({ "type": "and", "filters": [filter(first)] })];
+    let min = rest.len().saturating_sub(missing);
+    if min > 0 {
+        groups.push(json!({
+            "type": "count",
+            "value": { "min": min },
+            "filters": rest.iter().map(filter).collect::<Vec<_>>()
+        }));
+    }
+    Some(json!({
+        "query": {
+            "status": { "option": "online" },
+            "filters": {
+                "type_filters": { "filters": {
+                    "category": { "option": category },
+                    "rarity": { "option": "nonunique" }
+                }},
+                "req_filters": { "filters": { "lvl": { "max": level } } }
+            },
+            "stats": groups
+        },
+        "sort": { "price": "asc" }
+    }))
+}
+
+/// Đổi giá sang đơn vị chính của bảng tỷ giá; None nếu không biết tỷ giá.
+pub fn to_primary(rates: &PriceTable, amount: f64, currency: &str) -> Option<f64> {
+    if currency == rates.primary {
+        return Some(amount);
+    }
+    let r = rates.rates.get(currency).filter(|r| **r > 0.0)?;
+    Some(amount / r)
+}
+
+/// Giá nên chuẩn bị: trung vị của tối đa 5 món rẻ nhất, để một món đăng giá nhử không làm lệch.
+pub fn estimate(rates: &PriceTable, listings: &[(f64, String)]) -> Option<f64> {
+    let mut v: Vec<f64> = listings
+        .iter()
+        .filter_map(|(a, c)| to_primary(rates, *a, c))
+        .filter(|p| *p > 0.0)
+        .collect();
+    v.sort_by(f64::total_cmp);
+    v.truncate(5);
+    v.get(v.len() / 2).copied()
+}
+
+/// Một món trong danh sách mua. `gain` là điểm build tăng khi có món (cộng được với nhau).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Offer {
+    pub slot: String,
+    pub gain: f64,
+    /// Giá theo đơn vị chính.
+    pub price: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Plan {
+    /// Ô nên mua, món đáng tiền nhất trước.
+    pub buy: Vec<String>,
+    /// Ô để sau, cũng theo thứ tự đáng tiền.
+    pub later: Vec<String>,
+    pub total: f64,
+    pub left: f64,
+}
+
+/// Chọn bộ món tăng build nhiều nhất trong ngân sách. Tối đa 10 ô nên thử hết mọi cách.
+pub fn plan(offers: &[Offer], budget: f64) -> Plan {
+    let mut list: Vec<&Offer> = offers
+        .iter()
+        .filter(|o| o.price > 0.0 && o.gain > 0.0)
+        .collect();
+    list.truncate(16);
+    let worth = |o: &Offer| o.gain / o.price;
+    list.sort_by(|a, b| worth(b).total_cmp(&worth(a)).then(a.slot.cmp(&b.slot)));
+    let mut best = (0u32, 0.0, 0.0);
+    for set in 0u32..1 << list.len() {
+        let chosen = list.iter().enumerate().filter(|(i, _)| set & (1 << i) != 0);
+        let (gain, cost) = chosen.fold((0.0, 0.0), |(g, c), (_, o)| (g + o.gain, c + o.price));
+        if cost <= budget + 1e-9 && gain > best.1 + 1e-12 {
+            best = (set, gain, cost);
+        }
+    }
+    let (buy, later): (Vec<_>, Vec<_>) = list
+        .iter()
+        .enumerate()
+        .partition(|(i, _)| best.0 & (1 << i) != 0);
+    let names = |v: Vec<(usize, &&Offer)>| v.into_iter().map(|(_, o)| o.slot.clone()).collect();
+    Plan {
+        buy: names(buy),
+        later: names(later),
+        total: best.2,
+        left: (budget - best.2).max(0.0),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stats() -> StatIndex {
+        StatIndex::from_json(
+            r##"{"result":[{"entries":[
+            {"id":"explicit.es","text":"+# to maximum Energy Shield","type":"explicit"},
+            {"id":"explicit.es_local","text":"+# to maximum Energy Shield (Local)","type":"explicit"},
+            {"id":"explicit.ev_es","text":"#% increased Evasion and Energy Shield (Local)","type":"explicit"},
+            {"id":"explicit.speed","text":"#% increased Attack Speed","type":"explicit"},
+            {"id":"explicit.speed_local","text":"#% increased Attack Speed (Local)","type":"explicit"},
+            {"id":"explicit.phys_local","text":"Adds # to # Physical Damage (Local)","type":"explicit"},
+            {"id":"explicit.life","text":"# to maximum Life","type":"explicit"}]}]}"##,
+        )
+        .unwrap()
+    }
+
+    fn want(kind: &str, implicit: &[&str], mods: &[&str]) -> Want {
+        let own = |l: &[&str]| l.iter().map(|s| s.to_string()).collect();
+        Want {
+            slot: kind.into(),
+            kind: kind.into(),
+            implicit: own(implicit),
+            mods: own(mods),
+        }
+    }
+
+    fn ids(w: &Want) -> Vec<(String, f64)> {
+        want_stats(w, &stats())
+            .into_iter()
+            .map(|s| (s.id, s.value))
+            .collect()
+    }
+
+    #[test]
+    fn same_lines_are_summed_and_local_stats_used_on_armour() {
+        let w = want(
+            "Helmet",
+            &[],
+            &[
+                "85% increased Evasion and Energy Shield",
+                "35% increased Evasion and Energy Shield\n+37 to maximum Life",
+                "+27 to maximum Energy Shield",
+            ],
+        );
+        assert_eq!(
+            ids(&w),
+            [
+                ("explicit.ev_es".into(), 120.0),
+                ("explicit.life".into(), 37.0),
+                ("explicit.es_local".into(), 27.0)
+            ]
+        );
+        // Trên đai, Energy Shield là chỉ số của nhân vật.
+        assert_eq!(
+            ids(&want("Belt", &[], &["+56 to maximum Energy Shield"])),
+            [("explicit.es".into(), 56.0)]
+        );
+    }
+
+    #[test]
+    fn attack_speed_is_local_only_on_weapons() {
+        let speed = ["15% increased Attack Speed"];
+        assert_eq!(ids(&want("Bow", &[], &speed))[0].0, "explicit.speed_local");
+        assert_eq!(ids(&want("Gloves", &[], &speed))[0].0, "explicit.speed");
+        let phys = ids(&want("Bow", &[], &["Adds 20 to 35 Physical Damage"]));
+        assert_eq!(phys, [("explicit.phys_local".into(), 27.5)]);
+    }
+
+    #[test]
+    fn elemental_resistances_become_one_total() {
+        let w = want(
+            "Ring",
+            &["+14% to Fire and Cold Resistances"],
+            &[
+                "+13% to all Elemental Resistances",
+                "+33% to Fire Resistance",
+            ],
+        );
+        assert_eq!(ids(&w), [(ELEMENTAL.into(), 39.0 + 33.0 + 28.0)]);
+    }
+
+    #[test]
+    fn query_needs_the_top_stat_and_allows_missing_ones() {
+        let s = |id: &str, value| WantStat {
+            id: id.into(),
+            value,
+        };
+        let w = want("Boots", &[], &[]);
+        let list = [s("a", 25.0), s("b", 100.0), s("c", 10.0), s("d", 50.0)];
+        let q = query(&w, &list, 90, 1).unwrap();
+        let g = &q["query"]["stats"];
+        assert_eq!(g[0]["type"], "and");
+        assert_eq!(g[0]["filters"][0]["id"], "a");
+        assert_eq!(g[0]["filters"][0]["value"]["min"], 17.5);
+        assert_eq!(g[1]["type"], "count");
+        assert_eq!(g[1]["value"]["min"], 2);
+        assert_eq!(g[1]["filters"].as_array().unwrap().len(), 3);
+        let f = &q["query"]["filters"];
+        assert_eq!(
+            f["type_filters"]["filters"]["category"]["option"],
+            "armour.boots"
+        );
+        assert_eq!(f["req_filters"]["filters"]["lvl"]["max"], 90);
+        assert_eq!(q["sort"]["price"], "asc");
+        // Chỉ một stat: không có nhóm count rỗng.
+        let one = query(&w, &list[..1], 90, 1).unwrap();
+        assert_eq!(one["query"]["stats"].as_array().unwrap().len(), 1);
+        assert!(query(&w, &[], 90, 1).is_none());
+    }
+
+    fn rates() -> PriceTable {
+        let mut t = PriceTable::empty("x");
+        t.primary = "divine".into();
+        t.rates = [("exalted".to_string(), 100.0)].into();
+        t
+    }
+
+    #[test]
+    fn estimate_ignores_bait_and_unknown_currency() {
+        let l = |v: &[(f64, &str)]| -> Vec<(f64, String)> {
+            v.iter().map(|(a, c)| (*a, c.to_string())).collect()
+        };
+        let list = l(&[
+            (1.0, "exalted"),
+            (50.0, "exalted"),
+            (1.0, "mirror"),
+            (1.0, "divine"),
+            (60.0, "exalted"),
+            (2.0, "divine"),
+        ]);
+        assert_eq!(estimate(&rates(), &list), Some(0.6));
+        assert_eq!(estimate(&rates(), &l(&[(1.0, "mirror")])), None);
+    }
+
+    #[test]
+    fn plan_spends_the_budget_where_it_helps_most() {
+        let o = |slot: &str, gain, price| Offer {
+            slot: slot.into(),
+            gain,
+            price,
+        };
+        let list = [
+            o("Weapon 1", 0.9, 5.0),
+            o("Boots", 0.2, 0.5),
+            o("Ring 1", 0.3, 2.0),
+            o("Belt", 0.0, 0.1),
+        ];
+        // Đáng tiền nhất là giày (0,4 mỗi divine), rồi vũ khí, rồi nhẫn.
+        let p = plan(&list, 5.6);
+        assert_eq!(p.buy, ["Boots", "Weapon 1"]);
+        assert_eq!(p.later, ["Ring 1"]);
+        assert!((p.left - 0.1).abs() < 1e-9);
+        // Không đủ tiền mua vũ khí: mua hai món nhỏ.
+        assert_eq!(plan(&list, 3.0).buy, ["Boots", "Ring 1"]);
+        assert!(plan(&list, 0.0).buy.is_empty());
+    }
+
+    #[test]
+    fn every_lab_item_can_be_searched_and_weighed() {
+        let c: Value =
+            serde_json::from_str(include_str!("../../buildgen/data/poe2_lab.json")).unwrap();
+        for g in c["builds"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|b| b["gear"].as_array().unwrap())
+        {
+            let w: Want = serde_json::from_value(g.clone()).unwrap();
+            assert!(category(&w.kind).is_some(), "{} {}", w.slot, w.kind);
+            assert!(g["gain"].as_f64().unwrap() > 0.0, "{g}");
+        }
+    }
+}

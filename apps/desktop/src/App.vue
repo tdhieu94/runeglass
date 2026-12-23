@@ -11,7 +11,9 @@ import { routeView } from "./actRoute";
 import RegexTool from "./RegexTool.vue";
 import QuestList from "./QuestList.vue";
 import CharacterView from "./CharacterView.vue";
-import type { BuildTweak, TweakStep, BuildScore, ScoreSuggestion, SlotWeights, EngineStatus, Game, GenBuild, GenClass, GenSkill, HistoryEntry, League, PerfStats, PlannerResult, OptimizeResult, PobBuild, PobStats, LabCard, Suggestion, RateBoard, Settings, UpdateInfo, WatchView, Whisper, GuideState, MapsView, MapRun, DataStatus, FilterAutoBuilt } from "./types";
+import Advisor from "./Advisor.vue";
+import GearList from "./GearList.vue";
+import type { SlotWeights, EngineStatus, Game, GenBuild, GenClass, GenSkill, HistoryEntry, League, PerfStats, PlannerResult, OptimizeResult, PobBuild, PobStats, LabCard, Suggestion, RateBoard, Settings, UpdateInfo, WatchView, Whisper, GuideState, MapsView, MapRun, DataStatus, FilterAutoBuilt } from "./types";
 
 const game = ref<Game | null>(null);
 const history = ref<HistoryEntry[]>([]);
@@ -396,17 +398,45 @@ function weaponName(weapon: string, delivery: string | undefined) {
   return weapon === "Staff" && !["spell", "spell_projectile"].includes(delivery ?? "") ? "Quarterstaff" : weapon;
 }
 const labOpened = ref<LabCard | null>(null);
+/** Khoá nhớ món đã có của build đang xem. */
+const gearKey = computed(() => (labOpened.value ? `${labOpened.value.ascendancy}:${labOpened.value.skill.id}:${labOpened.value.level}` : null));
 /** "conditionEnemyShocked" -> "Shocked". */
 const givesText = (v: string) => v.replace(/^conditionEnemy/, "").replace(/([a-z])([A-Z])/g, "$1 $2");
 async function openLab(card: LabCard) {
   labError.value = null;
   genSent.value = null;
   try {
-    genResult.value = await invoke<GenBuild>("buildlab_open", { index: card.index });
+    genResult.value = card.mine
+      ? await invoke<GenBuild>("buildlab_open_saved", { entry: card })
+      : await invoke<GenBuild>("buildlab_open", { index: card.index });
     genName.value = `${card.ascendancy} ${card.skill.name}`;
     labOpened.value = card;
   } catch (e) {
     labError.value = String(e);
+  }
+}
+// Build đầy đủ dựng từ skill người chơi chọn; lưu trên máy để lần sau khỏi dựng lại.
+const MINE_KEY = "lab-mine";
+const MINE_MAX = 30;
+const myCards = ref<LabCard[]>(JSON.parse(localStorage.getItem(MINE_KEY) ?? "[]"));
+const myClassCards = computed(() => myCards.value.filter((c) => c.class === genClass.value));
+const sameMine = (a: LabCard, b: LabCard) => a.skill.id === b.skill.id && a.ascendancy === b.ascendancy && a.level === b.level;
+function saveMine(list: LabCard[]) {
+  myCards.value = list.slice(0, MINE_MAX);
+  localStorage.setItem(MINE_KEY, JSON.stringify(myCards.value));
+}
+const fullBusy = ref(false);
+async function buildFull() {
+  genError.value = null;
+  fullBusy.value = true;
+  try {
+    const card: LabCard = { ...(await invoke<LabCard>("buildlab_build", { req: genRequest() })), mine: true };
+    saveMine([card, ...myCards.value.filter((c) => !sameMine(c, card))]);
+    await openLab(card);
+  } catch (e) {
+    genError.value = String(e);
+  } finally {
+    fullBusy.value = false;
   }
 }
 
@@ -451,6 +481,7 @@ async function runGen() {
   genSent.value = null;
   try {
     genResult.value = await invoke<GenBuild>("buildgen_generate", { req: genRequest() });
+    labOpened.value = null;
     genName.value = `${genResult.value.ascendancy} ${genResult.value.main_skill.name}`;
   } catch (e) {
     genError.value = String(e);
@@ -501,114 +532,7 @@ async function removeEngine() {
   genStats.value = null;
   await loadEngine();
 }
-// Chấm điểm build đã import: PoB tính, crate buildscore chấm 6 mục và xếp việc nên sửa.
-const score = ref<BuildScore | null>(null);
-const scoreBusy = ref(false);
-const scoreError = ref<string | null>(null);
-async function runScore() {
-  scoreBusy.value = true;
-  scoreError.value = null;
-  try {
-    score.value = await invoke<BuildScore>("build_score");
-  } catch (e) {
-    scoreError.value = String(e);
-  } finally {
-    scoreBusy.value = false;
-  }
-}
 const pobSlotName = (s: string) => t.scSlots[s] ?? s;
-function todoText(x: ScoreSuggestion): string {
-  switch (x.kind) {
-    case "resist":
-      return t.scResist(t.scEl[x.element], Math.round(x.value), Math.round(x.missing));
-    case "chaos":
-      return t.scChaos(Math.round(x.value), Math.round(x.target));
-    case "ehp":
-      return t.scEhp(fmtN(x.value), fmtN(x.target));
-    case "dps":
-      return t.scDps(fmtN(x.value), fmtN(x.target));
-    case "weak_hit":
-      return t.scWeakHit(t.scEl[x.damage] ?? x.damage, fmtN(x.value), fmtN(x.average));
-    case "mana":
-      return t.scMana(x.cost.toFixed(0), x.supply.toFixed(0));
-    case "spirit":
-      return t.scSpirit(Math.round(x.over));
-    case "attribute":
-      return t.scAttrLine(t.scAttr[x.attr], Math.round(x.have), Math.round(x.need));
-    case "recovery":
-      return t.scRecovery;
-    case "empty_slot":
-      return t.scEmpty(pobSlotName(x.slot));
-    case "weak_slot":
-      return t.scWeakSlot(pobSlotName(x.slot), x.item, x.loss_pct);
-  }
-}
-const scoreTodos = computed(() => (score.value?.score.suggestions ?? []).slice(0, 5));
-// Nhân vật trong Client.txt đã lên level cao hơn build import từ 5 trở lên: nhắc dán lại mã PoB.
-const scoreStale = computed(() => {
-  const built = score.value?.report.level ?? pobBuild.value?.level;
-  const now = guide.value?.character?.level;
-  return built && now && now >= built + 5 ? { built, now } : null;
-});
-const scoreClass = (v: number) => (v >= 80 ? "up" : v >= 50 ? "mid" : "down");
-// Gợi ý đổi passive/support cho build đã import: PoB thử trên bản sao, chỉ ghi build khi bấm áp dụng.
-const twGoal = ref("balanced");
-const tw = ref<BuildTweak | null>(null);
-const twBusy = ref(false);
-const twError = ref<string | null>(null);
-const twMsg = ref<string | null>(null);
-const twCanUndo = ref(false);
-async function twCall<T>(f: () => Promise<T>, msg: string | null = null): Promise<T | undefined> {
-  twBusy.value = true;
-  twError.value = null;
-  twMsg.value = null;
-  try {
-    const r = await f();
-    twMsg.value = msg;
-    return r;
-  } catch (e) {
-    twError.value = String(e);
-  } finally {
-    twBusy.value = false;
-  }
-}
-async function runTweak() {
-  tw.value = null;
-  const r = await twCall(() => invoke<BuildTweak>("build_tweak_suggest", { goal: twGoal.value }));
-  if (r) {
-    tw.value = r;
-    twCanUndo.value = r.can_undo;
-  }
-}
-async function applyTweak() {
-  if (await twCall(() => invoke("build_tweak_apply"), t.twApplied)) {
-    tw.value = null;
-    twCanUndo.value = true;
-  }
-}
-async function undoTweak() {
-  if (await twCall(() => invoke("build_tweak_undo"), t.twUndone)) {
-    tw.value = null;
-    twCanUndo.value = false;
-  }
-}
-async function copyTweak() {
-  await twCall(async () => navigator.clipboard.writeText(await invoke<string>("build_tweak_code")), t.twCodeCopied);
-}
-const twPrev = (i: number) => (i === 0 ? tw.value!.before : tw.value!.steps[i - 1].after);
-function pctText(a: number, b: number): string {
-  if (a <= 0) return b > 0 ? "+" : "0%";
-  const p = (100 * (b - a)) / a;
-  return `${p >= 0 ? "+" : ""}${p.toFixed(1)}%`;
-}
-function twDelta(a: PobStats, b: PobStats) {
-  const out: { label: string; text: string; good: boolean }[] = [];
-  if (Math.abs(b.dps - a.dps) > a.dps * 0.001) out.push({ label: "DPS", text: pctText(a.dps, b.dps), good: b.dps > a.dps });
-  if (Math.abs(b.ehp - a.ehp) > a.ehp * 0.001) out.push({ label: "EHP", text: pctText(a.ehp, b.ehp), good: b.ehp > a.ehp });
-  return out;
-}
-const twStepText = (x: TweakStep) =>
-  x.kind === "support" ? `${t.twSupport} ${x.from} → ${x.to}` : `${t.twAdd} ${x.add.join(", ")}; ${t.twRemove} ${x.remove.join(", ")}`;
 // Dòng mod cần tìm cho từng ô: PoB đo giá trị từng dòng; lưu theo build nên lần sau có ngay.
 const swGoal = ref("balanced");
 const swSlots = ref<SlotWeights[] | null>(null);
@@ -681,8 +605,6 @@ async function calcGen() {
   }
 }
 watch(pobBuild, () => {
-  score.value = null;
-  scoreError.value = null;
   swSlots.value = null;
   swError.value = null;
 });
@@ -1555,42 +1477,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
             <button @click="clearPob">{{ t.pobClear }}</button>
           </template>
         </CharacterView>
-        <section v-show="tab === 'build'" class="card wide score">
-          <h3>{{ t.sc }}</h3>
-          <p v-if="pobBuild.game !== 'poe2'" class="quiet">{{ t.scPoe2 }}</p>
-          <template v-else>
-            <p class="quiet small">{{ t.scHint }}</p>
-            <div class="tabs">
-              <button class="primary" :disabled="!engReady || scoreBusy" @click="runScore">{{ scoreBusy ? t.scRunning : t.scRun }}</button>
-            </div>
-            <p v-if="!engReady" class="quiet small">{{ t.engNeed }}</p>
-            <p v-if="scoreError" class="error small">{{ scoreError }}</p>
-            <p v-if="scoreStale" class="small warn">{{ t.scStale(scoreStale.built, scoreStale.now) }}</p>
-            <template v-if="score">
-              <div class="score-head">
-                <span :class="['score-total', scoreClass(score.score.total)]">{{ Math.round(score.score.total) }}</span>
-                <span>
-                  <strong>{{ t.scTotal }}</strong>
-                  <span v-if="score.previous" class="quiet small"> · {{ t.scPrev(Math.round(score.previous.total), score.score.total - score.previous.total) }}</span>
-                </span>
-              </div>
-              <div v-for="c in score.score.categories" :key="c.key" class="score-row">
-                <span class="small">{{ t.scCats[c.key] }}</span>
-                <span class="score-bar"><span :class="scoreClass(c.score)" :style="{ width: `${c.score}%` }" /></span>
-                <span class="small mono">{{ Math.round(c.score) }}</span>
-              </div>
-              <h4>{{ t.scTodo }}</h4>
-              <p v-if="!scoreTodos.length" class="quiet small">{{ t.scNone }}</p>
-              <ol v-else class="score-todo">
-                <li v-for="(x, i) in scoreTodos" :key="i">
-                  <span>{{ todoText(x) }}</span>
-                  <span v-if="x.gain > 0" class="small up">{{ t.scGain(x.gain) }}</span>
-                </li>
-              </ol>
-              <p class="quiet small">{{ t.scBench(score.score.bench.level, fmtN(score.score.bench.dps), fmtN(score.score.bench.ehp), score.score.bench.version) }}</p>
-            </template>
-          </template>
-        </section>
+        <Advisor v-if="pobBuild.game === 'poe2'" v-show="tab === 'build'" :build="pobBuild" :eng-ready="engReady" :now-level="guide?.character?.level ?? null" />
         <section v-show="tab === 'build'" v-if="pobBuild.game === 'poe2'" class="card wide weights">
           <h3>{{ t.sw }}</h3>
           <p class="quiet small">{{ t.swHint }}</p>
@@ -1627,45 +1514,6 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
             </div>
           </div>
           <p v-if="swSlots && swMaxLevel" class="quiet small">{{ t.swLevel(swMaxLevel) }}</p>
-        </section>
-        <section v-show="tab === 'build'" v-if="pobBuild.game === 'poe2'" class="card wide tweak">
-          <h3>{{ t.tw }}</h3>
-          <p class="quiet small">{{ t.twHint }}</p>
-          <div class="tabs">
-            <label>{{ t.swGoal }}
-              <select v-model="twGoal">
-                <option v-for="g in ['balanced', 'offence', 'defence']" :key="g" :value="g">{{ t.swGoals[g] }}</option>
-              </select>
-            </label>
-            <button class="primary" :disabled="!engReady || twBusy" @click="runTweak">{{ twBusy && !tw ? t.twRunning : t.twRun }}</button>
-            <button v-if="twCanUndo" :disabled="twBusy" @click="undoTweak">{{ t.twUndo }}</button>
-          </div>
-          <p v-if="!engReady" class="quiet small">{{ t.engNeed }}</p>
-          <p v-if="twError" class="error small">{{ twError }}</p>
-          <p v-if="twMsg" class="small up">✓ {{ twMsg }}</p>
-          <template v-if="tw">
-            <p v-if="!tw.steps.length" class="quiet small">{{ t.twNone }}</p>
-            <template v-else>
-              <ol class="tw-steps">
-                <li v-for="(x, i) in tw.steps" :key="i">
-                  <span :class="['chip', x.kind === 'support' ? 'useful' : 'need']">{{ x.kind === "support" ? "Support" : "Passive" }}</span>
-                  <span class="small">{{ twStepText(x) }}</span>
-                  <span class="small tw-d">
-                    <span v-for="d in twDelta(twPrev(i), x.after)" :key="d.label" :class="d.good ? 'up' : 'down'">{{ d.label }} {{ d.text }}</span>
-                  </span>
-                </li>
-              </ol>
-              <p class="small">
-                {{ t.twTotal }}
-                <span v-for="d in twDelta(tw.before, tw.after)" :key="d.label" :class="['tw-total', d.good ? 'up' : 'down']">{{ d.label }} {{ d.text }}</span>
-              </p>
-              <p class="quiet small">{{ t.twRespec }}</p>
-              <div class="tabs">
-                <button class="primary" :disabled="twBusy" @click="applyTweak">{{ t.twApply }}</button>
-                <button :disabled="twBusy" @click="copyTweak">{{ t.twCode }}</button>
-              </div>
-            </template>
-          </template>
         </section>
         <section v-show="tab === 'build'" class="card wide">
           <h3>{{ t.bp }}</h3>
@@ -1718,6 +1566,30 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
             </select>
           </label>
         </div>
+        <template v-if="myClassCards.length">
+          <h3>{{ t.labMine }}</h3>
+          <ul class="lab-list">
+            <li v-for="c in myClassCards" :key="`${c.skill.id}${c.ascendancy}${c.level}`" class="lab-card">
+              <div class="lab-head">
+                <img v-if="c.skill.icon" :src="c.skill.icon" class="gem-icon" alt="" />
+                <strong>{{ c.skill.name }}</strong>
+                <span class="quiet small">{{ c.ascendancy }} · {{ t.pobLevel(c.level) }}</span>
+              </div>
+              <div class="small">{{ t.labDelivery[c.style.delivery] ?? c.style.delivery }} · {{ t.labElement[c.style.element] ?? c.style.element }} · {{ weaponName(c.weapon, c.style.delivery) }}</div>
+              <div class="small">{{ t.stDps }} <span class="accent">{{ fmtN(c.dps) }}</span> · {{ t.stEhp }} {{ fmtN(c.ehp) }}<template v-if="c.minions > 1"> · {{ t.labMinions(c.minions) }}</template></div>
+              <div v-if="c.auras.length" class="quiet small">{{ t.labAuras }}: {{ c.auras.map((a) => a.name).join(", ") }}</div>
+              <div v-if="c.combo.length" class="quiet small">{{ t.labCombo }}: {{ c.combo.map((x) => x.gem.name).join(", ") }}</div>
+              <div v-if="c.shortage > 0" class="quiet small">{{ t.labShortage(Math.ceil(c.shortage)) }}</div>
+              <div v-if="c.mana_uptime < 0.95" class="quiet small">{{ t.labMana(Math.round(c.mana_uptime * 100)) }}</div>
+              <div v-if="c.doubtful" class="quiet small">{{ t.labDoubt }}</div>
+              <div v-if="c.dps < 1" class="quiet small">{{ t.labNoDps }}</div>
+              <div class="gear-actions">
+                <button @click="openLab(c)">{{ t.labOpen }}</button>
+                <button @click="saveMine(myCards.filter((x) => x !== c))">{{ t.labForget }}</button>
+              </div>
+            </li>
+          </ul>
+        </template>
         <template v-if="labCards.length">
           <h3>{{ t.labTitle(genClass, labCards.length) }}</h3>
           <p class="quiet small">{{ t.labHint }}</p>
@@ -1749,10 +1621,12 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
         </label>
         <p class="quiet small">{{ t.genSkillNote(genFitCount, genSkills.length - genFitCount) }}<template v-if="genStage"> {{ t.stageNote[genStage] }}</template></p>
         <div class="tabs">
-          <button class="primary" :disabled="!genClass || !genAsc || !genSkill" @click="runGen">{{ t.genRun }}</button>
+          <button class="primary" :disabled="!engReady || fullBusy || !genClass || !genAsc || !genSkill" @click="buildFull">{{ fullBusy ? t.labFullBusy : t.labFull }}</button>
+          <button :disabled="fullBusy || !genClass || !genAsc || !genSkill" @click="runGen">{{ t.genRun }}</button>
           <button v-if="genStage" :disabled="!engReady || genSuggestBusy || !genAsc" @click="suggestGen">{{ genSuggestBusy ? (genSuggestProgress ? t.suggestProgress(genSuggestProgress.done, genSuggestProgress.total) : t.optBusy) : t.suggestRun }}</button>
         </div>
-        <p v-if="genStage && !engReady" class="quiet small">{{ t.engNeed }}</p>
+        <p class="quiet small">{{ t.labFullHint }}</p>
+        <p v-if="!engReady" class="quiet small">{{ t.engNeed }}</p>
         <p v-if="genError" class="error small">{{ genError }}</p>
         <template v-if="genSuggest.length">
           <h3>{{ t.suggestTitle }}</h3>
@@ -1841,16 +1715,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
             <template v-if="genResult.gear?.length">
               <h4>{{ t.labGear }}</h4>
               <p class="quiet small">{{ t.labGearHint }}</p>
-              <div class="lab-gear">
-                <div v-for="g in genResult.gear" :key="g.slot" class="lab-item">
-                  <div class="quiet small">{{ t.labSlot[g.slot] ?? g.slot }}</div>
-                  <strong>{{ g.base }}</strong>
-                  <div v-for="l in g.implicit" :key="l" class="quiet small">{{ l }}</div>
-                  <ol class="small">
-                    <li v-for="m in g.mods" :key="m">{{ m.replaceAll("\n", " · ") }}</li>
-                  </ol>
-                </div>
-              </div>
+              <GearList :gear="genResult.gear" :level="genResult.level" :store-key="gearKey" />
               <p v-if="labOpened?.uniques.length" class="small">{{ t.labUniques }}: {{ labOpened.uniques.map((u) => `${u.name} (${t.labSlot[u.slot] ?? u.slot})`).join(", ") }}. <span class="quiet">{{ t.labUniquesHint }}</span></p>
             </template>
           </div>
@@ -1984,19 +1849,6 @@ footer { font-size: 12px; text-align: center; color: var(--quiet); padding: 8px 
 .down { color: var(--bad); margin-left: 6px; }
 .mid { color: var(--accent); }
 .warn { color: var(--accent); }
-.score-head { display: flex; align-items: center; gap: 12px; margin: 10px 0; }
-.score-total { font-size: 34px; font-weight: 700; line-height: 1; margin-left: 0; }
-.score-row { display: grid; grid-template-columns: 280px minmax(0, 1fr) 32px; max-width: 760px; align-items: center; gap: 10px; padding: 3px 0; }
-.score-row .mono { text-align: right; }
-.score-bar { display: block; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
-.score-bar > span { display: block; height: 100%; margin: 0; }
-.score-bar > .up { background: var(--good); }
-.score-bar > .mid { background: var(--accent); }
-.score-bar > .down { background: var(--bad); }
-.score h4 { margin: 14px 0 6px; }
-.score-todo { margin: 0 0 8px; padding-left: 20px; }
-.score-todo li { padding: 3px 0; }
-.score-todo li .up { white-space: nowrap; }
 .sw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; margin-top: 10px; }
 .sw-slot { border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 10px 12px; }
 .sw-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; margin-bottom: 6px; }
@@ -2004,10 +1856,6 @@ footer { font-size: 12px; text-align: center; color: var(--quiet); padding: 8px 
 .sw-lines li { display: grid; grid-template-columns: 56px minmax(0, 1fr) 60px; align-items: center; gap: 8px; padding: 2px 0; }
 .sw-bar { display: block; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
 .sw-bar > span { display: block; height: 100%; background: var(--accent); }
-.tw-steps { margin: 10px 0 6px; padding-left: 22px; }
-.tw-steps li { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 3px 0; }
-.tw-d { display: flex; gap: 10px; white-space: nowrap; }
-.tw-total { margin-left: 10px; font-weight: 600; }
 .chip { font-size: 11px; text-align: center; border-radius: 4px; padding: 1px 4px; }
 .chip.need { background: rgba(116, 194, 122, 0.18); color: var(--good); }
 .chip.useful { background: rgba(255, 255, 255, 0.06); color: var(--muted, #b4c0d3); }

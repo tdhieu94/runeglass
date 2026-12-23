@@ -25,8 +25,8 @@ Lấy bản cài từ artifact `runeglass-nsis` của CI trên PR.
 7. **Cửa sổ chính**: đi qua từng tab (Tổng quan, Build, Tạo build, Filter, Cài đặt...), không có
    ô nào báo lỗi `not allowed`. Ở tab Build, bấm **Tìm trên trade** ở một ô đồ: trang trade mở.
 8. **Cài lại PoB** trong Cài đặt (Gỡ rồi Cài): cài xong, phiên bản hiện `0.27.0` (hoặc bản mới hơn).
-   Chấm điểm build và Ctrl+D **Hợp build?** vẫn chạy.
-9. **Worker tự tắt cùng app**: khi PoB đang chạy (vừa chấm điểm xong), mở Task Manager, thấy hai
+   Cố vấn build và Ctrl+D **Hợp build?** vẫn chạy.
+9. **Worker tự tắt cùng app**: khi PoB đang chạy (vừa xem build xong), mở Task Manager, thấy hai
    tiến trình Runeglass. Bấm End task tiến trình Runeglass chính: tiến trình worker cũng biến mất.
 10. **Log**: mở `%LOCALAPPDATA%\io.github.tdhieu94.runeglass\logs\Runeglass.log`, tìm chữ
     `not allowed`. Không có dòng nào là đạt.

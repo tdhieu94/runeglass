@@ -35,13 +35,13 @@ Danh sách chi tiết từng phần vẫn nằm trong các file `*_TEST.md` ghi 
 ## D. PoB và build
 
 10. Tab Build: dán mã PoB của một build PoE2, bấm **Chấm điểm**: ra điểm và mục "Nên sửa trước".
-    (BUILD_SCORE_TEST)
+    (phần này đã được thay bằng cố vấn build)
 11. **Tính dòng cần tìm** rồi **Tìm trên trade** ở ô Mũ: trang trade mở với nhóm Weighted Sum.
     (SLOT_WEIGHTS_TEST)
 12. Ctrl+D lên một món đồ PoE2: overlay có khung **Hợp build?** với kết luận và nhãn Cần/Có ích/Thừa;
     **Đã mặc vào …** cập nhật build. (ITEM_FIT_TEST)
 13. **Gợi ý** ở thẻ chỉnh passive/support: ra danh sách bước; **Áp dụng** rồi **Hoàn tác** đều chạy.
-    (BUILD_TWEAK_TEST)
+    (phần này đã được thay bằng cố vấn build)
 
 10b. Ctrl+D lên một món đồ khi đang theo guide (không cần mã PoB): overlay có mục **Theo guide** với
     các dòng ưu tiên ✓/✗ của ô đó ở giai đoạn hiện tại. (GUIDE_ITEM_TEST)

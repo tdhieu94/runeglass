@@ -9,6 +9,7 @@ license.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+runeglass-buildgen = { path = "../buildgen" }
 libloading = "0.8"
 roxmltree = "0.21"
 sha1_smol = "1"
@@ -28,4 +29,3 @@ windows-sys = { version = "0.101", features = [
 tokio = { version = "1", features = ["time", "rt-multi-thread", "macros"] }
 runeglass-buildscore = { path = "../buildscore" }
 runeglass-pob = { path = "../pob" }
-runeglass-buildgen = { path = "../buildgen" }

@@ -188,7 +188,7 @@ Phần Runeglass dựa trên mã nguồn nhánh main ngày 23/12/2026. Cột cô
 | --- | --- | --- |
 | Xem giá bằng phím tắt | Hầu hết overlay | Kèm giá tham khảo poe.ninja, tier mod |
 | Đồ này có hợp build không | ePOE, ExileLens | Chạy động cơ PoB ngay trong app |
-| Chấm điểm và gợi ý chỉnh build | ePOE | Có hoàn tác, tính trên máy |
+| Cố vấn chỉnh build đang chơi | ePOE | Có hoàn tác, tính trên máy |
 | Theo guide nhiều giai đoạn | Mobalytics, Exile Compass | Đọc thư mục .build tải về, tự chuyển theo act |
 | Theo dõi quest và phần thưởng | PoE Overlay II, Exile Compass | Tự nhận một phần, còn lại đánh dấu tay |
 | Loot filter theo giá | FilterBlade (trả phí để tự cập nhật) | Tự làm mới khi mở app, miễn phí |

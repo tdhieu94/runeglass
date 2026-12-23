@@ -173,9 +173,10 @@ cargo run -p runeglass-buildmind --example explore -- knowledge.json "Spark" syn
 1. **Mặt bằng chung.** Mọi build được đo ở level 90 với cùng một kiểu đồ rare tầm trung: base thường, affix bậc cao nhất ra được ở item level bằng 2/3 level nhân vật, giá trị giữa khoảng roll, kèm thưởng quest không phải chọn (Spirit, máu, kháng). Đồ trắng không so được skill đánh thường với phép và đệ.
 2. **Đo mọi skill.** Skill hợp class và tự gánh được build (không phải skill kết liễu, đi lại, nổ xác, aura). Skill dùng được nhiều loại vũ khí thì thử từng loại. Đệ giữ Spirit được nhân với số con nuôi được.
 3. **Chọn build khác kiểu nhau** (`buildgen::lab::choose`). Điểm là log(DPS), log(EHP) và mức hợp class, trừ điểm khi giống build đã chọn về cách đánh, hệ sát thương, vũ khí hay Ascendancy.
-4. **Tối ưu cả bộ** (`runeglass_lab_build`): Ascendancy, trang bị, support, aura trong phần Spirit còn trống, skill phụ, cây passive, rồi trang bị và support lần nữa vì cây đã đổi. Điều kiện build tạo được thì bật. Mục tiêu trừ điểm khi thiếu mana, thiếu Str/Dex/Int hoặc kháng nguyên tố dưới 75%.
+4. **Tối ưu cả bộ** (`runeglass_lab_build`, cũng dùng cho skill người chơi tự chọn trong app): Ascendancy, trang bị, support, aura trong phần Spirit còn trống, skill phụ, cây passive, rồi trang bị và support lần nữa vì cây đã đổi. Điều kiện build tạo được thì bật. Mục tiêu trừ điểm khi thiếu mana, thiếu Str/Dex/Int hoặc kháng nguyên tố dưới 75%.
    - **Skill phụ** (`add_combo`): tối đa một curse, một mark, một buff hoặc warcry, hai skill mở đường và một skill di chuyển. Curse, mark, buff được đo trực tiếp. Skill mở đường chỉ được giữ khi tạo ra trạng thái (Shock, Blind...) mà skill chính chưa tự tạo và trạng thái đó có ích. Skill di chuyển chọn theo vũ khí và thuộc tính, vì PoB không đo được sự cơ động. Support của skill phụ là gợi ý của game, chưa đo.
    - **Trang bị** (`optimize_gear`): từng ô, thêm dần affix có ích nhất cho cả build, tối đa 3 prefix, 3 suffix và 5 affix mỗi món, chỉ lấy affix ra được trên base đó. Giày luôn có tốc độ chạy. Vũ khí, trang sức và đai được thử nhiều base; giáp theo hệ phòng thủ của build. Spell so gậy hai tay với wand kèm món tay trái. Affix trong danh sách xếp theo mức mất đi khi thiếu nó.
+   - **Đóng góp của từng món** (`runeglass_lab_gains`): so với base trắng cùng loại, lấy trung bình của hai cách đo (lắp vào bộ đồ trắng, tháo khỏi bộ đồ đủ). App dùng số này cùng giá trên trade để xếp món nên mua trước (`crates/trade/src/shopping.rs`).
    - **Unique** chỉ là gợi ý: món hơn đồ rare ở cùng ô ít nhất 3% theo PoB, không tính vào số của build.
 5. **Ghi số đo lại từ bản lưu**, nên app tính lại ra cùng con số.
 
@@ -191,3 +192,16 @@ Giới hạn:
 - Chỉ có mốc level 90. Đường đi leveling được suy từ thứ tự cộng điểm, chưa đo riêng từng chặng.
 - DPS gấp hơn 3 lần nhóm đầu của class bị gắn dấu ngờ (`doubtful`), không bị loại.
 - Mana bình (40 mỗi giây) và mức thiếu thuộc tính bù được bằng đồ (60) là ước lượng.
+
+## Cố vấn cho build đang chơi
+
+`runeglass_advise` (gọi từ `pobengine::advise`) xem build người chơi đã nhập:
+
+1. Gem chính: level cao nhất dùng được với thuộc tính đang có, rồi chất lượng.
+2. Support: đổi cái yếu, thêm vào ô trống. Support hợp với skill mà PoB thấy không có tác dụng thì giữ nguyên và báo cho người chơi.
+3. Passive: cộng điểm chắc chắn còn dư, rồi đổi tối đa 8 lần, mỗi lần đo lại sau khi đổi thật. Không đề nghị bỏ node về tốc độ chạy, Impale và độ bền của đệ, vì PoB không đo được.
+4. Aura và skill phụ còn thiếu (curse, mark, buff, di chuyển).
+5. Trang bị: thay dần từ ô có ích nhất bằng đồ rare tầm trung, đo lại sau mỗi món. Unique chỉ ghi chú.
+
+Trước bước trang bị, DPS và mức chịu đòn không được tụt quá 5% trong mỗi nhóm thay đổi, và thiếu kháng gần như không tính, vì đồ bù kháng rẻ hơn passive.
+Chỗ yếu lấy từ `runeglass_buildscore::findings`. App không cho điểm build.

@@ -408,6 +408,21 @@ pub fn score(r: &Report) -> Score {
     score_with(r, &bench_at(benchmarks(), r.level.max(1)))
 }
 
+/// Chỗ yếu của build, nặng nhất trước. Không gồm việc so DPS, EHP với mốc ước lượng
+/// và việc chọn món nên thay (cố vấn đo trực tiếp bằng PoB).
+pub fn findings(r: &Report) -> Vec<Suggestion> {
+    score(r)
+        .suggestions
+        .into_iter()
+        .filter(|s| {
+            !matches!(
+                s,
+                Suggestion::Ehp { .. } | Suggestion::Dps { .. } | Suggestion::WeakSlot { .. }
+            )
+        })
+        .collect()
+}
+
 fn score_with(r: &Report, b: &Bench) -> Score {
     let cats = categories(r, b);
     let total = total_of(&cats);
@@ -616,6 +631,17 @@ mod tests {
         assert!((at75.chaos - 7.5).abs() < 1e-9);
         assert_eq!(bench_at(b, 0).dps, 30.0);
         assert_eq!(bench_at(b, 120).ehp, 30000.0);
+    }
+
+    #[test]
+    fn findings_skip_estimated_benchmarks() {
+        let mut r = good();
+        r.cold = 15.0;
+        r.dps = 100.0;
+        r.ehp = 100.0;
+        let f = findings(&r);
+        assert_eq!(f.len(), 1, "{f:?}");
+        assert!(matches!(f[0], Suggestion::Resist { .. }));
     }
 
     #[test]

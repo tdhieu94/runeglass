@@ -259,17 +259,48 @@ export interface GenBuild {
   weapon?: string;
 }
 
-/** Build phòng thử đã dựng sẵn, trong danh sách của một class. */
 /** Món rare nên tìm cho một ô, dòng quan trọng nhất đứng đầu. */
 export interface GearPiece {
   slot: string;
   base: string;
   implicit: string[];
   mods: string[];
+  /** Loại đồ theo PoB, để tìm trên trade. */
+  kind: string;
+  /** Điểm build tăng so với base trắng cùng loại. */
+  gain: number;
+  /** 0,1 = 10%. */
+  dps_gain: number;
+  hit_gain: number;
+  /** Món đang mặc sẽ thay (chỉ cố vấn). */
+  replaces?: string | null;
 }
 
+/** Giá một món tra trên trade; `price` theo đơn vị chính (`primary`). */
+export interface GearPrice {
+  total: number;
+  price: number | null;
+  primary: string;
+  secondary: string | null;
+  rate: number | null;
+  loose: boolean;
+  trade_url: string;
+}
+
+export interface GearPlan {
+  buy: string[];
+  later: string[];
+  total: number;
+  left: number;
+}
+
+/** Build phòng thử đã dựng sẵn, trong danh sách của một class. */
 export interface LabCard {
   index: number;
+  /** Người chơi tự dựng từ skill đã chọn. */
+  mine?: boolean;
+  class: string;
+  level: number;
   skill: GemPick;
   auras: GemPick[];
   combo: { gem: GemPick; role: string }[];
@@ -536,18 +567,6 @@ export interface BuildScoreReport extends PobStats {
   mana_cost_per_sec: number;
 }
 
-export interface BuildScore {
-  score: {
-    total: number;
-    categories: ScoreCategory[];
-    suggestions: ScoreSuggestion[];
-    bench: { level: number; dps: number; ehp: number; chaos: number; version: string };
-  };
-  report: BuildScoreReport;
-  previous: { at: number; total: number; level: number } | null;
-  at: number;
-}
-
 // Dòng mod cần tìm cho từng ô đồ (PoB tính, crates/buildscore/src/weights.rs).
 export interface ModWeight {
   id: string;
@@ -595,19 +614,35 @@ export interface ItemFit {
 }
 
 // Gợi ý chỉnh build đã import (passive + support), từng bước cộng dồn.
-export interface TweakStep {
-  kind: "passive" | "support";
-  add: string[];
-  remove: string[];
-  from: string | null;
-  to: string | null;
-  after: PobStats;
-}
+// Cố vấn cho build đã import (crates/pobengine/src/advise.rs).
+/** `hit`: mức chịu đòn, chỉ để so với nhau. `uptime`: phần thời gian đủ mana, 0 đến 1. */
+export type AdviceStats = PobStats & { hit: number; uptime: number };
+export type AdviceStep = { after: AdviceStats } & (
+  | { kind: "gem_level" | "gem_quality"; gem: string; from: number; to: number }
+  | { kind: "support"; from: string; to: string }
+  | { kind: "support_add"; to: string }
+  | { kind: "passive"; add: string[]; remove: string[] }
+  | { kind: "aura"; to: string; spirit: number }
+  | { kind: "skill"; to: string; role: string }
+);
 
-export interface BuildTweak {
-  before: PobStats;
-  after: PobStats;
-  steps: TweakStep[];
+export interface BuildAdvice {
+  skill: string;
+  level: number;
+  gem_level: number;
+  gem_level_max: number;
+  before: AdviceStats;
+  after_free: AdviceStats;
+  after: AdviceStats;
+  steps: AdviceStep[];
+  slots: { slot: string; item: string | null; rarity: string | null; gain: number }[];
+  gear: GearPiece[];
+  unmeasured: string[];
+  impale: boolean;
+  unspent: number;
+  ascendancy_spent: number;
+  ascendancy_expected: number;
+  findings: ScoreSuggestion[];
   can_undo: boolean;
 }
 

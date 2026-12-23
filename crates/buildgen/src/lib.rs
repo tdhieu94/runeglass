@@ -665,6 +665,13 @@ fn asc_level(k: usize) -> u32 {
     [30, 45, 60, 75][(k / 2).min(3)]
 }
 
+/// Số điểm Ascendancy đã có ở `level`.
+pub fn ascendancy_points(level: u32) -> usize {
+    (0..ASCENDANCY_POINTS)
+        .filter(|&k| asc_level(k) <= level)
+        .count()
+}
+
 pub fn generate(req: &Request) -> Result<Generated, GenError> {
     let g = graph();
     let class = g
@@ -960,6 +967,14 @@ pub fn to_planner(b: &Generated, name: &str) -> runeglass_pob::planner::PlannerB
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ascendancy_points_follow_the_trials() {
+        assert_eq!(
+            [20, 30, 50, 74, 75, 100].map(ascendancy_points),
+            [0, 2, 4, 6, 8, 8]
+        );
+    }
 
     #[test]
     fn data_loads() {
