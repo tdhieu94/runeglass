@@ -10,7 +10,7 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 runeglass-buildgen = { path = "../buildgen" }
-libloading = "0.8"
+libloading = "0.9"
 roxmltree = "0.21"
 sha1_smol = "1"
 reqwest = { version = "0.13", default-features = false, features = ["native-tls", "http2", "system-proxy"] }
