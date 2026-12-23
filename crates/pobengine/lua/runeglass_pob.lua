@@ -979,3 +979,100 @@ function runeglass_synergy(json)
 		pairs_total = total, evals = evals, seconds = os.clock() - started,
 	})
 end
+
+-- ===== Impale: PoB chưa tính, nên chỉ lấy số liệu gốc của từng hit để crates/buildmind tính cả vòng =====
+
+local function impale_stats(gem)
+	local out = setmetatable({}, { __jsontype = "array" })
+	local effect = gem.gemData and gem.gemData.grantedEffect
+	local set = effect and effect.statSets and effect.statSets[1]
+	if not set then return out end
+	for _, s in ipairs(set.constantStats or {}) do
+		if s[1]:find("impale", 1, true) then out[#out + 1] = { n = s[1], v = num(s[2]) } end
+	end
+	for _, s in ipairs(set.stats or {}) do
+		if type(s) == "string" and s:find("impale", 1, true) then out[#out + 1] = { n = s, v = 1 } end
+	end
+	return out
+end
+
+-- Trung bình hai tay khi cầm hai vũ khí.
+local function hit_of(o)
+	local function hands(key)
+		local a, b = o.MainHand and num(o.MainHand[key]) or 0, o.OffHand and num(o.OffHand[key]) or 0
+		if a > 0 and b > 0 then return (a + b) / 2 end
+		return a > 0 and a or b > 0 and b or num(o[key])
+	end
+	local all = 0
+	for _, t in ipairs({ "Physical", "Fire", "Cold", "Lightning", "Chaos" }) do all = all + hands(t .. "StoredCombinedAvg") end
+	return {
+		physical = hands("PhysicalStoredCombinedAvg"), total = all, speed = num(o.Speed),
+		hits = math.max(1, num(o.ProjectileCount)), chance = hands("HitChance") / 100,
+	}
+end
+
+-- {xml, ablate} -> từng kỹ năng tấn công ở từng bộ vũ khí: hit gốc, chỉ số Impale của gem, dòng Impale trên cây và đồ.
+-- Có ablate thì thêm số liệu khi bỏ từng support và từng notable.
+function runeglass_impale(json)
+	local req = dkjson.decode(json)
+	loadBuildFromXML(req.xml, "runeglass")
+	loadedXml = nil
+	local itemSet, spec = build.itemsTab.activeItemSet, build.spec
+	local keepSet, keepGroup = itemSet.weaponSet, build.mainSocketGroup
+	local lines = setmetatable({}, { __jsontype = "array" })
+	local nodes = {}
+	for id, node in pairs(spec.allocNodes) do
+		if node.type == "Notable" or node.type == "Keystone" then nodes[#nodes + 1] = node end
+		for _, s in ipairs(node.sd or {}) do
+			if s:find("Impale", 1, true) then lines[#lines + 1] = { node = id, set = node.allocMode or 0, text = s } end
+		end
+	end
+	table.sort(nodes, function(a, b) return a.id < b.id end)
+	for _, slot in ipairs(build.itemsTab.orderedSlots) do
+		local item = build.itemsTab.items[slot.selItemId]
+		if item and not slot.inactive then
+			for _, list in ipairs({ item.implicitModLines or {}, item.explicitModLines or {} }) do
+				for _, l in ipairs(list) do
+					if l.line:find("Impale", 1, true) then lines[#lines + 1] = { slot = slot.slotName, set = slot.weaponSet or 0, text = l.line } end
+				end
+			end
+		end
+	end
+	local skills = setmetatable({}, { __jsontype = "array" })
+	for set = 1, 2 do
+		itemSet.weaponSet = set
+		for i, group in ipairs(build.skillsTab.socketGroupList) do
+			build.mainSocketGroup = i
+			rebuild()
+			local main = build.calcsTab.mainEnv and build.calcsTab.mainEnv.player.mainSkill
+			local gem = group.gemList[1] and group.gemList[1].gemData
+			if group.enabled and gem and main and main.skillTypes[SkillType.Attack] and not gem.grantedEffect.support then
+				local calcFunc, base = build.calcsTab:GetMiscCalculator()
+				local hit = hit_of(base)
+				if hit.total > 0 and hit.speed > 0 then
+					local entry = { group = i, set = set, id = gem.gameId, name = gem.name, hit = hit, gems = {}, without = setmetatable({}, { __jsontype = "array" }) }
+					for g, inst in ipairs(group.gemList) do
+						if inst.gemData and inst.enabled then
+							entry.gems[#entry.gems + 1] = { id = inst.gemData.gameId, name = inst.gemData.name, stats = impale_stats(inst) }
+							if req.ablate and g > 1 then
+								inst.enabled = false
+								local ok, o = pcall(calcFunc, nil, false, nil, true)
+								inst.enabled = true
+								if ok then entry.without[#entry.without + 1] = { gem = inst.gemData.gameId, name = inst.gemData.name, hit = hit_of(o) } end
+							end
+						end
+					end
+					for _, node in ipairs(req.ablate and nodes or {}) do
+						if (node.allocMode or 0) == 0 or node.allocMode == set then
+							local ok, o = pcall(calcFunc, { removeNodes = { [node] = true } }, false, nil, true)
+							if ok then entry.without[#entry.without + 1] = { node = node.id, name = node.dn, hit = hit_of(o) } end
+						end
+					end
+					skills[#skills + 1] = entry
+				end
+			end
+		end
+	end
+	itemSet.weaponSet, build.mainSocketGroup = keepSet, keepGroup
+	return dkjson.encode({ skills = skills, lines = lines })
+end

@@ -7,6 +7,8 @@
 //!    và để giải thích, không dùng để ra số.
 //! 3. **Bài học** (`Memory`): mức hợp nhau đo bằng PoB, cộng dồn qua nhiều build.
 
+pub mod impale;
+
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 

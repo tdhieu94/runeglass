@@ -114,6 +114,9 @@ pub fn run(dir: &Path) -> i32 {
                 "synergy" => lua
                     .call(c"runeglass_synergy", &req.arg)
                     .map_err(|e| e.to_string()),
+                "impale" => lua
+                    .call(c"runeglass_impale", &req.arg)
+                    .map_err(|e| e.to_string()),
                 "calc_gen" => lua
                     .call(c"runeglass_calc_gen", &req.arg)
                     .map_err(|e| e.to_string()),

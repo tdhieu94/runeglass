@@ -315,6 +315,11 @@ impl Engine {
         self.call("synergy", req_json)
     }
 
+    /// Số liệu hit gốc để tính vòng Impale (PoB chưa tính): JSON `{xml, ablate}`.
+    pub fn impale(&mut self, req_json: &str) -> Result<String, EngineError> {
+        self.call("impale", req_json)
+    }
+
     /// Tối ưu build tự tạo: JSON PobRequest + {weight, seconds, support_pool}.
     pub fn optimize(&mut self, req_json: &str) -> Result<Optimized, EngineError> {
         let out = self.call("optimize", req_json)?;

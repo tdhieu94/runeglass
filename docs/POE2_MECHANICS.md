@@ -68,6 +68,16 @@ Vì vậy build Impale chia làm hai việc: một skill bắn nhiều hit để
 DPS của một skill. PoB 0.27.0 đặt cứng `ImpaleChance = 0` trong `CalcOffence.lua` và không đọc được các dòng "Maximum Impales", "Impale
 Magnitude", "Extract", "Ambushing", nên những lựa chọn cốt lõi của build kiểu này đều ra 0.
 
+Runeglass tự tính vòng này: `Engine::impale` lấy hit gốc của từng skill ở từng bộ vũ khí từ PoB, `crates/buildmind/src/impale.rs` ghép
+skill chất với skill rút rồi thử bỏ từng support, từng notable. Kết quả là sát thương **trước giảm trừ của mục tiêu**, chỉ dùng để so các
+lựa chọn. Giả định một nửa số projectile trúng cùng mục tiêu và mục tiêu dính Poison; hai số này chưa đo trong game. Chưa tính: Ambush và
+Darkness, Fork, cơ hội nhân đôi projectile, Festering Wounds, sát thương Poison, và các dòng Impale có điều kiện ("per Impale extracted").
+
+```
+cargo run -p runeglass-pobengine --example impale -- <thư mục engine> <build.xml> > impale.json
+cargo run -p runeglass-buildmind --example impale -- impale.json
+```
+
 ## Phòng thủ
 
 - Kháng nguyên tố bị trừ dần theo act, tới -60% ở endgame. Trần mặc định 75%, tối đa 90%.
