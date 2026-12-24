@@ -1,0 +1,45 @@
+// Hướng build và cách nói về thay đổi chỉ số, dùng chung cho cố vấn (tab Build) và "Hợp build?" (Ctrl+D).
+// Hướng lưu trong cài đặt (`build_aim`); cách chấm theo hướng nằm ở crates/pobengine/src/advise.rs.
+import { t } from "./i18n";
+import type { AdviceStats, BuildAim, BuildDirection } from "./types";
+
+export const GOALS: BuildAim["goal"][] = ["balanced", "offence", "defence"];
+export const DAMAGE = ["auto", "Physical", "Fire", "Cold", "Lightning", "Chaos", "any"];
+export const STYLE = ["auto", "crit", "dot", "any"];
+export const FIGHTS: BuildAim["fight"][] = ["both", "clear", "boss"];
+export const DEFAULT_AIM: BuildAim = { goal: "balanced", damage: "auto", style: "auto", fight: "both" };
+
+export interface Delta {
+  label: string;
+  text: string;
+  good: boolean;
+}
+
+/** Hướng đang giữ, ví dụ "Chaos, Chí mạng"; rỗng khi build chưa rõ hướng. */
+export const keptText = (d: BuildDirection) => [d.type && t.adTypes[d.type], d.style && t.adStyles[d.style]].filter(Boolean).join(", ");
+
+/** Hướng đầy đủ kèm mục tiêu, để ghi cạnh kết quả. */
+export const aimText = (a: BuildAim, d: BuildDirection) =>
+  [keptText(d) || t.adTypes.any, t.adGoals[a.goal], `${t.adFight}: ${t.adFights[a.fight]}`].join(" · ");
+
+/** Thay đổi đáng kể từ `a` sang `b`. */
+export function statDelta(a: AdviceStats, b: AdviceStats): Delta[] {
+  const out: Delta[] = [];
+  for (const [label, x, y] of [["DPS", a.dps, b.dps], [t.adHit, a.hit, b.hit], [t.adMana, a.uptime, b.uptime], [t.adClear, a.clear, b.clear], [t.adCrit, a.crit, b.crit]] as [string, number, number][]) {
+    const p = x > 0 ? (100 * (y - x)) / x : 0;
+    if (Math.abs(p) >= 0.5) out.push({ label, text: `${p > 0 ? "+" : ""}${p.toFixed(0)}%`, good: p > 0 });
+  }
+  const lack = Math.round(a.attribute_lack - b.attribute_lack);
+  if (lack) out.push({ label: t.adLack, text: `${lack > 0 ? "-" : "+"}${Math.abs(lack)}`, good: lack > 0 });
+  return out;
+}
+
+/** Như `statDelta`, thêm máu, ES và kháng: thứ người chơi cần thấy khi so một món đồ. */
+export function itemDelta(a: AdviceStats, b: AdviceStats): Delta[] {
+  const out = statDelta(a, b);
+  for (const [label, x, y, unit] of [[t.stLife, a.life, b.life, ""], [t.stEs, a.energy_shield, b.energy_shield, ""], [t.cmpFire, a.fire, b.fire, "%"], [t.cmpCold, a.cold, b.cold, "%"], [t.cmpLightning, a.lightning, b.lightning, "%"], [t.cmpChaos, a.chaos, b.chaos, "%"]] as [string, number, number, string][]) {
+    const d = Math.round(y - x);
+    if (d) out.push({ label, text: `${d > 0 ? "+" : ""}${d}${unit}`, good: d > 0 });
+  }
+  return out;
+}

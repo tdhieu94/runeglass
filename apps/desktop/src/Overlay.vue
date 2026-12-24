@@ -10,7 +10,8 @@ import { setLang, t } from "./i18n";
 import { checkItem } from "./guideItem";
 import { isEndgameArea, pickStage, slotName } from "./guideBook";
 import { routeView } from "./actRoute";
-import type { Game, GuideState, FitSlot, ItemFit, ModLine, ParsedItem, PobStats, PriceCheckEvent, PriceRef, SearchResult, Settings, StatFilter } from "./types";
+import { aimText, itemDelta } from "./buildAim";
+import type { Game, GuideState, FitSlot, ItemFit, ModLine, ParsedItem, PriceCheckEvent, PriceRef, SearchResult, Settings, StatFilter } from "./types";
 
 const item = ref<ParsedItem | null>(null);
 const filters = ref<StatFilter[]>([]);
@@ -87,7 +88,10 @@ onMounted(async () => {
     })
     .catch(() => {});
   await listen<Settings>("settings-changed", (e) => {
+    const moved = JSON.stringify(settings.value?.build_aim) !== JSON.stringify(e.payload.build_aim);
     settings.value = e.payload;
+    // Đổi hướng ở tab Build khi panel đang mở: chấm lại theo hướng mới.
+    if (moved && fitData.value) runFit();
     setLang(e.payload.language);
     applyZoom(e.payload);
   });
@@ -105,6 +109,7 @@ onMounted(async () => {
     isMap.value = e.payload.is_map;
     danger.value = e.payload.danger;
     result.value = null;
+    needPick.value = null;
     error.value = null;
     fitData.value = null;
     fitError.value = null;
@@ -192,45 +197,13 @@ const bestSlot = computed<FitSlot | null>(() => {
   return f && f.best !== null ? f.slots[f.best] ?? null : null;
 });
 const otherSlots = computed(() => (fitData.value?.slots ?? []).filter((s) => s !== bestSlot.value));
-// Id stat của trade -> số băm (explicit/implicit/fractured… cùng một stat).
-const hashOf = (id: string) => id.replace(/^[a-z]+\./, "");
-interface ModTag {
-  text: string;
-  tag: "need" | "useful" | "extra";
-}
-// Nhãn từng dòng mod theo dòng cần tìm của ô lợi nhất. Dòng không khớp stat trade nào thì không gắn nhãn.
-const modTags = computed<ModTag[]>(() => {
-  const w = bestSlot.value?.weights;
-  if (!w || !item.value) return [];
-  const gains = new Map<string, number>();
-  for (const m of w.mods) if (m.gain > 0) gains.set(hashOf(m.id), Math.max(gains.get(hashOf(m.id)) ?? 0, m.gain));
-  const top = Math.max(0, ...gains.values());
-  const out: ModTag[] = [];
-  for (const m of item.value.mods) {
-    const f = filters.value.find((x) => x.label === m.text && !x.id.startsWith("pseudo."));
-    if (!f) continue;
-    const g = gains.get(hashOf(f.id));
-    out.push({ text: m.text, tag: g === undefined ? "extra" : g >= top * 0.5 ? "need" : "useful" });
-  }
-  return out;
+// Nhãn từng dòng theo ô lợi nhất: thiếu dòng đó thì build mất bao nhiêu (PoB đo).
+const modTags = computed(() => {
+  const lines = bestSlot.value ? (fitData.value?.lines ?? []) : [];
+  const top = Math.max(0, ...lines.map((l) => l.gain));
+  return lines.map((l) => ({ text: l.text, tag: l.gain < 0.003 ? "extra" : l.gain >= top * 0.5 ? "need" : "useful" }));
 });
-// Dòng "Cần" của ô mà món này không có (tối đa 3).
-const missing = computed(() => {
-  const w = bestSlot.value?.weights;
-  if (!w) return [];
-  const have = new Set(filters.value.filter((f) => !f.id.startsWith("pseudo.")).map((f) => hashOf(f.id)));
-  const top = Math.max(0, ...w.mods.map((m) => m.gain));
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const m of [...w.mods].sort((a, b) => b.gain - a.gain)) {
-    if (m.gain < top * 0.5 || have.has(hashOf(m.id)) || seen.has(m.text)) continue;
-    seen.add(m.text);
-    out.push(m.text);
-    if (out.length >= 3) break;
-  }
-  return out;
-});
-function warnText(w: FitSlot["fit"]["warnings"][number]): string {
+function warnText(w: FitSlot["warnings"][number]): string {
   if (w.kind === "resist") return t.fitResist(t.scEl[w.element] ?? w.element, Math.round(w.from), Math.round(w.to));
   if (w.kind === "attribute") return t.fitAttr(t.scAttr[w.attr] ?? w.attr, Math.round(w.have), Math.round(w.need));
   return t.fitSpirit(Math.round(w.over));
@@ -246,40 +219,18 @@ async function equip(slot: string) {
   }
 }
 
-interface Delta {
-  label: string;
-  text: string;
-  good: boolean;
-}
-/** Thay đổi đáng kể giữa chỉ số hiện tại và khi mặc món mới. */
-function deltas(base: PobStats, next: PobStats): Delta[] {
-  const out: Delta[] = [];
-  const pct = (label: string, a: number, b: number) => {
-    if (a <= 0 && b <= 0) return;
-    const d = a > 0 ? ((b - a) / a) * 100 : 100;
-    if (Math.abs(d) >= 0.5) out.push({ label, text: `${d > 0 ? "+" : ""}${d.toFixed(1)}%`, good: d > 0 });
-  };
-  const abs = (label: string, a: number, b: number, unit = "") => {
-    const d = Math.round(b - a);
-    if (d !== 0) out.push({ label, text: `${d > 0 ? "+" : ""}${d}${unit}`, good: d > 0 });
-  };
-  pct("DPS", base.dps, next.dps);
-  pct("EHP", base.ehp, next.ehp);
-  abs(t.cmpLife, base.life, next.life);
-  abs("ES", base.energy_shield, next.energy_shield);
-  abs("Armour", base.armour, next.armour);
-  abs("Evasion", base.evasion, next.evasion);
-  abs(t.cmpFire, base.fire, next.fire, "%");
-  abs(t.cmpCold, base.cold, next.cold, "%");
-  abs(t.cmpLightning, base.lightning, next.lightning, "%");
-  abs(t.cmpChaos, base.chaos, next.chaos, "%");
-  return out;
-}
-
+// Đồ rare: món cần khớp khoảng 2/3 số dòng đang bật, vì khớp hết thì gần như không có món nào.
+const needPick = ref<number | null>(null);
+const enabledCount = computed(() => filters.value.filter((f) => f.enabled).length);
+const need = computed(() => {
+  const n = enabledCount.value;
+  const auto = item.value?.rarity === "rare" ? n - Math.floor(n / 3) : n;
+  return Math.min(needPick.value ?? auto, n);
+});
 // Tìm giá chỉ chạy khi người dùng bấm nút: không có request nền tự động.
 // Bộ lọc của lần tìm gần nhất: đổi bộ lọc sau khi tìm thì nút chuyển thành "Tìm lại".
 const searchedKey = ref("");
-const filtersKey = computed(() => JSON.stringify(filters.value));
+const filtersKey = computed(() => JSON.stringify([filters.value, need.value]));
 const stale = computed(() => !!result.value && searchedKey.value !== filtersKey.value);
 // Số giây đang chờ theo giới hạn của trade API (đọc trạng thái trong app, không gọi mạng).
 const waitSecs = ref(0);
@@ -292,7 +243,7 @@ async function search() {
     waitSecs.value = await invoke<number>("trade_wait").catch(() => 0);
   }, 500);
   try {
-    result.value = await invoke<SearchResult>("search_prices", { item: item.value, filters: filters.value });
+    result.value = await invoke<SearchResult>("search_prices", { item: item.value, filters: filters.value, need: need.value });
     searchedKey.value = key;
   } catch (e) {
     error.value = String(e);
@@ -301,6 +252,11 @@ async function search() {
     waitSecs.value = 0;
     loading.value = false;
   }
+}
+/** Một lần bấm: chưa tìm hoặc bộ lọc đã đổi thì tìm rồi mở luôn trang trade đã lọc sẵn. */
+async function openTrade() {
+  if (!result.value || stale.value) await search();
+  if (result.value && !stale.value) await openUrl(result.value.trade_url);
 }
 
 // Bố cục kiểu bảng kiểm giá: mỗi bộ lọc gắn với dòng mod để hiện tier, roll và loại dòng.
@@ -314,7 +270,6 @@ const otherMods = computed(() => {
   const used = new Set(filters.value.map((f) => f.label));
   return (item.value?.mods ?? []).filter((m) => !used.has(m.text));
 });
-const enabledCount = computed(() => filters.value.filter((f) => f.enabled).length);
 const ago = (iso: string | null) => (iso ? t.ovAgo(Date.now() - new Date(iso).getTime()) : "");
 
 function close() {
@@ -398,10 +353,17 @@ window.addEventListener("keydown", (e) => {
       </div>
       <div v-if="hasAffix && !isMap" class="quiet small hint">{{ item.game === "poe2" ? t.tierHintPoe2 : t.tierHintPoe1 }}</div>
 
+      <label v-if="enabledCount > 1" class="small need">
+        {{ t.ovNeed }}
+        <select :value="need" @change="needPick = Number(($event.target as HTMLSelectElement).value)">
+          <option v-for="n in enabledCount" :key="n" :value="n">{{ n }}</option>
+        </select>
+        {{ t.ovNeedOf(enabledCount) }}
+      </label>
       <div class="toolbar">
         <button class="primary" :class="{ stale }" :disabled="loading" @click="search">{{ loading ? (waitSecs > 0 ? t.ovWaiting(waitSecs) : t.searching) : stale ? t.ovSearchAgain : t.search }}</button>
         <span v-if="result" class="quiet small caps">{{ t.ovMatched(result.total) }} · {{ t.ovOnline }}</span>
-        <button v-if="result" class="mini right" @click="openUrl(result.trade_url)">Trade ↗</button>
+        <button class="mini right" :disabled="loading" :title="t.gpOpenHint" @click="openTrade">Trade ↗</button>
       </div>
       <p v-if="error" class="error small">{{ error }}</p>
       <template v-if="result">
@@ -452,33 +414,41 @@ window.addEventListener("keydown", (e) => {
       <p v-if="fitBusy" class="quiet small">{{ t.fitRunning }}</p>
       <p v-if="fitError" class="error small">{{ fitError }}</p>
       <template v-if="fitData">
+        <p class="quiet small">{{ t.fitAim }} {{ aimText(fitData.aim, fitData.direction) }}</p>
         <p v-if="!fitData.slots.length" class="quiet small">{{ t.cmpNoSlot }}</p>
         <template v-if="bestSlot">
           <div class="fit-head">
-            <span :class="['verdict', bestSlot.fit.verdict]">{{ t.fitVerdict[bestSlot.fit.verdict] }}</span>
-            <span class="small">{{ t.fitFor(slotLabel(bestSlot.slot)) }} · {{ t.fitPoints(bestSlot.fit.delta) }}</span>
+            <span :class="['verdict', bestSlot.verdict]">{{ t.fitVerdict[bestSlot.verdict] }}</span>
+            <span class="small">{{ t.fitFor(slotLabel(bestSlot.slot)) }}</span>
           </div>
           <div class="small quiet">{{ bestSlot.equipped ? t.cmpReplacing(bestSlot.equipped) : t.cmpEmpty }}</div>
           <div class="deltas">
-            <span v-for="d in deltas(fitData.base, bestSlot.stats)" :key="d.label" :class="d.good ? 'up' : 'down'">{{ d.label }} {{ d.text }}</span>
-            <span v-if="!deltas(fitData.base, bestSlot.stats).length" class="quiet small">{{ t.cmpSame }}</span>
+            <span v-for="d in itemDelta(fitData.base, bestSlot.after)" :key="d.label" :class="d.good ? 'up' : 'down'">{{ d.label }} {{ d.text }}</span>
+            <span v-if="!itemDelta(fitData.base, bestSlot.after).length" class="quiet small">{{ t.cmpSame }}</span>
           </div>
-          <p v-for="(w, i) in bestSlot.fit.warnings" :key="i" class="small down warn-line">⚠ {{ warnText(w) }}</p>
+          <p v-if="bestSlot.off_aim" class="small down warn-line">⚠ {{ t.fitOffAim }}</p>
+          <p v-for="(w, i) in bestSlot.warnings" :key="i" class="small down warn-line">⚠ {{ warnText(w) }}</p>
           <div v-if="modTags.length" class="fit-mods">
             <div v-for="m in modTags" :key="m.text" class="fit-mod">
               <span :class="['chip', m.tag]">{{ m.tag === "need" ? t.fitNeed : m.tag === "useful" ? t.fitUseful : t.fitExtra }}</span>
               <span class="small">{{ m.text }}</span>
             </div>
           </div>
-          <p v-if="missing.length" class="small">{{ t.fitMissing }} <span class="quiet">{{ missing.join(" · ") }}</span></p>
+          <template v-if="bestSlot.want">
+            <p class="small" :class="{ up: bestSlot.want.wanted }">{{ bestSlot.want.wanted ? t.fitWanted : t.fitWant }} ({{ bestSlot.want.hits }}/{{ bestSlot.want.lines.length }})</p>
+            <ol class="gc-lines">
+              <li v-for="(l, i) in bestSlot.want.lines" :key="i" :class="l.ok ? 'hit' : 'miss'"><span class="gc-mark">{{ l.ok ? "✓" : "✗" }}</span><span>{{ l.text }}</span></li>
+            </ol>
+          </template>
+          <p v-else class="small quiet">{{ fitData.advised ? t.fitSlotFine : t.fitNoAdvice }}</p>
           <p v-if="maxAffix && hasAffix && (affixCount.prefix < maxAffix || affixCount.suffix < maxAffix)" class="small quiet">
             {{ t.fitOpen(maxAffix - affixCount.prefix, maxAffix - affixCount.suffix) }}
           </p>
           <button @click="equip(bestSlot.slot)">{{ t.fitEquip(slotLabel(bestSlot.slot)) }}</button>
         </template>
         <div v-for="s in otherSlots" :key="s.slot" class="cmp-slot small">
-          <span :class="['verdict', 'mini', s.fit.verdict]">{{ t.fitVerdict[s.fit.verdict] }}</span>
-          {{ t.fitFor(slotLabel(s.slot)) }} · {{ t.fitPoints(s.fit.delta) }}
+          <span :class="['verdict', 'mini', s.verdict]">{{ t.fitVerdict[s.verdict] }}</span>
+          {{ t.fitFor(slotLabel(s.slot)) }}
           <a href="#" @click.prevent="equip(s.slot)">{{ t.fitEquip(slotLabel(s.slot)) }}</a>
         </div>
         <p v-if="equipMsg" class="small up">{{ equipMsg }}</p>
@@ -538,6 +508,7 @@ window.addEventListener("keydown", (e) => {
 .hint { margin-top: 4px; }
 .roll { width: 40px; height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
 .roll span { display: block; height: 100%; background: var(--accent); }
+label.need { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
 .toolbar { display: flex; align-items: center; gap: 10px; margin: 12px 0 6px; }
 .listings { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .listings th { text-align: left; font-variant: small-caps; color: var(--quiet); font-weight: 600; padding: 3px 6px; border-bottom: 1px solid var(--line-strong); }
@@ -568,8 +539,8 @@ window.addEventListener("keydown", (e) => {
 .chip.extra { background: rgba(255, 255, 255, 0.06); color: #9a8f80; }
 .cmp-slot { padding: 4px 0; border-top: 1px solid var(--line); }
 .deltas { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; }
-.deltas .up { color: var(--good); }
-.deltas .down { color: var(--bad); }
+.fit .up { color: var(--good); }
+.fit .down { color: var(--bad); }
 .mapmods .bad { color: var(--bad); font-weight: 600; }
 .ok { color: var(--good); }
 .watch { margin-top: 6px; font-size: 12px; padding: 2px 8px; }

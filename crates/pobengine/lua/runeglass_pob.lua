@@ -37,47 +37,13 @@ local function stats(output)
 end
 
 -- Mã PoB (XML) -> chỉ số.
-function runeglass_calc_xml(xml)
-	loadBuildFromXML(xml, "runeglass")
-	return dkjson.encode(stats())
-end
-
--- XML build đang nạp: so sánh nhiều món đồ liên tiếp không phải nạp lại build.
+-- XML build đang nạp: xem nhiều món đồ liên tiếp không phải nạp lại build. Hàm nào nạp build khác phải đặt lại.
 local loadedXml
 
--- So sánh một món đồ (text Ctrl+C của game) với đồ đang mặc trong build đã import.
--- {xml, item} -> {item, base: chỉ số hiện tại, slots: [{slot, equipped, stats}]}.
-function runeglass_compare_item(json)
-	local req = dkjson.decode(json)
-	if req.xml ~= loadedXml then
-		loadBuildFromXML(req.xml, "runeglass")
-		loadedXml = req.xml
-	end
-	local item = new("Item"):Item((req.item:gsub("\r\n", "\n")))
-	assert(item.base, "PoB không nhận ra món đồ này")
-	local itemsTab = build.itemsTab
-	local calcFunc, calcBase = build.calcsTab:GetMiscCalculator()
-	local weaponSet = build.calcsTab.mainEnv and build.calcsTab.mainEnv.weaponSet or itemsTab.activeItemSet.weaponSet
-	local slots = {}
-	for _, slot in ipairs(itemsTab.orderedSlots) do
-		local name = slot.slotName
-		if not name:match("^Jewel") and not slot.inactive and itemsTab:IsItemValidForSlot(item, name)
-			and (not slot.weaponSet or slot.weaponSet == weaponSet) and (slot.weaponSet or slot.shown()) then
-			local cur = itemsTab.items[slot.selItemId]
-			local output = calcFunc({ repSlotName = name, repItem = item })
-			slots[#slots + 1] = {
-				slot = name,
-				label = slot.label or name,
-				equipped = cur and cur.name or nil,
-				stats = runeglass_extended(output),
-			}
-		end
-	end
-	return dkjson.encode({
-		item = item.name,
-		base = runeglass_extended(calcBase),
-		slots = slots,
-	})
+function runeglass_calc_xml(xml)
+	loadedXml = nil
+	loadBuildFromXML(xml, "runeglass")
+	return dkjson.encode(stats())
 end
 
 local function sorted_keys(t)
@@ -336,6 +302,7 @@ function runeglass_calc_gen(json)
 	if req.gear == "rare" then return runeglass_lab_calc(json) end
 	req.gem_level = req.gem_level or math.min(20, math.max(1, math.floor(req.level / 5)))
 	local xml = to_xml(req)
+	loadedXml = nil
 	loadBuildFromXML(xml, "runeglass")
 	local s = stats()
 	s.xml = xml
@@ -417,7 +384,7 @@ local gearLater = false
 -- Cố vấn: DPS và mức chịu đòn không được tụt quá 5% so với lúc bắt đầu một nhóm thay đổi.
 local FLOOR = math.log(0.95)
 
--- ===== Hướng build (chỉ cố vấn dùng) =====
+-- ===== Hướng build (cố vấn, "Hợp build?" và phòng thử build dùng chung) =====
 -- Cùng một DPS nhưng build có thể theo hướng rất khác: hệ sát thương, chí mạng hay sát thương theo thời gian,
 -- đánh boss hay dọn quái. `aim` = {type, style, clear, floor} là hướng đang theo; nil thì mục tiêu là DPS tổng.
 local aim = nil
@@ -877,29 +844,6 @@ local function main_gems()
 	return gems
 end
 
--- {…PobRequest, weight, seconds, support_pool[]} -> {nodes[], gems[], before, after, rounds, evals, log[]}
-local function optimize(req)
-	req.gem_level = req.gem_level or math.min(20, math.max(1, math.floor(req.level / 5)))
-	local w = math.min(1, math.max(0, tonumber(req.weight) or 0.5))
-	local deadline = os.clock() + math.min(120, math.max(1, tonumber(req.seconds) or 20))
-	local lines = {}
-	local function log(s) lines[#lines + 1] = s end
-	local lab = req.gear == "rare" and runeglass_lab_prepare(req)
-	if not lab then loadBuildFromXML(to_xml(req), "runeglass") end
-	local before = (lab or stats)()
-	-- Phần lớn thời gian cho cây passive, phần còn lại cho support.
-	local total = deadline - os.clock()
-	local rounds, evals = optimize_tree(w, os.clock() + total * 0.7, log)
-	evals = evals + optimize_supports(w, req.support_pool, deadline, log)
-	return { nodes = allocated_nodes(), gems = main_gems(), before = before, after = (lab or stats)(), rounds = rounds, evals = evals, log = lines }
-end
-
-function runeglass_optimize(json)
-	local req = dkjson.decode(json)
-	if req.gear == "rare" then return runeglass_lab_run(json, optimize) end
-	return dkjson.encode(optimize(req))
-end
-
 -- ===== Chỉ số để tìm chỗ yếu của build đã import =====
 
 -- Các ô trang bị chính được chấm (bỏ jewel, flask, charm).
@@ -916,8 +860,7 @@ local function short(o)
 end
 
 -- Chỉ số mở rộng để chấm điểm: phòng thủ theo loại sát thương, duy trì mana/máu, Spirit, thuộc tính.
--- (Toàn cục để runeglass_compare_item, định nghĩa phía trên, gọi được.)
-function runeglass_extended(o)
+local function extended(o)
 	local s = stats(o)
 	s.level = build.characterLevel
 	s.max_hit = {
@@ -950,7 +893,7 @@ function runeglass_report(xml)
 	loadedXml = xml
 	local itemsTab = build.itemsTab
 	local calcFunc, base = build.calcsTab:GetMiscCalculator()
-	local report = runeglass_extended(base)
+	local report = extended(base)
 	local weaponSet = build.calcsTab.mainEnv and build.calcsTab.mainEnv.weaponSet or itemsTab.activeItemSet.weaponSet
 	-- Ô vũ khí phụ trống vì đang cầm vũ khí hai tay: không tính là ô trống.
 	local w1slot = itemsTab.slots["Weapon 1"]
@@ -973,109 +916,6 @@ function runeglass_report(xml)
 	end
 	report.slots = slots
 	return dkjson.encode(report)
-end
-
--- ===== Dòng mod cần tìm cho từng ô đồ (cách tính Trade của PoB2) =====
-
-local SLOT_TYPES = {
-	Helmet = "Helmet", ["Body Armour"] = "Body Armour", Gloves = "Gloves", Boots = "Boots",
-	Amulet = "Amulet", ["Ring 1"] = "Ring", ["Ring 2"] = "Ring", Belt = "Belt",
-}
-
-local tradeGen, modText
-local function trade_generator()
-	if not tradeGen then
-		LoadModule("Classes/TradeQueryGenerator")
-		-- Chỉ dùng dữ liệu mod và phép tính; không mở giao diện, không gọi mạng (QueryMods.lua có sẵn trong PoB).
-		tradeGen = new("TradeQueryGenerator"):TradeQueryGenerator({ itemsTab = build.itemsTab })
-		modText = {}
-		for _, group in pairs(tradeGen.modData) do
-			for _, entry in pairs(group) do
-				if entry.tradeMod then modText[entry.tradeMod.id] = entry.tradeMod.text end
-			end
-		end
-	end
-	tradeGen.itemsTab = build.itemsTab
-	return tradeGen
-end
-
--- Một ô: thử từng dòng mod lên món đồ trắng cùng base, đo DPS/EHP thay đổi (như nút Trade của PoB2).
-local function slot_weights(gen, slot, statWeights, limit)
-	local tradeHelpers = LoadModule("Classes/TradeHelpers")
-	local existing = build.itemsTab.items[slot.selItemId]
-	local baseName = existing and existing.baseName
-	if not baseName then
-		local typ = SLOT_TYPES[slot.slotName]
-		baseName = typ and best_base(function(b) return b.type == typ end, build.characterLevel)
-	end
-	if not baseName then return nil end
-	local probe = existing or { base = data.itemBases[baseName], type = data.itemBases[baseName] and data.itemBases[baseName].type }
-	local queryStr, category = tradeHelpers.getTradeCategory(slot.slotName, probe)
-	if not category then return nil end
-	local testItem = new("Item"):Item("Rarity: RARE\nStat Tester\n" .. baseName)
-	local calcFunc, baseOutput = build.calcsTab:GetMiscCalculator()
-	local blank = calcFunc({ repSlotName = slot.slotName, repItem = testItem })
-	local ratio = gen.WeightedRatioOutputs
-	gen.modWeights = {}
-	gen.alreadyWeightedMods = {}
-	gen.calcContext = {
-		itemCategoryQueryStr = queryStr, itemCategory = category, special = {}, testItem = testItem,
-		baseOutput = baseOutput, baseStatValue = ratio(baseOutput, blank, statWeights) * 1000,
-		calcFunc = calcFunc, options = { statWeights = statWeights }, slot = slot,
-	}
-	-- GenerateModWeights nhường lượt (coroutine.yield) mỗi 50 ms: chạy trong coroutine tới khi xong.
-	local co = coroutine.create(function()
-		gen:GenerateModWeights(gen.modData.Explicit)
-		gen:GenerateModWeights(gen.modData.Implicit)
-	end)
-	repeat
-		local ok, err = coroutine.resume(co)
-		assert(ok, err)
-	until coroutine.status(co) == "dead"
-	-- Giá trị món đang mặc (cùng thang), để đặt ngưỡng tìm trade như PoB: một nửa giá trị hiện tại.
-	local current = 0
-	if existing then
-		local out = calcFunc({ repSlotName = slot.slotName, repItem = existing })
-		current = ratio(baseOutput, out, statWeights) * 1000 - gen.calcContext.baseStatValue
-	end
-	table.sort(gen.modWeights, function(a, b)
-		if a.meanStatDiff == b.meanStatDiff then return math.abs(a.weight) > math.abs(b.weight) end
-		return a.meanStatDiff > b.meanStatDiff
-	end)
-	local mods = {}
-	for i, m in ipairs(gen.modWeights) do
-		if i > limit then break end
-		mods[i] = { id = m.tradeModId, text = modText[m.tradeModId] or m.tradeModId, weight = m.weight, gain = m.meanStatDiff }
-	end
-	return {
-		slot = slot.slotName, item = existing and existing.name or nil, base = baseName,
-		category = queryStr, current = current, mods = mods,
-	}
-end
-
--- {xml, dps, ehp, limit} -> {slots: [{slot, item, base, category, current, mods: [{id, text, weight, gain}]}]}
-function runeglass_slot_weights(json)
-	local req = dkjson.decode(json)
-	if req.xml ~= loadedXml then
-		loadBuildFromXML(req.xml, "runeglass")
-		loadedXml = req.xml
-	end
-	local gen = trade_generator()
-	local statWeights = {
-		{ stat = "FullDPS", weightMult = tonumber(req.dps) or 1.0 },
-		{ stat = "TotalEHP", weightMult = tonumber(req.ehp) or 0.5 },
-	}
-	local itemsTab = build.itemsTab
-	local weaponSet = build.calcsTab.mainEnv and build.calcsTab.mainEnv.weaponSet or itemsTab.activeItemSet.weaponSet
-	local out = {}
-	for _, slot in ipairs(itemsTab.orderedSlots) do
-		local name = slot.slotName
-		if REPORT_SLOTS[name] and not slot.inactive and (not slot.weaponSet or slot.weaponSet == weaponSet) then
-			local r = slot_weights(gen, slot, statWeights, tonumber(req.limit) or 12)
-			if r then out[#out + 1] = r end
-		end
-	end
-	return dkjson.encode({ slots = out })
 end
 
 -- ===== "Đã mặc món này": thay món vào một ô của build đã lưu =====
@@ -2415,13 +2255,6 @@ function runeglass_lab_run(json, body)
 	return dkjson.encode(r)
 end
 
--- Nạp build phòng thử để tối ưu tiếp; trả về hàm đo chỉ số.
-function runeglass_lab_prepare(req)
-	lab_load(req)
-	apply_conditions(detect_conditions(req.mode or "map"))
-	return lab_stats
-end
-
 -- Build phòng thử đã xong -> chỉ số đúng như lúc dựng, kèm XML có sẵn đồ, thuộc tính và điều kiện.
 function runeglass_lab_calc(json)
 	return runeglass_lab_run(json, function(req)
@@ -2565,37 +2398,22 @@ local function uses_impale()
 	return false
 end
 
--- {xml, weight, seconds, support_pool[], extra_pool[], known_nodes[]} -> {
---   report: chỉ số mở rộng, before, after_free, after: chỉ số trước, sau phần không cần mua đồ, sau tất cả,
---   steps[]: thay đổi gem, passive, aura, skill phụ theo thứ tự làm, mỗi bước có chỉ số sau đó,
---   slots[]: từng ô đang mặc gì và món rare tầm trung tốt nhất hơn bao nhiêu,
---   gear[]: món nên thay, theo thứ tự có ích, unspent: số điểm passive chắc chắn còn dư, ascendancy_spent,
---   xml: build sau phần không cần mua đồ, xml_full: kèm cả đồ giả định }.
-function runeglass_advise(json)
-	local req = dkjson.decode(json)
-	local w = math.min(1, math.max(0, tonumber(req.weight) or 0.5))
-	local seconds = math.min(120, math.max(1, tonumber(req.seconds) or 20))
-	local function within(share) return os.clock() + seconds * share end
-	local function array(t) return setmetatable(t, { __jsontype = "array" }) end
-	loadedXml = nil
-	local report = dkjson.decode(runeglass_report(req.xml))
-	loadedXml = nil
+-- Mở build của người chơi (đã nạp) theo hướng trong `req` {damage, style, clear, archetypes}, chạy `body`, rồi trả mọi
+-- cờ về như cũ. Cố vấn và "Hợp build?" đều đi qua đây nên luôn chấm theo cùng một mục tiêu.
+local function with_player_build(req, body)
 	local group = build.mainSocketGroup and build.skillsTab.socketGroupList[build.mainSocketGroup]
 	local mainInst
 	for _, g in ipairs(group and group.gemList or {}) do
 		if g.gemData and g.gemData.grantedEffect and not g.gemData.grantedEffect.support then mainInst = g break end
 	end
 	if not mainInst then error("build chưa chọn skill chính trong Path of Building", 0) end
-	local out
-	local ok, err = pcall(function()
+	local ok, r = pcall(function()
 		planGear, keepAttributes, attributeSlack = true, true, 0
 		minionCount, slowdown = 1, attack_slowdown(mainInst.gemData.gameId)
 		knownNodes = req.known_nodes and set_ids(req.known_nodes)
 		maxShortage = select(2, attribute_shortage(build.calcsTab.mainOutput))
 		local o = build.calcsTab.mainOutput
 		assert(out_dps(o) > 0, "Path of Building không tính được sát thương của skill chính. Hãy chọn đúng skill chính trong Path of Building rồi nhập lại")
-		guard = {}
-		for _, k in ipairs(GUARD_KEYS) do guard[k] = num(o[k]) end
 		-- Hướng build: tự nhận, hoặc theo lựa chọn của người chơi.
 		local share, dot, crit = AIM.split(o)
 		local seenType, seenStyle = AIM.detect(o)
@@ -2620,18 +2438,48 @@ function runeglass_advise(json)
 			end
 		end
 		aim.floor = { share = aim.type and share[aim.type] or 0, crit = crit, dot = dot }
-		local function snapshot()
-			local s = stats()
-			s.hit = math.exp(defence_score(build.calcsTab.mainOutput))
-			s.uptime = mana_uptime(build.calcsTab.mainOutput)
-			s.dps = out_dps(build.calcsTab.mainOutput)
-			s.attribute_lack = attribute_lack(build.calcsTab.mainOutput)
-			local now = build.calcsTab.mainOutput
-			local part, dots, chance, effect = AIM.split(now)
-			s.shares, s.dot, s.crit, s.crit_effect = part, dots, chance, effect
-			s.clear, s.targets, s.move = AIM.clear(now), AIM.targets(now), num(now.MovementSpeedMod)
-			return s
-		end
+		local direction = { type = aim.type, style = aim.style, seen_type = seenType, seen_style = seenStyle, clear = aim.clear }
+		return body(group, mainInst, direction, archetypes)
+	end)
+	guard, aim, knownNodes, step_stats, resistPenalty, gearLater = nil, nil, nil, stats, 0.01, false
+	planGear, keepAttributes, attributeSlack, maxShortage = false, false, 30, 60
+	minionCount, slowdown = 1, 1
+	if not ok then error(r, 0) end
+	return dkjson.encode(r)
+end
+
+-- Chỉ số để so trước và sau (`pobengine::advise::Snapshot`).
+local function player_snapshot(o)
+	local s = stats(o)
+	s.hit = math.exp(defence_score(o))
+	s.uptime = mana_uptime(o)
+	s.dps = out_dps(o)
+	s.attribute_lack = attribute_lack(o)
+	s.shares, s.dot, s.crit, s.crit_effect = AIM.split(o)
+	s.clear, s.targets, s.move = AIM.clear(o), AIM.targets(o), num(o.MovementSpeedMod)
+	return s
+end
+
+-- {xml, weight, seconds, support_pool[], extra_pool[], known_nodes[]} -> {
+--   report: chỉ số mở rộng, before, after_free, after: chỉ số trước, sau phần không cần mua đồ, sau tất cả,
+--   steps[]: thay đổi gem, passive, aura, skill phụ theo thứ tự làm, mỗi bước có chỉ số sau đó,
+--   slots[]: từng ô đang mặc gì và món rare tầm trung tốt nhất hơn bao nhiêu,
+--   gear[]: món nên thay, theo thứ tự có ích, unspent: số điểm passive chắc chắn còn dư, ascendancy_spent,
+--   xml: build sau phần không cần mua đồ, xml_full: kèm cả đồ giả định }.
+function runeglass_advise(json)
+	local req = dkjson.decode(json)
+	local w = math.min(1, math.max(0, tonumber(req.weight) or 0.5))
+	local seconds = math.min(120, math.max(1, tonumber(req.seconds) or 20))
+	local function within(share) return os.clock() + seconds * share end
+	local function array(t) return setmetatable(t, { __jsontype = "array" }) end
+	loadedXml = nil
+	local report = dkjson.decode(runeglass_report(req.xml))
+	loadedXml = nil
+	return with_player_build(req, function(group, mainInst, direction, archetypes)
+		local o = build.calcsTab.mainOutput
+		guard = {}
+		for _, k in ipairs(GUARD_KEYS) do guard[k] = num(o[k]) end
+		local function snapshot() return player_snapshot(build.calcsTab.mainOutput) end
 		step_stats = snapshot
 		-- Đồ sẽ bù kháng rẻ hơn, nên trước bước trang bị không đổi gem hay passive chỉ để lấy kháng.
 		resistPenalty, gearLater = 0.002, true
@@ -2849,18 +2697,66 @@ function runeglass_advise(json)
 				}
 			end
 		end
-		out = {
+		return {
 			archetypes = archetypes,
-			direction = { type = aim.type, style = aim.style, seen_type = seenType, seen_style = seenStyle, clear = aim.clear },
+			direction = direction,
 			report = report, before = before, after_free = afterFree, after = snapshot(), steps = steps, slots = slots, gear = gear,
 			unmeasured = unmeasured, impale = uses_impale(),
 			unspent = unspent, ascendancy_spent = ascendancySpent, skill = mainInst.gemData.name, gem_level = mainInst.level, gem_level_max = best,
 			xml = #steps > 0 and xml or nil, xml_full = build:SaveDB("runeglass"),
 		}
 	end)
-	guard, aim, knownNodes, step_stats, resistPenalty, gearLater = nil, nil, nil, stats, 0.01, false
-	planGear, keepAttributes, attributeSlack, maxShortage = false, false, 30, 60
-	minionCount, slowdown = 1, 1
-	if not ok then error(err, 0) end
-	return dkjson.encode(out)
+end
+
+-- ===== "Hợp build?": một món đồ so với món đang mặc, cùng cách chấm với cố vấn =====
+
+-- {xml, item, weight, damage, style, clear, archetypes} -> {item, direction, report, base, min_gain, best,
+--   slots: [{slot, equipped, gain, off_aim, after, report}], lines: [{text, gain}] cho ô `best`}.
+-- `gain` cùng thang với gear[].gain của cố vấn; `lines[].gain` là phần build mất đi nếu món thiếu dòng đó.
+function runeglass_item_fit(json)
+	local req = dkjson.decode(json)
+	local w = math.min(1, math.max(0, tonumber(req.weight) or 0.5))
+	if req.xml ~= loadedXml then
+		loadBuildFromXML(req.xml, "runeglass")
+		loadedXml = req.xml
+	end
+	local raw = req.item:gsub("\r\n", "\n")
+	local item = new("Item"):Item(raw)
+	assert(item.base, "PoB không nhận ra món đồ này")
+	return with_player_build(req, function(_, _, direction)
+		local itemsTab = build.itemsTab
+		local calcFunc, base = build.calcsTab:GetMiscCalculator()
+		local was = objective(base, w)
+		local weaponSet = build.calcsTab.mainEnv and build.calcsTab.mainEnv.weaponSet or itemsTab.activeItemSet.weaponSet
+		local slots, best = setmetatable({}, { __jsontype = "array" }), nil
+		for _, slot in ipairs(itemsTab.orderedSlots) do
+			local name = slot.slotName
+			if not name:match("^Jewel") and not slot.inactive and itemsTab:IsItemValidForSlot(item, name)
+				and (not slot.weaponSet or slot.weaponSet == weaponSet) and (slot.weaponSet or slot.shown()) then
+				local cur = itemsTab.items[slot.selItemId]
+				local o = calcFunc({ repSlotName = name, repItem = item })
+				slots[#slots + 1] = {
+					slot = name, equipped = cur and cur.name or nil, gain = objective(o, w) - was,
+					off_aim = AIM.drift(o) > 0, after = player_snapshot(o), report = extended(o),
+				}
+				if not best or slots[#slots].gain > slots[best].gain then best = #slots end
+			end
+		end
+		-- Bỏ từng dòng rồi đo lại: dòng nào đáng giá với build này.
+		local lines = setmetatable({}, { __jsontype = "array" })
+		for i, l in ipairs(item.explicitModLines) do
+			local gain = 0
+			if best then
+				local less = new("Item"):Item(raw)
+				table.remove(less.explicitModLines, i)
+				less:BuildAndParseRaw()
+				gain = slots[best].gain + was - objective(calcFunc({ repSlotName = slots[best].slot, repItem = less }), w)
+			end
+			lines[i] = { text = l.line, gain = gain }
+		end
+		return {
+			item = item.name, direction = direction, report = extended(base), base = player_snapshot(base),
+			min_gain = GEAR_GAIN, best = best and best - 1, slots = slots, lines = lines,
+		}
+	end)
 end

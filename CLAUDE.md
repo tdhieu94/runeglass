@@ -1,0 +1,27 @@
+# Quy tắc cho người và Claude sửa Runeglass
+
+Chủ dự án yêu cầu (2026-12-24): các phần của app phải đồng bộ. Đổi một phần thì sửa luôn mọi phần liên quan trong cùng PR, và bỏ phần dư thừa.
+
+## Mỗi thứ chỉ có một nguồn
+
+| Thứ | Nguồn duy nhất | Nơi dùng |
+| --- | --- | --- |
+| Hướng build đang chơi (mục tiêu, hệ, kiểu, đánh) | `Settings.build_aim` (`Aim` trong `crates/pobengine/src/advise.rs`), chọn ở thẻ Cố vấn | Cố vấn, "Hợp build?" (Ctrl+D), đồ đang tìm |
+| Cách chấm build và món đồ | `objective` và `AIM` trong `crates/pobengine/lua/runeglass_pob.lua`; build của người chơi mở qua `with_player_build` | Cố vấn, "Hợp build?", dựng build |
+| Đồ nên tìm cho build đang chơi | `gear_wants.json` (`engine::wants`) | Cố vấn, "Hợp build?" |
+| Dòng đồ thế nào là đủ | `ENOUGH`, `coverage`, `open_tries` trong `crates/trade/src/shopping.rs` | Nút Mở trên trade, tra giá, "Hợp build?" |
+| Thẻ đồ cần tìm | `GearList.vue` | Tab Build, tab Tạo build |
+| Chữ về hướng và thay đổi chỉ số | `apps/desktop/src/buildAim.ts` | `Advisor.vue`, `Overlay.vue` |
+| Danh mục hướng build | `crates/buildgen/data/poe2_archetypes.json`, sửa xong chạy `tools/archetypes_doc.py` | Cố vấn, tab Tạo build, docs |
+
+Không tạo cách tính hoặc bộ chọn thứ hai cho thứ đã có trong bảng. Có nguồn chung mới thì thêm một dòng.
+
+## Trước khi xong một thay đổi
+
+1. Tìm mọi nơi dùng thứ vừa đổi (`grep` tên hàm, lệnh, chữ dịch, tên file dữ liệu) ở mọi cửa sổ: chính, overlay, hub, dock, guide, tree.
+2. Lệnh Tauri mới: khai báo ở `invoke_handler`, `build.rs` và `capabilities/<cửa sổ>.json`.
+3. Bỏ thứ không còn ai dùng: lệnh, hàm Lua, chữ dịch, kiểu TypeScript, file kiểm tra trong `docs/`. Không xoá dữ liệu người dùng đã lưu.
+4. Cả tiếng Việt lẫn tiếng Anh, cập nhật `docs/` liên quan.
+5. App không cho điểm build.
+
+Kiểm tự động: `apps/desktop/src-tauri/tests/commands.rs` (lệnh và chữ dịch không thiếu, không thừa), test trong `crates/pobengine/src/worker.rs` (lệnh PoB, hàm Lua và nơi gọi khớp nhau). Cần PoB trên máy: `cargo run --release -p runeglass-pobengine --example fit -- <thư mục engine> <build.xml>` đưa từng món Cố vấn đề nghị qua "Hợp build?" và báo nếu hai bên lệch.

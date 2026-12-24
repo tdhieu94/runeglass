@@ -51,6 +51,42 @@ pub fn category(kind: &str) -> Option<&'static str> {
     })
 }
 
+/// Loại đồ trên trade site theo dòng "Item Class" game ghi khi copy item ("Rings", "Quarterstaves").
+pub fn class_category(item_class: &str) -> Option<&'static str> {
+    category(match item_class {
+        "Helmets" => "Helmet",
+        "Body Armours" => "Body Armour",
+        "Gloves" => "Gloves",
+        "Boots" => "Boots",
+        "Shields" | "Crest Shields" | "Tower Shields" | "Targes" => "Shield",
+        "Bucklers" => "Buckler",
+        "Foci" => "Focus",
+        "Quivers" => "Quiver",
+        "Amulets" => "Amulet",
+        "Rings" => "Ring",
+        "Belts" => "Belt",
+        "Bows" => "Bow",
+        "Crossbows" => "Crossbow",
+        "Talismans" => "Talisman",
+        "Quarterstaves" | "Warstaves" => "Warstaff",
+        "Staves" => "Staff",
+        "Two Hand Swords" => "Two Hand Sword",
+        "Two Hand Axes" => "Two Hand Axe",
+        "Two Hand Maces" => "Two Hand Mace",
+        "One Hand Swords" | "Thrusting One Hand Swords" => "One Hand Sword",
+        "One Hand Axes" => "One Hand Axe",
+        "One Hand Maces" => "One Hand Mace",
+        "Spears" => "Spear",
+        "Flails" => "Flail",
+        "Sceptres" => "Sceptre",
+        "Wands" => "Wand",
+        "Daggers" | "Rune Daggers" => "Dagger",
+        "Claws" => "Claw",
+        "Jewels" | "Abyss Jewels" => return Some("jewel"),
+        _ => return None,
+    })
+}
+
 /// Một stat cần tìm: giá trị gộp của mọi dòng cùng loại trên món.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WantStat {
@@ -83,9 +119,37 @@ fn local(category: &str, template: &str) -> bool {
     }
 }
 
+/// Id stat của một dòng mod. Vũ khí và giáp ưu tiên bản "(Local)": trang trade có cả hai bản và chọn
+/// nhầm bản của nhân vật thì không ra món nào.
+pub(crate) fn stat_id<'a>(
+    category: Option<&str>,
+    stats: &'a StatIndex,
+    kind: &str,
+    template: &str,
+) -> Option<&'a str> {
+    let bare = template.trim_start_matches('+');
+    category
+        .filter(|c| local(c, template))
+        .and_then(|_| {
+            [template, bare]
+                .iter()
+                .find_map(|t| stats.lookup(kind, &format!("{t} (Local)")))
+        })
+        .or_else(|| stats.lookup_fuzzy(kind, template))
+}
+
 /// Đổi các affix của món sang stat của trade. Kháng nguyên tố gộp thành tổng, vì người chơi
 /// xoay được hệ giữa các món. Dòng trade không có thì bỏ qua.
 pub fn want_stats(want: &Want, stats: &StatIndex) -> Vec<WantStat> {
+    collect(want, stats, true)
+}
+
+/// Như `want_stats` nhưng giữ riêng từng dòng, để bộ lọc trên trang trade giống hệt thẻ món đồ.
+pub fn line_stats(want: &Want, stats: &StatIndex) -> Vec<WantStat> {
+    collect(want, stats, false)
+}
+
+fn collect(want: &Want, stats: &StatIndex, total_resist: bool) -> Vec<WantStat> {
     let Some(category) = category(&want.kind) else {
         return Vec::new();
     };
@@ -105,20 +169,11 @@ pub fn want_stats(want: &Want, stats: &StatIndex) -> Vec<WantStat> {
         // "Adds # to #": trade lọc theo trung bình hai số.
         let value = m.values.iter().sum::<f64>() / m.values.len() as f64;
         let n = elements(&m.template);
-        if n > 0.0 {
+        if total_resist && n > 0.0 {
             add(ELEMENTAL, value * n);
             continue;
         }
-        let bare = m.template.trim_start_matches('+');
-        let id = local(category, &m.template)
-            .then(|| {
-                [m.template.as_str(), bare]
-                    .iter()
-                    .find_map(|t| stats.lookup("explicit", &format!("{t} (Local)")))
-            })
-            .flatten()
-            .or_else(|| stats.lookup_fuzzy("explicit", &m.template));
-        if let Some(id) = id {
+        if let Some(id) = stat_id(Some(category), stats, "explicit", &m.template) {
             add(id, value);
         }
     }
@@ -136,11 +191,60 @@ pub fn want_stats(want: &Want, stats: &StatIndex) -> Vec<WantStat> {
     out
 }
 
+/// Một dòng cần tìm và món đang cầm có đủ chưa.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Covered {
+    pub text: String,
+    pub ok: bool,
+}
+
+/// Món đang cầm so với món cần tìm.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Coverage {
+    pub lines: Vec<Covered>,
+    pub hits: usize,
+    /// Đủ số dòng để tính là món đang tìm: đúng mức thấp nhất mà nút mở trang trade chấp nhận.
+    pub wanted: bool,
+}
+
+/// `have`: các dòng explicit của món đang cầm.
+pub fn coverage(want: &Want, have: &[String]) -> Coverage {
+    let value = |m: &ModLine| m.values.iter().sum::<f64>() / m.values.len().max(1) as f64;
+    let have: Vec<ModLine> = have
+        .iter()
+        .flat_map(|l| l.lines())
+        .map(ModLine::parse)
+        .collect();
+    let lines: Vec<Covered> = want
+        .mods
+        .iter()
+        .flat_map(|m| m.lines())
+        .map(|line| {
+            let w = ModLine::parse(line);
+            // Món có thể có hai affix cho cùng một dòng: cộng lại.
+            let sum: Option<f64> = have
+                .iter()
+                .filter(|h| h.template == w.template)
+                .map(value)
+                .reduce(|a, b| a + b);
+            Covered {
+                text: line.to_string(),
+                ok: sum.is_some_and(|v| v >= value(&w) * ENOUGH),
+            }
+        })
+        .collect();
+    let hits = lines.iter().filter(|l| l.ok).count();
+    let least = open_tries(lines.len()).pop().unwrap_or(1);
+    Coverage {
+        wanted: hits >= least.max(1),
+        hits,
+        lines,
+    }
+}
+
 /// Truy vấn tìm món gần giống: bắt buộc có stat quan trọng nhất, các stat còn lại được thiếu
 /// `missing` dòng, mỗi dòng đạt ít nhất 70% giá trị mục tiêu. Rẻ nhất đứng đầu.
 pub fn query(want: &Want, stats: &[WantStat], level: u32, missing: usize) -> Option<Value> {
-    let category = category(&want.kind)?;
-    let filter = |s: &WantStat| json!({ "id": s.id, "value": { "min": (s.value * 0.7 * 10.0).round() / 10.0 } });
     let (first, rest) = stats.split_first()?;
     let mut groups = vec![json!({ "type": "and", "filters": [filter(first)] })];
     let min = rest.len().saturating_sub(missing);
@@ -151,6 +255,40 @@ pub fn query(want: &Want, stats: &[WantStat], level: u32, missing: usize) -> Opt
             "filters": rest.iter().map(filter).collect::<Vec<_>>()
         }));
     }
+    search(want, groups, level)
+}
+
+/// Số dòng phải khớp ở từng lần thử khi mở trang trade: đủ mọi dòng trước, không có món nào mới nới,
+/// thấp nhất là khoảng nửa số dòng.
+pub fn open_tries(lines: usize) -> Vec<usize> {
+    (lines.div_ceil(2)..=lines).rev().take(3).collect()
+}
+
+/// Truy vấn để người chơi mở trang trade: mọi dòng của món nằm trong một nhóm, khớp ít nhất `need` dòng.
+pub fn open_query(want: &Want, stats: &[WantStat], level: u32, need: usize) -> Option<Value> {
+    if stats.is_empty() {
+        return None;
+    }
+    let mut group = json!({
+        "type": "and",
+        "filters": stats.iter().map(filter).collect::<Vec<_>>()
+    });
+    if need < stats.len() {
+        group["type"] = json!("count");
+        group["value"] = json!({ "min": need.max(1) });
+    }
+    search(want, vec![group], level)
+}
+
+/// Một dòng coi như đủ khi đạt từ mức này của giá trị mục tiêu, cả khi tìm trên trade lẫn khi so món đang cầm.
+const ENOUGH: f64 = 0.7;
+
+fn filter(s: &WantStat) -> Value {
+    json!({ "id": s.id, "value": { "min": (s.value * ENOUGH * 10.0).round() / 10.0 } })
+}
+
+fn search(want: &Want, groups: Vec<Value>, level: u32) -> Option<Value> {
+    let category = category(&want.kind)?;
     Some(json!({
         "query": {
             "status": { "option": "online" },
@@ -255,6 +393,39 @@ mod tests {
         .unwrap()
     }
 
+    #[test]
+    fn coverage_uses_the_same_bar_as_the_trade_search() {
+        let w = want(
+            "Ring",
+            &[],
+            &[
+                "+100 to maximum Life",
+                "+40% to Chaos Resistance",
+                "Adds 10 to 20 Cold Damage",
+                "10% increased Rarity of Items found",
+            ],
+        );
+        let have = |l: &[&str]| coverage(&w, &l.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        // 70 đủ (70%), 27 chưa đủ 28.
+        let c = have(&[
+            "+70 to maximum Life",
+            "+27% to Chaos Resistance",
+            "Adds 8 to 15 Cold Damage",
+        ]);
+        assert_eq!(
+            c.lines.iter().map(|l| l.ok).collect::<Vec<_>>(),
+            [true, false, true, false]
+        );
+        assert_eq!((c.hits, c.wanted), (2, true));
+        assert!(!have(&["+70 to maximum Life"]).wanted);
+        // Hai affix cùng một dòng thì cộng lại.
+        assert_eq!(
+            have(&["+40 to maximum Life", "+35 to maximum Life"]).hits,
+            1
+        );
+        assert!(!have(&[]).wanted);
+    }
+
     fn want(kind: &str, implicit: &[&str], mods: &[&str]) -> Want {
         let own = |l: &[&str]| l.iter().map(|s| s.to_string()).collect();
         Want {
@@ -318,6 +489,61 @@ mod tests {
             ],
         );
         assert_eq!(ids(&w), [(ELEMENTAL.into(), 39.0 + 33.0 + 28.0)]);
+    }
+
+    /// Trang trade phải hiện đúng từng dòng của thẻ, không gộp thành tổng kháng.
+    #[test]
+    fn opening_trade_filters_every_line_of_the_card() {
+        let stats = StatIndex::from_json(
+            r##"{"result":[{"entries":[
+            {"id":"explicit.all","text":"#% to all Elemental Resistances","type":"explicit"},
+            {"id":"explicit.cold","text":"#% to Cold Resistance","type":"explicit"},
+            {"id":"explicit.light","text":"#% to Lightning Resistance","type":"explicit"},
+            {"id":"explicit.flat","text":"Adds # to # Lightning damage to Attacks","type":"explicit"}]}]}"##,
+        )
+        .unwrap();
+        let w = want(
+            "Ring",
+            &["+14% to Fire and Cold Resistances"],
+            &[
+                "+10% to all Elemental Resistances",
+                "+23% to Cold Resistance",
+                "+23% to Lightning Resistance",
+                "Adds 1 to 30 Lightning damage to Attacks",
+            ],
+        );
+        let lines = line_stats(&w, &stats);
+        let q = open_query(&w, &lines, 90, 4).unwrap();
+        let g = &q["query"]["stats"];
+        assert_eq!(g.as_array().unwrap().len(), 1);
+        assert_eq!(g[0]["type"], "and");
+        let f: Vec<(&str, f64)> = g[0]["filters"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| {
+                (
+                    f["id"].as_str().unwrap(),
+                    f["value"]["min"].as_f64().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            f,
+            [
+                ("explicit.all", 7.0),
+                ("explicit.cold", 16.1),
+                ("explicit.light", 16.1),
+                ("explicit.flat", 10.9)
+            ]
+        );
+        let q = open_query(&w, &lines, 90, 3).unwrap();
+        assert_eq!(q["query"]["stats"][0]["type"], "count");
+        assert_eq!(q["query"]["stats"][0]["value"]["min"], 3);
+        assert!(open_query(&w, &[], 90, 1).is_none());
+        assert_eq!(open_tries(5), [5, 4, 3]);
+        assert_eq!(open_tries(3), [3, 2]);
+        assert_eq!(open_tries(1), [1]);
     }
 
     #[test]

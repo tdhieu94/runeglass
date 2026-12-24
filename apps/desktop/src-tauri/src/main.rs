@@ -119,6 +119,8 @@ pub struct Settings {
     pub data_update: bool,
     /// Ctrl+D trên đồ PoE2 thì tự xem món đó có hợp build đã import không (PoB trên máy).
     pub item_fit_auto: bool,
+    /// Hướng build đang chơi: cố vấn, "Hợp build?" và danh sách đồ cần tìm đều theo mục này.
+    pub build_aim: runeglass_pobengine::advise::Aim,
     /// Giữ PoB chạy khi cửa sổ game đang ở trước, để so đồ nhanh (tốn thêm RAM).
     pub pob_keep_warm: bool,
     /// Cỡ chữ overlay, hub và khung leveling, theo % (100, 115, 130).
@@ -150,6 +152,7 @@ impl Default for Settings {
             mod_tiers: true,
             data_update: true,
             item_fit_auto: true,
+            build_aim: Default::default(),
             pob_keep_warm: true,
             ui_zoom: 100,
             price_key: DEFAULT_PRICE_KEY.into(),
@@ -646,8 +649,9 @@ async fn search_prices(
     state: State<'_, AppState>,
     item: ParsedItem,
     filters: Vec<StatFilter>,
+    need: Option<usize>,
 ) -> Result<trade_http::SearchResult, String> {
-    trade_http::search(&state, &item, &filters)
+    trade_http::search(&state, &item, &filters, need)
         .await
         .map_err(|e| {
             log::error!("tìm giá lỗi: {e}");
@@ -861,6 +865,7 @@ fn pob_clear(state: State<'_, AppState>) {
     *state.build.lock().unwrap() = None;
     let _ = std::fs::remove_file(&state.paths.build_file);
     let _ = std::fs::remove_file(&state.paths.build_xml_file);
+    engine::forget_build(&state);
 }
 
 #[tauri::command]
@@ -879,12 +884,6 @@ async fn pob_engine_install(
 #[tauri::command]
 async fn pob_engine_remove(app: AppHandle) -> Result<(), String> {
     engine::remove(&app.state::<AppState>())
-}
-
-/// So sánh món đồ vừa kiểm giá với đồ đang mặc trong build đã import (PoE2, PoB trên máy).
-#[tauri::command]
-async fn compare_item(app: AppHandle) -> Result<runeglass_pobengine::ItemCompare, String> {
-    engine::compare_last_item(&app).await
 }
 
 /// Trang nhân vật: đồ kèm từng dòng mod, chỉ số có sẵn trong mã PoB, node đã cộng.
@@ -925,12 +924,14 @@ async fn equip_item(app: AppHandle, slot: String) -> Result<runeglass_pob::Build
 
 /// Cố vấn cho build đã import: chỗ yếu, thứ nên đổi, món nên mua (PoB trên máy).
 #[tauri::command]
-async fn build_advise(
-    app: AppHandle,
-    goal: engine::Goal,
-    aim: Option<runeglass_pobengine::advise::Aim>,
-) -> Result<engine::BuildAdvice, String> {
-    engine::advise(&app, goal, aim.unwrap_or_default()).await
+async fn build_advise(app: AppHandle) -> Result<engine::BuildAdvice, String> {
+    engine::advise(&app).await
+}
+
+/// Đồ cố vấn đang đề nghị tìm cho build đã lưu (từ lần xem gần nhất, cùng hướng build).
+#[tauri::command]
+fn build_wants(state: State<'_, AppState>) -> Option<engine::Wants> {
+    engine::wants(&state)
 }
 
 #[tauri::command]
@@ -946,29 +947,6 @@ fn build_tweak_undo(app: AppHandle) -> Result<runeglass_pob::Build, String> {
 #[tauri::command]
 fn build_tweak_code(app: AppHandle) -> Result<String, String> {
     engine::tweak_code(&app)
-}
-
-/// Dòng mod cần tìm cho từng ô đồ của build đã import (PoB tính, lưu theo build).
-#[tauri::command]
-async fn slot_weights(
-    app: AppHandle,
-    goal: String,
-    refresh: bool,
-) -> Result<runeglass_buildscore::weights::Weights, String> {
-    engine::slot_weights(&app, goal, refresh).await
-}
-
-/// Tìm trên trade đồ cho một ô theo trọng số của build; trả về link trang trade.
-#[tauri::command]
-async fn slot_trade(
-    app: AppHandle,
-    slot: runeglass_buildscore::weights::SlotWeights,
-    max_level: Option<u32>,
-) -> Result<String, String> {
-    let body = runeglass_buildscore::weights::trade_query(&slot, max_level);
-    trade_http::search_query(&app.state::<AppState>(), Game::Poe2, &body)
-        .await
-        .map_err(|e| e.to_string())
 }
 
 /// Mỗi món tra tối đa hai lần: lần hai cho phép thiếu nhiều dòng hơn khi lần đầu không có món nào.
@@ -988,6 +966,66 @@ struct GearPrice {
     trade_url: String,
 }
 
+/// Bảng dòng mod của trang trade, tải một lần rồi giữ lại.
+async fn trade_stats(
+    state: &AppState,
+    game: Game,
+) -> Result<Arc<runeglass_trade::StatIndex>, String> {
+    let cached = state.stats.lock().unwrap().get(&game).cloned();
+    if let Some(i) = cached {
+        return Ok(i);
+    }
+    let i = Arc::new(
+        trade_http::load_stats(state, game)
+            .await
+            .map_err(|e| e.to_string())?,
+    );
+    state.stats.lock().unwrap().insert(game, i.clone());
+    Ok(i)
+}
+
+#[derive(Serialize)]
+struct GearTrade {
+    url: String,
+    total: u64,
+    /// Số dòng phải khớp trên tổng số dòng lọc được.
+    need: usize,
+    lines: usize,
+}
+
+/// Mở trang trade với đúng từng dòng của món. Chỉ gọi khi người dùng bấm; tối đa ba lần tìm, lần sau
+/// chỉ chạy khi lần trước không có món nào.
+#[tauri::command]
+async fn gear_trade(
+    app: AppHandle,
+    want: runeglass_trade::shopping::Want,
+    level: u32,
+) -> Result<GearTrade, String> {
+    use runeglass_trade::shopping;
+    let state = app.state::<AppState>();
+    let game = Game::Poe2;
+    let index = trade_stats(&state, game).await?;
+    let stats = shopping::line_stats(&want, &index);
+    let mut found = None;
+    for need in shopping::open_tries(stats.len()) {
+        let body = shopping::open_query(&want, &stats, level, need)
+            .ok_or("món này chưa tìm được trên trade")?;
+        let (url, total) = trade_http::search_query(&state, game, &body)
+            .await
+            .map_err(|e| e.to_string())?;
+        found = Some(GearTrade {
+            url,
+            total,
+            need,
+            lines: stats.len(),
+        });
+        if total > 0 {
+            break;
+        }
+    }
+    found.ok_or_else(|| "món này chưa tìm được trên trade".into())
+}
+
 /// Tra giá một món rare của build phòng thử trên trade API chính thức. Chỉ gọi khi người dùng bấm.
 #[tauri::command]
 async fn gear_price(
@@ -998,19 +1036,7 @@ async fn gear_price(
     use runeglass_trade::shopping;
     let state = app.state::<AppState>();
     let game = Game::Poe2;
-    let cached = state.stats.lock().unwrap().get(&game).cloned();
-    let index = match cached {
-        Some(i) => i,
-        None => {
-            let i = Arc::new(
-                trade_http::load_stats(&state, game)
-                    .await
-                    .map_err(|e| e.to_string())?,
-            );
-            state.stats.lock().unwrap().insert(game, i.clone());
-            i
-        }
-    };
+    let index = trade_stats(&state, game).await?;
     let rates = prices::rates_for(&state, game)
         .await
         .map_err(|e| e.to_string())?
@@ -1069,18 +1095,6 @@ async fn buildgen_calc(
     engine::calc_generated(&app, build).await
 }
 
-/// Gợi ý kỹ năng chính tốt nhất cho class/ascendancy ở một giai đoạn: tạo build cho từng
-/// kỹ năng hợp class rồi để PoB tính DPS/EHP. Tiến độ qua sự kiện `buildgen-suggest-progress`.
-#[tauri::command]
-async fn buildgen_suggest(
-    app: AppHandle,
-    class: String,
-    ascendancy: String,
-    stage: runeglass_buildgen::Stage,
-) -> Result<Vec<engine::Suggestion>, String> {
-    engine::suggest(&app, &class, &ascendancy, stage).await
-}
-
 /// Mã PoB của build tự tạo (cần engine PoB), để mở trong Path of Building trên máy.
 #[tauri::command]
 async fn buildgen_pob_code(
@@ -1088,16 +1102,6 @@ async fn buildgen_pob_code(
     build: runeglass_buildgen::Generated,
 ) -> Result<String, String> {
     engine::pob_code(&app, build).await
-}
-
-/// Tối ưu cây passive + support bằng PoB (tối đa khoảng 20 giây), chỉ tính trên máy.
-#[tauri::command]
-async fn buildgen_optimize(
-    app: AppHandle,
-    build: runeglass_buildgen::Generated,
-    goal: engine::Goal,
-) -> Result<engine::OptimizeResult, String> {
-    engine::optimize_generated(&app, build, goal).await
 }
 
 /// Ghi build thành file cho Build Planner của PoE2 (`spec` = None: mọi cây passive).
@@ -1525,17 +1529,14 @@ fn main() {
             item_fit,
             equip_item,
             build_advise,
+            build_wants,
             build_tweak_apply,
             build_tweak_undo,
             build_tweak_code,
-            slot_weights,
-            slot_trade,
+            gear_trade,
             gear_price,
             gear_plan,
-            compare_item,
             buildgen_calc,
-            buildgen_optimize,
-            buildgen_suggest,
             buildgen_pob_code,
             planner_export,
             buildgen_classes,

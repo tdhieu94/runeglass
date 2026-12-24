@@ -1,19 +1,8 @@
-//! Công cụ dev: "Hợp build?" cho một món đồ (text Ctrl+C) với build XML, rồi thử "Đã mặc".
-//! cargo run -p runeglass-pobengine --example fit -- <thư mục engine> <build.xml> <item.txt>
-use runeglass_buildscore::{fit, Report};
-
-#[derive(serde::Deserialize)]
-struct Slot {
-    slot: String,
-    equipped: Option<String>,
-    stats: Report,
-}
-#[derive(serde::Deserialize)]
-struct Raw {
-    item: String,
-    base: Report,
-    slots: Vec<Slot>,
-}
+//! Công cụ dev: "Hợp build?" có khớp với cố vấn không. Lấy từng món cố vấn đề nghị cho build XML, đưa lại như một món
+//! người chơi vừa bấm Ctrl+D. Món đầu phải ra đúng mức tăng cố vấn đã báo. Các món sau được so khi đã mặc món trước,
+//! mà mức giữ hướng tính lại theo build mới, nên con số có thể hơi khác nhưng vẫn phải là đáng đổi.
+//! cargo run --release -p runeglass-pobengine --example fit -- <thư mục engine> <build.xml> [item.txt]
+use runeglass_pobengine::advise::{advise, item_fit, Aim};
 
 fn main() {
     let a: Vec<String> = std::env::args().collect();
@@ -23,35 +12,52 @@ fn main() {
         )));
     }
     let xml = std::fs::read_to_string(&a[2]).unwrap();
-    let item = std::fs::read_to_string(&a[3]).unwrap();
+    let aim: Aim = std::env::var("AIM")
+        .map(|s| serde_json::from_str(&s).unwrap())
+        .unwrap_or_default();
     let exe = std::env::current_exe().unwrap();
     let mut e = runeglass_pobengine::Engine::spawn(&exe, std::path::Path::new(&a[1])).unwrap();
-    let t = std::time::Instant::now();
-    let raw: Raw = serde_json::from_str(&e.compare_item_raw(&xml, &item).unwrap()).unwrap();
-    eprintln!("{:?} {}", t.elapsed(), raw.item);
-    let mut best: Option<(f64, String)> = None;
-    for s in &raw.slots {
-        let f = fit::fit(&raw.base, &s.stats, 1.0);
-        eprintln!(
-            "{} (đang mặc {:?}): {:?} delta {:.1} dps {:+.1}% ehp {:+.1}% {:?}",
-            s.slot, s.equipped, f.verdict, f.delta, f.dps_pct, f.ehp_pct, f.warnings
-        );
-        if best.as_ref().is_none_or(|b| f.delta > b.0) {
-            best = Some((f.delta, s.slot.clone()));
-        }
+    if let Some(path) = a.get(3) {
+        let item = std::fs::read_to_string(path).unwrap();
+        let t = std::time::Instant::now();
+        let f = item_fit(&mut e, &xml, &item, &aim).unwrap();
+        eprintln!("{:?}", t.elapsed());
+        println!("{}", serde_json::to_string_pretty(&f).unwrap());
+        return;
     }
-    if let Some((_, slot)) = best {
-        let new_xml = e.equip_item(&xml, &item, &slot).unwrap();
-        let b = runeglass_pob::parse_xml(&new_xml).unwrap();
-        eprintln!(
-            "đã mặc vào {slot}: {} ký tự XML, {} món",
-            new_xml.len(),
-            b.items.len()
+    let level = runeglass_pob::parse_xml(&xml).unwrap().level;
+    let r = advise(&mut e, &xml, level, &aim, 15).unwrap();
+    // Món đầu tiên cố vấn đo trên build sau các bước không cần mua đồ; các món sau đo khi đã thay món trước.
+    let mut now = r.xml.clone().unwrap_or(xml);
+    let mut off = 0;
+    for (i, g) in r.gear.iter().enumerate() {
+        let text = format!(
+            "Rarity: RARE\nThu\n{}\nItem Level: {level}\nImplicits: {}\n{}",
+            g.piece.base,
+            g.piece.implicit.len(),
+            [g.piece.implicit.clone(), g.piece.mods.clone()]
+                .concat()
+                .join("\n")
         );
-        let again: Raw =
-            serde_json::from_str(&e.compare_item_raw(&new_xml, &item).unwrap()).unwrap();
-        for s in &again.slots {
-            eprintln!("  sau khi mặc, {}: đang mặc {:?}", s.slot, s.equipped);
+        let t = std::time::Instant::now();
+        let f = item_fit(&mut e, &now, &text, &aim).unwrap();
+        let s = f.slots.iter().find(|s| s.slot == g.piece.slot).unwrap();
+        let same = (s.gain - g.piece.gain).abs() < 0.005 || i > 0 && s.gain >= f.min_gain;
+        off += usize::from(!same);
+        println!(
+            "{} {}: cố vấn {:.3}, Hợp build {:.3} ({:?}) {}",
+            g.piece.slot,
+            g.piece.base,
+            g.piece.gain,
+            s.gain,
+            t.elapsed(),
+            if same { "khớp" } else { "LỆCH" }
+        );
+        for l in &f.lines {
+            println!("    {:+.3} {}", l.gain, l.text);
         }
+        now = e.equip_item(&now, &text, &g.piece.slot).unwrap();
     }
+    println!("{} món, {off} lệch", r.gear.len());
+    std::process::exit(i32::from(off > 0));
 }

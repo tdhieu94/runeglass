@@ -1,4 +1,7 @@
-use crate::StatIndex;
+use crate::{
+    shopping::{class_category, stat_id},
+    StatIndex,
+};
 use runeglass_parser::{pseudo_stats, ModKind, ParsedItem, Rarity};
 use serde_json::{json, Value};
 
@@ -17,6 +20,8 @@ pub struct SearchOptions {
     /// Hệ số điền sẵn giá trị min thấp hơn giá trị thật, ví dụ 0.9.
     pub min_ratio: f64,
     pub online_only: bool,
+    /// Số dòng đang bật mà món phải khớp; None hoặc lớn hơn số dòng bật là phải khớp hết.
+    pub need: Option<usize>,
 }
 
 impl Default for SearchOptions {
@@ -24,6 +29,7 @@ impl Default for SearchOptions {
         Self {
             min_ratio: 0.9,
             online_only: true,
+            need: None,
         }
     }
 }
@@ -40,7 +46,16 @@ fn kind_key(k: ModKind) -> &'static str {
     }
 }
 
-/// Gợi ý bộ lọc mặc định cho một item: pseudo bật sẵn, mod lẻ tắt sẵn.
+/// Dòng này đã nằm trong bộ lọc tổng kháng hoặc tổng máu.
+fn in_pseudo(template: &str) -> bool {
+    template.contains("maximum Life") && !template.contains('%')
+        || template.contains("Resistance")
+            && template.contains("% to ")
+            && !template.contains("maximum")
+}
+
+/// Gợi ý bộ lọc mặc định. Đồ rare và magic mặc được: bật sẵn các dòng tạo nên giá trị món đồ, để
+/// trang trade mở ra là đã lọc. Unique tìm theo tên và waystone, currency... thì dòng mod tắt sẵn.
 pub fn default_filters(
     item: &ParsedItem,
     stats: &StatIndex,
@@ -53,23 +68,30 @@ pub fn default_filters(
             label: p.label.replace('#', &p.value.to_string()),
             value: p.value,
             min: Some((p.value * opts.min_ratio).floor()),
-            enabled: true,
+            // Tổng mọi kháng đã gồm tổng kháng nguyên tố, chỉ bật một trong hai.
+            enabled: p.id != "pseudo_total_resistance",
         })
         .collect();
+    if !out.iter().any(|f| f.id.ends_with("elemental_resistance")) {
+        out.iter_mut().for_each(|f| f.enabled = true);
+    }
+    let category = class_category(&item.item_class);
+    let gear = matches!(item.rarity, Rarity::Rare | Rarity::Magic) && category.is_some();
     for m in &item.mods {
-        let Some(&v) = m.values.first() else {
+        if m.values.is_empty() {
             continue;
-        };
+        }
+        // "Adds # to #": trang trade lọc theo trung bình hai số.
+        let v = m.values.iter().sum::<f64>() / m.values.len() as f64;
         let kind = kind_key(m.kind);
         // Khớp như trang trade: bỏ `+`, thêm `(Local)` cho mod cục bộ của giáp/vũ khí,
         // và "reduced" tính là "increased" với giá trị âm.
-        let found = stats
-            .lookup_fuzzy(kind, &m.template)
+        let found = stat_id(category, stats, kind, &m.template)
             .map(|id| (id, v))
             .or_else(|| {
                 let inc = m.template.replace(" reduced ", " increased ");
                 (inc != m.template)
-                    .then(|| stats.lookup_fuzzy(kind, &inc).map(|id| (id, -v)))
+                    .then(|| stat_id(category, stats, kind, &inc).map(|id| (id, -v)))
                     .flatten()
             });
         if let Some((id, value)) = found {
@@ -79,25 +101,41 @@ pub fn default_filters(
                 value,
                 // Giá trị âm (reduced): không điền sẵn min, để người chơi tự chọn.
                 min: (value >= 0.0).then(|| (value * opts.min_ratio).floor()),
-                enabled: false,
+                enabled: gear
+                    && value > 0.0
+                    && !in_pseudo(&m.template)
+                    && matches!(
+                        m.kind,
+                        ModKind::Explicit
+                            | ModKind::Crafted
+                            | ModKind::Fractured
+                            | ModKind::Desecrated
+                    ),
             });
         }
     }
     out
 }
 
-/// Dựng body JSON cho POST tìm kiếm.
+/// Dựng body JSON cho POST tìm kiếm. Dòng đang tắt vẫn được gửi ở trạng thái tắt, nên trên trang
+/// trade người chơi chỉ cần bấm bật, không phải tìm lại dòng đó.
 pub fn build_search(item: &ParsedItem, filters: &[StatFilter], opts: &SearchOptions) -> Value {
+    let on = filters.iter().filter(|f| f.enabled).count();
+    let mut group = json!({
+        "type": "and",
+        "filters": filters.iter().map(|f| {
+            let mut value = serde_json::Map::new();
+            if let Some(min) = f.min { value.insert("min".into(), json!(min)); }
+            json!({ "id": f.id, "value": value, "disabled": !f.enabled })
+        }).collect::<Vec<_>>()
+    });
+    if let Some(n) = opts.need.filter(|n| *n < on) {
+        group["type"] = json!("count");
+        group["value"] = json!({ "min": n.max(1) });
+    }
     let mut query = json!({
         "status": { "option": if opts.online_only { "online" } else { "any" } },
-        "stats": [{
-            "type": "and",
-            "filters": filters.iter().filter(|f| f.enabled).map(|f| {
-                let mut value = serde_json::Map::new();
-                if let Some(min) = f.min { value.insert("min".into(), json!(min)); }
-                json!({ "id": f.id, "value": value })
-            }).collect::<Vec<_>>()
-        }]
+        "stats": [group]
     });
     match item.rarity {
         Rarity::Unique => {
@@ -108,7 +146,13 @@ pub fn build_search(item: &ParsedItem, filters: &[StatFilter], opts: &SearchOpti
             query["type"] = json!(item.base_type);
         }
         Rarity::Rare => {
-            // Rare: tìm theo stat, không theo tên ngẫu nhiên hay base cụ thể.
+            // Rare: tìm theo loại đồ và stat, không theo tên ngẫu nhiên hay base cụ thể.
+            if let Some(c) = class_category(&item.item_class) {
+                query["filters"] = json!({ "type_filters": { "filters": {
+                    "category": { "option": c },
+                    "rarity": { "option": "nonunique" }
+                }}});
+            }
         }
         _ => {
             query["type"] = json!(item.base_type);
@@ -136,7 +180,7 @@ pub fn build_search(item: &ParsedItem, filters: &[StatFilter], opts: &SearchOpti
         }
     }
     if !misc.is_empty() {
-        query["filters"] = json!({ "misc_filters": { "filters": misc } });
+        query["filters"]["misc_filters"] = json!({ "filters": misc });
     }
     json!({ "query": query, "sort": { "price": "asc" } })
 }
@@ -224,7 +268,74 @@ mod tests {
             .unwrap();
         assert_eq!(life.value, 68.0);
         assert_eq!(life.min, Some(61.0));
+        // Đã nằm trong tổng máu.
         assert!(!life.enabled);
+    }
+
+    /// Mở trang trade là đã lọc: loại đồ, các dòng bật, và dòng tắt vẫn có sẵn.
+    #[test]
+    fn rare_gear_is_filtered_by_category_and_lines() {
+        let stats = StatIndex::from_json(
+            r##"{"result":[{"entries":[
+            {"id":"explicit.phys","text":"Adds # to # Physical Damage (Local)","type":"explicit"},
+            {"id":"explicit.speed_global","text":"#% increased Attack Speed","type":"explicit"},
+            {"id":"explicit.speed","text":"#% increased Attack Speed (Local)","type":"explicit"},
+            {"id":"explicit.crit","text":"+#% to Critical Hit Chance (Local)","type":"explicit"},
+            {"id":"explicit.fire","text":"#% to Fire Resistance","type":"explicit"},
+            {"id":"explicit.max","text":"#% to Maximum Fire Resistance","type":"explicit"}]}]}"##,
+        )
+        .unwrap();
+        let text = |rarity: &str, class: &str| {
+            format!("Item Class: {class}\nRarity: {rarity}\nDoom Bite\nWarmonger Bow\n--------\nItem Level: 81\n--------\nAdds 20 to 35 Physical Damage\n15% increased Attack Speed\n+4% to Critical Hit Chance\n+30% to Fire Resistance\n--------\nCorrupted\n")
+        };
+        let item = parse_item(&text("Rare", "Bows"), Game::Poe2).unwrap();
+        let filters = default_filters(&item, &stats, &SearchOptions::default());
+        let on = |f: &[StatFilter]| -> Vec<String> {
+            f.iter()
+                .filter(|f| f.enabled)
+                .map(|f| f.id.clone())
+                .collect()
+        };
+        assert_eq!(
+            on(&filters),
+            [
+                "pseudo.pseudo_total_elemental_resistance",
+                "explicit.phys",
+                "explicit.speed",
+                "explicit.crit"
+            ]
+        );
+        assert_eq!(filters[1].min, Some(24.0));
+
+        let need = |n| SearchOptions {
+            need: Some(n),
+            ..Default::default()
+        };
+        let q = build_search(&item, &filters, &need(3));
+        let f = &q["query"]["filters"];
+        assert_eq!(
+            f["type_filters"]["filters"]["category"]["option"],
+            "weapon.bow"
+        );
+        assert_eq!(f["misc_filters"]["filters"]["corrupted"]["option"], "true");
+        let g = &q["query"]["stats"][0];
+        assert_eq!(
+            (g["type"].as_str(), g["value"]["min"].as_u64()),
+            (Some("count"), Some(3))
+        );
+        assert_eq!(g["filters"].as_array().unwrap().len(), 5);
+        assert_eq!(g["filters"][4]["id"], "explicit.fire");
+        assert_eq!(g["filters"][4]["disabled"], true);
+        // Cần khớp hết thì là nhóm "and" thường.
+        let q = build_search(&item, &filters, &need(4));
+        assert_eq!(q["query"]["stats"][0]["type"], "and");
+
+        // Unique tìm theo tên, waystone theo loại: dòng mod tắt sẵn.
+        for (rarity, class) in [("Unique", "Bows"), ("Rare", "Waystones")] {
+            let item = parse_item(&text(rarity, class), Game::Poe2).unwrap();
+            let f = default_filters(&item, &stats, &SearchOptions::default());
+            assert!(on(&f).iter().all(|id| id.starts_with("pseudo.")), "{class}");
+        }
     }
 
     #[test]

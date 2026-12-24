@@ -1,5 +1,5 @@
 //! Công cụ dev: cố vấn cho một build XML.
-//! cargo run --release -p runeglass-pobengine --example advise -- <thư mục engine> <build.xml> [weight] [hệ|auto|any] [crit|dot|auto|any] [dọn quái 0..1]
+//! cargo run --release -p runeglass-pobengine --example advise -- <thư mục engine> <build.xml> ['{"goal":"offence","damage":"Chaos","style":"crit","fight":"clear"}']
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     if a.get(1).map(String::as_str) == Some(runeglass_pobengine::worker::FLAG) {
@@ -8,22 +8,16 @@ fn main() {
         )));
     }
     let xml = std::fs::read_to_string(&a[2]).unwrap();
-    let weight = a.get(3).and_then(|s| s.parse().ok()).unwrap_or(0.5);
-    let mut aim = runeglass_pobengine::advise::Aim::default();
-    if let Some(v) = a.get(4) {
-        aim.damage = v.clone();
-    }
-    if let Some(v) = a.get(5) {
-        aim.style = v.clone();
-    }
-    if let Some(v) = a.get(6) {
-        aim.clear = v.parse().unwrap();
-    }
+    // Hướng build dạng JSON như trong cài đặt của app; bỏ trống thì tự nhận.
+    let aim: runeglass_pobengine::advise::Aim = a
+        .get(3)
+        .map(|s| serde_json::from_str(s).unwrap())
+        .unwrap_or_default();
     let level = runeglass_pob::parse_xml(&xml).unwrap().level;
     let exe = std::env::current_exe().unwrap();
     let mut e = runeglass_pobengine::Engine::spawn(&exe, std::path::Path::new(&a[1])).unwrap();
     let t = std::time::Instant::now();
-    let r = runeglass_pobengine::advise::advise(&mut e, &xml, level, weight, &aim, 15).unwrap();
+    let r = runeglass_pobengine::advise::advise(&mut e, &xml, level, &aim, 15).unwrap();
     eprintln!("{:?}", t.elapsed());
     // Tính lại hai bản đã lưu: phải ra đúng chỉ số đã báo.
     for (name, x, want) in [

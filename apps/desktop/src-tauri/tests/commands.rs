@@ -1,0 +1,96 @@
+//! Lệnh mới phải được khai báo ở ba nơi: `invoke_handler`, `build.rs` và capability của cửa sổ gọi nó.
+//! Thiếu một nơi thì app vẫn biên dịch được nhưng bấm nút sẽ báo "not allowed by ACL".
+//! Ngược lại, thứ giao diện không còn dùng (lệnh, chữ dịch) phải được bỏ, xem CLAUDE.md.
+
+use std::path::Path;
+
+fn read(path: &str) -> String {
+    // Git trên Windows lấy file về với xuống dòng CRLF.
+    std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(path))
+        .unwrap()
+        .replace("\r\n", "\n")
+}
+
+fn between<'a>(text: &'a str, start: &str, end: &str) -> &'a str {
+    let from = text.find(start).expect(start) + start.len();
+    &text[from..from + text[from..].find(end).expect(end)]
+}
+
+fn commands(main: &str) -> Vec<String> {
+    let list: Vec<String> = between(main, "tauri::generate_handler![", "]")
+        .split(',')
+        .map(|l| l.trim().rsplit("::").next().unwrap().to_string())
+        .filter(|n| !n.is_empty())
+        .collect();
+    assert!(list.len() > 50, "đọc được {} lệnh", list.len());
+    list
+}
+
+/// Mã giao diện, không kể từ điển.
+fn ui() -> String {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../src");
+    std::fs::read_dir(dir)
+        .unwrap()
+        .map(|f| f.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|e| e == "vue" || e == "ts"))
+        .filter(|p| !p.ends_with("i18n.ts"))
+        .map(|p| std::fs::read_to_string(p).unwrap())
+        .collect()
+}
+
+#[test]
+fn every_command_has_a_caller() {
+    let ui = ui();
+    let unused: Vec<String> = commands(&read("src/main.rs"))
+        .into_iter()
+        .filter(|c| !ui.contains(&format!("\"{c}\"")) && !ui.contains(&format!("'{c}'")))
+        .collect();
+    assert!(unused.is_empty(), "không nơi nào gọi: {unused:?}");
+}
+
+#[test]
+fn every_text_is_shown_somewhere() {
+    let ui = ui();
+    let dict = read("../src/i18n.ts");
+    let vi = between(&dict, "const vi = {\n", "\n};");
+    let used: std::collections::HashSet<&str> = ui
+        .match_indices("t.")
+        .filter(|(i, _)| !ui[..*i].ends_with(|c: char| c.is_alphanumeric() || c == '_'))
+        .map(|(i, _)| {
+            let rest = &ui[i + 2..];
+            &rest[..rest
+                .find(|c: char| !c.is_alphanumeric())
+                .unwrap_or(rest.len())]
+        })
+        .collect();
+    let unused: Vec<&str> = vi
+        .lines()
+        .filter(|l| l.starts_with("  ") && !l[2..].starts_with([' ', '}', '/']))
+        .filter_map(|l| l[2..].split_once(':').map(|x| x.0))
+        .filter(|k| !used.contains(k))
+        .collect();
+    assert!(used.len() > 300, "đọc được {} chữ", used.len());
+    assert!(unused.is_empty(), "chữ không hiện ở đâu: {unused:?}");
+}
+
+#[test]
+fn every_command_is_declared_and_allowed() {
+    let main = read("src/main.rs");
+    let build = read("build.rs");
+    let declared = between(&build, "const COMMANDS: &[&str] = &[", "];");
+    let mut allowed = String::new();
+    for f in std::fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("capabilities")).unwrap()
+    {
+        allowed += &std::fs::read_to_string(f.unwrap().path()).unwrap();
+    }
+    let mut missing = Vec::new();
+    for name in commands(&main) {
+        if !declared.contains(&format!("\"{name}\"")) {
+            missing.push(format!("{name}: thiếu trong build.rs"));
+        }
+        if !allowed.contains(&format!("\"allow-{}\"", name.replace('_', "-"))) {
+            missing.push(format!("{name}: thiếu trong capabilities"));
+        }
+    }
+    assert!(missing.is_empty(), "{}", missing.join("\n"));
+}

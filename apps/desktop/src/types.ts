@@ -65,7 +65,16 @@ export interface SearchResult {
   trade_url: string;
 }
 
+/** Hướng build người chơi chọn (crates/pobengine/src/advise.rs, `Aim`). */
+export interface BuildAim {
+  goal: "balanced" | "offence" | "defence";
+  damage: string;
+  style: string;
+  fight: "both" | "clear" | "boss";
+}
+
 export interface Settings {
+  build_aim: BuildAim;
   league_poe1: string;
   league_poe2: string;
   price_api_url: string;
@@ -279,6 +288,14 @@ export interface GearPiece {
 }
 
 /** Giá một món tra trên trade; `price` theo đơn vị chính (`primary`). */
+export interface GearTrade {
+  url: string;
+  total: number;
+  /** Số dòng phải khớp trên tổng số dòng lọc được. */
+  need: number;
+  lines: number;
+}
+
 export interface GearPrice {
   total: number;
   price: number | null;
@@ -350,31 +367,6 @@ export interface PobStats {
   chaos: number;
   skill: string | null;
   ascendancy: string | null;
-}
-
-export interface SlotCompare {
-  slot: string;
-  equipped: string | null;
-  stats: PobStats;
-}
-
-export interface ItemCompare {
-  item: string;
-  base: PobStats;
-  slots: SlotCompare[];
-}
-
-export interface OptimizeResult {
-  build: GenBuild;
-  before: PobStats;
-  after: PobStats;
-  log: string[];
-}
-
-export interface Suggestion {
-  skill: GenSkill;
-  stats: PobStats;
-  score: number;
 }
 
 export interface GemPick {
@@ -542,84 +534,48 @@ export interface FilterAutoBuilt {
   version: string | null;
 }
 
-// Chấm điểm build đã import (crates/buildscore).
-export type ScoreKey = "resist" | "chaos" | "ehp" | "dps" | "defence" | "sustain";
+/** Chỗ yếu của build (crates/buildscore). */
+export type Finding =
+  | { kind: "resist"; element: "fire" | "cold" | "lightning"; value: number; missing: number }
+  | { kind: "chaos"; value: number; target: number }
+  | { kind: "weak_hit"; damage: string; value: number; average: number }
+  | { kind: "mana"; cost: number; supply: number }
+  | { kind: "spirit"; over: number }
+  | { kind: "attribute"; attr: "str" | "dex" | "int"; have: number; need: number }
+  | { kind: "recovery" }
+  | { kind: "empty_slot"; slot: string };
 
-export interface ScoreCategory {
-  key: ScoreKey;
-  weight: number;
-  score: number;
-}
-
-export type ScoreSuggestion =
-  | { kind: "resist"; element: "fire" | "cold" | "lightning"; value: number; missing: number; gain: number }
-  | { kind: "chaos"; value: number; target: number; gain: number }
-  | { kind: "ehp"; value: number; target: number; gain: number }
-  | { kind: "dps"; value: number; target: number; gain: number }
-  | { kind: "weak_hit"; damage: string; value: number; average: number; gain: number }
-  | { kind: "mana"; cost: number; supply: number; gain: number }
-  | { kind: "spirit"; over: number; gain: number }
-  | { kind: "attribute"; attr: "str" | "dex" | "int"; have: number; need: number; gain: number }
-  | { kind: "recovery"; gain: number }
-  | { kind: "empty_slot"; slot: string; gain: number }
-  | { kind: "weak_slot"; slot: string; item: string; loss_pct: number; gain: number };
-
-export interface BuildScoreReport extends PobStats {
-  level: number;
-  max_hit: Record<"physical" | "fire" | "cold" | "lightning" | "chaos", number>;
-  spirit: number;
-  spirit_unreserved: number;
-  mana_regen: number;
-  mana_cost_per_sec: number;
-}
-
-// Dòng mod cần tìm cho từng ô đồ (PoB tính, crates/buildscore/src/weights.rs).
-export interface ModWeight {
-  id: string;
-  text: string;
-  weight: number;
-  gain: number;
-}
-
-export interface SlotWeights {
-  slot: string;
-  item: string | null;
-  base: string;
-  category: string;
-  current: number;
-  mods: ModWeight[];
-}
-
-// Món đồ Ctrl+D có hợp build không (crates/buildscore/src/fit.rs).
+// Món đồ Ctrl+D có hợp build không: PoB chấm theo hướng build như cố vấn (pobengine::advise::item_fit).
 export type FitWarning =
   | { kind: "resist"; element: string; from: number; to: number }
   | { kind: "attribute"; attr: string; have: number; need: number }
   | { kind: "spirit"; over: number };
 
-export interface Fit {
-  verdict: "upgrade" | "same" | "worse";
-  delta: number;
-  dps_pct: number;
-  ehp_pct: number;
-  warnings: FitWarning[];
-}
-
 export interface FitSlot {
   slot: string;
   equipped: string | null;
-  stats: BuildScoreReport;
-  fit: Fit;
-  weights: SlotWeights | null;
+  /** Cùng thang với `GearPiece.gain` của cố vấn. */
+  gain: number;
+  off_aim: boolean;
+  after: AdviceStats;
+  verdict: "upgrade" | "same" | "worse";
+  warnings: FitWarning[];
+  /** So với món cố vấn đang tìm cho ô này. */
+  want: { lines: { text: string; ok: boolean }[]; hits: number; wanted: boolean } | null;
 }
 
 export interface ItemFit {
   item: string;
-  base: BuildScoreReport;
+  aim: BuildAim;
+  direction: BuildDirection;
+  base: AdviceStats;
   slots: FitSlot[];
   best: number | null;
+  lines: { text: string; gain: number }[];
+  /** Cố vấn đã xem build này theo hướng đang chọn. */
+  advised: boolean;
 }
 
-// Gợi ý chỉnh build đã import (passive + support), từng bước cộng dồn.
 // Cố vấn cho build đã import (crates/pobengine/src/advise.rs).
 /** `hit`: mức chịu đòn, chỉ để so với nhau. `uptime`: phần thời gian đủ mana, 0 đến 1.
  * `shares`: phần của từng hệ trong DPS. `clear`: ước lượng tốc độ dọn quái, chỉ để so với nhau. */
@@ -656,9 +612,24 @@ export interface AdviceArchetype {
   info: { group: "delivery" | "mechanic" | "defence" | "stacking"; vi: ArchetypeText; en: ArchetypeText; pob?: "part" | "none" | null } | null;
 }
 
+/** Hướng đang theo (`type`, `style`) và hướng nhận ra từ build. */
+export interface BuildDirection {
+  type: string | null;
+  style: string | null;
+  seen_type: string | null;
+  seen_style: string | null;
+  clear: number;
+}
+
+/** Đồ cố vấn đang đề nghị tìm, còn giữ từ lần xem gần nhất. */
+export interface GearWants {
+  level: number;
+  gear: GearPiece[];
+}
+
 export interface BuildAdvice {
   skill: string;
-  direction: { type: string | null; style: string | null; seen_type: string | null; seen_style: string | null; clear: number };
+  direction: BuildDirection;
   level: number;
   gem_level: number;
   gem_level_max: number;
@@ -674,7 +645,7 @@ export interface BuildAdvice {
   unspent: number;
   ascendancy_spent: number;
   ascendancy_expected: number;
-  findings: ScoreSuggestion[];
+  findings: Finding[];
   can_undo: boolean;
 }
 

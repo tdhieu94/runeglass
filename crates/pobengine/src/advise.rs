@@ -1,4 +1,5 @@
 //! Cố vấn cho build người chơi đang dùng: PoB thử từng thay đổi trên bản sao trong bộ nhớ.
+//! "Hợp build?" cho một món đồ (`item_fit`) dùng chung hướng build và cách chấm với cố vấn.
 
 use crate::{Engine, EngineError, Stats};
 use runeglass_buildgen::{
@@ -40,24 +41,79 @@ pub struct Snapshot {
     pub r#move: f64,
 }
 
-/// Hướng build cần giữ.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// Mục tiêu: phần của sát thương so với phòng thủ.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Goal {
+    #[default]
+    Balanced,
+    Offence,
+    Defence,
+}
+
+/// Build đánh gì là chính.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Fight {
+    #[default]
+    Both,
+    Clear,
+    Boss,
+}
+
+/// Hướng build người chơi chọn. Lưu trong cài đặt của app; mọi chỗ chấm build đang dùng
+/// (cố vấn, "Hợp build?", danh sách đồ cần tìm) đều đọc từ đây.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Aim {
+    pub goal: Goal,
     /// "auto" (theo build), "any" (không ưu tiên), hoặc Physical, Fire, Cold, Lightning, Chaos.
     pub damage: String,
     /// "auto", "any", "crit" hoặc "dot".
     pub style: String,
-    /// Phần của tốc độ dọn quái trong điểm tấn công, 0 (chỉ boss) đến 1.
-    pub clear: f64,
+    pub fight: Fight,
 }
 
 impl Default for Aim {
     fn default() -> Self {
         Aim {
+            goal: Goal::default(),
             damage: "auto".into(),
             style: "auto".into(),
-            clear: 0.3,
+            fight: Fight::default(),
         }
+    }
+}
+
+impl Aim {
+    /// Phần của sát thương trong điểm mục tiêu.
+    pub fn weight(&self) -> f64 {
+        match self.goal {
+            Goal::Balanced => 0.5,
+            Goal::Offence => 0.8,
+            Goal::Defence => 0.2,
+        }
+    }
+
+    /// Phần của tốc độ dọn quái trong điểm tấn công, 0 (chỉ boss) đến 1.
+    pub fn clear(&self) -> f64 {
+        match self.fight {
+            Fight::Both => 0.3,
+            Fight::Clear => 0.7,
+            Fight::Boss => 0.0,
+        }
+    }
+
+    /// Phần chung của mọi yêu cầu chấm build người chơi gửi cho PoB.
+    fn request(&self, xml: &str) -> serde_json::Value {
+        serde_json::json!({
+            "xml": xml,
+            "weight": self.weight(),
+            "damage": self.damage,
+            "style": self.style,
+            "clear": self.clear(),
+            "archetypes": archetype::all(),
+        })
     }
 }
 
@@ -182,28 +238,20 @@ pub struct Advice {
     pub xml_full: String,
 }
 
-/// `weight`: phần của DPS trong mục tiêu. `seconds`: thời gian cho gem và passive; trang bị chạy tới khi xong.
+/// `seconds`: thời gian cho gem và passive; trang bị chạy tới khi xong.
 pub fn advise(
     engine: &mut Engine,
     xml: &str,
     level: u32,
-    weight: f64,
     aim: &Aim,
     seconds: usize,
 ) -> Result<Advice, EngineError> {
     let known: Vec<u32> = data::graph().nodes.iter().map(|n| n.h).collect();
-    let req = serde_json::json!({
-        "xml": xml,
-        "weight": weight,
-        "damage": aim.damage,
-        "style": aim.style,
-        "clear": aim.clear,
-        "seconds": seconds,
-        "support_pool": support_pool(level),
-        "extra_pool": extra_pool(level),
-        "known_nodes": known,
-        "archetypes": archetype::all(),
-    });
+    let mut req = aim.request(xml);
+    req["seconds"] = seconds.into();
+    req["support_pool"] = support_pool(level).into();
+    req["extra_pool"] = extra_pool(level).into();
+    req["known_nodes"] = known.into();
     let out = engine.call("advise", &req.to_string())?;
     let mut a: Advice = crate::parse(&out)?;
     for f in &mut a.archetypes {
@@ -213,9 +261,69 @@ pub fn advise(
     Ok(a)
 }
 
+/// Một món đồ mặc vào một ô của build.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FitSlot {
+    /// Tên ô theo PoB, ví dụ "Ring 1".
+    pub slot: String,
+    /// Món đang mặc ở ô đó (None = ô trống).
+    #[serde(default)]
+    pub equipped: Option<String>,
+    /// Build tăng bao nhiêu, cùng thang với `GearPiece::gain` của cố vấn.
+    pub gain: f64,
+    /// Mặc vào thì build lệch khỏi hướng đang theo.
+    pub off_aim: bool,
+    pub after: Snapshot,
+    /// Chỉ số mở rộng (`runeglass_buildscore::Report`).
+    pub report: serde_json::Value,
+}
+
+/// Một dòng của món đồ: thiếu dòng này thì build mất bao nhiêu.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FitLine {
+    pub text: String,
+    pub gain: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ItemFit {
+    pub item: String,
+    pub direction: Direction,
+    pub base: Snapshot,
+    pub report: serde_json::Value,
+    /// Tăng từ mức này trở lên mới đáng đổi (cùng ngưỡng cố vấn dùng để đề nghị đồ).
+    pub min_gain: f64,
+    /// Ô lợi nhất khi mặc món này; `lines` tính cho ô đó.
+    #[serde(default)]
+    pub best: Option<usize>,
+    pub slots: Vec<FitSlot>,
+    pub lines: Vec<FitLine>,
+}
+
+/// Món đồ (chữ Ctrl+C của game) có hợp build không, theo cùng hướng và cách chấm với `advise`.
+pub fn item_fit(
+    engine: &mut Engine,
+    xml: &str,
+    item: &str,
+    aim: &Aim,
+) -> Result<ItemFit, EngineError> {
+    let mut req = aim.request(xml);
+    req["item"] = item.into();
+    crate::parse(&engine.call("item_fit", &req.to_string())?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn missing_settings_mean_the_default_direction() {
+        // Cài đặt của bản cũ chưa có mục này, hoặc chỉ có vài trường.
+        assert_eq!(serde_json::from_str::<Aim>("{}").unwrap(), Aim::default());
+        let a: Aim = serde_json::from_str(r#"{"damage":"Chaos","fight":"clear"}"#).unwrap();
+        assert_eq!((a.damage.as_str(), a.style.as_str()), ("Chaos", "auto"));
+        assert_eq!((a.weight(), a.clear()), (0.5, 0.7));
+    }
 
     #[test]
     fn reads_what_the_lua_side_sends() {

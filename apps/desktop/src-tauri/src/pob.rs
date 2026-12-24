@@ -34,6 +34,7 @@ pub async fn import(state: &AppState, input: &str) -> Result<Build, String> {
     // Giữ XML gốc để PoB chạy ngầm tính chỉ số (nếu người dùng đã cài engine).
     let _ = std::fs::write(&state.paths.build_xml_file, &xml);
     *state.build.lock().unwrap() = Some(build.clone());
+    crate::engine::forget_build(state);
     Ok(build)
 }
 
