@@ -252,13 +252,45 @@ pub struct Support {
     pub meaning: Meaning,
 }
 
+static SUPPORTS_OVERRIDE: OnceLock<String> = OnceLock::new();
+static VERSION_OVERRIDE: OnceLock<String> = OnceLock::new();
+
+/// Bản tải về lúc chạy; gọi trước lần dùng đầu tiên.
+pub fn set_supports_override(json: String) {
+    let _ = SUPPORTS_OVERRIDE.set(json);
+}
+
+pub fn set_version_override(json: String) {
+    let _ = VERSION_OVERRIDE.set(json);
+}
+
 /// Mọi support trong từ điển.
 pub fn supports() -> &'static [Support] {
     static SUPPORTS: OnceLock<Vec<Support>> = OnceLock::new();
     SUPPORTS.get_or_init(|| {
-        serde_json::from_str(include_str!("../data/codex/supports.json"))
-            .expect("data/codex/supports.json")
+        crate::data::load(
+            &SUPPORTS_OVERRIDE,
+            include_str!("../data/codex/supports.json"),
+            "data/codex/supports.json",
+        )
     })
+}
+
+/// Bản Path of Building mà từ điển được dựng từ đó.
+pub fn version() -> &'static str {
+    #[derive(Deserialize)]
+    struct Version {
+        version: String,
+    }
+    static VERSION: OnceLock<Version> = OnceLock::new();
+    let v = VERSION.get_or_init(|| {
+        crate::data::load(
+            &VERSION_OVERRIDE,
+            include_str!("../data/codex/version.json"),
+            "data/codex/version.json",
+        )
+    });
+    &v.version
 }
 
 /// Ghi thêm `gain`, `lose` vào từng mục và gom mọi dòng khác nhau vào `lines`.
@@ -389,10 +421,9 @@ mod tests {
     }
 
     #[test]
-    fn every_support_is_understood_and_up_to_date() {
+    fn supports_are_up_to_date() {
         let known: BTreeSet<_> = purposes().iter().map(|p| p.id.as_str()).collect();
         for s in supports() {
-            assert!(!s.meaning.is_empty(), "chưa hiểu support {}", s.name);
             let now = read_support(&s.name, &s.lines, &s.text);
             assert_eq!(
                 (&now.gain, &now.lose),
@@ -404,25 +435,16 @@ mod tests {
                 assert!(known.contains(id.as_str()), "{id}");
             }
         }
-        // Tên trong phần ghi tay phải còn trong game.
-        for name in reader().supports.keys() {
-            assert!(supports().iter().any(|s| &s.name == name), "{name}");
-        }
     }
 
     #[test]
-    fn hand_written_lines_are_used_and_still_exist() {
+    fn hand_written_lines_are_used() {
         let m = read("Lose 6 Defiler when you take Physical Damage from a Hit");
         assert_eq!(ids(&m.lose), "damage,resource");
         let known: BTreeSet<_> = purposes().iter().map(|p| p.id.as_str()).collect();
-        let lines: Vec<serde_json::Value> =
-            serde_json::from_str(include_str!("../data/codex/lines.json")).unwrap();
-        for l in &lines {
-            assert!(l["unread"].is_null(), "chưa hiểu: {}", l["line"]);
-        }
-        let all: BTreeSet<_> = lines.iter().filter_map(|l| l["line"].as_str()).collect();
+        // Bản PoB mới có thể thêm dòng chưa ai giải thích hoặc bỏ dòng cũ: đó không phải lỗi, tools/datapack/codex_summary.py liệt kê ra.
         for (line, n) in &reader().lines {
-            assert!(all.contains(line.as_str()), "không còn trong game: {line}");
+            assert_eq!(&normal(line), line, "khoá phải là dòng đã bỏ số");
             assert!(!n.vi.is_empty() && !n.meaning.is_empty(), "{line}");
             for id in n.meaning.gain.iter().chain(&n.meaning.lose) {
                 assert!(known.contains(id.as_str()), "{id}");

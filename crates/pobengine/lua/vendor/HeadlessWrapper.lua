@@ -1,6 +1,6 @@
 -- Lấy từ Path of Building Community (PoE2), src/HeadlessWrapper.lua, giấy phép MIT,
 -- Copyright (c) 2016 David Gowor. File này không có trong manifest.xml của PoB nên Runeglass
--- mang theo. Sửa: định nghĩa SimpleGraphic do Runeglass nạp trước; báo lỗi thay vì chờ stdin.
+-- mang theo. Sửa: định nghĩa SimpleGraphic do Runeglass nạp trước; báo lỗi thay vì chờ stdin; tự bỏ dòng "#@" của Launch.lua.
 ---@diagnostic disable: lowercase-global
 -- This wrapper allows the program to run headless on any OS (in theory)
 -- It can be run using a standard lua interpreter, although LuaJIT is preferable
@@ -34,7 +34,13 @@ function require(name)
 end
 
 
-dofile("Launch.lua")
+-- Launch.lua mở đầu bằng dòng "#@ SimpleGraphic". LuaJIT cũ bỏ qua dòng này, bản mới chỉ bỏ qua "#!", nên tự bỏ.
+do
+	local f = assert(io.open("Launch.lua", "rb"))
+	local text = f:read("*a"):gsub("^#[^\n]*", "")
+	f:close()
+	assert(loadstring(text, "@Launch.lua"))()
+end
 
 -- Prevents loading of ModCache
 -- Allows running mod parsing related tests without pushing ModCache

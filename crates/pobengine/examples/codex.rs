@@ -23,6 +23,11 @@ fn main() {
         }
         writeln!(f, "\n]").unwrap();
     }
+    // Bản PoB đã dùng, để workflow Codex biết khi nào phải dựng lại.
+    if let Some(i) = runeglass_pobengine::install::installed(std::path::Path::new(&a[1])) {
+        let v = serde_json::json!({ "version": i.version });
+        std::fs::write(out.join("version.json"), format!("{v}\n")).unwrap();
+    }
     let unread = files["lines"]
         .iter()
         .filter(|l| l["unread"] == true)

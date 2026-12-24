@@ -144,13 +144,14 @@ cargo run -p runeglass-buildmind --example impale -- impale.json
 - Không đo được độ dễ chơi, tầm đánh, độ mượt.
 - `links` (suy lý do từ mod) còn thô: phần lớn cặp đo được chưa có lời giải thích tự động.
 
-## Ba lớp dữ liệu trong code
+## Bốn lớp dữ liệu trong code
 
 | Lớp | Ở đâu | Cập nhật khi có patch |
 | --- | --- | --- |
 | Luật: gem, support, passive, điều kiện | `runeglass_knowledge` trong `runeglass_pob.lua`, đọc bởi `crates/buildmind` | Tự theo bản PoB đang cài |
 | Bài học: lợi ích riêng và mức hợp nhau theo kỹ năng chính | `Memory` trong `crates/buildmind` | Khác bản thì xoá, học lại |
 | Cây chung và bản riêng theo class | `poe2_graph.json`, tạo bởi `tools/datapack/tree.py` | Workflow `Data pack` |
+| Từ điển: mọi mục trong game và nghĩa từng dòng | `crates/buildgen/data/codex`, xem [GAME_CODEX.md](GAME_CODEX.md) | Workflow `Codex`, theo bản PoB mới |
 
 Xem lại số liệu:
 

@@ -56,6 +56,9 @@ RePoE và Data Exports của GGG, rồi phát hành thành gói JSON. Máy ngư�
 Cụ thể: workflow `Data pack` chạy 6 giờ một lần, lấy bản xuất RePoE của PoE2 ([repoe-fork/poe2](https://github.com/repoe-fork/poe2)) và PoE1 ([repoe-fork/repoe-fork.github.io](https://github.com/repoe-fork/repoe-fork.github.io)),
 chạy các script trong `tools/datapack` (mod, tên currency cho Currency Exchange, cụm regex tablet/relic) và mở một PR có tóm tắt thay đổi khi patch mới làm dữ liệu thay đổi. Gói được nhúng vào app lúc build; app đã cài tải gói mới từ nhánh `main` lúc mở.
 
+Workflow `Codex` cũng chạy 6 giờ một lần: khi Path of Building PoE2 ra bản mới, nó tải PoB từ GitHub, dựng lại từ điển game
+(`crates/buildgen/data/codex`) và mở PR. Xem [GAME_CODEX.md](GAME_CODEX.md).
+
 Bảng tra cây passive PoE2 (`crates/pob/data/poe2_tree.json`) lấy từ bản xuất chính thức của GGG
 [grindinggear/poe2-skilltree-export](https://github.com/grindinggear/poe2-skilltree-export), tạo trong CI bằng `tools/datapack/tree.py`.
 

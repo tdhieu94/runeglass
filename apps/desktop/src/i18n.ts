@@ -441,7 +441,7 @@ const vi = {
   dataChecked: (at: string) => `Kiểm tra lần cuối: ${at}`,
   dataCheck: "Kiểm tra ngay",
   dataKey: (k: string) =>
-    ({ poe2: "Game PoE2", poe1: "Game PoE1", gems: "Gem PoE2", tree: "Cây passive PoE2", acts: "Lộ trình act", pob: "Path of Building", neversink_poe2: "NeverSink PoE2", neversink_poe1: "NeverSink PoE1" })[k] ?? k,
+    ({ poe2: "Game PoE2", poe1: "Game PoE1", gems: "Gem PoE2", tree: "Cây passive PoE2", acts: "Lộ trình act", codex: "Từ điển game (theo PoB)", pob: "Path of Building", neversink_poe2: "NeverSink PoE2", neversink_poe1: "NeverSink PoE1" })[k] ?? k,
   dataDownloaded: "bản tải về",
   dataBundled: "bản đóng gói",
   dataNext: (v: string) => `→ ${v} khi mở lại app`,
@@ -1166,7 +1166,7 @@ const en: Dict = {
   dataChecked: (at: string) => `Last checked: ${at}`,
   dataCheck: "Check now",
   dataKey: (k: string) =>
-    ({ poe2: "PoE2 game", poe1: "PoE1 game", gems: "PoE2 gems", tree: "PoE2 passive tree", acts: "Act route", pob: "Path of Building", neversink_poe2: "NeverSink PoE2", neversink_poe1: "NeverSink PoE1" })[k] ?? k,
+    ({ poe2: "PoE2 game", poe1: "PoE1 game", gems: "PoE2 gems", tree: "PoE2 passive tree", acts: "Act route", codex: "Game codex (from PoB)", pob: "Path of Building", neversink_poe2: "NeverSink PoE2", neversink_poe1: "NeverSink PoE1" })[k] ?? k,
   dataDownloaded: "downloaded",
   dataBundled: "bundled",
   dataNext: (v: string) => `→ ${v} after restart`,
