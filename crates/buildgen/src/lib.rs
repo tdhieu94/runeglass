@@ -11,6 +11,7 @@
 //!
 //! Kết quả chỉ là gợi ý để người chơi xem hoặc gửi vào Build Planner; không tương tác với game.
 
+pub mod archetype;
 pub mod art;
 pub mod data;
 pub mod guidebook;

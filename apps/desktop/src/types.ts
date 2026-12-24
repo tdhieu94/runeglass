@@ -615,8 +615,20 @@ export interface ItemFit {
 
 // Gợi ý chỉnh build đã import (passive + support), từng bước cộng dồn.
 // Cố vấn cho build đã import (crates/pobengine/src/advise.rs).
-/** `hit`: mức chịu đòn, chỉ để so với nhau. `uptime`: phần thời gian đủ mana, 0 đến 1. */
-export type AdviceStats = PobStats & { hit: number; uptime: number };
+/** `hit`: mức chịu đòn, chỉ để so với nhau. `uptime`: phần thời gian đủ mana, 0 đến 1.
+ * `shares`: phần của từng hệ trong DPS. `clear`: ước lượng tốc độ dọn quái, chỉ để so với nhau. */
+export type AdviceStats = PobStats & {
+  hit: number;
+  uptime: number;
+  attribute_lack: number;
+  shares: Record<string, number>;
+  dot: number;
+  crit: number;
+  crit_effect: number;
+  clear: number;
+  targets: number;
+  move: number;
+};
 export type AdviceStep = { after: AdviceStats } & (
   | { kind: "gem_level" | "gem_quality"; gem: string; from: number; to: number }
   | { kind: "support"; from: string; to: string }
@@ -626,11 +638,25 @@ export type AdviceStep = { after: AdviceStats } & (
   | { kind: "skill"; to: string; role: string }
 );
 
+export interface ArchetypeText {
+  name: string;
+  want: string;
+  avoid?: string | null;
+}
+/** Hướng build trong danh mục (crates/buildgen/data/poe2_archetypes.json). */
+export interface AdviceArchetype {
+  id: string;
+  nodes: number;
+  info: { group: "delivery" | "mechanic" | "defence" | "stacking"; vi: ArchetypeText; en: ArchetypeText; pob?: "part" | "none" | null } | null;
+}
+
 export interface BuildAdvice {
   skill: string;
+  direction: { type: string | null; style: string | null; seen_type: string | null; seen_style: string | null; clear: number };
   level: number;
   gem_level: number;
   gem_level_max: number;
+  archetypes: AdviceArchetype[];
   before: AdviceStats;
   after_free: AdviceStats;
   after: AdviceStats;

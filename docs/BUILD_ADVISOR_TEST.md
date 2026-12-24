@@ -14,3 +14,12 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 10. Build dùng Impale: có dòng cảnh báo Path of Building chưa tính Impale.
 11. Tab Build không còn thẻ chấm điểm.
 12. Build PoE1: không có thẻ cố vấn, các thẻ khác vẫn chạy.
+
+## Hướng build
+
+13. Để "Tự nhận" rồi bấm xem: dòng "Sát thương hiện tại" ghi đúng hệ, tỉ lệ chí mạng và phần sát thương theo thời gian của build bạn.
+14. Build chaos chí mạng, chọn **Diệt nhanh quái**: lời khuyên thiên về nảy, tách, xuyên, vùng ảnh hưởng, tốc độ đánh và tốc độ chạy; cột "Dọn quái" tăng. DPS có thể tăng ít hơn khi chọn **Boss**.
+15. Không có bước nào làm phần sát thương hệ chính tụt quá 5 điểm phần trăm, hay bỏ node ghi đúng hướng (chaos, poison, chí mạng...).
+16. Chọn một hệ build không có: hiện cảnh báo màu vàng.
+17. Khung "Hướng của build" liệt kê đúng cách đánh, cơ chế sát thương và phòng thủ của build bạn; ghi lại hướng nào sai hoặc thiếu.
+18. Đổi lựa chọn, đóng rồi mở lại app: lựa chọn được giữ.

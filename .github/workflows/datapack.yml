@@ -1,102 +1,92 @@
 name: Data pack
 
-# Cập nhật gói dữ liệu tĩnh (base type…) mỗi khi RePoE xuất bản dữ liệu của patch mới.
-# Chạy hằng ngày; chỉ mở PR khi dữ liệu thật sự thay đổi.
+# Cập nhật dữ liệu game (base type, gem, cây passive, lộ trình act…) khi RePoE hoặc GGG xuất bản patch mới.
+# Chạy 6 giờ một lần. Có thay đổi thì kiểm thử với dữ liệu mới, đẩy lên nhánh datapack/auto và mở (hoặc
+# cập nhật) một PR. Gộp PR đó là app đã cài tự tải dữ liệu mới ở lần mở kế tiếp.
+# Cần bật: Settings > Actions > General > Allow GitHub Actions to create and approve pull requests.
 on:
   schedule:
-    - cron: "17 3 * * *"
+    - cron: "17 3,9,15,21 * * *"
   workflow_dispatch:
 
 permissions:
   contents: write
   pull-requests: write
 
-jobs:
-  pack:
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - game: poe2
-            repo: https://github.com/repoe-fork/poe2.git
-          - game: poe1
-            repo: https://github.com/repoe-fork/repoe-fork.github.io.git
-    steps:
-      - uses: actions/checkout@v7
-      - name: Fetch RePoE export
-        run: |
-          git clone --depth 1 --filter=blob:none --sparse ${{ matrix.repo }} "$RUNNER_TEMP/repoe"
-          git -C "$RUNNER_TEMP/repoe" sparse-checkout set --no-cone /version.txt /data/base_items.json /data/skill_gems.json /data/world_areas.json /data/uniques.json /data/mods.json
-      - name: Build pack
-        run: python3 -I tools/datapack/build.py ${{ matrix.game }} "$RUNNER_TEMP/repoe" crates/parser/data/${{ matrix.game }}.json
-      - name: Build currency exchange names
-        run: python3 -I tools/datapack/exchange.py "$RUNNER_TEMP/repoe" crates/trade/data/${{ matrix.game }}_exchange.json
-      - name: Build gem pack (PoE2)
-        if: matrix.game == 'poe2'
-        run: python3 -I tools/datapack/gems.py "$RUNNER_TEMP/repoe" crates/buildgen/data/poe2_gems.json
-      - name: Build item art table (PoE2)
-        if: matrix.game == 'poe2'
-        run: python3 -I tools/datapack/item_art.py "$RUNNER_TEMP/repoe" crates/buildgen/data/poe2_item_art.json
-      - name: Build tablet and relic search list (PoE2)
-        if: matrix.game == 'poe2'
-        run: python3 -I tools/datapack/regex.py "$RUNNER_TEMP/repoe" apps/desktop/src/data/poe2_regex.json
-      - name: Build campaign route (PoE2)
-        if: matrix.game == 'poe2'
-        run: python3 -I tools/datapack/acts.py "$RUNNER_TEMP/repoe" apps/desktop/src/data/poe2_acts.json
-      - name: Open PR if changed
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if git diff --quiet; then
-            echo "Dữ liệu không đổi."
-            exit 0
-          fi
-          version=$(python3 -c "import json;print(json.load(open('crates/parser/data/${{ matrix.game }}.json'))['gameVersion'])")
-          branch="datapack/${{ matrix.game }}-$version"
-          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
-            echo "Nhánh $branch đã có, bỏ qua."
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898729+github-actions[bot]@users.noreply.github.com"
-          git switch -c "$branch"
-          git commit -am "Data pack ${{ matrix.game }} $version"
-          git push origin "$branch"
-          gh pr create --base main --head "$branch" \
-            --title "Data pack ${{ matrix.game }} $version" \
-            --body "Cập nhật tự động từ ${{ matrix.repo }} (game version $version)."
+concurrency: datapack
 
-  # Bảng tra cây passive PoE2 cho file Build Planner (.build), từ bản xuất chính thức của GGG.
-  tree:
+jobs:
+  update:
     runs-on: ubuntu-latest
+    env:
+      BRANCH: datapack/auto
     steps:
       - uses: actions/checkout@v7
-      - name: Fetch GGG passive tree export
-        run: git clone --depth 1 https://github.com/grindinggear/poe2-skilltree-export.git "$RUNNER_TEMP/tree"
-      - name: Build tree pack
+      - name: Fetch game data
         run: |
+          fetch() {
+            git clone --depth 1 --filter=blob:none --sparse "$1" "$RUNNER_TEMP/$2"
+            git -C "$RUNNER_TEMP/$2" sparse-checkout set --no-cone /version.txt /data/base_items.json /data/skill_gems.json /data/world_areas.json /data/uniques.json /data/mods.json
+          }
+          fetch https://github.com/repoe-fork/poe2.git poe2
+          fetch https://github.com/repoe-fork/repoe-fork.github.io.git poe1
+          git clone --depth 1 https://github.com/grindinggear/poe2-skilltree-export.git "$RUNNER_TEMP/tree"
+      - name: Build packs
+        run: |
+          for game in poe1 poe2; do
+            python3 -I tools/datapack/build.py $game "$RUNNER_TEMP/$game" crates/parser/data/$game.json
+            python3 -I tools/datapack/exchange.py "$RUNNER_TEMP/$game" crates/trade/data/${game}_exchange.json
+          done
+          python3 -I tools/datapack/gems.py "$RUNNER_TEMP/poe2" crates/buildgen/data/poe2_gems.json
+          python3 -I tools/datapack/item_art.py "$RUNNER_TEMP/poe2" crates/buildgen/data/poe2_item_art.json
+          python3 -I tools/datapack/regex.py "$RUNNER_TEMP/poe2" apps/desktop/src/data/poe2_regex.json
+          python3 -I tools/datapack/acts.py "$RUNNER_TEMP/poe2" apps/desktop/src/data/poe2_acts.json
+          # Cây passive: bản xuất chính thức của GGG.
           version=$(git -C "$RUNNER_TEMP/tree" log -1 --format=%s)
           python3 -I tools/datapack/tree.py "$RUNNER_TEMP/tree/data.json" crates/pob/data/poe2_tree.json "$version" crates/buildgen/data/poe2_graph.json
-      - name: Open PR if changed
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Check for changes
+        id: diff
         run: |
           if git diff --quiet; then
             echo "Dữ liệu không đổi."
-            exit 0
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
-          sha=$(git -C "$RUNNER_TEMP/tree" rev-parse --short HEAD)
-          branch="datapack/poe2-tree-$sha"
-          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
-            echo "Nhánh $branch đã có, bỏ qua."
-            exit 0
-          fi
+      # PR do Actions mở không tự chạy CI, nên kiểm thử dữ liệu mới ngay tại đây.
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.diff.outputs.changed
+      - uses: Swatinem/rust-cache@v2
+        if: steps.diff.outputs.changed
+      - name: Test with the new data
+        if: steps.diff.outputs.changed
+        run: cargo test -p runeglass-parser -p runeglass-trade -p runeglass-buildgen -p runeglass-buildmind -p runeglass-buildscore -p runeglass-pob
+      - name: Open or update PR
+        if: steps.diff.outputs.changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(python3 -c "import json;print(json.load(open('crates/parser/data/poe2.json'))['gameVersion'])")
+          title="Dữ liệu game PoE2 $version"
+          {
+            echo "Tự động lấy từ RePoE và cây passive của GGG. Đã chạy kiểm thử với dữ liệu mới."
+            echo "Gộp PR này thì app đã cài tự tải dữ liệu mới ở lần mở kế tiếp, không cần bản phát hành."
+            echo
+            python3 -I tools/datapack/summary.py
+          } > "$RUNNER_TEMP/body.md"
           git config user.name "github-actions[bot]"
           git config user.email "41898729+github-actions[bot]@users.noreply.github.com"
-          git switch -c "$branch"
-          git commit -am "Data pack cây passive PoE2 ($sha)"
-          git push origin "$branch"
-          gh pr create --base main --head "$branch" \
-            --title "Data pack cây passive PoE2 ($sha)" \
-            --body "Cập nhật tự động từ https://github.com/grindinggear/poe2-skilltree-export ($sha)."
+          git switch -c "$BRANCH"
+          git commit -qam "$title"
+          # Nhánh này chỉ do workflow ghi, luôn dựng lại từ main.
+          if git fetch -q --depth 1 origin "$BRANCH" && git diff --quiet FETCH_HEAD HEAD; then
+            echo "Nhánh $BRANCH đã có dữ liệu này."
+          else
+            git push --force origin "$BRANCH"
+          fi
+          pr=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$pr" ]; then
+            gh pr edit "$pr" --title "$title" --body-file "$RUNNER_TEMP/body.md"
+          elif ! gh pr create --base main --head "$BRANCH" --title "$title" --body-file "$RUNNER_TEMP/body.md"; then
+            echo "::error::Chưa mở được PR. Bật Settings > Actions > General > Allow GitHub Actions to create and approve pull requests."
+            exit 1
+          fi

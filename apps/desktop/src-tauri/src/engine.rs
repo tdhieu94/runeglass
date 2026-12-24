@@ -643,7 +643,11 @@ fn source_key(xml: &str) -> String {
 
 /// Xem build đã import, thử từng thay đổi rồi xếp thứ tự nên làm. Không ghi đè build:
 /// bản sau khi đổi được giữ riêng cho tới khi người dùng bấm áp dụng.
-pub async fn advise(app: &AppHandle, goal: Goal) -> Result<BuildAdvice, String> {
+pub async fn advise(
+    app: &AppHandle,
+    goal: Goal,
+    aim: runeglass_pobengine::advise::Aim,
+) -> Result<BuildAdvice, String> {
     let state = app.state::<AppState>();
     let xml = std::fs::read_to_string(&state.paths.build_xml_file)
         .map_err(|_| "chưa import build PoB (tab Build)".to_string())?;
@@ -658,7 +662,7 @@ pub async fn advise(app: &AppHandle, goal: Goal) -> Result<BuildAdvice, String> 
     let weight = goal.weight();
     let t = Instant::now();
     let mut advice = with_engine(app, move |e| {
-        runeglass_pobengine::advise::advise(e, &xml, level, weight, ADVISE_SECONDS)
+        runeglass_pobengine::advise::advise(e, &xml, level, weight, &aim, ADVISE_SECONDS)
     })
     .await?;
     log::info!(

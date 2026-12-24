@@ -3,12 +3,23 @@
 // Path of Building thử trên bản sao; build đã lưu chỉ đổi khi bấm áp dụng.
 import { computed, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
-import { t } from "./i18n";
+import { lang, t } from "./i18n";
 import GearList from "./GearList.vue";
 import type { AdviceStats, AdviceStep, BuildAdvice, PobBuild, ScoreSuggestion } from "./types";
 
 const props = defineProps<{ build: PobBuild; engReady: boolean; nowLevel: number | null }>();
 const goal = ref("balanced");
+// Hướng build người chơi chọn, nhớ cho lần sau.
+const DAMAGE = ["auto", "Physical", "Fire", "Cold", "Lightning", "Chaos", "any"];
+const STYLE = ["auto", "crit", "dot", "any"];
+const CLEAR = { both: 0.3, clear: 0.7, boss: 0 };
+const aim = ref<{ damage: string; style: string; fight: keyof typeof CLEAR }>({
+  damage: "auto",
+  style: "auto",
+  fight: "both",
+  ...JSON.parse(localStorage.getItem("advisor-aim") ?? "{}"),
+});
+watch(aim, (v) => localStorage.setItem("advisor-aim", JSON.stringify(v)), { deep: true });
 const advice = ref<BuildAdvice | null>(null);
 const busy = ref(false);
 const error = ref<string | null>(null);
@@ -43,7 +54,10 @@ async function run<T>(f: () => Promise<T>, done: string | null = null): Promise<
 async function advise() {
   advice.value = null;
   applied.value = false;
-  const r = await run(() => invoke<BuildAdvice>("build_advise", { goal: goal.value }));
+  const r = await run(() => invoke<BuildAdvice>("build_advise", {
+      goal: goal.value,
+      aim: { damage: aim.value.damage, style: aim.value.style, clear: CLEAR[aim.value.fight] },
+    }));
   if (r) {
     advice.value = r;
     canUndo.value = r.can_undo;
@@ -96,6 +110,39 @@ const findings = computed(() => {
   return out;
 });
 
+const pct = (n: number) => `${Math.round(100 * n)}%`;
+/** "Chaos 78%, Lightning 22%": các hệ chiếm từ 5% DPS. */
+const shareText = (s: AdviceStats) =>
+  Object.entries(s.shares)
+    .filter(([, v]) => v >= 0.05)
+    .sort((a, b) => b[1] - a[1])
+    .map(([k, v]) => `${t.adTypes[k]} ${pct(v)}`)
+    .join(", ");
+// Hướng đang theo, và cảnh báo khi hướng người chơi chọn khác xa build hiện tại.
+const direction = computed(() => {
+  const a = advice.value;
+  if (!a) return null;
+  const { type, style } = a.direction;
+  const kept = [type && t.adTypes[type], style && t.adStyles[style]].filter(Boolean).join(", ");
+  const warn: string[] = [];
+  if (type && (a.before.shares[type] ?? 0) < 0.4) warn.push(t.adOffType(t.adTypes[type], pct(a.before.shares[type] ?? 0)));
+  if (style === "crit" && a.before.crit < 30) warn.push(t.adLowCrit(Math.round(a.before.crit)));
+  if (style === "dot" && a.before.dot < 0.3) warn.push(t.adLowDot(pct(a.before.dot)));
+  return { now: t.adSeen(shareText(a.before), Math.round(a.before.crit), pct(a.before.dot)), kept: kept ? t.adKept(kept) : t.adNoKept, warn };
+});
+// Hướng trong danh mục mà build đang theo, gom theo nhóm.
+const archetypes = computed(() => {
+  const list = (advice.value?.archetypes ?? []).filter((a) => a.info);
+  return (["delivery", "mechanic", "defence", "stacking"] as const)
+    .map((group) => ({ group, items: list.filter((a) => a.info!.group === group).map((a) => ({ ...a.info![lang.value], id: a.id, nodes: a.nodes, pob: a.info!.pob })) }))
+    .filter((g) => g.items.length);
+});
+const clearText = (s: AdviceStats) => {
+  const b = advice.value!.before.clear;
+  const p = b > 0 ? Math.round((100 * (s.clear - b)) / b) : 0;
+  return p === 0 ? "=" : `${p > 0 ? "+" : ""}${p}%`;
+};
+
 const GROUPS: { id: string; kinds: AdviceStep["kind"][] }[] = [
   { id: "gem", kinds: ["gem_level", "gem_quality", "support", "support_add"] },
   { id: "passive", kinds: ["passive"] },
@@ -134,10 +181,12 @@ function stepText(x: AdviceStep): string {
 }
 function delta(a: AdviceStats, b: AdviceStats) {
   const out: { label: string; text: string; good: boolean }[] = [];
-  for (const [label, x, y] of [["DPS", a.dps, b.dps], [t.adHit, a.hit, b.hit], [t.adMana, a.uptime, b.uptime]] as [string, number, number][]) {
+  for (const [label, x, y] of [["DPS", a.dps, b.dps], [t.adHit, a.hit, b.hit], [t.adMana, a.uptime, b.uptime], [t.adClear, a.clear, b.clear], [t.adCrit, a.crit, b.crit]] as [string, number, number][]) {
     const p = x > 0 ? (100 * (y - x)) / x : 0;
     if (Math.abs(p) >= 0.5) out.push({ label, text: `${p > 0 ? "+" : ""}${p.toFixed(0)}%`, good: p > 0 });
   }
+  const lack = Math.round(a.attribute_lack - b.attribute_lack);
+  if (lack) out.push({ label: t.adLack, text: `${lack > 0 ? "-" : "+"}${Math.abs(lack)}`, good: lack > 0 });
   return out;
 }
 // Vì sao một ô được giữ nguyên.
@@ -165,6 +214,15 @@ const summary = computed(() => {
           <option v-for="g in ['balanced', 'offence', 'defence']" :key="g" :value="g">{{ t.swGoals[g] }}</option>
         </select>
       </label>
+      <label>{{ t.adDamage }}
+        <select v-model="aim.damage"><option v-for="d in DAMAGE" :key="d" :value="d">{{ t.adTypes[d] }}</option></select>
+      </label>
+      <label>{{ t.adStyle }}
+        <select v-model="aim.style"><option v-for="d in STYLE" :key="d" :value="d">{{ t.adStyles[d] }}</option></select>
+      </label>
+      <label>{{ t.adFight }}
+        <select v-model="aim.fight"><option v-for="d in Object.keys(CLEAR)" :key="d" :value="d">{{ t.adFights[d] }}</option></select>
+      </label>
       <button class="primary" :disabled="!engReady || busy" @click="advise">{{ busy && !advice ? t.adRunning : t.adRun }}</button>
       <button v-if="canUndo" :disabled="busy" @click="undo">{{ t.twUndo }}</button>
     </div>
@@ -174,15 +232,33 @@ const summary = computed(() => {
     <p v-if="stale" class="small warn">{{ t.scStale(stale.built, stale.now) }}</p>
     <template v-if="advice">
       <p v-if="advice.impale" class="small warn">{{ t.adImpale }}</p>
+      <template v-if="direction">
+        <p class="small">{{ direction.now }} {{ direction.kept }}</p>
+        <p v-for="w in direction.warn" :key="w" class="small warn">{{ w }}</p>
+      </template>
+      <details v-if="archetypes.length" open class="ad-arch small">
+        <summary><strong>{{ t.adArch }}</strong> {{ archetypes.flatMap((g) => g.items.map((i) => i.name)).join(", ") }}</summary>
+        <template v-for="g in archetypes" :key="g.group">
+          <p class="quiet">{{ t.adArchGroups[g.group] }}</p>
+          <ul class="ad-list">
+            <li v-for="a in g.items" :key="a.id">
+              <strong>{{ a.name }}</strong><span v-if="a.nodes" class="quiet"> ({{ t.adArchNodes(a.nodes) }})</span>: {{ t.adWant }} {{ a.want }}.
+              <template v-if="a.avoid">{{ t.adAvoid }} {{ a.avoid }}. </template>
+              <span v-if="a.pob" class="warn">{{ a.pob === "none" ? t.adPobNone : t.adPobPart }}</span>
+            </li>
+          </ul>
+        </template>
+      </details>
       <table class="ad-sum small">
-        <thead><tr><th>{{ advice.skill }}</th><th>DPS</th><th>EHP</th><th>{{ t.stLife }}</th><th>{{ t.stEs }}</th><th>{{ t.stRes }}</th></tr></thead>
+        <thead><tr><th>{{ advice.skill }}</th><th>DPS</th><th>{{ t.adClearCol }}</th><th>{{ t.adCritCol }}</th><th>EHP</th><th>{{ t.stLife }}</th><th>{{ t.stEs }}</th><th>{{ t.stRes }}</th></tr></thead>
         <tbody>
           <tr v-for="r in summary" :key="r.label">
-            <td>{{ r.label }}</td><td class="accent">{{ fmtN(r.s.dps) }}</td><td>{{ fmtN(r.s.ehp) }}</td><td>{{ fmtN(r.s.life) }}</td><td>{{ fmtN(r.s.energy_shield) }}</td>
+            <td>{{ r.label }}</td><td class="accent">{{ fmtN(r.s.dps) }}</td><td>{{ clearText(r.s) }}</td><td>{{ Math.round(r.s.crit) }}%</td><td>{{ fmtN(r.s.ehp) }}</td><td>{{ fmtN(r.s.life) }}</td><td>{{ fmtN(r.s.energy_shield) }}</td>
             <td>{{ r.s.fire }} / {{ r.s.cold }} / {{ r.s.lightning }} / {{ r.s.chaos }}</td>
           </tr>
         </tbody>
       </table>
+      <p class="quiet small">{{ t.adClearHint }}</p>
       <h4>{{ t.adWeak }}</h4>
       <ul v-if="findings.length" class="ad-list small"><li v-for="f in findings" :key="f">{{ f }}</li></ul>
       <p v-else class="quiet small">{{ t.adNoWeak }}</p>

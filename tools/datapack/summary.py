@@ -1,0 +1,49 @@
+"""Tóm tắt dữ liệu game đã đổi so với một commit, viết bằng Markdown cho nội dung PR.
+
+Cách chạy: python3 -I tools/datapack/summary.py [commit gốc, mặc định HEAD]
+"""
+
+import json
+import subprocess
+import sys
+
+# (tên hiển thị, file, khoá của danh sách, khoá nhận diện từng mục)
+LISTS = [
+    ("Base đồ PoE2", "crates/parser/data/poe2.json", "baseTypes", "name"),
+    ("Base đồ PoE1", "crates/parser/data/poe1.json", "baseTypes", "name"),
+    ("Gem PoE2", "crates/buildgen/data/poe2_gems.json", "gems", "id"),
+    ("Node cây passive PoE2", "crates/buildgen/data/poe2_graph.json", "nodes", "h"),
+]
+SHOWN = 15
+
+
+def names(items: list) -> str:
+    unique = sorted({i.get("name") or str(i.get("id")) for i in items})
+    more = f" và {len(unique) - SHOWN} mục khác" if len(unique) > SHOWN else ""
+    return ", ".join(unique[:SHOWN]) + more
+
+
+def compare(old: list, new: list, key: str) -> tuple:
+    a, b = {i[key]: i for i in old}, {i[key]: i for i in new}
+    added = [b[k] for k in b if k not in a]
+    removed = [a[k] for k in a if k not in b]
+    changed = [b[k] for k in b if k in a and a[k] != b[k]]
+    return added, removed, changed
+
+
+def main() -> None:
+    base = sys.argv[1] if len(sys.argv) > 1 else "HEAD"
+    for title, path, field, key in LISTS:
+        old = json.loads(subprocess.check_output(["git", "show", f"{base}:{path}"]))
+        with open(path, encoding="utf-8") as f:
+            new = json.load(f)
+        v = [d.get("gameVersion") or d.get("version") for d in (old, new)]
+        print(f"### {title}: {v[0]}" + (f" → {v[1]}" if v[0] != v[1] else " (không đổi)"))
+        for label, items in zip(("Thêm", "Bỏ", "Đổi chỉ số"), compare(old[field], new[field], key)):
+            if items:
+                print(f"- {label} {len(items)}: {names(items)}")
+        print()
+
+
+if __name__ == "__main__":
+    main()

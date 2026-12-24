@@ -53,8 +53,8 @@ chính xác Runeglass đọc gì và gửi gì vào game, để người chơi t
 Danh sách mod, stat, base item được trích xuất **ở phía dự án** (CI) từ các nguồn công khai như
 RePoE và Data Exports của GGG, rồi phát hành thành gói JSON. Máy người chơi không trích xuất gì từ game.
 
-Cụ thể: workflow `Data pack` chạy mỗi ngày, lấy bản xuất RePoE của PoE2 ([repoe-fork/poe2](https://github.com/repoe-fork/poe2)) và PoE1 ([repoe-fork/repoe-fork.github.io](https://github.com/repoe-fork/repoe-fork.github.io)),
-chạy các script trong `tools/datapack` (mod, tên currency cho Currency Exchange, cụm regex tablet/relic) và mở PR khi patch mới làm dữ liệu thay đổi. Gói được nhúng vào app lúc build.
+Cụ thể: workflow `Data pack` chạy 6 giờ một lần, lấy bản xuất RePoE của PoE2 ([repoe-fork/poe2](https://github.com/repoe-fork/poe2)) và PoE1 ([repoe-fork/repoe-fork.github.io](https://github.com/repoe-fork/repoe-fork.github.io)),
+chạy các script trong `tools/datapack` (mod, tên currency cho Currency Exchange, cụm regex tablet/relic) và mở một PR có tóm tắt thay đổi khi patch mới làm dữ liệu thay đổi. Gói được nhúng vào app lúc build; app đã cài tải gói mới từ nhánh `main` lúc mở.
 
 Bảng tra cây passive PoE2 (`crates/pob/data/poe2_tree.json`) lấy từ bản xuất chính thức của GGG
 [grindinggear/poe2-skilltree-export](https://github.com/grindinggear/poe2-skilltree-export), tạo trong CI bằng `tools/datapack/tree.py`.
