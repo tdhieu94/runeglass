@@ -17,3 +17,6 @@ Chuẩn bị: đã cài engine PoB, đã import mã PoB của một build PoE2 c
 11. Cài đặt: bỏ tích "Ctrl+D trên đồ PoE2 thì tự xem…": chỉ có nút **Kiểm tra hợp build (PoB)**.
 12. Cài đặt "Giữ PoB chạy khi đang chơi" bật: hơn 5 phút không Ctrl+D rồi bấm lại vẫn nhanh. Tắt game hoặc tắt tuỳ chọn: sau 5 phút tiến trình PoB tự thoát.
 13. Ctrl+D trên map, currency, gem hoặc đồ PoE1: không có khung **Hợp build?**. Chưa import build: khung hướng dẫn import ở tab Build.
+14. Ctrl+D vào món rare còn trống affix: mục **Craft tiếp** ghi đúng số prefix và suffix còn trống (so với bản mô tả khi giữ Alt), kèm vài dòng đáng có.
+15. Ctrl+D vào món magic: có thêm essence nâng món lên rare. Dòng essence cho trong game giống dòng app ghi.
+16. Đồ corrupt, unique, flask, charm: không có mục **Craft tiếp**.

@@ -589,6 +589,17 @@ export interface FitSlot {
   rule: FlaskRule | null;
 }
 
+/** Nên thêm dòng nào vào món đồ (`Craft` trong crates/pobengine/src/advise.rs); `gain` so với chính món đó. */
+export interface Craft {
+  known: boolean;
+  magic: boolean;
+  prefix: number;
+  suffix: number;
+  lines: { kind: "Prefix" | "Suffix"; text: string; gain: number }[];
+  /** `worst` chỉ có với Perfect Essence: khi dòng tốt nhất bị bỏ. */
+  essences: { name: string; text: string; gain: number; worst: number | null }[];
+}
+
 export interface ItemFit {
   item: string;
   aim: BuildAim;
@@ -597,6 +608,7 @@ export interface ItemFit {
   slots: FitSlot[];
   best: number | null;
   lines: { text: string; gain: number }[];
+  craft: Craft | null;
   /** Cố vấn đã xem build này theo hướng đang chọn. */
   advised: boolean;
 }

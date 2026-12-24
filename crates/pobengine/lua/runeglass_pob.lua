@@ -3454,6 +3454,170 @@ function runeglass_advise(json)
 	end)
 end
 
+-- ===== Craft: thêm dòng nào vào món đồ thì lợi nhất cho build =====
+-- Chỉ đo cái được và cái mất. Tỉ lệ ra từng dòng không có trong dữ liệu (trọng số chỉ là 0 hoặc 1) nên không nói tỉ lệ.
+local CRAFT = { MIN_GAIN = 0.01, LINES = 4, ESSENCES = 2 }
+
+-- "+(20-30) to maximum Life" -> "+# to maximum Life", {{20, 30}}.
+local function line_shape(line)
+	local ranges = {}
+	local shape = line:gsub("%((%-?[%d%.]+)%-(%-?[%d%.]+)%)", function(a, b)
+		ranges[#ranges + 1] = { tonumber(a), tonumber(b) }
+		return "\1"
+	end):gsub("[%d%.]*%d", function(v)
+		ranges[#ranges + 1] = { tonumber(v), tonumber(v) }
+		return "\2"
+	end)
+	-- Số cố định và khoảng nằm lẫn nhau: xếp lại theo thứ tự trong dòng.
+	local fixed, ordered, a, b = 0, {}, 0, 0
+	for c in shape:gmatch("[\1\2]") do if c == "\1" then fixed = fixed + 1 end end
+	for c in shape:gmatch("[\1\2]") do
+		if c == "\1" then a = a + 1 ordered[#ordered + 1] = ranges[a] else b = b + 1 ordered[#ordered + 1] = ranges[fixed + b] end
+	end
+	return (shape:gsub("[\1\2]", "#")), ordered
+end
+
+local function line_matches(shape, values, want, ranges)
+	if shape ~= want or #values ~= #ranges then return false end
+	for i, r in ipairs(ranges) do
+		local v = values[i][1]
+		if v < math.min(r[1], r[2]) - 0.01 or v > math.max(r[1], r[2]) + 0.01 then return false end
+	end
+	return true
+end
+
+-- Game chỉ ghi các dòng, không ghi affix. Thử mọi cách ghép dòng thành affix ra được trên base này.
+-- Trả về {Prefix, Suffix, groups, kinds (theo dòng)}, hoặc nil khi không ghép được hay có nhiều đáp án khác nhau.
+function CRAFT.affixes(item, maxKind)
+	local lines = {}
+	for i, l in ipairs(item.explicitModLines) do
+		local shape, values = line_shape(l.line)
+		lines[i] = { shape = shape, values = values }
+	end
+	local options, seen = {}, {}
+	for _, id in ipairs(sorted_keys(data.itemMods[item.base.type] or data.itemMods.Item)) do
+		local m = (data.itemMods[item.base.type] or data.itemMods.Item)[id]
+		if m.type == "Prefix" or m.type == "Suffix" then
+			local weight = 0
+			for i, tag in ipairs(m.weightKey or {}) do
+				if item.base.tags[tag] or tag == "default" then weight = m.weightVal[i] break end
+			end
+			local used, ok = {}, weight > 0 or m.affix == "Essences"
+			for _, whole in ipairs(ok and m or {}) do
+				for part in whole:gmatch("[^\n]+") do
+					local want, ranges = line_shape(part)
+					local at
+					for i, l in ipairs(lines) do
+						if not used[i] and line_matches(l.shape, l.values, want, ranges) then at = i break end
+					end
+					if at then used[at] = true else ok = false break end
+				end
+				if not ok then break end
+			end
+			if ok and next(used) then
+				local key = { m.type, m.group }
+				for i in pairs(used) do key[#key + 1] = i end
+				table.sort(key, function(x, y) return tostring(x) < tostring(y) end)
+				key = table.concat(key, "|")
+				if not seen[key] then
+					seen[key] = true
+					options[#options + 1] = { kind = m.type, group = m.group, used = used }
+				end
+			end
+		end
+	end
+	local found, clash = nil, false
+	local covered, chosen, count, groups = {}, {}, { Prefix = 0, Suffix = 0 }, {}
+	local function search()
+		if clash then return end
+		local first
+		for i = 1, #lines do if not covered[i] then first = i break end end
+		if not first then
+			local kinds = {}
+			for _, o in ipairs(chosen) do for i in pairs(o.used) do kinds[i] = o.kind end end
+			if found and (found.Prefix ~= count.Prefix or found.Suffix ~= count.Suffix) then clash = true return end
+			found = found or { Prefix = count.Prefix, Suffix = count.Suffix, groups = {}, kinds = kinds }
+			for g in pairs(groups) do found.groups[g] = true end
+			return
+		end
+		for _, o in ipairs(options) do
+			local free = o.used[first] and count[o.kind] < maxKind and not groups[o.group]
+			for i in pairs(o.used) do if covered[i] then free = false end end
+			if free then
+				for i in pairs(o.used) do covered[i] = true end
+				chosen[#chosen + 1], count[o.kind], groups[o.group] = o, count[o.kind] + 1, true
+				search()
+				chosen[#chosen], count[o.kind], groups[o.group] = nil, count[o.kind] - 1, nil
+				for i in pairs(o.used) do covered[i] = nil end
+			end
+		end
+	end
+	search()
+	return not clash and found or nil
+end
+
+-- `gain(change)`: build tăng bao nhiêu so với chính món này khi sửa danh sách dòng của nó.
+function CRAFT.advise(item, gain)
+	if item.corrupted or item.mirrored or item.sanctified or (item.rarity ~= "MAGIC" and item.rarity ~= "RARE") then return nil end
+	local maxKind = item.base.type == "Jewel" and 2 or 3
+	local has = CRAFT.affixes(item, item.rarity == "MAGIC" and 1 or maxKind)
+	if not has then return { known = false } end
+	local function add(lines)
+		return gain(function(list) for _, l in ipairs(lines) do list[#list + 1] = { line = l, modTags = {} } end end)
+	end
+	local out = {
+		known = true, magic = item.rarity == "MAGIC", prefix = maxKind - has.Prefix, suffix = maxKind - has.Suffix,
+		lines = setmetatable({}, { __jsontype = "array" }), essences = setmetatable({}, { __jsontype = "array" }),
+	}
+	local room = { Prefix = out.prefix, Suffix = out.suffix }
+	local list = {}
+	for _, a in ipairs(affix_pool(item.base, num(item.itemLevel) > 0 and item.itemLevel or build.characterLevel)) do
+		if room[a.kind] > 0 and not has.groups[a.group] then list[#list + 1] = { kind = a.kind, text = table.concat(a.lines, "\n"), gain = add(a.lines) } end
+	end
+	local function top(l, n, into)
+		table.sort(l, function(x, y) return x.gain > y.gain or (x.gain == y.gain and x.text < y.text) end)
+		for _, x in ipairs(l) do if #into < n and x.gain >= CRAFT.MIN_GAIN then into[#into + 1] = x end end
+	end
+	top(list, CRAFT.LINES, out.lines)
+	-- Essence thường nâng đồ magic lên rare kèm đúng một dòng. Perfect Essence dùng cho đồ rare: bỏ ngẫu nhiên một dòng
+	-- (cùng loại nếu loại đó đã đầy) rồi thêm dòng của nó, nên lấy trung bình của mọi khả năng bị bỏ.
+	local typ = item.base.type == "Staff" and item.base.subType or item.base.type
+	local best = {}
+	for _, id in ipairs(sorted_keys(data.essences)) do
+		local e = data.essences[id]
+		local modId = e.mods[typ]
+		local m = modId and (data.itemMods.Item[modId] or data.itemMods.Exclusive[modId])
+		local perfect = e.name:find("^Perfect ") ~= nil
+		local kind = m and m.type or "Suffix"
+		local known = m and e.name:find("Essence of") and not m.group:find("^EssenceDisplay") and num(m.level) <= math.max(num(item.itemLevel), 1)
+		if known and not has.groups[m.group] and perfect ~= out.magic and (perfect or num(e.tierLevel) >= 12) then
+			local lines, sure = split_lines(m), true
+			for _, l in ipairs(lines) do sure = sure and understood(l) end
+			local g, worst
+			if sure and not perfect and room[kind] > 0 then g = add(lines)
+			elseif sure and perfect then
+				local sum, n = 0, 0
+				for i, l in ipairs(item.explicitModLines) do
+					if not l.fractured and (room[kind] > 0 or has.kinds[i] == kind) then
+						local v = gain(function(all)
+							table.remove(all, i)
+							for _, x in ipairs(lines) do all[#all + 1] = { line = x, modTags = {} } end
+						end)
+						sum, n, worst = sum + v, n + 1, math.min(worst or v, v)
+					end
+				end
+				g = n > 0 and sum / n or nil
+			end
+			local old = g and best[e.type]
+			if g and (not old or g > old.gain) then best[e.type] = { name = e.name, text = table.concat(lines, "\n"), gain = g, worst = worst } end
+		end
+	end
+	local all = {}
+	for _, k in ipairs(sorted_keys(best)) do all[#all + 1] = best[k] end
+	top(all, CRAFT.ESSENCES, out.essences)
+	return out
+end
+
 -- ===== "Hợp build?": một món đồ so với món đang mặc, cùng cách chấm với cố vấn =====
 
 -- {xml, item, weight, damage, style, clear, archetypes} -> {item, direction, report, base, min_gain, best,
@@ -3518,8 +3682,18 @@ function runeglass_item_fit(json)
 			end
 			if not note then lines[#lines + 1] = { text = l.line, gain = gain } end
 		end
+		-- Craft tiếp món này: so với chính nó ở ô lợi nhất. Jewel cũng vậy; flask và charm thì không, vì PoB không đo được.
+		local craft
+		if best and not rules then
+			craft = CRAFT.advise(item, function(change)
+				local new_item = new("Item"):Item(raw)
+				change(new_item.explicitModLines)
+				new_item:BuildAndParseRaw()
+				return objective(calcFunc({ repSlotName = slots[best].slot, repItem = new_item }), w) - was - slots[best].gain
+			end)
+		end
 		return {
-			item = item.name, direction = direction, report = extended(base), base = player_snapshot(base),
+			craft = craft, item = item.name, direction = direction, report = extended(base), base = player_snapshot(base),
 			min_gain = SOCKET.min_gain(item), best = best and best - 1, slots = slots, lines = lines,
 		}
 	end)

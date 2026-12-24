@@ -511,6 +511,42 @@ pub struct ItemFit {
     pub best: Option<usize>,
     pub slots: Vec<FitSlot>,
     pub lines: Vec<FitLine>,
+    /// Craft tiếp món này; None với đồ không craft được, flask và charm.
+    #[serde(default)]
+    pub craft: Option<Craft>,
+}
+
+/// Nên thêm dòng nào vào món đồ. `gain` là phần tăng so với chính món đó. Không có tỉ lệ ra vì dữ liệu không có.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Craft {
+    /// false: không đoán được món có mấy prefix, suffix từ các dòng game ghi.
+    pub known: bool,
+    pub magic: bool,
+    /// Số chỗ còn trống (đồ magic tính theo giới hạn khi lên rare).
+    pub prefix: u32,
+    pub suffix: u32,
+    pub lines: Vec<CraftLine>,
+    pub essences: Vec<CraftEssence>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CraftLine {
+    /// "Prefix" hoặc "Suffix".
+    pub kind: String,
+    pub text: String,
+    pub gain: f64,
+}
+
+/// Essence chắc chắn thêm dòng `text`. `worst`: có với Perfect Essence, khi dòng tốt nhất bị bỏ;
+/// `gain` khi đó là trung bình.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CraftEssence {
+    pub name: String,
+    pub text: String,
+    pub gain: f64,
+    #[serde(default)]
+    pub worst: Option<f64>,
 }
 
 /// Món đồ (chữ Ctrl+C của game) có hợp build không, theo cùng hướng và cách chấm với `advise`.
