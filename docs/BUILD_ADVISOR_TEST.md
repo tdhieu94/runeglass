@@ -53,3 +53,11 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 34. "Trang bị nên thay" có mục **Unique đáng thử** khi có unique hơn món rare đề nghị: ghi tên, base, các dòng, mức tăng, và dòng Path of Building không đo được (nếu có).
 35. Bấm **Xem giá** và **Mở trên trade** ở thẻ unique: ra đúng unique đó theo tên.
 36. Ctrl+D vào đúng unique đó trong game: "Hợp build?" thường ghi **Nâng cấp**; chỉ số thật của món thấp hơn mức giữa thì có thể khác.
+
+## Đánh đổi
+
+37. Build cận chiến dùng Close Combat II, "Đánh" để **Cả hai** hoặc **Diệt nhanh quái**: Cố vấn không khuyên đổi sang Concentrated Area. Chọn **Boss** thì có thể khuyên, nhưng phải ghi rõ vùng ảnh hưởng giảm bao nhiêu.
+38. Mục **Đánh đổi** có phần **Build đang dựa vào**: các support, node, unique, jewel quan trọng của build nằm ở đây.
+39. Mỗi dòng đánh đổi ghi mặt được và mặt mất. Thử một dòng trong Path of Building trên máy: DPS thay đổi gần đúng với số app ghi.
+40. Mục **Gem và passive** không đổi một support sang support khác công dụng. Đổi khác công dụng chỉ nằm ở **Đánh đổi**, có ghi **Được** và **Mất**.
+41. Có skill phụ gây sát thương: nếu app thấy support hợp hơn thì ghi ở **Support của skill phụ**, cuối mục **Đánh đổi**.

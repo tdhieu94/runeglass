@@ -11,8 +11,8 @@ import Hint from "./Hint.vue";
 import Icon from "./Icon.vue";
 import { fmtPrice } from "./money";
 import { currentStage } from "./guideBook";
-import { DAMAGE, FIGHTS, GOALS, STYLE, flaskWhy, gearSlot, keptText, statDelta } from "./buildAim";
-import type { AdviceStats, AdviceStep, BuildAdvice, BuildAim, Finding, FlaskPick, GearWants, GuideState, PobBuild } from "./types";
+import { DAMAGE, FIGHTS, GOALS, STYLE, flaskWhy, gearSlot, itemDelta, keptText, purposeNames, statDelta } from "./buildAim";
+import type { AdviceStats, AdviceStep, BuildAdvice, BuildAim, BuildAxis, Finding, FlaskPick, GearWants, GuideState, PobBuild, Trade } from "./types";
 
 const props = defineProps<{ build: PobBuild; engReady: boolean; guide: GuideState | null; save: () => Promise<void> }>();
 // Hướng build nằm trong cài đặt: "Hợp build?" khi Ctrl+D cũng đọc từ đó.
@@ -24,8 +24,8 @@ const FIELDS: { key: keyof BuildAim; values: string[]; label: () => string; name
   { key: "fight", values: FIGHTS, label: () => t.adFight, names: () => t.adFights },
 ];
 const advice = ref<BuildAdvice | null>(null);
-// Lời khuyên chia ba phần: đổi ngay không tốn tiền, đồ cần tìm, và vì sao.
-const part = ref<"free" | "gear" | "why">("free");
+// Lời khuyên chia bốn phần: đổi ngay không tốn tiền, đồ cần tìm, đánh đổi để tự chọn, và vì sao.
+const part = ref<"free" | "gear" | "trade" | "why">("free");
 const busy = ref(false);
 const error = ref<string | null>(null);
 const msg = ref<string | null>(null);
@@ -260,6 +260,42 @@ const flaskNotes = (l: FlaskPick[]) => Object.fromEntries(l.map((p) => [p.slot, 
 const flaskKept = computed(() => (advice.value?.flasks?.kept ?? []).map((k) => ({ ...k, note: flaskWhy({ why: k.why, value: null, now: null, new: null }) })));
 const goalPouch = computed(() => (advice.value?.toward?.items ?? []).filter((i) => pouch(i.slot)).map((i) => i.unique ?? i.base).filter(Boolean).join(", "));
 
+// Đánh đổi: gom theo mặt được lợi. Unique đã nêu ở phần trang bị thì không nhắc lại.
+const AXES: BuildAxis[] = ["dps", "clear", "hit"];
+function tradeText(x: Trade): string {
+  if (x.kind === "support") return t.trSupport(x.from!, x.name);
+  if (x.kind === "pair") return `${gearSlot(x.slot!, x.place)}: ${x.name} + ${t.trNode(t.trKinds.keystone, x.with!, x.points, names(x.remove))}`;
+  if (x.kind === "unique") return `${gearSlot(x.slot!, x.place)}: ${x.name}${x.from ? ` (${t.trReplaces(x.from)})` : ""}`;
+  return t.trNode(t.trKinds[x.kind], x.name, x.points, names(x.remove));
+}
+const trades = computed(() => {
+  const a = advice.value;
+  if (!a?.trades) return [];
+  const { picks, base, close_base } = a.trades;
+  const listed = new Set(a.uniques.map((u) => u.name));
+  return AXES.map((axis) => ({
+    axis,
+    rows: picks.filter((x) => x.axis === axis && !listed.has(x.name)).map((x) => ({
+      name: `${x.kind}${x.name}${x.with ?? ""}`,
+      text: tradeText(x),
+      lines: [...x.lines, ...x.with_lines].join("; "),
+      swap: [x.gets.length && t.trGets(purposeNames(x.gets)), x.gives.length && t.trGives(purposeNames(x.gives))].filter(Boolean).join(" "),
+      note: [x.variants && t.adUniqueVariants, x.unmeasured.length && t.adUniqueUnknown(x.unmeasured.join("; "))].filter(Boolean).join(" "),
+      delta: x.kind === "support" ? statDelta(close_base ?? base, x.after) : itemDelta(base, x.after),
+    })),
+  })).filter((g) => g.rows.length);
+});
+const skillFixes = computed(() => (advice.value?.trades?.skills ?? []).map((s) => ({
+  ...s,
+  text: `${s.skill}: ${t.trSupport(s.from, s.to)}`,
+  delta: statDelta(s.before, s.after),
+})));
+const keyRows = computed(() => (advice.value?.trades?.keys ?? []).map((k) => ({
+  ...k,
+  label: k.slot ? gearSlot(k.slot, k.place) : t.trKinds[k.kind],
+  text: t.trLoss(t.trAxisShort[k.axis], pct(k.loss)),
+})));
+
 // Vì sao một ô được giữ nguyên.
 const kept = computed(() => {
   const a = advice.value;
@@ -304,6 +340,7 @@ const summary = computed(() => {
       <div class="views" role="tablist">
         <button role="tab" :aria-selected="part === 'free'" :class="{ on: part === 'free' }" @click="part = 'free'">{{ t.adChange }}</button>
         <button role="tab" :aria-selected="part === 'gear'" :class="{ on: part === 'gear' }" @click="part = 'gear'">{{ t.adGear }}</button>
+        <button v-if="advice.trades" role="tab" :aria-selected="part === 'trade'" :class="{ on: part === 'trade' }" @click="part = 'trade'">{{ t.trTab }}</button>
         <button role="tab" :aria-selected="part === 'why'" :class="{ on: part === 'why' }" @click="part = 'why'">{{ t.adWeak }}</button>
       </div>
       <div v-show="part === 'free'">
@@ -382,6 +419,40 @@ const summary = computed(() => {
         <ul class="ad-list small"><li v-for="s in kept" :key="s.slot">{{ gearSlot(s.slot, s.place) }}: {{ s.item }}. <span class="quiet">{{ s.note }}</span></li></ul>
       </template>
       </div>
+      <div v-show="part === 'trade'">
+        <template v-if="keyRows.length">
+          <h4>{{ t.trKeys }}<Hint :text="t.trKeysHint" /></h4>
+          <ul class="ad-list small"><li v-for="k in keyRows" :key="k.kind + k.name + k.slot">{{ k.label }}: <strong>{{ k.name }}</strong>. <span class="quiet">{{ k.text }}</span></li></ul>
+        </template>
+        <p class="small">{{ t.trIntro }}<Hint :text="t.trHint" /></p>
+        <p v-if="!trades.length" class="quiet small">{{ t.trNone }}</p>
+        <template v-for="g in trades" :key="g.axis">
+          <h4>{{ t.trAxis[g.axis] }}</h4>
+          <ol class="steps">
+            <li v-for="r in g.rows" :key="r.name">
+              <div>
+                <div>{{ r.text }}</div>
+                <div v-if="r.swap" class="small">{{ r.swap }}</div>
+                <div class="quiet small">{{ r.lines }}</div>
+                <div v-if="r.note" class="small warn">{{ r.note }}</div>
+              </div>
+              <span class="deltas"><span v-for="d in r.delta" :key="d.label" :class="d.good ? 'up' : 'down'">{{ d.label }} {{ d.text }}</span></span>
+            </li>
+          </ol>
+        </template>
+        <template v-if="skillFixes.length">
+          <h4>{{ t.trSkills }}<Hint :text="t.trSkillsHint" /></h4>
+          <ol class="steps">
+            <li v-for="s in skillFixes" :key="s.skill">
+              <div>
+                <div>{{ s.text }}</div>
+                <div class="quiet small">{{ s.lines.join("; ") }}</div>
+              </div>
+              <span class="deltas"><span v-for="d in s.delta" :key="d.label" :class="d.good ? 'up' : 'down'">{{ d.label }} {{ d.text }}</span></span>
+            </li>
+          </ol>
+        </template>
+      </div>
       <div v-show="part === 'why'">
       <ul v-if="findings.length" class="ad-list"><li v-for="f in findings" :key="f">{{ f }}</li></ul>
       <p v-else class="quiet small">{{ t.adNoWeak }}</p>
@@ -428,5 +499,5 @@ const summary = computed(() => {
 .ad-list li { padding: 4px 0; }
 .ad-list strong { font-weight: 500; }
 .steps li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 24px; padding: 8px 0; border-bottom: 1px solid var(--line); }
-.deltas { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 12px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.deltas { max-width: 320px; display: flex; flex-wrap: wrap; align-content: flex-start; justify-content: flex-end; gap: 0 12px; font-size: 12px; font-variant-numeric: tabular-nums; }
 </style>

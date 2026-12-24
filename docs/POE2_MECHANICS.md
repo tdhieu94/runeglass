@@ -144,13 +144,14 @@ cargo run -p runeglass-buildmind --example impale -- impale.json
 - Không đo được độ dễ chơi, tầm đánh, độ mượt.
 - `links` (suy lý do từ mod) còn thô: phần lớn cặp đo được chưa có lời giải thích tự động.
 
-## Ba lớp dữ liệu trong code
+## Bốn lớp dữ liệu trong code
 
 | Lớp | Ở đâu | Cập nhật khi có patch |
 | --- | --- | --- |
 | Luật: gem, support, passive, điều kiện | `runeglass_knowledge` trong `runeglass_pob.lua`, đọc bởi `crates/buildmind` | Tự theo bản PoB đang cài |
 | Bài học: lợi ích riêng và mức hợp nhau theo kỹ năng chính | `Memory` trong `crates/buildmind` | Khác bản thì xoá, học lại |
 | Cây chung và bản riêng theo class | `poe2_graph.json`, tạo bởi `tools/datapack/tree.py` | Workflow `Data pack` |
+| Từ điển: mọi mục trong game và nghĩa từng dòng | `crates/buildgen/data/codex`, xem [GAME_CODEX.md](GAME_CODEX.md) | Workflow `Codex`, theo bản PoB mới |
 
 Xem lại số liệu:
 
@@ -229,6 +230,20 @@ Flask và charm chấm bằng quy tắc (`FLASK` trong `runeglass_pob.lua`), vì
 - Chấm trên build đang có, trước khi giả định đồ mới, nên cùng kết quả với "Hợp build?". Mức tăng không cùng thang với trang bị nên không vào thứ tự nên mua.
 
 Chưa có: chọn cộng thêm ổ jewel nào trên cây, anoint. Build ở tab Tạo build chưa có jewel, rune, flask và charm.
+
+### Đánh đổi và chìa khoá của build
+
+DPS của skill chính không nói hết giá trị một build, nên các bước tự áp dụng và phần tự chọn tách riêng:
+
+- **Tự áp dụng**: không nhận thay đổi làm số quái trúng mỗi đòn giảm quá 5% hoặc vùng ảnh hưởng nhỏ đi quá 10%, trừ khi chọn chỉ đánh boss. Ví dụ: Close Combat II không còn bị đổi lấy Concentrated Area (thêm 30% sát thương, mất 50% vùng).
+- **Vùng ảnh hưởng**: nhiều đòn cận chiến PoB không cho bán kính, chỉ cho mức tăng giảm. Khi đó lấy tầm vũ khí làm bán kính gốc (ước lượng).
+- **Khoảng cách**: PoB mặc định quái cách 2 m, nên support mạnh khi đứng gần bị đo thiếu. Với cận chiến, support mới phải hơn cả khi quái cách 1 m. Người chơi đã ghi khoảng cách trong PoB thì theo số đó.
+- **Đánh đổi** (`TRADE` trong `runeglass_pob.lua`): thử support, keystone và notable cách tối đa 8 điểm (đổi bằng các node ít ích nhất), unique và jewel unique. Nêu thứ làm một trong ba mặt (sát thương, dọn quái, chịu đòn) tăng từ 8% (món đồ mặc: 15%) mà không mặt nào mất quá 30%. App chỉ nêu, không tự áp dụng.
+- **Build đang dựa vào**: bỏ từng support, skill phụ, node lớn, unique, jewel; mặt nào mất từ 15% thì đó là chìa khoá.
+- **Cùng công dụng mới tự đổi** (`ROLE`): nghĩa của từng support lấy từ [từ điển game](GAME_CODEX.md). Tự thay chỉ khi support mới làm mọi việc của support cũ và không mất thêm mặt nào PoB không trừ. Sát thương, chí mạng, cấp gem, phá phòng thủ, đánh trúng coi là một việc; phạm vi, số đạn, tốc độ, khống chế, ailment, thời lượng, hồi phục là các việc riêng. Khác việc thì sang mục Đánh đổi, ghi rõ được và mất công dụng nào.
+- **Cặp unique và keystone**: đo cùng lúc, chỉ nêu khi đi cùng hơn hẳn tổng hai thứ đi riêng. Trên các build mẫu chưa ra cặp nào.
+- **Support của skill phụ**: tối đa 6 skill có sát thương riêng, chấm bằng sát thương của chính skill đó, chỉ so support cùng công dụng.
+- Chưa có: thử ba thứ trở lên cùng lúc, jewel đổi node quanh ổ mà PoB không tính khi so nhanh.
 
 ### Craft tiếp một món (Ctrl+D)
 

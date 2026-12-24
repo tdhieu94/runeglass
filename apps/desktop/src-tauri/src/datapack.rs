@@ -22,6 +22,14 @@ const FILES: &[(&str, &str)] = &[
     ("poe2_gems.json", "crates/buildgen/data/poe2_gems.json"),
     ("poe2_lab.json", "crates/buildgen/data/poe2_lab.json"),
     (
+        "codex_supports.json",
+        "crates/buildgen/data/codex/supports.json",
+    ),
+    (
+        "codex_version.json",
+        "crates/buildgen/data/codex/version.json",
+    ),
+    (
         "poe2_item_art.json",
         "crates/buildgen/data/poe2_item_art.json",
     ),
@@ -60,7 +68,7 @@ pub struct DataStatus {
 
 #[derive(Clone, Serialize)]
 pub struct DataVersion {
-    /// poe2, poe1, gems, tree, acts, pob, neversink_poe2, neversink_poe1.
+    /// poe2, poe1, gems, tree, acts, codex, pob, neversink_poe2, neversink_poe1.
     pub key: String,
     pub version: String,
     /// Đang dùng bản tải về (true) hay bản đóng gói trong app (false).
@@ -88,7 +96,7 @@ fn versions(state: &AppState) -> Vec<DataVersion> {
     } else {
         json_version(acts_bundled)
     };
-    let rows: [(&str, &str, Option<String>); 5] = [
+    let rows: [(&str, &str, Option<String>); 6] = [
         (
             "poe2",
             "poe2.json",
@@ -110,6 +118,11 @@ fn versions(state: &AppState) -> Vec<DataVersion> {
             Some(runeglass_buildgen::data::graph().version.clone()),
         ),
         ("acts", "poe2_acts.json", acts),
+        (
+            "codex",
+            "codex_version.json",
+            Some(runeglass_buildgen::codex::version().to_string()),
+        ),
     ];
     let mut out: Vec<DataVersion> = rows
         .into_iter()
@@ -179,6 +192,8 @@ pub fn apply(dir: &Path) -> Vec<String> {
             "poe2_graph.json" => runeglass_buildgen::data::set_graph_override(json),
             "poe2_gems.json" => runeglass_buildgen::data::set_gems_override(json),
             "poe2_lab.json" => runeglass_buildgen::lab::set_catalog_override(json),
+            "codex_supports.json" => runeglass_buildgen::codex::set_supports_override(json),
+            "codex_version.json" => runeglass_buildgen::codex::set_version_override(json),
             "poe2_item_art.json" => runeglass_buildgen::art::set_item_art_override(json),
             "poe2_tree.json" => runeglass_pob::planner::set_tree_override(json),
             "buildscore_bench.json" => runeglass_buildscore::set_benchmarks_override(json),

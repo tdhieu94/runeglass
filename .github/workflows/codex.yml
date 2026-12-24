@@ -1,0 +1,113 @@
+name: Codex
+
+# Dựng lại từ điển game (crates/buildgen/data/codex) khi Path of Building PoE2 ra bản mới, rồi mở một PR trên
+# nhánh codex/auto, có danh sách dòng thêm, bỏ, đổi và dòng nào chưa có nghĩa. Gộp PR là app đã cài tự tải bản mới.
+# Nhánh đã có đúng bản PoB đó thì để yên, nên sửa tay (thêm lời giải thích) trên nhánh không bị ghi đè.
+# Chạy trong PR sửa phần này thì chỉ dựng thử, không mở PR.
+on:
+  schedule:
+    - cron: "47 4,10,16,22 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/codex.yml
+      - tools/datapack/codex_summary.py
+      - crates/buildgen/src/codex.rs
+      - crates/pobengine/examples/codex.rs
+      - crates/pobengine/lua/**
+
+permissions:
+  contents: read
+
+concurrency: codex-${{ github.ref }}
+
+env:
+  BRANCH: codex/auto
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.v.outputs.build }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: v
+        run: |
+          file=crates/buildgen/data/codex/version.json
+          pob=$(curl -fsSL --retry 3 https://raw.githubusercontent.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/master/manifest.xml | grep -oP '<Version number="\K[^"]+')
+          read_version() { python3 -c 'import json,sys;print(json.load(sys.stdin)["version"])'; }
+          ours=$(read_version < "$file")
+          waiting=""
+          if git fetch -q --depth 1 origin "$BRANCH"; then waiting=$(git show "FETCH_HEAD:$file" | read_version); fi
+          echo "PoB $pob, từ điển $ours, đang chờ gộp ${waiting:-không có}"
+          if [ "${{ github.event_name }}" = pull_request ] || { [ "$pob" != "$ours" ] && [ "$pob" != "$waiting" ]; }; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  # Chạy mã Lua của PoB nên job này chỉ có quyền đọc. Dùng Windows vì PoB kèm sẵn thư viện Lua cho Windows.
+  build:
+    needs: check
+    if: needs.check.outputs.build
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release -p runeglass-pobengine --example install --example codex
+      - name: Install Path of Building
+        run: target/release/examples/install.exe "$RUNNER_TEMP/engine"
+      - name: Build the codex
+        run: target/release/examples/codex.exe "$RUNNER_TEMP/engine" crates/buildgen/data/codex
+      - name: Summary
+        run: |
+          mkdir -p out
+          python -I -X utf8 tools/datapack/codex_summary.py > out/summary.md
+          cat out/summary.md >> "$GITHUB_STEP_SUMMARY"
+          cp -r crates/buildgen/data/codex out/codex
+      - name: Test with the new data
+        run: cargo test -p runeglass-buildgen codex
+      - uses: actions/upload-artifact@v4
+        with:
+          name: codex
+          path: out
+
+  pr:
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          name: codex
+          path: ${{ runner.temp }}/out
+      - name: Open or update PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp "$RUNNER_TEMP"/out/codex/*.json crates/buildgen/data/codex/
+          if git diff --quiet; then
+            echo "Từ điển không đổi."
+            exit 0
+          fi
+          version=$(python3 -c "import json;print(json.load(open('crates/buildgen/data/codex/version.json'))['version'])")
+          title="Từ điển game theo Path of Building $version"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898729+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git commit -qam "$title"
+          git push --force origin "$BRANCH"
+          pr=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$pr" ]; then
+            gh pr edit "$pr" --title "$title" --body-file "$RUNNER_TEMP/out/summary.md"
+          else
+            gh pr create --base main --head "$BRANCH" --title "$title" --body-file "$RUNNER_TEMP/out/summary.md"
+          fi

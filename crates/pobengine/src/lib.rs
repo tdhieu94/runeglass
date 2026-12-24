@@ -361,6 +361,11 @@ impl Engine {
         self.call("knowledge", "")
     }
 
+    /// Từ điển game (class, skill, support, passive, đồ, dòng chỉ số), nguyên văn từ dữ liệu của PoB; xem example `codex`.
+    pub fn codex(&mut self) -> Result<String, EngineError> {
+        self.call("codex", "")
+    }
+
     /// Đo tác động riêng lẻ và theo cặp của support, aura, notable quanh kỹ năng chính.
     /// JSON `{xml}` hoặc PobRequest, thêm `{seconds, support_pool, top}`.
     pub fn synergy(&mut self, req_json: &str) -> Result<String, EngineError> {

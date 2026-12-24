@@ -1,7 +1,11 @@
 // Hướng build và cách nói về thay đổi chỉ số, dùng chung cho cố vấn (tab Build) và "Hợp build?" (Ctrl+D).
 // Hướng lưu trong cài đặt (`build_aim`); cách chấm theo hướng nằm ở crates/pobengine/src/advise.rs.
-import { t } from "./i18n";
+import { purposes } from "../../../crates/buildgen/data/codex/purposes.json";
+import { lang, t } from "./i18n";
 import type { AdviceStats, BuildAim, BuildDirection, FlaskRule, Heal } from "./types";
+
+/** Tên công dụng của một dòng chỉ số hay support, lấy từ từ điển game. */
+export const purposeNames = (ids: string[]) => ids.map((id) => purposes.find((p) => p.id === id)?.[lang.value] ?? id).join(", ");
 
 export const GOALS: BuildAim["goal"][] = ["balanced", "offence", "defence"];
 export const DAMAGE = ["auto", "Physical", "Fire", "Cold", "Lightning", "Chaos", "any"];
@@ -35,7 +39,7 @@ export const aimText = (a: BuildAim, d: BuildDirection) =>
 /** Thay đổi đáng kể từ `a` sang `b`. */
 export function statDelta(a: AdviceStats, b: AdviceStats): Delta[] {
   const out: Delta[] = [];
-  for (const [label, x, y] of [["DPS", a.dps, b.dps], [t.adHit, a.hit, b.hit], [t.adMana, a.uptime, b.uptime], [t.adClear, a.clear, b.clear], [t.adCrit, a.crit, b.crit]] as [string, number, number][]) {
+  for (const [label, x, y] of [["DPS", a.dps, b.dps], [t.adHit, a.hit, b.hit], [t.adMana, a.uptime, b.uptime], [t.adClear, a.clear, b.clear], [t.adArea, a.area, b.area], [t.adTargets, a.targets, b.targets], [t.adCrit, a.crit, b.crit]] as [string, number, number][]) {
     const p = x > 0 ? (100 * (y - x)) / x : 0;
     if (Math.abs(p) >= 0.5) out.push({ label, text: `${p > 0 ? "+" : ""}${p.toFixed(0)}%`, good: p > 0 });
   }
