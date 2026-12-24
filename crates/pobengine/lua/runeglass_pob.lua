@@ -1150,6 +1150,11 @@ local function plain_mod(m, value)
 	return out
 end
 
+-- Vài loại skill có hai tên cho một số (Damage và Hit). PoB lấy tên nào là tuỳ lần chạy, nên chọn cố định một tên.
+for name, id in pairs(SkillType) do
+	if name > (SkillTypeName[id] or "") then SkillTypeName[id] = name end
+end
+
 local function type_names(expr)
 	local list = {}
 	for _, t in ipairs(expr or {}) do list[#list + 1] = SkillTypeName[t] or tostring(t) end
@@ -1665,13 +1670,18 @@ function CODEX.list(t)
 end
 
 -- Từ đứng cuối mà câu chưa hết.
-CODEX.OPEN = set_of({ "a", "an", "the", "to", "of", "for", "by", "with", "and", "or", "in", "on", "from", "that", "your", "their", "its", "you", "deal", "have", "has", "inflict", "gain", "per", "if", "when", "while", "as", "than", "at", "least", "every", "each", "more", "less", "increased", "reduced", "maximum", "additional" })
+CODEX.OPEN = set_of({ "a", "an", "the", "to", "of", "for", "by", "with", "and", "or", "in", "on", "from", "that", "your", "their", "its", "deal", "per", "if", "when", "while", "as", "than", "at", "least", "every", "each", "more", "less", "increased", "reduced", "maximum", "additional", "other", "equal", "also" })
 
--- Tách theo xuống dòng, trừ khi dòng sau chỉ là phần viết tiếp của câu trước.
-function CODEX.parts(text)
+-- Tách theo xuống dòng, trừ khi dòng sau chỉ là phần viết tiếp của câu trước. PoB cắt câu dài thành nhiều dòng,
+-- có chỗ bằng dấu xuống dòng, có chỗ thành nhiều phần tử của danh sách.
+function CODEX.parts(list)
 	local parts = {}
-	for part in text:gmatch("[^\n]+") do
-		if #parts > 0 and (part:find("^%l") or CODEX.OPEN[parts[#parts]:match("(%a+)%s*$") or ""]) then parts[#parts] = parts[#parts] .. " " .. part else parts[#parts + 1] = part end
+	for part in table.concat(list, "\n"):gmatch("[^\n]+") do
+		-- "nSkills": lỗi gõ "\n" trong dữ liệu của PoB.
+		part = part:gsub("^%s+", ""):gsub("^n(%u)", "%1")
+		local last = parts[#parts] or ":"
+		local open = CODEX.OPEN[last:match("(%a+)%s*$") or ""] or last:find(", you$") or last:find(" to gain$") or last:find(" Added Physical$")
+		if not last:find(":$") and (open or part:find("^%l")) then parts[#parts] = last .. " " .. part else parts[#parts + 1] = part end
 	end
 	return parts
 end
@@ -1703,11 +1713,9 @@ end
 
 function CODEX.text_lines(list)
 	local lines, unknown = CODEX.list(), CODEX.list()
-	for _, l in ipairs(list or {}) do
-		for _, part in ipairs(CODEX.parts(l)) do
-			lines[#lines + 1] = part
-			if not understood(part) then unknown[#unknown + 1] = part end
-		end
+	for _, part in ipairs(CODEX.parts(list or {})) do
+		lines[#lines + 1] = part
+		if not understood(part) then unknown[#unknown + 1] = part end
 	end
 	return lines, #unknown > 0 and unknown or nil
 end
@@ -1758,9 +1766,12 @@ function CODEX.tree()
 	local function add(node, id, class)
 		local lines, unknown = CODEX.text_lines(node.sd)
 		if #lines == 0 and node.type ~= "Socket" then return end
+		-- Node nhiều lựa chọn: PoB xếp tên từng lựa chọn xen giữa các dòng của nó.
+		local options = CODEX.list()
+		for _, o in ipairs(node.isMultipleChoiceVariant and node.options or {}) do options[#options + 1] = o.name end
 		passives[#passives + 1] = {
 			id = id, name = node.dn, kind = node.type, ascendancy = node.ascendancyName, class = class, lines = lines, unmeasured = unknown,
-			anoint = node.recipe and #node.recipe > 0 and node.recipe or nil, choice = node.isMultipleChoiceOption or nil,
+			anoint = node.recipe and #node.recipe > 0 and node.recipe or nil, choice = node.isMultipleChoiceOption or nil, options = #options > 0 and options or nil,
 		}
 	end
 	for _, id in ipairs(sorted_keys(tree.nodes)) do
@@ -1826,18 +1837,16 @@ function runeglass_codex()
 		for _, raw in ipairs(type(data.uniques[typ]) == "table" and data.uniques[typ] or {}) do
 			local ok, item = pcall(function() return new("Item"):Item("Rarity: UNIQUE\n" .. raw) end)
 			if ok and item and item.base then
-				local lines, unknown = CODEX.list(), CODEX.list()
+				local text = {}
 				for _, list in ipairs({ item.implicitModLines or {}, item.explicitModLines or {} }) do
 					for _, l in ipairs(list) do
-						if item:CheckModLineVariant(l) then
-							lines[#lines + 1] = l.line
-							if not understood(l.line) then unknown[#unknown + 1] = l.line end
-						end
+						if item:CheckModLineVariant(l) then text[#text + 1] = l.line end
 					end
 				end
+				local lines, unknown = CODEX.text_lines(text)
 				out.uniques[#out.uniques + 1] = {
 					name = item.title or item.name, base = item.baseName, type = item.base.type, level = item.requirements and item.requirements.level,
-					lines = lines, unmeasured = #unknown > 0 and unknown or nil, variants = #(item.variantList or {}) > 1 and item.variantList or nil,
+					lines = lines, unmeasured = unknown, variants = #(item.variantList or {}) > 1 and item.variantList or nil,
 				}
 			end
 		end

@@ -17,7 +17,7 @@
 {"gain":["mana"],"kind":"Suffix","lines":["(50-59)% increased Mana Regeneration Rate"],"mod":"ManaRegeneration5","name":"Essence of Hysteria","on":"Ring","tier":1},
 {"gain":["block"],"kind":"Prefix","lines":["(20-24)% increased Block chance"],"mod":"LocalBlockChance2","name":"Essence of Hysteria","on":"Targe","tier":1},
 {"gain":["block"],"kind":"Prefix","lines":["(20-24)% increased Block chance"],"mod":"LocalBlockChance2","name":"Essence of Hysteria","on":"TowerShield","tier":1},
-{"kind":"Suffix","lines":["On Corruption, Item gains two Enchantments"],"mod":"EssenceCorruptForTwoEnchantments1","name":"Essence of Insanity","on":"Belt","tier":1,"unmeasured":["On Corruption, Item gains two Enchantments"]},
+{"gain":["gear"],"kind":"Suffix","lines":["On Corruption, Item gains two Enchantments"],"mod":"EssenceCorruptForTwoEnchantments1","name":"Essence of Insanity","on":"Belt","tier":1,"unmeasured":["On Corruption, Item gains two Enchantments"]},
 {"gain":["damage","minion"],"kind":"Prefix","lines":["Allies in your Presence deal (55-64)% increased Damage"],"mod":"NearbyAlliesAllDamage4","name":"Essence of Command","on":"Sceptre","tier":40},
 {"gain":["accuracy"],"kind":"Prefix","lines":["+(124-167) to Accuracy Rating"],"mod":"LocalIncreasedAccuracy5","name":"Essence of Battle","on":"Bow","tier":40},
 {"gain":["accuracy"],"kind":"Prefix","lines":["+(124-167) to Accuracy Rating"],"mod":"LocalIncreasedAccuracy5","name":"Essence of Battle","on":"Crossbow","tier":40},

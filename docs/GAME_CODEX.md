@@ -17,14 +17,20 @@ dòng nên tìm bằng `grep` được. **Muốn biết một skill, support, no
 | `essences.json`, `emotions.json` | Essence và liquid emotion cho dòng gì trên loại đồ nào | 769, 96 |
 | `bonuses.json` | Affinity, thưởng thêm của charm | 122 |
 | `minions.json` | Đệ và spectre: máu, sát thương, kháng, Spirit | 1250 |
-| `lines.json` | Mỗi dòng chỉ số khác nhau trong mọi file trên và nghĩa của nó | 6076 |
-| `purposes.json` | Danh sách công dụng, luật đọc dòng, phần ghi tay cho support | |
+| `lines.json` | Mỗi dòng chỉ số khác nhau trong mọi file trên và nghĩa của nó | 6026 |
+| `purposes.json` | Danh sách công dụng, luật đọc dòng, phần ghi tay cho support và cho từng dòng | |
 
 ## Nghĩa của một dòng
 
 - `gain`, `lose`: công dụng được thêm và mất đi. `when`: điều kiện để dòng có tác dụng.
-- `unread: true` trong `lines.json`: chưa đọc được. App coi là chưa biết, không đoán. Hiện còn 291 dòng, phần lớn là thông số
-  riêng của một skill hoặc cơ chế chỉ có ở một món.
+- `vi`: lời giải thích viết tay cho 231 dòng mà luật không đọc được. Chủ dự án soạn ngày 24/12/2026, sau đó đối chiếu với
+  dữ liệu PoB và chữ giải nghĩa từ khoá trên poe2db; chỗ nào khác game thì theo game. Nguồn là mục `lines` trong `purposes.json`.
+- `unsure: true`: lời giải thích chưa có gì trong game xác nhận (8 dòng: câu cá, máu me, một câu PoB chép thiếu chữ).
+- `unread: true`: chưa ai giải thích. App coi là chưa biết, không đoán. Hiện không còn dòng nào; test báo khi bản mới có thêm.
+- Node cho chọn một trong nhiều nhánh có `options` là tên các nhánh; tác dụng của mỗi nhánh là các dòng ngay sau tên nó.
+- PoB cắt câu dài thành nhiều dòng. `CODEX.parts` trong `runeglass_pob.lua` nối lại trước khi đọc.
+- PoB 0.27.0 tính ngược hai dòng Iron Grip và Iron Will (Grip là sát thương đòn đánh bắn đạn, Will là phép). Hiện chỉ unique
+  Irongrasp có và nó mang cả hai, nên số không sai.
 - `unmeasured`: dòng PoB không tính được, nên số đo của PoB không phản ánh nó.
 - Dòng được đọc bằng luật theo chữ, nên có dòng đọc sai: soát ngẫu nhiên 60 dòng thì khoảng 5 dòng thừa hoặc lệch một công dụng. Riêng support: 657 support đều phải có nghĩa (có test), nhóm
   nào luật đọc sai thì ghi tay ở mục `supports` của `purposes.json`.
@@ -47,4 +53,4 @@ cargo run --release -p runeglass-pobengine --example codex -- <thư mục engine
 cargo test -p runeglass-buildgen codex
 ```
 
-Test báo support nào mới chưa có nghĩa. Bước này chưa tự chạy trong workflow Data pack, vì workflow lấy dữ liệu từ RePoE chứ không phải PoB.
+Test báo support hoặc dòng nào mới chưa có nghĩa: thêm vào `supports` hoặc `lines` trong `purposes.json`. Bước này chưa tự chạy trong workflow Data pack, vì workflow lấy dữ liệu từ RePoE chứ không phải PoB.

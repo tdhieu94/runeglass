@@ -61,12 +61,26 @@ struct File {
     rules: Vec<Rule>,
     /// Support đọc từng dòng sẽ sai hoặc thiếu: ghi tay sau khi đọc mô tả.
     supports: HashMap<String, Meaning>,
+    /// Dòng không luật nào đọc được, ghi tay (khoá là dòng đã bỏ số).
+    lines: BTreeMap<String, Note>,
+}
+
+/// Lời giải thích ghi tay cho một dòng.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Note {
+    pub vi: String,
+    #[serde(flatten)]
+    pub meaning: Meaning,
+    /// Lời giải thích chưa có nguồn nào trong game xác nhận.
+    #[serde(default)]
+    pub unsure: bool,
 }
 
 struct Reader {
     purposes: Vec<Purpose>,
     rules: Vec<(Regex, String, When)>,
     supports: HashMap<String, Meaning>,
+    lines: BTreeMap<String, Note>,
     tag: Regex,
     range: Regex,
     number: Regex,
@@ -89,6 +103,7 @@ fn reader() -> &'static Reader {
             rules: f.rules.into_iter().map(|r| (re(&r.find), r.purpose, r.when)).collect(),
             purposes: f.purposes,
             supports: f.supports,
+            lines: f.lines,
             tag: re(r"\{[^}]*\}"),
             range: re(r"\((-?[\d.]+)-(-?[\d.]+)\)"),
             number: re(r"\d+(\.\d+)?"),
@@ -136,11 +151,22 @@ fn split(line: &str) -> (&str, Option<&str>) {
     }
 }
 
+/// Lời giải thích ghi tay của một dòng, nếu có.
+pub fn note(line: &str) -> Option<&'static Note> {
+    reader().lines.get(&normal(line))
+}
+
 /// Đọc một dòng của món đồ, passive, support… Rỗng là chưa đọc được.
 pub fn read(line: &str) -> Meaning {
     let r = reader();
     let line = normal(line);
     let (effect, when) = split(&line);
+    if let Some(n) = r.lines.get(&line) {
+        return Meaning {
+            when: when.map(str::to_owned),
+            ..n.meaning.clone()
+        };
+    }
     let negative = r.negative.is_match(effect);
     let mut out = Meaning {
         when: when.map(str::to_owned),
@@ -189,7 +215,7 @@ pub fn read(line: &str) -> Meaning {
 
 /// Dòng trong mô tả của skill: nhiều dòng chỉ là thông số ("Explosion radius is 2 metres").
 pub fn read_skill(line: &str) -> Meaning {
-    if reader().info.is_match(&normal(line)) {
+    if note(line).is_none() && reader().info.is_match(&normal(line)) {
         return Meaning {
             gain: BTreeSet::from(["info".to_owned()]),
             ..Default::default()
@@ -260,6 +286,8 @@ pub fn build(raw: &str) -> serde_json::Result<BTreeMap<String, Vec<serde_json::V
     for (kind, list) in &mut files {
         for item in list.iter_mut() {
             let all = texts(item);
+            let options: Vec<String> =
+                serde_json::from_value(item["options"].clone()).unwrap_or_default();
             let mut whole = Meaning::default();
             for l in &all {
                 let mut m = if kind == "skills" {
@@ -267,6 +295,13 @@ pub fn build(raw: &str) -> serde_json::Result<BTreeMap<String, Vec<serde_json::V
                 } else {
                     read(l)
                 };
+                if options.contains(l) {
+                    // Tên của một lựa chọn: tác dụng nằm ở các dòng ngay sau.
+                    m = Meaning {
+                        gain: BTreeSet::from(["info".to_owned()]),
+                        ..Default::default()
+                    };
+                }
                 if m.is_empty() {
                     m = named.get(l.as_str()).cloned().unwrap_or_default();
                 }
@@ -294,8 +329,14 @@ pub fn build(raw: &str) -> serde_json::Result<BTreeMap<String, Vec<serde_json::V
         .into_iter()
         .map(|(line, (m, from))| {
             let mut v = serde_json::to_value(&m)?;
-            v["line"] = line.into();
+            v["line"] = line.as_str().into();
             v["from"] = serde_json::to_value(from)?;
+            if let Some(n) = note(&line) {
+                v["vi"] = n.vi.clone().into();
+                if n.unsure {
+                    v["unsure"] = true.into();
+                }
+            }
             if m.is_empty() {
                 v["unread"] = true.into();
             }
@@ -366,6 +407,26 @@ mod tests {
         // Tên trong phần ghi tay phải còn trong game.
         for name in reader().supports.keys() {
             assert!(supports().iter().any(|s| &s.name == name), "{name}");
+        }
+    }
+
+    #[test]
+    fn hand_written_lines_are_used_and_still_exist() {
+        let m = read("Lose 6 Defiler when you take Physical Damage from a Hit");
+        assert_eq!(ids(&m.lose), "damage,resource");
+        let known: BTreeSet<_> = purposes().iter().map(|p| p.id.as_str()).collect();
+        let lines: Vec<serde_json::Value> =
+            serde_json::from_str(include_str!("../data/codex/lines.json")).unwrap();
+        for l in &lines {
+            assert!(l["unread"].is_null(), "chưa hiểu: {}", l["line"]);
+        }
+        let all: BTreeSet<_> = lines.iter().filter_map(|l| l["line"].as_str()).collect();
+        for (line, n) in &reader().lines {
+            assert!(all.contains(line.as_str()), "không còn trong game: {line}");
+            assert!(!n.vi.is_empty() && !n.meaning.is_empty(), "{line}");
+            for id in n.meaning.gain.iter().chain(&n.meaning.lose) {
+                assert!(known.contains(id.as_str()), "{id}");
+            }
         }
     }
 }
