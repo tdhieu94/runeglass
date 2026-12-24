@@ -30,4 +30,5 @@ Thay đổi:
 6. Trên trang trade, các dòng bạn bỏ chọn trong app có mặt nhưng đang tắt.
 7. Đổi số dòng cần khớp rồi bấm **Trade ↗**: trang trade mở theo số mới.
 8. Tab Tạo build hoặc Build, mục "Trang bị cần tìm": bấm **Mở trên trade** ở món chưa tra giá, trang trade mở
-   ra đã lọc theo loại đồ và các dòng của món đó.
+   ra có đúng từng dòng của thẻ (kháng không gộp thành tổng). App thử khớp đủ mọi dòng trước, không có món
+   nào mới nới bớt một rồi hai dòng, và ghi trên thẻ đã khớp mấy dòng.

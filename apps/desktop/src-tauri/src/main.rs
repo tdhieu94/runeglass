@@ -969,6 +969,7 @@ async fn slot_trade(
     let body = runeglass_buildscore::weights::trade_query(&slot, max_level);
     trade_http::search_query(&app.state::<AppState>(), Game::Poe2, &body)
         .await
+        .map(|(url, _)| url)
         .map_err(|e| e.to_string())
 }
 
@@ -989,6 +990,66 @@ struct GearPrice {
     trade_url: String,
 }
 
+/// Bảng dòng mod của trang trade, tải một lần rồi giữ lại.
+async fn trade_stats(
+    state: &AppState,
+    game: Game,
+) -> Result<Arc<runeglass_trade::StatIndex>, String> {
+    let cached = state.stats.lock().unwrap().get(&game).cloned();
+    if let Some(i) = cached {
+        return Ok(i);
+    }
+    let i = Arc::new(
+        trade_http::load_stats(state, game)
+            .await
+            .map_err(|e| e.to_string())?,
+    );
+    state.stats.lock().unwrap().insert(game, i.clone());
+    Ok(i)
+}
+
+#[derive(Serialize)]
+struct GearTrade {
+    url: String,
+    total: u64,
+    /// Số dòng phải khớp trên tổng số dòng lọc được.
+    need: usize,
+    lines: usize,
+}
+
+/// Mở trang trade với đúng từng dòng của món. Chỉ gọi khi người dùng bấm; tối đa ba lần tìm, lần sau
+/// chỉ chạy khi lần trước không có món nào.
+#[tauri::command]
+async fn gear_trade(
+    app: AppHandle,
+    want: runeglass_trade::shopping::Want,
+    level: u32,
+) -> Result<GearTrade, String> {
+    use runeglass_trade::shopping;
+    let state = app.state::<AppState>();
+    let game = Game::Poe2;
+    let index = trade_stats(&state, game).await?;
+    let stats = shopping::line_stats(&want, &index);
+    let mut found = None;
+    for need in shopping::open_tries(stats.len()) {
+        let body = shopping::open_query(&want, &stats, level, need)
+            .ok_or("món này chưa tìm được trên trade")?;
+        let (url, total) = trade_http::search_query(&state, game, &body)
+            .await
+            .map_err(|e| e.to_string())?;
+        found = Some(GearTrade {
+            url,
+            total,
+            need,
+            lines: stats.len(),
+        });
+        if total > 0 {
+            break;
+        }
+    }
+    found.ok_or_else(|| "món này chưa tìm được trên trade".into())
+}
+
 /// Tra giá một món rare của build phòng thử trên trade API chính thức. Chỉ gọi khi người dùng bấm.
 #[tauri::command]
 async fn gear_price(
@@ -999,19 +1060,7 @@ async fn gear_price(
     use runeglass_trade::shopping;
     let state = app.state::<AppState>();
     let game = Game::Poe2;
-    let cached = state.stats.lock().unwrap().get(&game).cloned();
-    let index = match cached {
-        Some(i) => i,
-        None => {
-            let i = Arc::new(
-                trade_http::load_stats(&state, game)
-                    .await
-                    .map_err(|e| e.to_string())?,
-            );
-            state.stats.lock().unwrap().insert(game, i.clone());
-            i
-        }
-    };
+    let index = trade_stats(&state, game).await?;
     let rates = prices::rates_for(&state, game)
         .await
         .map_err(|e| e.to_string())?
@@ -1531,6 +1580,7 @@ fn main() {
             build_tweak_code,
             slot_weights,
             slot_trade,
+            gear_trade,
             gear_price,
             gear_plan,
             compare_item,

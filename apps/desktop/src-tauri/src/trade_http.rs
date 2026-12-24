@@ -227,12 +227,12 @@ pub async fn search_listings(
 }
 
 /// Gửi truy vấn tìm đồ có sẵn (ví dụ Weighted Sum theo build) tới trade API chính thức, trả về
-/// link trang trade để mở trong trình duyệt. Một lần gọi khi người dùng bấm nút, theo rate limit.
+/// link trang trade để mở trong trình duyệt cùng số món khớp. Một lần gọi khi người dùng bấm nút, theo rate limit.
 pub async fn search_query(
     state: &AppState,
     game: Game,
     body: &serde_json::Value,
-) -> Result<String, TradeError> {
+) -> Result<(String, u64), TradeError> {
     let league = state.settings.lock().unwrap().league(game).to_string();
     wait_for(state, SEARCH_POLICY).await;
     let resp = state
@@ -249,7 +249,7 @@ pub async fn search_query(
         return Err(TradeError(format!("trade API trả về {status}")));
     }
     let found: SearchResponse = resp.json().await?;
-    Ok(trade_site_url(game, &league, &found.id))
+    Ok((trade_site_url(game, &league, &found.id), found.total))
 }
 
 const DATA_POLICY: &str = "trade-data-request-limit";

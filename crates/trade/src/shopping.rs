@@ -141,6 +141,15 @@ pub(crate) fn stat_id<'a>(
 /// Đổi các affix của món sang stat của trade. Kháng nguyên tố gộp thành tổng, vì người chơi
 /// xoay được hệ giữa các món. Dòng trade không có thì bỏ qua.
 pub fn want_stats(want: &Want, stats: &StatIndex) -> Vec<WantStat> {
+    collect(want, stats, true)
+}
+
+/// Như `want_stats` nhưng giữ riêng từng dòng, để bộ lọc trên trang trade giống hệt thẻ món đồ.
+pub fn line_stats(want: &Want, stats: &StatIndex) -> Vec<WantStat> {
+    collect(want, stats, false)
+}
+
+fn collect(want: &Want, stats: &StatIndex, total_resist: bool) -> Vec<WantStat> {
     let Some(category) = category(&want.kind) else {
         return Vec::new();
     };
@@ -160,7 +169,7 @@ pub fn want_stats(want: &Want, stats: &StatIndex) -> Vec<WantStat> {
         // "Adds # to #": trade lọc theo trung bình hai số.
         let value = m.values.iter().sum::<f64>() / m.values.len() as f64;
         let n = elements(&m.template);
-        if n > 0.0 {
+        if total_resist && n > 0.0 {
             add(ELEMENTAL, value * n);
             continue;
         }
@@ -185,8 +194,6 @@ pub fn want_stats(want: &Want, stats: &StatIndex) -> Vec<WantStat> {
 /// Truy vấn tìm món gần giống: bắt buộc có stat quan trọng nhất, các stat còn lại được thiếu
 /// `missing` dòng, mỗi dòng đạt ít nhất 70% giá trị mục tiêu. Rẻ nhất đứng đầu.
 pub fn query(want: &Want, stats: &[WantStat], level: u32, missing: usize) -> Option<Value> {
-    let category = category(&want.kind)?;
-    let filter = |s: &WantStat| json!({ "id": s.id, "value": { "min": (s.value * 0.7 * 10.0).round() / 10.0 } });
     let (first, rest) = stats.split_first()?;
     let mut groups = vec![json!({ "type": "and", "filters": [filter(first)] })];
     let min = rest.len().saturating_sub(missing);
@@ -197,6 +204,38 @@ pub fn query(want: &Want, stats: &[WantStat], level: u32, missing: usize) -> Opt
             "filters": rest.iter().map(filter).collect::<Vec<_>>()
         }));
     }
+    search(want, groups, level)
+}
+
+/// Số dòng phải khớp ở từng lần thử khi mở trang trade: đủ mọi dòng trước, không có món nào mới nới,
+/// thấp nhất là khoảng nửa số dòng.
+pub fn open_tries(lines: usize) -> Vec<usize> {
+    (lines.div_ceil(2)..=lines).rev().take(3).collect()
+}
+
+/// Truy vấn để người chơi mở trang trade: mọi dòng của món nằm trong một nhóm, khớp ít nhất `need` dòng.
+pub fn open_query(want: &Want, stats: &[WantStat], level: u32, need: usize) -> Option<Value> {
+    if stats.is_empty() {
+        return None;
+    }
+    let mut group = json!({
+        "type": "and",
+        "filters": stats.iter().map(filter).collect::<Vec<_>>()
+    });
+    if need < stats.len() {
+        group["type"] = json!("count");
+        group["value"] = json!({ "min": need.max(1) });
+    }
+    search(want, vec![group], level)
+}
+
+/// Mỗi dòng đạt ít nhất 70% giá trị mục tiêu.
+fn filter(s: &WantStat) -> Value {
+    json!({ "id": s.id, "value": { "min": (s.value * 0.7 * 10.0).round() / 10.0 } })
+}
+
+fn search(want: &Want, groups: Vec<Value>, level: u32) -> Option<Value> {
+    let category = category(&want.kind)?;
     Some(json!({
         "query": {
             "status": { "option": "online" },
@@ -364,6 +403,61 @@ mod tests {
             ],
         );
         assert_eq!(ids(&w), [(ELEMENTAL.into(), 39.0 + 33.0 + 28.0)]);
+    }
+
+    /// Trang trade phải hiện đúng từng dòng của thẻ, không gộp thành tổng kháng.
+    #[test]
+    fn opening_trade_filters_every_line_of_the_card() {
+        let stats = StatIndex::from_json(
+            r##"{"result":[{"entries":[
+            {"id":"explicit.all","text":"#% to all Elemental Resistances","type":"explicit"},
+            {"id":"explicit.cold","text":"#% to Cold Resistance","type":"explicit"},
+            {"id":"explicit.light","text":"#% to Lightning Resistance","type":"explicit"},
+            {"id":"explicit.flat","text":"Adds # to # Lightning damage to Attacks","type":"explicit"}]}]}"##,
+        )
+        .unwrap();
+        let w = want(
+            "Ring",
+            &["+14% to Fire and Cold Resistances"],
+            &[
+                "+10% to all Elemental Resistances",
+                "+23% to Cold Resistance",
+                "+23% to Lightning Resistance",
+                "Adds 1 to 30 Lightning damage to Attacks",
+            ],
+        );
+        let lines = line_stats(&w, &stats);
+        let q = open_query(&w, &lines, 90, 4).unwrap();
+        let g = &q["query"]["stats"];
+        assert_eq!(g.as_array().unwrap().len(), 1);
+        assert_eq!(g[0]["type"], "and");
+        let f: Vec<(&str, f64)> = g[0]["filters"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| {
+                (
+                    f["id"].as_str().unwrap(),
+                    f["value"]["min"].as_f64().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            f,
+            [
+                ("explicit.all", 7.0),
+                ("explicit.cold", 16.1),
+                ("explicit.light", 16.1),
+                ("explicit.flat", 10.9)
+            ]
+        );
+        let q = open_query(&w, &lines, 90, 3).unwrap();
+        assert_eq!(q["query"]["stats"][0]["type"], "count");
+        assert_eq!(q["query"]["stats"][0]["value"]["min"], 3);
+        assert!(open_query(&w, &[], 90, 1).is_none());
+        assert_eq!(open_tries(5), [5, 4, 3]);
+        assert_eq!(open_tries(3), [3, 2]);
+        assert_eq!(open_tries(1), [1]);
     }
 
     #[test]

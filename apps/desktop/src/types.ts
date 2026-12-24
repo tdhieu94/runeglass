@@ -279,6 +279,14 @@ export interface GearPiece {
 }
 
 /** Giá một món tra trên trade; `price` theo đơn vị chính (`primary`). */
+export interface GearTrade {
+  url: string;
+  total: number;
+  /** Số dòng phải khớp trên tổng số dòng lọc được. */
+  need: number;
+  lines: number;
+}
+
 export interface GearPrice {
   total: number;
   price: number | null;

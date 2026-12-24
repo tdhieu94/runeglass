@@ -5,7 +5,7 @@ import { computed, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { t } from "./i18n";
-import type { GearPiece, GearPlan, GearPrice } from "./types";
+import type { GearPiece, GearPlan, GearPrice, GearTrade } from "./types";
 
 const props = defineProps<{ gear: GearPiece[]; level: number; storeKey: string | null }>();
 const fmtN = (n: number) => Math.round(n).toLocaleString();
@@ -25,6 +25,7 @@ const ownedKey = computed(() => (props.storeKey ? `lab-owned:${props.storeKey}` 
 watch(() => props.gear, () => {
   gearPrices.value = {};
   gearErrors.value = {};
+  gearTrades.value = {};
   gearStop.value = true;
 });
 watch(ownedKey, (k) => (gearOwned.value = k ? JSON.parse(localStorage.getItem(k) ?? "[]") : []), { immediate: true });
@@ -60,11 +61,23 @@ async function priceGear(g: GearPiece) {
     gearBusy.value = null;
   }
 }
-/** Một lần bấm: chưa tra thì tra rồi mở luôn trang trade đã lọc sẵn. */
+// Mở trang trade với đúng từng dòng của thẻ. Bấm lại thì dùng link cũ, không tìm thêm.
+const gearTrades = ref<Record<string, GearTrade>>({});
 async function openGear(g: GearPiece) {
-  if (!gearPrices.value[g.slot]) await priceGear(g);
-  const url = gearPrices.value[g.slot]?.trade_url;
-  if (url) await openUrl(url);
+  const list = props.gear;
+  if (gearBusy.value) return;
+  gearBusy.value = g.slot;
+  delete gearErrors.value[g.slot];
+  try {
+    const r = gearTrades.value[g.slot] ?? (await invoke<GearTrade>("gear_trade", { want: g, level: props.level }));
+    if (props.gear !== list) return;
+    gearTrades.value[g.slot] = r;
+    await openUrl(r.url);
+  } catch (e) {
+    if (props.gear === list) gearErrors.value[g.slot] = String(e);
+  } finally {
+    gearBusy.value = null;
+  }
 }
 async function priceAllGear() {
   const list = labGear.value.filter((g) => !gearOwned.value.includes(g.slot) && !gearPrices.value[g.slot]);
@@ -131,6 +144,7 @@ watch([gearPrices, gearOwned, gearBudget, gearUnit], async () => {
         <p v-else class="small">{{ gearPrices[g.slot].total ? t.gpNoRate : t.gpNone }}</p>
         <p v-if="gearPrices[g.slot].loose && gearPrices[g.slot].total" class="quiet small">{{ t.gpLoose }}</p>
       </template>
+      <p v-if="gearTrades[g.slot]" class="quiet small">{{ t.gpOpened(gearTrades[g.slot].need, gearTrades[g.slot].lines, gearTrades[g.slot].total) }}</p>
       <p v-if="gearErrors[g.slot]" class="error small">{{ gearErrors[g.slot] }}</p>
       <div class="gear-actions">
         <label class="check"><input v-model="gearOwned" type="checkbox" :value="g.slot" @change="saveOwned" /> {{ t.gpOwned }}</label>
