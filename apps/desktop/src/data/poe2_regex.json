@@ -1,4 +1,4 @@
-{"version": "1.0.1.1.2",
+{"version": "1.0.1.2.2",
 "tablet":[
 {"text": "Abyss Pits in Map are twice as likely to have Rewards", "find": "pits"},
 {"text": "Abyssal Monsters have #% increased Effectiveness for each closed Pit, up to #%", "find": "up t"},
