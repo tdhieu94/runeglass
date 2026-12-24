@@ -3080,7 +3080,7 @@
 {"gain":["attribute"],"id":38776,"kind":"Normal","lines":["+8 to Dexterity"],"name":"Dexterity"},
 {"gain":["armour","evasion"],"id":38779,"kind":"Normal","lines":["12% increased Armour and Evasion Rating"],"name":"Armour and Evasion"},
 {"class":"Duelist","gain":["stun_defence"],"id":38779,"kind":"Normal","lines":["12% increased Stun Threshold"],"name":"Stun Threshold"},
-{"ascendancy":"Ritualist","gain":["skill"],"id":38813,"kind":"Notable","lines":["Grants Skill: Queen's Procession"],"name":"Devotion to the King","unmeasured":["Grants Skill: Queen's Procession"]},
+{"ascendancy":"Ritualist","gain":["skill"],"id":38813,"kind":"Notable","lines":["Grants Skill: Queen's Procession"],"name":"Devotion to the King"},
 {"gain":["attribute"],"id":38814,"kind":"Normal","lines":["+5 to any Attribute"],"name":"Attribute","unmeasured":["+5 to any Attribute"]},
 {"gain":["armour","energy_shield"],"id":38827,"kind":"Normal","lines":["12% increased Armour","12% increased maximum Energy Shield"],"name":"Armour and Energy Shield"},
 {"gain":["recovery","speed"],"id":38835,"kind":"Normal","lines":["8% increased speed of Recoup Effects"],"name":"Recoup Speed","unmeasured":["8% increased speed of Recoup Effects"]},
