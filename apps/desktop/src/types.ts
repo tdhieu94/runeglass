@@ -626,6 +626,8 @@ export type AdviceStats = PobStats & {
   crit_effect: number;
   clear: number;
   targets: number;
+  /** Vùng ảnh hưởng của skill, 0 khi không có. */
+  area: number;
   move: number;
 };
 export type AdviceStep = { after: AdviceStats } & (
@@ -711,7 +713,34 @@ export interface AdviceRunes {
   others: { name: string; gain: number }[];
 }
 
+/** Ba mặt của build: DPS, dọn quái, chịu đòn. */
+export type BuildAxis = "dps" | "clear" | "hit";
+type PartKind = "support" | "skill" | "keystone" | "notable" | "unique" | "item";
+/** Thứ làm mặt `axis` mạnh lên nhưng có thể làm mặt khác yếu đi (`Trade` trong crates/pobengine/src/advise.rs). */
+export interface Trade {
+  kind: PartKind;
+  name: string;
+  axis: BuildAxis;
+  from: string | null;
+  slot: string | null;
+  place: string | null;
+  points: number;
+  remove: string[];
+  lines: string[];
+  unmeasured: string[];
+  variants: boolean;
+  after: AdviceStats;
+}
+/** `keys`: thứ build đang dựa vào, bỏ đi thì mặt `axis` mất `loss`. */
+export interface Trades {
+  picks: Trade[];
+  keys: { kind: PartKind; name: string; axis: BuildAxis; loss: number; slot: string | null; place: string | null }[];
+  base: AdviceStats;
+  close_base: AdviceStats | null;
+}
+
 export interface BuildAdvice {
+  trades: Trades | null;
   dest_name: string | null;
   toward: Toward | null;
   /** Thay đổi PoB thấy lợi nhưng khác build đang theo, tính từ `off_from`. */

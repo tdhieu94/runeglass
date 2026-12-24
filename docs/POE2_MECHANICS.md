@@ -230,6 +230,17 @@ Flask và charm chấm bằng quy tắc (`FLASK` trong `runeglass_pob.lua`), vì
 
 Chưa có: chọn cộng thêm ổ jewel nào trên cây, anoint. Build ở tab Tạo build chưa có jewel, rune, flask và charm.
 
+### Đánh đổi và chìa khoá của build
+
+DPS của skill chính không nói hết giá trị một build, nên các bước tự áp dụng và phần tự chọn tách riêng:
+
+- **Tự áp dụng**: không nhận thay đổi làm số quái trúng mỗi đòn giảm quá 5% hoặc vùng ảnh hưởng nhỏ đi quá 10%, trừ khi chọn chỉ đánh boss. Ví dụ: Close Combat II không còn bị đổi lấy Concentrated Area (thêm 30% sát thương, mất 50% vùng).
+- **Vùng ảnh hưởng**: nhiều đòn cận chiến PoB không cho bán kính, chỉ cho mức tăng giảm. Khi đó lấy tầm vũ khí làm bán kính gốc (ước lượng).
+- **Khoảng cách**: PoB mặc định quái cách 2 m, nên support mạnh khi đứng gần bị đo thiếu. Với cận chiến, support mới phải hơn cả khi quái cách 1 m. Người chơi đã ghi khoảng cách trong PoB thì theo số đó.
+- **Đánh đổi** (`TRADE` trong `runeglass_pob.lua`): thử support, keystone và notable cách tối đa 8 điểm (đổi bằng các node ít ích nhất), unique và jewel unique. Nêu thứ làm một trong ba mặt (sát thương, dọn quái, chịu đòn) tăng từ 8% (món đồ mặc: 15%) mà không mặt nào mất quá 30%. App chỉ nêu, không tự áp dụng.
+- **Build đang dựa vào**: bỏ từng support, skill phụ, node lớn, unique, jewel; mặt nào mất từ 15% thì đó là chìa khoá.
+- Chưa có: thử hai ba thứ cùng lúc (unique cần keystone đi kèm mới mạnh), support của skill phụ, jewel đổi node quanh ổ mà PoB không tính khi so nhanh.
+
 ### Craft tiếp một món (Ctrl+D)
 
 `CRAFT` trong `runeglass_pob.lua`, chỉ với đồ magic và rare chưa corrupt, không phải flask hay charm:

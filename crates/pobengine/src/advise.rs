@@ -37,6 +37,9 @@ pub struct Snapshot {
     pub clear: f64,
     #[serde(default)]
     pub targets: f64,
+    /// Vùng ảnh hưởng của skill (bình phương bán kính, mét); 0 khi skill không có vùng.
+    #[serde(default)]
+    pub area: f64,
     /// Tốc độ chạy so với gốc (1.3 = +30%).
     #[serde(default)]
     pub r#move: f64,
@@ -314,6 +317,79 @@ pub struct Flasks {
     pub kept: Vec<FlaskKept>,
 }
 
+/// Ba mặt của build: DPS (đã tính mana), dọn quái, chịu đòn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Axis {
+    Dps,
+    Clear,
+    Hit,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PartKind {
+    Support,
+    Skill,
+    Keystone,
+    Notable,
+    Unique,
+    /// Món đang mặc: unique hoặc jewel.
+    Item,
+}
+
+/// Một thứ làm mặt `axis` mạnh hẳn lên nhưng có thể làm mặt khác yếu đi. Chỉ nêu, không tự áp dụng.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Trade {
+    pub kind: PartKind,
+    pub name: String,
+    pub axis: Axis,
+    /// Support hoặc món đồ bị thay.
+    #[serde(default)]
+    pub from: Option<String>,
+    #[serde(default)]
+    pub slot: Option<String>,
+    #[serde(default)]
+    pub place: Option<String>,
+    /// Số điểm passive phải chuyển sang, và các node bỏ đi để có số điểm đó.
+    #[serde(default)]
+    pub points: u32,
+    #[serde(default)]
+    pub remove: Vec<String>,
+    /// Tác dụng game ghi, và các dòng PoB không hiểu.
+    #[serde(default)]
+    pub lines: Vec<String>,
+    #[serde(default)]
+    pub unmeasured: Vec<String>,
+    #[serde(default)]
+    pub variants: bool,
+    pub after: Snapshot,
+}
+
+/// Thứ build đang dựa vào: bỏ đi thì mặt `axis` mất `loss` (0 đến 1).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Key {
+    pub kind: PartKind,
+    pub name: String,
+    pub axis: Axis,
+    pub loss: f64,
+    #[serde(default)]
+    pub slot: Option<String>,
+    #[serde(default)]
+    pub place: Option<String>,
+}
+
+/// Đánh đổi và chìa khoá của build (`TRADE` trong runeglass_pob.lua).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Trades {
+    pub picks: Vec<Trade>,
+    pub keys: Vec<Key>,
+    pub base: Snapshot,
+    /// Với skill cận chiến, support được đo khi áp sát quái: chỉ số gốc ở khoảng cách đó.
+    #[serde(default)]
+    pub close_base: Option<Snapshot>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Advice {
     pub skill: String,
@@ -343,6 +419,8 @@ pub struct Advice {
     pub flasks: Option<Flasks>,
     #[serde(default)]
     pub uniques: Vec<UniquePick>,
+    #[serde(default)]
+    pub trades: Option<Trades>,
     /// Có khi đang theo guide hoặc build app dựng.
     #[serde(default)]
     pub toward: Option<Toward>,
@@ -600,5 +678,12 @@ mod tests {
         assert_eq!(f.kept[0].why, Why::Immune);
         assert_eq!(f.picks[0].item.piece.kind, "Life Flask");
         assert_eq!(f.picks[0].rule.new.unwrap().first, 460.0);
+        let snap = r#"{"dps":1,"ehp":2,"life":3,"energy_shield":0,"mana":0,"armour":0,"evasion":0,"fire":0,"cold":0,"lightning":0,"chaos":0,"area":4}"#;
+        let t: Trades = serde_json::from_str(&format!(
+            r#"{{"base":{snap},"keys":[{{"kind":"item","name":"X","axis":"hit","loss":0.2,"slot":"Belt"}}],"picks":[{{"kind":"support","name":"Chain III","from":"Heft","axis":"clear","lines":["Chains"],"after":{snap}}}]}}"#
+        ))
+        .unwrap();
+        assert_eq!((t.keys[0].axis, t.picks[0].axis), (Axis::Hit, Axis::Clear));
+        assert_eq!((t.picks[0].after.area, t.close_base.is_none()), (4.0, true));
     }
 }

@@ -441,6 +441,19 @@ function AIM.split(o)
 	return share, total > 0 and dots / total or 0, AIM.read(m, "CritChance"), math.max(1, AIM.read(m, "CritEffect"))
 end
 
+-- Vùng ảnh hưởng của skill, tính bằng bình phương bán kính (mét). Nhiều đòn cận chiến (Boneshatter...) PoB không cho
+-- bán kính mà chỉ cho mức tăng giảm: lấy tầm vũ khí làm bán kính gốc, để support làm nhỏ vùng không bị coi là vô hại.
+function AIM.area(o)
+	local m = AIM.source(o)
+	local metres = AIM.read(m, "AreaOfEffectRadius") / 10
+	if metres > 0 then return metres * metres end
+	local change = AIM.read(m, "AreaOfEffectMod")
+	if change <= 0 then return 0 end
+	local range = num(m.WeaponRangeMetre)
+	if range <= 0 then range = 1.5 end
+	return range * range * change
+end
+
 -- Một lần đánh trúng khoảng bao nhiêu quái trong một bầy 10 con. PoB không có số này: ước lượng từ số đạn,
 -- nảy, tách, xuyên và bán kính, chỉ dùng để so các phương án của cùng một skill.
 function AIM.targets(o)
@@ -449,8 +462,7 @@ function AIM.targets(o)
 	if num(m.ProjectileCount) > 0 then
 		n = num(m.ProjectileCount) ^ 0.7 * (1 + 0.5 * math.min(4, num(m.ChainMax)) + 0.5 * num(m.ForkCountMax) + 0.25 * math.min(4, num(m.PierceCount)))
 	end
-	local metres = AIM.read(m, "AreaOfEffectRadius") / 10
-	n = n + 0.6 * metres * metres
+	n = n + 0.6 * AIM.area(o)
 	-- Càng phủ rộng thì phần thêm càng ít ích; không bao giờ vượt quá cả bầy.
 	return math.max(1, 10 * (1 - math.exp(-n / 10)))
 end
@@ -603,6 +615,8 @@ local function objective(o, w)
 	-- Gem và passive: lệch hướng là loại. Trang bị thì chỉ trừ điểm nặng, vì món đồ được dựng dần từ base trắng.
 	if breaks(o) or guard and drift > 0 then return -math.huge end
 	if guard and guard.dps and (math.log((out_dps(o) + 1) / guard.dps) < AIM.dps_floor() or defence_score(o) - guard.defence < FLOOR) then return -math.huge end
+	-- Phạm vi và số quái trúng là thứ người chơi chọn: không tự đổi lấy DPS, trừ khi chỉ đánh boss. Xem `TRADE`.
+	if guard and guard.targets and aim and aim.clear > 0 and (AIM.targets(o) < 0.95 * guard.targets or AIM.area(o) < 0.9 * guard.area) then return -math.huge end
 	local uptime, lack = 1, 0
 	if planGear then
 		uptime = mana_uptime(o)
@@ -763,6 +777,20 @@ local function gem_family(id)
 	return (id:gsub("Three$", ""):gsub("Two$", ""))
 end
 
+-- PoB đặt quái cách 2 m khi người chơi không ghi khoảng cách. Cận chiến thật ra áp sát, nên support mạnh khi đứng gần
+-- (Close Combat) bị đo thiếu. Chạy `body` với quái đứng cách 1 m; nil khi không phải cận chiến hoặc đã ghi khoảng cách.
+local function up_close(body)
+	local main, config = build.calcsTab.mainEnv.player.mainSkill, build.configTab
+	if not main.skillTypes[SkillType.Melee] or config.input.enemyDistance ~= nil then return nil end
+	config.input.enemyDistance = 10
+	config:BuildModList()
+	local ok, r = pcall(body)
+	config.input.enemyDistance = nil
+	config:BuildModList()
+	if not ok then error(r, 0) end
+	return r
+end
+
 -- Thử thay từng support bằng support khác hợp với kỹ năng chính; giữ nếu tốt hơn.
 local function optimize_supports(w, pool, deadline, log, group, steps)
 	group = group or build.skillsTab.socketGroupList[1]
@@ -800,7 +828,7 @@ local function optimize_supports(w, pool, deadline, log, group, steps)
 		for i, g in ipairs(group.gemList) do
 			if i ~= slot and g.gemData then used[gem_family(g.gemData.gameId or "")] = true end
 		end
-		local best, bestV = nil, objective(base, w)
+		local best, bestV, better = nil, objective(base, w), {}
 		for _, f in ipairs(fits) do
 			if os.clock() >= deadline then break end
 			if not used[gem_family(f.id)] and f.gem ~= orig.gemData then
@@ -808,8 +836,32 @@ local function optimize_supports(w, pool, deadline, log, group, steps)
 				inst.level = 1
 				evals = evals + 1
 				local v = objective(calcFunc(nil, false, nil, false), w)
-				if v > bestV + (guard and 0.005 or 1e-4) then best, bestV = f, v end
+				if guard and v > bestV + 0.005 then better[#better + 1] = { f = f, v = v }
+				elseif not guard and v > bestV + 1e-4 then best, bestV = f, v end
 			end
+		end
+		-- Build của người chơi: cận chiến thì phải hơn cả khi áp sát.
+		table.sort(better, function(x, y) return x.v > y.v or (x.v == y.v and x.f.id < y.f.id) end)
+		if #better > 0 then
+			local function first(holds)
+				for i = 1, math.min(8, #better) do if holds(better[i].f) then return better[i].f end end
+				return false
+			end
+			local close = up_close(function()
+				local calc = build.calcsTab:GetMiscCalculator()
+				local function value(gem)
+					inst.gemData, inst.level = gem, gem == orig.gemData and orig.level or 1
+					local o = calc(nil, false, nil, false)
+					return objective(o, w)
+				end
+				-- Áp sát thì DPS gốc cũng khác: sàn DPS phải tính lại, không thì mọi phương án đều lọt.
+				local was = guard.dps
+				guard.dps = nil
+				local now = value(orig.gemData)
+				guard.dps = was
+				return first(function(f) return value(f.gem) > now + 0.005 end)
+			end)
+			if close == nil then best = better[1].f else best = close or nil end
 		end
 		for k, v in pairs(orig) do inst[k] = v end
 		if best then
@@ -1876,8 +1928,7 @@ local MAX_UNIQUES = 3
 local uniqueItems
 -- Unique hơn món đang ở ô đó trên build đang mở, mỗi ô một món. `player` {weapon, offhand}: build của người chơi,
 -- chỉ xét vũ khí và tay trái đúng loại đang cầm; không có thì bỏ qua vũ khí chính (phòng thử build).
-local function unique_tips(w, req, player)
-	local min, most = player and player.min or 0.03, player and player.max or MAX_UNIQUES
+local function unique_items()
 	if not uniqueItems then
 		uniqueItems = {}
 		for _, typ in ipairs(sorted_keys(data.uniques)) do
@@ -1887,10 +1938,15 @@ local function unique_tips(w, req, player)
 			end
 		end
 	end
+	return uniqueItems
+end
+
+local function unique_tips(w, req, player)
+	local min, most = player and player.min or 0.03, player and player.max or MAX_UNIQUES
 	local calcFunc = build.calcsTab:GetMiscCalculator()
 	local now = objective(build.calcsTab.mainOutput, w)
 	local list = {}
-	for _, item in ipairs(uniqueItems) do
+	for _, item in ipairs(unique_items()) do
 		if (item.requirements and item.requirements.level or 0) <= req.level then
 			for _, slot in ipairs(GEAR_SLOTS) do
 				-- Thay vũ khí hai tay làm rơi món tay trái: phép so một ô không còn đúng.
@@ -2916,11 +2972,265 @@ local function player_snapshot(o)
 	s.dps = out_dps(o)
 	s.attribute_lack = attribute_lack(o)
 	s.shares, s.dot, s.crit, s.crit_effect = AIM.split(o)
-	s.clear, s.targets, s.move = AIM.clear(o), AIM.targets(o), num(o.MovementSpeedMod)
+	s.clear, s.targets, s.area, s.move = AIM.clear(o), AIM.targets(o), AIM.area(o), num(o.MovementSpeedMod)
 	return s
 end
 
 -- ===== Đi tới "Build đang theo" (guide hoặc build app dựng) =====
+
+-- ===== Đánh đổi: thứ làm một mặt mạnh hẳn lên nhưng mặt khác yếu đi =====
+-- Các bước tự áp dụng chỉ nhận thay đổi không làm hỏng mặt nào. Thứ có được có mất (bớt DPS lấy phạm vi, keystone, unique
+-- làm chìa khoá cho build) thì chỉ nêu ra kèm số của từng mặt, người chơi tự chọn.
+local TRADE = {
+	-- Mặt được phải tăng từ mức này, mặt mất không quá mức này (log), mỗi mặt nêu tối đa mấy thứ.
+	WIN = math.log(1.08), LOSE = math.log(0.7), PER_AXIS = 2, PATH = 8,
+	-- Món đồ thay cả một ô nên đòi được nhiều hơn.
+	ITEM_WIN = math.log(1.15),
+	-- Bỏ đi mà một mặt mất từ mức này thì là chìa khoá của build.
+	KEY = math.log(0.85),
+	AXES = { "dps", "clear", "hit" },
+}
+
+-- Ba mặt của build, thang log. DPS đã nhân phần thời gian đủ mana.
+function TRADE.axes(o)
+	local uptime = mana_uptime(o)
+	return { dps = math.log(AIM.damage(o) * uptime + 1), clear = math.log(AIM.clear(o) * uptime + 0.01), hit = defence_score(o) }
+end
+
+-- Giá trị xấu hẳn: lệch hướng, thiếu thêm thuộc tính, âm Spirit.
+function TRADE.valid(o, base)
+	return AIM.drift(o) <= 0 and attribute_lack(o) <= attribute_lack(base) + 5
+		and (num(o.SpiritUnreserved) >= 0 or num(base.SpiritUnreserved) < 0) and num(o.Life) > 0
+end
+
+-- Xếp `list` ({o, ...}) theo từng mặt và lấy những thứ đứng đầu.
+function TRADE.pick(list, base, win, out)
+	local now, taken = TRADE.axes(base), {}
+	for _, axis in ipairs(TRADE.AXES) do
+		local ranked = {}
+		for _, c in ipairs(list) do
+			local a = TRADE.axes(c.o)
+			local gain, lost, main = a[axis] - now[axis], 0, true
+			for _, k in ipairs(TRADE.AXES) do
+				lost = math.min(lost, a[k] - now[k])
+				-- Mỗi thứ chỉ xếp vào mặt nó giúp nhiều nhất.
+				if a[k] - now[k] > gain then main = false end
+			end
+			if main and gain >= win and gain < math.huge and gain == gain and lost >= TRADE.LOSE then
+				ranked[#ranked + 1] = { c = c, v = gain + 0.7 * lost }
+			end
+		end
+		table.sort(ranked, function(x, y) return x.v > y.v or (x.v == y.v and x.c.name < y.c.name) end)
+		local n = 0
+		for _, r in ipairs(ranked) do
+			if n == TRADE.PER_AXIS then break end
+			local id = r.c.name
+			if not taken[id] and r.v > 0 then
+				taken[id], n = true, n + 1
+				r.c.axis, r.c.after = axis, player_snapshot(r.c.o)
+				out[#out + 1] = r.c
+			end
+		end
+	end
+	for _, c in ipairs(list) do c.o = nil end
+end
+
+function TRADE.supports(w, group, pool, out)
+	local main = build.calcsTab.mainEnv.player.mainSkill
+	local used, minion = {}, false
+	for _, g in ipairs(group.gemList) do
+		if g.gemData then
+			used[gem_family(g.gemData.gameId or "")] = true
+			if not g.gemData.grantedEffect.support and g.gemData.tags and g.gemData.tags.minion then minion = true end
+		end
+	end
+	local calc = build.calcsTab:GetMiscCalculator()
+	local base, list = calc(nil, false, nil, false), {}
+	for _, inst in ipairs(group.gemList) do
+		local e = inst.enabled ~= false and inst.gemData and inst.gemData.grantedEffect
+		local helps = false
+		if e and e.support then
+			-- Bỏ đi mà PoB thấy như không thì nó lo việc PoB không đo: thay nó sẽ trông như được không, nên không nêu.
+			inst.enabled = false
+			helps = objective(base, w) - objective(calc(nil, false, nil, false), w) >= 0.003
+			inst.enabled = true
+		end
+		if helps then
+			local gem, level = inst.gemData, inst.level
+			for _, id in ipairs(pool or {}) do
+				local new = gem_of(id)
+				if new and new.grantedEffect and new.grantedEffect.support and (minion or not (new.tags and new.tags.minion))
+					and (not used[gem_family(id)] or gem_family(id) == gem_family(gem.gameId or "")) and new ~= gem
+					and calcLib.canGrantedEffectSupportActiveSkill(new.grantedEffect, main) then
+					inst.gemData, inst.level = new, 1
+					local ok, o = pcall(calc, nil, false, nil, false)
+					if ok and TRADE.valid(o, base) then
+						list[#list + 1] = { kind = "support", name = new.name, from = gem.name, lines = { new.grantedEffect.description }, o = o }
+					end
+				end
+			end
+			inst.gemData, inst.level = gem, level
+		end
+	end
+	TRADE.pick(list, base, TRADE.WIN, out)
+end
+
+-- Keystone và notable ở xa: tính cả đường đi, đổi bằng các lá ít ích nhất.
+function TRADE.nodes(w, out)
+	local spec = build.spec
+	local calc = build.calcsTab:GetMiscCalculator()
+	local base, list = calc(nil, false, nil, false), {}
+	local b = objective(base, w)
+	local ls = leaves(spec)
+	for _, n in ipairs(ls) do n.rg_loss = b - objective(calc({ removeNodes = { [n] = true } }, false, nil, false), w) end
+	table.sort(ls, function(x, y) return x.rg_loss < y.rg_loss end)
+	for _, n in ipairs(frontier(spec, TRADE.PATH)) do
+		if (n.type == "Notable" or n.type == "Keystone") and known_path(n.path) then
+			local removed, names, inPath = {}, setmetatable({}, { __jsontype = "array" }), set_of(n.path)
+			for _, l in ipairs(ls) do
+				if #names == #n.path then break end
+				if not inPath[l] and l.type ~= "Keystone" then removed[l], names[#names + 1] = true, l.dn end
+			end
+			if #names == #n.path and still_attached(n.path, removed) then
+				local ok, o = pcall(calc, { addNodes = set_of(n.path), removeNodes = removed }, false, nil, false)
+				if ok and TRADE.valid(o, base) then
+					list[#list + 1] = {
+						kind = n.type == "Keystone" and "keystone" or "notable", name = n.dn, points = #n.path, remove = names, lines = n.sd, o = o,
+					}
+				end
+			end
+		end
+	end
+	TRADE.pick(list, base, TRADE.WIN, out)
+end
+
+function TRADE.item_lines(item)
+	local lines, unknown = setmetatable({}, { __jsontype = "array" }), setmetatable({}, { __jsontype = "array" })
+	for _, l in ipairs(item.explicitModLines) do
+		if item:CheckModLineVariant(l) then
+			local text = itemLib.applyRange(l.line, l.range or 0.5, l.valueScalar or 1)
+			lines[#lines + 1] = text
+			if not understood(l.line) then unknown[#unknown + 1] = text end
+		end
+	end
+	return lines, unknown
+end
+
+-- Unique, kể cả jewel unique: mỗi món ở ô nó hợp nhất.
+function TRADE.uniques(level, out)
+	local itemsTab = build.itemsTab
+	local calc = build.calcsTab:GetMiscCalculator()
+	local base = calc(nil, false, nil, false)
+	local worn, slots = {}, { unpack(GEAR_SLOTS) }
+	for _, name in ipairs(SOCKET.jewels()) do slots[#slots + 1] = name end
+	for _, name in ipairs(slots) do
+		local cur = itemsTab.items[itemsTab.slots[name].selItemId]
+		if cur and cur.rarity == "UNIQUE" then worn[cur.title or cur.name] = true end
+	end
+	local gear, jewels = {}, {}
+	for _, item in ipairs(unique_items()) do
+		local name = item.title or item.name
+		if not worn[name] and (item.requirements and item.requirements.level or 0) <= level then
+			local best, bestV, at
+			local now = TRADE.axes(base)
+			for _, slot in ipairs(slots) do
+				local cur = itemsTab.items[itemsTab.slots[slot].selItemId]
+				local hand = slot == "Weapon 1" or slot == "Weapon 2"
+				-- Vũ khí phải cùng loại; unique đang mặc thường là chủ ý nên không thay bằng unique khác.
+				if (not hand or cur and cur.base.type == item.base.type) and not (cur and cur.rarity == "UNIQUE") and itemsTab:IsItemValidForSlot(item, slot) then
+					local ok, o = pcall(calc, { repSlotName = slot, repItem = item })
+					if ok and TRADE.valid(o, base) then
+						local a, v = TRADE.axes(o), 0
+						for _, k in ipairs(TRADE.AXES) do v = v + a[k] - now[k] end
+						if v == v and v < math.huge and (not bestV or v > bestV) then best, bestV, at = o, v, slot end
+					end
+				end
+			end
+			if best then
+				local cur = itemsTab.items[itemsTab.slots[at].selItemId]
+				local lines, unknown = TRADE.item_lines(item)
+				local list = at:find("^Jewel") and jewels or gear
+				list[#list + 1] = {
+					kind = "unique", name = name, slot = at, place = SOCKET.place(at), from = cur and cur.name or nil, lines = lines, unmeasured = unknown,
+					variants = #(item.variantList or {}) > 1, o = best,
+				}
+			end
+		end
+	end
+	TRADE.pick(gear, base, TRADE.ITEM_WIN, out)
+	TRADE.pick(jewels, base, TRADE.WIN, out)
+end
+
+-- Thứ build đang dựa vào: bỏ từng support, skill phụ, keystone, notable, unique, jewel rồi xem mặt nào sụp.
+function TRADE.keys(group)
+	local itemsTab, found = build.itemsTab, setmetatable({}, { __jsontype = "array" })
+	local calc = build.calcsTab:GetMiscCalculator()
+	local base = calc(nil, false, nil, false)
+	local now = TRADE.axes(base)
+	local function test(kind, name, o, extra)
+		local a, axis = TRADE.axes(o), nil
+		for _, k in ipairs(TRADE.AXES) do
+			local d = a[k] - now[k]
+			if d <= TRADE.KEY and (not axis or d < a[axis] - now[axis]) then axis = k end
+		end
+		if axis then
+			extra = extra or {}
+			extra.kind, extra.name, extra.axis, extra.loss = kind, name, axis, 1 - math.exp(math.max(-10, a[axis] - now[axis]))
+			found[#found + 1] = extra
+		end
+	end
+	for _, inst in ipairs(group.gemList) do
+		local e = inst.enabled ~= false and inst.gemData and inst.gemData.grantedEffect
+		if e and e.support then
+			inst.enabled = false
+			local ok, o = pcall(calc, nil, false, nil, false)
+			inst.enabled = true
+			if ok then test("support", inst.gemData.name, o) end
+		end
+	end
+	for _, g in ipairs(build.skillsTab.socketGroupList) do
+		local inst = g ~= group and g.enabled and g.gemList[1]
+		if inst and inst.gemData then
+			g.enabled = false
+			local ok, o = pcall(calc, nil, false, nil, false)
+			g.enabled = true
+			if ok then test("skill", inst.gemData.name, o) end
+		end
+	end
+	for _, node in pairs(build.spec.allocNodes) do
+		if (node.type == "Keystone" or node.type == "Notable") and not node.isQuestReward then
+			local ok, o = pcall(calc, { removeNodes = { [node] = true } }, false, nil, false)
+			if ok then test(node.type == "Keystone" and "keystone" or "notable", node.dn, o) end
+		end
+	end
+	local slots = { unpack(GEAR_SLOTS) }
+	for _, name in ipairs(SOCKET.jewels()) do slots[#slots + 1] = name end
+	for _, slot in ipairs(slots) do
+		local item = itemsTab.items[itemsTab.slots[slot].selItemId]
+		-- Bỏ vũ khí thì build nào cũng sụp: không nói lên điều gì.
+		if item and (item.rarity == "UNIQUE" or slot:find("^Jewel")) and slot ~= "Weapon 1" then
+			local ok, o = pcall(calc, { repSlotName = slot })
+			if ok then test("item", item.title or item.name, o, { slot = slot, place = SOCKET.place(slot) }) end
+		end
+	end
+	table.sort(found, function(x, y) return x.loss > y.loss or (x.loss == y.loss and x.name < y.name) end)
+	for i = #found, 11, -1 do found[i] = nil end
+	return found
+end
+
+function TRADE.advise(w, group, pool, level)
+	local picks = setmetatable({}, { __jsontype = "array" })
+	local held = guard
+	-- Mức sàn của các bước tự áp dụng không dùng ở đây: có mất mới là đánh đổi.
+	guard = nil
+	if up_close(function() TRADE.supports(w, group, pool, picks) return true end) == nil then TRADE.supports(w, group, pool, picks) end
+	local closeBase = up_close(function() return player_snapshot(build.calcsTab:GetMiscCalculator()(nil, false, nil, false)) end)
+	TRADE.nodes(w, picks)
+	TRADE.uniques(level, picks)
+	local keys = TRADE.keys(group)
+	guard = held
+	return { picks = picks, keys = keys, base = player_snapshot(build.calcsTab.mainOutput), close_base = closeBase }
+end
 
 -- `dest` {skills: [{id, name, supports: [{id, name}]}], nodes[], later[]}, xem crates/buildgen/src/dest.rs.
 local DEST = { MAX_SUPPORTS = 5, MAX_PATH = 8 }
@@ -3141,6 +3451,7 @@ function runeglass_advise(json)
 		local function hold()
 			local now = build.calcsTab.mainOutput
 			guard.dps, guard.defence = out_dps(now) + 1, defence_score(now)
+			guard.targets, guard.area = AIM.targets(now), AIM.area(now)
 		end
 		local before = snapshot()
 		local steps = array({})
@@ -3321,6 +3632,7 @@ function runeglass_advise(json)
 		local xml = build:SaveDB("runeglass")
 		-- Flask và charm: chấm trên build đang có, trước khi giả định đồ mới.
 		local flasks = not req.free_only and FLASK.advise(level) or nil
+		local trades = not req.free_only and TRADE.advise(w, group, req.support_pool, level) or nil
 
 		resistPenalty, gearLater = 0.01, false
 		-- 5. Trang bị: đo từng ô, rồi thay dần từ ô có ích nhất, tính lại sau mỗi món.
@@ -3446,7 +3758,7 @@ function runeglass_advise(json)
 			archetypes = archetypes,
 			direction = direction,
 			report = report, before = before, after_free = afterFree, after = snapshot(), steps = steps, slots = slots, gear = gear,
-			runes = runes, runes_kept = runesKept, flasks = flasks, uniques = uniques,
+			runes = runes, runes_kept = runesKept, flasks = flasks, uniques = uniques, trades = trades,
 			toward = toward, unmeasured = unmeasured, impale = uses_impale(),
 			unspent = unspent, ascendancy_spent = ascendancySpent, skill = mainInst.gemData.name, gem_level = mainInst.level, gem_level_max = best,
 			xml = #steps > 0 and xml or nil, xml_full = build:SaveDB("runeglass"),
