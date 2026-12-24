@@ -239,7 +239,10 @@ DPS của skill chính không nói hết giá trị một build, nên các bư�
 - **Khoảng cách**: PoB mặc định quái cách 2 m, nên support mạnh khi đứng gần bị đo thiếu. Với cận chiến, support mới phải hơn cả khi quái cách 1 m. Người chơi đã ghi khoảng cách trong PoB thì theo số đó.
 - **Đánh đổi** (`TRADE` trong `runeglass_pob.lua`): thử support, keystone và notable cách tối đa 8 điểm (đổi bằng các node ít ích nhất), unique và jewel unique. Nêu thứ làm một trong ba mặt (sát thương, dọn quái, chịu đòn) tăng từ 8% (món đồ mặc: 15%) mà không mặt nào mất quá 30%. App chỉ nêu, không tự áp dụng.
 - **Build đang dựa vào**: bỏ từng support, skill phụ, node lớn, unique, jewel; mặt nào mất từ 15% thì đó là chìa khoá.
-- Chưa có: thử hai ba thứ cùng lúc (unique cần keystone đi kèm mới mạnh), support của skill phụ, jewel đổi node quanh ổ mà PoB không tính khi so nhanh.
+- **Cùng công dụng mới tự đổi** (`ROLE`): nghĩa của từng support lấy từ [từ điển game](GAME_CODEX.md). Tự thay chỉ khi support mới làm mọi việc của support cũ và không mất thêm mặt nào PoB không trừ. Sát thương, chí mạng, cấp gem, phá phòng thủ, đánh trúng coi là một việc; phạm vi, số đạn, tốc độ, khống chế, ailment, thời lượng, hồi phục là các việc riêng. Khác việc thì sang mục Đánh đổi, ghi rõ được và mất công dụng nào.
+- **Cặp unique và keystone**: đo cùng lúc, chỉ nêu khi đi cùng hơn hẳn tổng hai thứ đi riêng. Trên các build mẫu chưa ra cặp nào.
+- **Support của skill phụ**: tối đa 6 skill có sát thương riêng, chấm bằng sát thương của chính skill đó, chỉ so support cùng công dụng.
+- Chưa có: thử ba thứ trở lên cùng lúc, jewel đổi node quanh ổ mà PoB không tính khi so nhanh.
 
 ### Craft tiếp một món (Ctrl+D)
 

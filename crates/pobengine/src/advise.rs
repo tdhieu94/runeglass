@@ -334,6 +334,8 @@ pub enum PartKind {
     Keystone,
     Notable,
     Unique,
+    /// Unique đi cùng keystone, chỉ mạnh khi có cả hai.
+    Pair,
     /// Món đang mặc: unique hoặc jewel.
     Item,
 }
@@ -347,6 +349,16 @@ pub struct Trade {
     /// Support hoặc món đồ bị thay.
     #[serde(default)]
     pub from: Option<String>,
+    /// Keystone đi kèm (`PartKind::Pair`) và tác dụng của nó.
+    #[serde(default)]
+    pub with: Option<String>,
+    #[serde(default)]
+    pub with_lines: Vec<String>,
+    /// Đổi support: công dụng được thêm và mất đi (id trong `runeglass_buildgen::codex::purposes`).
+    #[serde(default)]
+    pub gets: Vec<String>,
+    #[serde(default)]
+    pub gives: Vec<String>,
     #[serde(default)]
     pub slot: Option<String>,
     #[serde(default)]
@@ -379,11 +391,25 @@ pub struct Key {
     pub place: Option<String>,
 }
 
+/// Support nên thay ở một skill phụ, đo bằng sát thương của chính skill đó.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SkillFix {
+    pub skill: String,
+    pub from: String,
+    pub to: String,
+    #[serde(default)]
+    pub lines: Vec<String>,
+    pub before: Snapshot,
+    pub after: Snapshot,
+}
+
 /// Đánh đổi và chìa khoá của build (`TRADE` trong runeglass_pob.lua).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Trades {
     pub picks: Vec<Trade>,
     pub keys: Vec<Key>,
+    #[serde(default)]
+    pub skills: Vec<SkillFix>,
     pub base: Snapshot,
     /// Với skill cận chiến, support được đo khi áp sát quái: chỉ số gốc ở khoảng cách đó.
     #[serde(default)]
@@ -532,6 +558,11 @@ fn ask(
     let mut req = aim.request(xml);
     req["seconds"] = seconds.into();
     req["support_pool"] = support_pool(level).into();
+    req["purposes"] = runeglass_buildgen::codex::supports()
+        .iter()
+        .map(|s| (s.id.clone(), serde_json::json!(s.meaning)))
+        .collect::<serde_json::Map<_, _>>()
+        .into();
     req["extra_pool"] = extra_pool(level).into();
     req["known_nodes"] = known.into();
     for (k, v) in extra.as_object().into_iter().flatten() {

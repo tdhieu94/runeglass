@@ -1,7 +1,11 @@
 // Hướng build và cách nói về thay đổi chỉ số, dùng chung cho cố vấn (tab Build) và "Hợp build?" (Ctrl+D).
 // Hướng lưu trong cài đặt (`build_aim`); cách chấm theo hướng nằm ở crates/pobengine/src/advise.rs.
-import { t } from "./i18n";
+import codex from "../../../crates/buildgen/data/codex/purposes.json";
+import { lang, t } from "./i18n";
 import type { AdviceStats, BuildAim, BuildDirection, FlaskRule, Heal } from "./types";
+
+/** Tên công dụng của một dòng chỉ số hay support, lấy từ từ điển game. */
+export const purposeNames = (ids: string[]) => ids.map((id) => codex.purposes.find((p) => p.id === id)?.[lang.value] ?? id).join(", ");
 
 export const GOALS: BuildAim["goal"][] = ["balanced", "offence", "defence"];
 export const DAMAGE = ["auto", "Physical", "Fire", "Cold", "Lightning", "Chaos", "any"];

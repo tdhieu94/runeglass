@@ -11,7 +11,7 @@ import Hint from "./Hint.vue";
 import Icon from "./Icon.vue";
 import { fmtPrice } from "./money";
 import { currentStage } from "./guideBook";
-import { DAMAGE, FIGHTS, GOALS, STYLE, flaskWhy, gearSlot, itemDelta, keptText, statDelta } from "./buildAim";
+import { DAMAGE, FIGHTS, GOALS, STYLE, flaskWhy, gearSlot, itemDelta, keptText, purposeNames, statDelta } from "./buildAim";
 import type { AdviceStats, AdviceStep, BuildAdvice, BuildAim, BuildAxis, Finding, FlaskPick, GearWants, GuideState, PobBuild, Trade } from "./types";
 
 const props = defineProps<{ build: PobBuild; engReady: boolean; guide: GuideState | null; save: () => Promise<void> }>();
@@ -264,6 +264,7 @@ const goalPouch = computed(() => (advice.value?.toward?.items ?? []).filter((i) 
 const AXES: BuildAxis[] = ["dps", "clear", "hit"];
 function tradeText(x: Trade): string {
   if (x.kind === "support") return t.trSupport(x.from!, x.name);
+  if (x.kind === "pair") return `${gearSlot(x.slot!, x.place)}: ${x.name} + ${t.trNode(t.trKinds.keystone, x.with!, x.points, names(x.remove))}`;
   if (x.kind === "unique") return `${gearSlot(x.slot!, x.place)}: ${x.name}${x.from ? ` (${t.trReplaces(x.from)})` : ""}`;
   return t.trNode(t.trKinds[x.kind], x.name, x.points, names(x.remove));
 }
@@ -275,14 +276,20 @@ const trades = computed(() => {
   return AXES.map((axis) => ({
     axis,
     rows: picks.filter((x) => x.axis === axis && !listed.has(x.name)).map((x) => ({
-      name: `${x.kind}${x.name}`,
+      name: `${x.kind}${x.name}${x.with ?? ""}`,
       text: tradeText(x),
-      lines: x.lines.join("; "),
+      lines: [...x.lines, ...x.with_lines].join("; "),
+      swap: [x.gets.length && t.trGets(purposeNames(x.gets)), x.gives.length && t.trGives(purposeNames(x.gives))].filter(Boolean).join(" "),
       note: [x.variants && t.adUniqueVariants, x.unmeasured.length && t.adUniqueUnknown(x.unmeasured.join("; "))].filter(Boolean).join(" "),
       delta: x.kind === "support" ? statDelta(close_base ?? base, x.after) : itemDelta(base, x.after),
     })),
   })).filter((g) => g.rows.length);
 });
+const skillFixes = computed(() => (advice.value?.trades?.skills ?? []).map((s) => ({
+  ...s,
+  text: `${s.skill}: ${t.trSupport(s.from, s.to)}`,
+  delta: statDelta(s.before, s.after),
+})));
 const keyRows = computed(() => (advice.value?.trades?.keys ?? []).map((k) => ({
   ...k,
   label: k.slot ? gearSlot(k.slot, k.place) : t.trKinds[k.kind],
@@ -425,10 +432,23 @@ const summary = computed(() => {
             <li v-for="r in g.rows" :key="r.name">
               <div>
                 <div>{{ r.text }}</div>
+                <div v-if="r.swap" class="small">{{ r.swap }}</div>
                 <div class="quiet small">{{ r.lines }}</div>
                 <div v-if="r.note" class="small warn">{{ r.note }}</div>
               </div>
               <span class="deltas"><span v-for="d in r.delta" :key="d.label" :class="d.good ? 'up' : 'down'">{{ d.label }} {{ d.text }}</span></span>
+            </li>
+          </ol>
+        </template>
+        <template v-if="skillFixes.length">
+          <h4>{{ t.trSkills }}<Hint :text="t.trSkillsHint" /></h4>
+          <ol class="steps">
+            <li v-for="s in skillFixes" :key="s.skill">
+              <div>
+                <div>{{ s.text }}</div>
+                <div class="quiet small">{{ s.lines.join("; ") }}</div>
+              </div>
+              <span class="deltas"><span v-for="d in s.delta" :key="d.label" :class="d.good ? 'up' : 'down'">{{ d.label }} {{ d.text }}</span></span>
             </li>
           </ol>
         </template>

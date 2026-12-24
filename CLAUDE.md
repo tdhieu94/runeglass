@@ -15,6 +15,8 @@ Chủ dự án yêu cầu (2026-12-24): các phần của app phải đồng b�
 | Đánh đổi và thứ build đang dựa vào | `TRADE` trong `runeglass_pob.lua` | Cố vấn |
 | Unique đáng thử cho một ô | `unique_tips` trong `runeglass_pob.lua` | Cố vấn, dựng build |
 | Flask và charm: quy tắc chấm, mức cần của từng charm (PoB không đo được) | `FLASK` trong `runeglass_pob.lua`; lý do viết ra chữ bằng `flaskWhy` trong `buildAim.ts` | Cố vấn, "Hợp build?" |
+| Mọi yếu tố của game và nghĩa từng dòng chỉ số (tra ở đây, không dựa vào trí nhớ) | `crates/buildgen/data/codex/`, đọc dòng bằng `crates/buildgen/src/codex.rs`; cách dùng và cập nhật: `docs/GAME_CODEX.md` | Cố vấn |
+| Hai support có thay nhau được không | `ROLE` trong `runeglass_pob.lua`, theo công dụng trong từ điển | Cố vấn |
 | Craft tiếp một món: đếm affix, dòng đáng thêm, essence | `CRAFT` trong `runeglass_pob.lua` | "Hợp build?" |
 | Tên ô đồ | `scSlots` trong `i18n.ts`, đọc qua `gearSlot` trong `buildAim.ts` | Cố vấn, thẻ đồ, Ctrl+D, trang nhân vật |
 | Dòng đồ thế nào là đủ | `ENOUGH`, `coverage`, `open_tries` trong `crates/trade/src/shopping.rs` | Nút Mở trên trade, tra giá, "Hợp build?" |

@@ -1,0 +1,12 @@
+[
+{"ascendancies":["Infernalist","Blood Mage","Lich","Abyssal Lich"],"dex":7,"int":15,"name":"Witch","str":7},
+{"ascendancies":["Deadeye","Pathfinder"],"dex":15,"int":7,"name":"Ranger","str":7},
+{"ascendancies":["Master at Arms","Knight"],"dex":11,"int":7,"name":"Duelist","str":11},
+{"ascendancies":["Assassin","Infiltrator"],"dex":11,"int":11,"name":"Shadow","str":7},
+{"ascendancies":["Titan","Warbringer","Smith of Kitava"],"dex":7,"int":7,"name":"Warrior","str":15},
+{"ascendancies":["Stormweaver","Chronomancer","Disciple of Varashta"],"dex":7,"int":15,"name":"Sorceress","str":7},
+{"ascendancies":["Amazon","Spirit Walker","Ritualist"],"dex":15,"int":7,"name":"Huntress","str":7},
+{"ascendancies":["Tactician","Witchhunter","Gemling Legionnaire"],"dex":11,"int":7,"name":"Mercenary","str":11},
+{"ascendancies":["Martial Artist","Invoker","Acolyte of Chayula"],"dex":11,"int":11,"name":"Monk","str":7},
+{"ascendancies":["Oracle","Shaman"],"dex":7,"int":11,"name":"Druid","str":11}
+]

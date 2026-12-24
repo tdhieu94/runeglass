@@ -1,0 +1,50 @@
+# Từ điển game: cơ sở dữ liệu mọi yếu tố PoE2 mà app biết
+
+Hieu yêu cầu ngày 24/12/2026: thay vì suy đoán, app và Claude phải tra trong một danh sách đủ mọi yếu tố của game.
+Dữ liệu nằm ở `crates/buildgen/data/codex/`, chép nguyên văn từ Path of Building PoE2 0.27.0 (dữ liệu game 1.0), mỗi mục một
+dòng nên tìm bằng `grep` được. **Muốn biết một skill, support, node, món đồ làm gì thì tra ở đây trước, không dựa vào trí nhớ.**
+
+| File | Có gì | Số mục |
+| --- | --- | --- |
+| `classes.json` | Class, chỉ số gốc, ascendancy | 10 |
+| `skills.json` | Skill gem: mô tả, tag, loại, vũ khí, chi phí, mọi dòng ở level 20 | 587 |
+| `supports.json` | Support: mô tả, mọi dòng, gắn được vào loại nào | 657 |
+| `passives.json` | Cây passive: node nhỏ, notable, keystone, ascendancy, bản riêng theo class, công thức anoint | 5150 |
+| `bases.json` | Loại đồ, vũ khí, jewel, flask, charm: implicit, chỉ số gốc, yêu cầu | 1609 |
+| `affixes.json` | Prefix, suffix của đồ, jewel, flask, charm; dòng corrupt, desecrated, bloodmarked: bậc, ra ở đâu | 4160 |
+| `uniques.json` | Unique, kể cả jewel unique | 507 |
+| `runes.json` | Rune, soul core, idol: tác dụng theo từng loại đồ | 686 |
+| `essences.json`, `emotions.json` | Essence và liquid emotion cho dòng gì trên loại đồ nào | 769, 96 |
+| `bonuses.json` | Affinity, thưởng thêm của charm | 122 |
+| `minions.json` | Đệ và spectre: máu, sát thương, kháng, Spirit | 1250 |
+| `lines.json` | Mỗi dòng chỉ số khác nhau trong mọi file trên và nghĩa của nó | 6076 |
+| `purposes.json` | Danh sách công dụng, luật đọc dòng, phần ghi tay cho support | |
+
+## Nghĩa của một dòng
+
+- `gain`, `lose`: công dụng được thêm và mất đi. `when`: điều kiện để dòng có tác dụng.
+- `unread: true` trong `lines.json`: chưa đọc được. App coi là chưa biết, không đoán. Hiện còn 291 dòng, phần lớn là thông số
+  riêng của một skill hoặc cơ chế chỉ có ở một món.
+- `unmeasured`: dòng PoB không tính được, nên số đo của PoB không phản ánh nó.
+- Dòng được đọc bằng luật theo chữ, nên có dòng đọc sai: soát ngẫu nhiên 60 dòng thì khoảng 5 dòng thừa hoặc lệch một công dụng. Riêng support: 657 support đều phải có nghĩa (có test), nhóm
+  nào luật đọc sai thì ghi tay ở mục `supports` của `purposes.json`.
+
+Cố vấn dùng `gain` và `lose` của support (`ROLE` trong `runeglass_pob.lua`): chỉ tự thay một support bằng support làm cùng việc.
+Khác việc thì đưa vào mục "Đánh đổi" kèm phần được và mất.
+
+## Chưa có
+
+- Boss, quái thường và mod map: file tương ứng trong PoB 0.27.0 còn là dữ liệu PoE1.
+- Omen, currency và tỉ lệ ra affix: PoB không có.
+- Impale, Ambush, Darkness: có chữ mô tả nhưng PoB không tính số.
+
+## Cập nhật
+
+Khi PoB ra bản mới, hoặc sau khi sửa `purposes.json`:
+
+```
+cargo run --release -p runeglass-pobengine --example codex -- <thư mục engine> crates/buildgen/data/codex
+cargo test -p runeglass-buildgen codex
+```
+
+Test báo support nào mới chưa có nghĩa. Bước này chưa tự chạy trong workflow Data pack, vì workflow lấy dữ liệu từ RePoE chứ không phải PoB.

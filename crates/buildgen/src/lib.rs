@@ -13,6 +13,7 @@
 
 pub mod archetype;
 pub mod art;
+pub mod codex;
 pub mod data;
 pub mod dest;
 pub mod guidebook;

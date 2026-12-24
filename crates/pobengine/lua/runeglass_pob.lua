@@ -791,6 +791,62 @@ local function up_close(body)
 	return r
 end
 
+-- ===== Công dụng của support =====
+-- Lấy từ từ điển game (crates/buildgen/src/codex.rs), gửi kèm yêu cầu dưới dạng {[id gem] = {gain[], lose[]}}.
+-- Hai support chỉ thay nhau được khi làm cùng một việc; khác việc thì là đánh đổi, người chơi tự chọn.
+local ROLE = {
+	known = {},
+	-- Cùng một việc: làm đòn đánh đau hơn, và PoB đo được trọn vẹn.
+	SAME = { damage = "hit", crit_chance = "hit", crit_damage = "hit", level = "hit", expose = "hit", accuracy = "hit" },
+	-- Mất những thứ này thì PoB đã trừ vào số đo.
+	MEASURED = { hit = true, cost = true, mana = true },
+	-- Tên việc quá chung: hai support cùng ghi "buff" chưa chắc làm giống nhau.
+	VAGUE = { buff = true, trigger = true, resource = true, ground = true, placement = true, condition = true, skill = true, info = true, limit = true, minion = true },
+}
+
+function ROLE.load(purposes)
+	ROLE.known = {}
+	for id, p in pairs(purposes or {}) do ROLE.known[id] = { gain = set_of(p.gain or {}), lose = set_of(p.lose or {}) } end
+end
+
+function ROLE.jobs(set)
+	local jobs = {}
+	for p in pairs(set) do jobs[ROLE.SAME[p] or p] = true end
+	return jobs
+end
+
+-- `new` làm được mọi việc của `old` và không mất thêm mặt nào PoB không trừ vào số đo.
+function ROLE.same(old, new)
+	if gem_family(old.gameId or "") == gem_family(new.gameId or "") then return true end
+	local a, b = ROLE.known[old.gameId], ROLE.known[new.gameId]
+	if not a or not b or not next(a.gain) then return false end
+	local has, lost = ROLE.jobs(b.gain), ROLE.jobs(a.lose)
+	for job in pairs(ROLE.jobs(a.gain)) do
+		if ROLE.VAGUE[job] or not has[job] then return false end
+	end
+	for job in pairs(ROLE.jobs(b.lose)) do
+		if not lost[job] and not ROLE.MEASURED[job] then return false end
+	end
+	return true
+end
+
+-- Đổi `old` lấy `new` thì được thêm và mất đi những công dụng nào.
+function ROLE.change(old, new)
+	local a, b = ROLE.known[old.gameId], ROLE.known[new.gameId]
+	local gets, gives = setmetatable({}, { __jsontype = "array" }), setmetatable({}, { __jsontype = "array" })
+	if a and b then
+		local got = {}
+		for p in pairs(b.gain) do if not a.gain[p] then got[p] = true end end
+		for p in pairs(a.lose) do if not b.lose[p] then got[p] = true end end
+		for _, p in ipairs(sorted_keys(got)) do gets[#gets + 1] = p end
+		local lost = {}
+		for p in pairs(a.gain) do if not b.gain[p] then lost[p] = true end end
+		for p in pairs(b.lose) do if not a.lose[p] then lost[p] = true end end
+		for _, p in ipairs(sorted_keys(lost)) do gives[#gives + 1] = p end
+	end
+	return gets, gives
+end
+
 -- Thử thay từng support bằng support khác hợp với kỹ năng chính; giữ nếu tốt hơn.
 local function optimize_supports(w, pool, deadline, log, group, steps)
 	group = group or build.skillsTab.socketGroupList[1]
@@ -831,7 +887,8 @@ local function optimize_supports(w, pool, deadline, log, group, steps)
 		local best, bestV, better = nil, objective(base, w), {}
 		for _, f in ipairs(fits) do
 			if os.clock() >= deadline then break end
-			if not used[gem_family(f.id)] and f.gem ~= orig.gemData then
+			-- Build của người chơi: chỉ tự thay bằng support cùng công dụng. Ô vừa thêm thì chọn tự do.
+			if not used[gem_family(f.id)] and f.gem ~= orig.gemData and (not guard or inst.rgFree or ROLE.same(orig.gemData, f.gem)) then
 				inst.gemData = f.gem
 				inst.level = 1
 				evals = evals + 1
@@ -1596,6 +1653,247 @@ function runeglass_items()
 		end
 	end
 	return dkjson.encode({ bases = bases, affixes = affixes, uniques = uniques })
+end
+
+-- ===== Từ điển game: mọi class, skill, support, passive, món đồ và dòng chỉ số =====
+-- Chỉ chép nguyên văn từ dữ liệu của PoB; ý nghĩa từng dòng do crates/buildgen/src/codex.rs đọc. Ghi ra file bằng
+-- example `codex`, nên người và Claude tra được mà không cần mở PoB.
+local CODEX = { SKILL_LEVEL = 20 }
+
+function CODEX.list(t)
+	return setmetatable(t or {}, { __jsontype = "array" })
+end
+
+-- Từ đứng cuối mà câu chưa hết.
+CODEX.OPEN = set_of({ "a", "an", "the", "to", "of", "for", "by", "with", "and", "or", "in", "on", "from", "that", "your", "their", "its", "you", "deal", "have", "has", "inflict", "gain", "per", "if", "when", "while", "as", "than", "at", "least", "every", "each", "more", "less", "increased", "reduced", "maximum", "additional" })
+
+-- Tách theo xuống dòng, trừ khi dòng sau chỉ là phần viết tiếp của câu trước.
+function CODEX.parts(text)
+	local parts = {}
+	for part in text:gmatch("[^\n]+") do
+		if #parts > 0 and (part:find("^%l") or CODEX.OPEN[parts[#parts]:match("(%a+)%s*$") or ""]) then parts[#parts] = parts[#parts] .. " " .. part else parts[#parts + 1] = part end
+	end
+	return parts
+end
+
+-- Dòng chữ của một gem, kèm dòng PoB không tính (không có quy đổi chỉ số).
+function CODEX.gem_lines(e, level)
+	local lines, unknown, seen = CODEX.list(), CODEX.list(), {}
+	for _, set in ipairs(e.statSets or {}) do
+		local stats, lv = {}, set.levels and (set.levels[level] or set.levels[1]) or {}
+		for _, s in ipairs(set.constantStats or {}) do stats[s[1]] = (stats[s[1]] or 0) + s[2] end
+		for i, s in ipairs(set.stats or {}) do stats[s] = (stats[s] or 0) + (lv[i] or 1) end
+		local measured = {}
+		for s in pairs(stats) do
+			measured[s] = (set.statMap and set.statMap[s] or e.statMap and e.statMap[s] or data.skillStatMap[s]) and true or false
+		end
+		local ok, text, from = pcall(data.describeStats, stats, set.statDescriptionScope)
+		for _, l in ipairs(ok and text or {}) do
+			-- Một chỉ số là một câu, xuống dòng chỉ để vừa khung.
+			local line = l:gsub("%[([^%]|]*)|?([^%]]*)%]", function(a, b) return b ~= "" and b or a end):gsub("%s*\n%s*", " ")
+			if not seen[line] then
+				seen[line] = true
+				lines[#lines + 1] = line
+				if not measured[from[l]] then unknown[#unknown + 1] = line end
+			end
+		end
+	end
+	return lines, #unknown > 0 and unknown or nil
+end
+
+function CODEX.text_lines(list)
+	local lines, unknown = CODEX.list(), CODEX.list()
+	for _, l in ipairs(list or {}) do
+		for _, part in ipairs(CODEX.parts(l)) do
+			lines[#lines + 1] = part
+			if not understood(part) then unknown[#unknown + 1] = part end
+		end
+	end
+	return lines, #unknown > 0 and unknown or nil
+end
+
+function CODEX.gems()
+	local skills, supports = CODEX.list(), CODEX.list()
+	for _, key in ipairs(sorted_keys(data.gems)) do
+		local gem = data.gems[key]
+		local e = gem.grantedEffect
+		if e and not e.hidden and not (gem.name or ""):find("DNT") then
+			local lines, unknown = CODEX.gem_lines(e, e.support and 1 or CODEX.SKILL_LEVEL)
+			local r = {
+				id = gem.gameId, name = gem.name, text = e.description, tags = gem.tagString ~= "" and gem.tagString or nil,
+				lines = lines, unmeasured = unknown, str = gem.reqStr ~= 0 and gem.reqStr or nil, dex = gem.reqDex ~= 0 and gem.reqDex or nil,
+				int = gem.reqInt ~= 0 and gem.reqInt or nil,
+			}
+			if e.support then
+				r.lineage, r.require, r.exclude, r.adds, r.spirit = e.isLineage or nil, type_names(e.requireSkillTypes), type_names(e.excludeSkillTypes), type_names(e.addSkillTypes), spirit_cost(e, 1)
+				supports[#supports + 1] = r
+			else
+				local types = {}
+				for t, on in pairs(e.skillTypes or {}) do if on then types[#types + 1] = SkillTypeName[t] or tostring(t) end end
+				table.sort(types)
+				r.kind, r.types, r.weapons, r.cast = gem.gemType, types, e.weaponTypes and sorted_keys(e.weaponTypes) or nil, e.castTime
+				r.spirit, r.tier = spirit_cost(e, CODEX.SKILL_LEVEL), gem.Tier
+				local lv = e.levels and e.levels[CODEX.SKILL_LEVEL] or {}
+				r.cost, r.cooldown = lv.cost, lv.cooldown
+				for _, set in ipairs(e.statSets or {}) do
+					local s = set.levels and set.levels[CODEX.SKILL_LEVEL] or {}
+					r.crit, r.attack_damage = r.crit or s.critChance, r.attack_damage or s.baseMultiplier
+				end
+				skills[#skills + 1] = r
+			end
+		end
+	end
+	return skills, supports
+end
+
+function CODEX.tree()
+	local tree = build.spec.tree
+	local classes, passives = CODEX.list(), CODEX.list()
+	for _, id in ipairs(sorted_keys(tree.classes)) do
+		local c = tree.classes[id]
+		local asc = CODEX.list()
+		for _, a in ipairs(c.ascendancies or c.classes or {}) do asc[#asc + 1] = a.name end
+		classes[#classes + 1] = { name = c.name, str = c.base_str, dex = c.base_dex, int = c.base_int, ascendancies = asc }
+	end
+	local function add(node, id, class)
+		local lines, unknown = CODEX.text_lines(node.sd)
+		if #lines == 0 and node.type ~= "Socket" then return end
+		passives[#passives + 1] = {
+			id = id, name = node.dn, kind = node.type, ascendancy = node.ascendancyName, class = class, lines = lines, unmeasured = unknown,
+			anoint = node.recipe and #node.recipe > 0 and node.recipe or nil, choice = node.isMultipleChoiceOption or nil,
+		}
+	end
+	for _, id in ipairs(sorted_keys(tree.nodes)) do
+		local node = tree.nodes[id]
+		if type(id) == "number" and node.type ~= "ClassStart" and node.type ~= "AscendClassStart" then
+			add(node, id)
+			for _, class in ipairs(node.isSwitchable and sorted_keys(node.options) or {}) do
+				local o = node.options[class]
+				if o.sd then add(o, id, class) end
+			end
+		end
+	end
+	return classes, passives
+end
+
+-- Dòng của một mod trong kho mod, tìm ở mọi kho.
+function CODEX.mod(id)
+	for _, pool in ipairs({ "Item", "Jewel", "Exclusive", "Corruption", "Desecrated" }) do
+		local m = data.itemMods[pool][id]
+		if m then return m end
+	end
+end
+
+function runeglass_codex()
+	newBuild()
+	local out = {}
+	out.skills, out.supports = CODEX.gems()
+	out.classes, out.passives = CODEX.tree()
+
+	out.bases = CODEX.list()
+	for _, key in ipairs(sorted_keys(data.itemBases)) do
+		local b = data.itemBases[key]
+		if not b.hidden then
+			local lines, unknown = CODEX.text_lines(b.implicit and { b.implicit } or {})
+			local req = b.req or {}
+			out.bases[#out.bases + 1] = {
+				name = b.name or key, type = b.type, sub = b.subType, lines = lines, unmeasured = unknown, level = req.level or 1, str = req.str, dex = req.dex, int = req.int,
+				weapon = b.weapon, armour = b.armour, flask = b.flask, charm = b.charm, spirit = b.spirit, sockets = b.socketLimit, quality = b.quality,
+			}
+		end
+	end
+
+	out.affixes = CODEX.list()
+	for _, pool in ipairs({ "Item", "Jewel", "Flask", "Charm", "Corruption", "Desecrated", "Bloodmarked", "Prospero's Coin" }) do
+		for _, id in ipairs(sorted_keys(data.itemMods[pool])) do
+			local m = data.itemMods[pool][id]
+			local lines, unknown = CODEX.text_lines(m)
+			local on, off = CODEX.list(), CODEX.list()
+			for i, t in ipairs(m.weightKey or {}) do
+				if num(m.weightVal[i]) > 0 then on[#on + 1] = t elseif t ~= "default" then off[#off + 1] = t end
+			end
+			if #lines > 0 then
+				out.affixes[#out.affixes + 1] = {
+					id = id, pool = pool, kind = m.type, name = m.affix ~= "" and m.affix or nil, lines = lines, unmeasured = unknown, level = m.level, group = m.group,
+					on = on, except = #off > 0 and off or nil, tags = m.modTags and #m.modTags > 0 and m.modTags or nil,
+				}
+			end
+		end
+	end
+
+	out.uniques = CODEX.list()
+	for _, typ in ipairs(sorted_keys(data.uniques)) do
+		for _, raw in ipairs(type(data.uniques[typ]) == "table" and data.uniques[typ] or {}) do
+			local ok, item = pcall(function() return new("Item"):Item("Rarity: UNIQUE\n" .. raw) end)
+			if ok and item and item.base then
+				local lines, unknown = CODEX.list(), CODEX.list()
+				for _, list in ipairs({ item.implicitModLines or {}, item.explicitModLines or {} }) do
+					for _, l in ipairs(list) do
+						if item:CheckModLineVariant(l) then
+							lines[#lines + 1] = l.line
+							if not understood(l.line) then unknown[#unknown + 1] = l.line end
+						end
+					end
+				end
+				out.uniques[#out.uniques + 1] = {
+					name = item.title or item.name, base = item.baseName, type = item.base.type, level = item.requirements and item.requirements.level,
+					lines = lines, unmeasured = #unknown > 0 and unknown or nil, variants = #(item.variantList or {}) > 1 and item.variantList or nil,
+				}
+			end
+		end
+	end
+
+	out.runes = CODEX.list()
+	for _, name in ipairs(sorted_keys(data.itemMods.Runes)) do
+		for _, slot in ipairs(sorted_keys(data.itemMods.Runes[name])) do
+			local m = data.itemMods.Runes[name][slot]
+			local lines, unknown = CODEX.text_lines(m)
+			out.runes[#out.runes + 1] = { name = name, on = slot, type = m.type, level = m.levelReq, limit = m.limit, lines = lines, unmeasured = unknown }
+		end
+	end
+
+	out.essences, out.emotions = CODEX.list(), CODEX.list()
+	for _, id in ipairs(sorted_keys(data.essences)) do
+		local e = data.essences[id]
+		for _, on in ipairs(sorted_keys(e.mods)) do
+			local m = CODEX.mod(e.mods[on])
+			local lines, unknown = CODEX.text_lines(m)
+			out.essences[#out.essences + 1] = { name = e.name, tier = e.tierLevel, on = on, mod = e.mods[on], kind = m and m.type, lines = lines, unmeasured = unknown }
+		end
+	end
+	for _, id in ipairs(sorted_keys(data.emotions)) do
+		local e = data.emotions[id]
+		for _, on in ipairs(sorted_keys(e.mods)) do
+			for _, kind in ipairs(sorted_keys(e.mods[on])) do
+				local m = CODEX.mod(e.mods[on][kind])
+				local lines, unknown = CODEX.text_lines(m)
+				out.emotions[#out.emotions + 1] = { name = e.name, tier = e.tierLevel, on = on, kind = kind, mod = e.mods[on][kind], lines = lines, unmeasured = unknown }
+			end
+		end
+	end
+
+	out.bonuses = CODEX.list()
+	for from, list in pairs({ affinity = data.affinities, charm = data.charmEmpowerments }) do
+		for _, name in ipairs(sorted_keys(list)) do
+			local lines, unknown = CODEX.text_lines(list[name])
+			out.bonuses[#out.bonuses + 1] = { from = from, name = name, tag = list[name].tag, lines = lines, unmeasured = unknown }
+		end
+	end
+	table.sort(out.bonuses, function(a, b) return a.from < b.from or (a.from == b.from and a.name < b.name) end)
+
+	out.minions = CODEX.list()
+	for from, list in pairs({ minion = data.minions, spectre = data.spectres }) do
+		for _, id in ipairs(sorted_keys(list)) do
+			local m = list[id]
+			out.minions[#out.minions + 1] = {
+				from = from, id = id, name = m.name, life = m.life, damage = m.damage, armour = m.armour, evasion = m.evasion, energy_shield = m.energyShield,
+				fire = m.fireResist, cold = m.coldResist, lightning = m.lightningResist, chaos = m.chaosResist, attack_time = m.attackTime, range = m.attackRange,
+				spirit = m.spectreReservation, tags = m.monsterTags, skills = m.skillList,
+			}
+		end
+	end
+	table.sort(out.minions, function(a, b) return a.from < b.from or (a.from == b.from and a.id < b.id) end)
+	return dkjson.encode(out)
 end
 
 -- ===== Phòng thử build: tự dựng một build hoàn chỉnh từ skill chính =====
@@ -2989,6 +3287,10 @@ local TRADE = {
 	-- Bỏ đi mà một mặt mất từ mức này thì là chìa khoá của build.
 	KEY = math.log(0.85),
 	AXES = { "dps", "clear", "hit" },
+	-- Cặp đi cùng phải hơn tổng hai thứ đi riêng từ mức này; thử tối đa bao nhiêu unique với mỗi keystone.
+	SYNERGY = 0.05, PAIR_ITEMS = 60,
+	-- Skill phụ: support mới phải hơn từ mức này, xem tối đa bao nhiêu skill.
+	SKILL_WIN = math.log(1.08), SKILLS = 6,
 }
 
 -- Ba mặt của build, thang log. DPS đã nhân phần thời gian đủ mana.
@@ -3008,7 +3310,7 @@ function TRADE.pick(list, base, win, out)
 	local now, taken = TRADE.axes(base), {}
 	for _, axis in ipairs(TRADE.AXES) do
 		local ranked = {}
-		for _, c in ipairs(list) do
+		for _, c in ipairs(list) do if c.o then
 			local a = TRADE.axes(c.o)
 			local gain, lost, main = a[axis] - now[axis], 0, true
 			for _, k in ipairs(TRADE.AXES) do
@@ -3019,7 +3321,7 @@ function TRADE.pick(list, base, win, out)
 			if main and gain >= win and gain < math.huge and gain == gain and lost >= TRADE.LOSE then
 				ranked[#ranked + 1] = { c = c, v = gain + 0.7 * lost }
 			end
-		end
+		end end
 		table.sort(ranked, function(x, y) return x.v > y.v or (x.v == y.v and x.c.name < y.c.name) end)
 		local n = 0
 		for _, r in ipairs(ranked) do
@@ -3032,7 +3334,6 @@ function TRADE.pick(list, base, win, out)
 			end
 		end
 	end
-	for _, c in ipairs(list) do c.o = nil end
 end
 
 function TRADE.supports(w, group, pool, out)
@@ -3065,7 +3366,8 @@ function TRADE.supports(w, group, pool, out)
 					inst.gemData, inst.level = new, 1
 					local ok, o = pcall(calc, nil, false, nil, false)
 					if ok and TRADE.valid(o, base) then
-						list[#list + 1] = { kind = "support", name = new.name, from = gem.name, lines = { new.grantedEffect.description }, o = o }
+						local gets, gives = ROLE.change(gem, new)
+						list[#list + 1] = { kind = "support", name = new.name, from = gem.name, lines = { new.grantedEffect.description }, gets = gets, gives = gives, o = o }
 					end
 				end
 			end
@@ -3096,12 +3398,20 @@ function TRADE.nodes(w, out)
 				if ok and TRADE.valid(o, base) then
 					list[#list + 1] = {
 						kind = n.type == "Keystone" and "keystone" or "notable", name = n.dn, points = #n.path, remove = names, lines = n.sd, o = o,
+						axes = TRADE.axes(o), add = set_of(n.path), drop = removed,
+					}
+				elseif ok and n.type == "Keystone" then
+					-- Đi một mình thì hỏng build, nhưng có thể sống được khi có unique đi kèm.
+					list[#list + 1] = {
+						kind = "keystone", name = n.dn, points = #n.path, remove = names, lines = n.sd, alone = false,
+						axes = TRADE.axes(o), add = set_of(n.path), drop = removed,
 					}
 				end
 			end
 		end
 	end
 	TRADE.pick(list, base, TRADE.WIN, out)
+	return list
 end
 
 function TRADE.item_lines(item)
@@ -3152,13 +3462,108 @@ function TRADE.uniques(level, out)
 				local list = at:find("^Jewel") and jewels or gear
 				list[#list + 1] = {
 					kind = "unique", name = name, slot = at, place = SOCKET.place(at), from = cur and cur.name or nil, lines = lines, unmeasured = unknown,
-					variants = #(item.variantList or {}) > 1, o = best,
+					variants = #(item.variantList or {}) > 1, o = best, axes = TRADE.axes(best), item = item,
 				}
 			end
 		end
 	end
 	TRADE.pick(gear, base, TRADE.ITEM_WIN, out)
 	TRADE.pick(jewels, base, TRADE.WIN, out)
+	for _, c in ipairs(jewels) do gear[#gear + 1] = c end
+	return gear
+end
+
+-- Cặp unique và keystone: đo cùng lúc, chỉ nêu khi đi cùng hơn hẳn tổng hai thứ đi riêng.
+function TRADE.pairs(nodes, items, out)
+	local calc = build.calcsTab:GetMiscCalculator()
+	local base = calc(nil, false, nil, false)
+	local now, list = TRADE.axes(base), {}
+	local function value(a)
+		local v = 0
+		for _, k in ipairs(TRADE.AXES) do v = v + a[k] - now[k] end
+		return v
+	end
+	table.sort(items, function(x, y)
+		local a, b = value(x.axes), value(y.axes)
+		return a > b or (a == b and x.name < y.name)
+	end)
+	for _, n in ipairs(nodes) do
+		for i = 1, n.kind == "keystone" and math.min(TRADE.PAIR_ITEMS, #items) or 0 do
+			local u = items[i]
+			local ok, o = pcall(calc, { addNodes = n.add, removeNodes = n.drop, repSlotName = u.slot, repItem = u.item }, false, nil, false)
+			if ok and TRADE.valid(o, base) then
+				local a = TRADE.axes(o)
+				local extra = value(a) - math.max(0, value(n.axes)) - math.max(0, value(u.axes))
+				if extra >= TRADE.SYNERGY and extra < math.huge then
+					list[#list + 1] = {
+						kind = "pair", name = u.name, with = n.name, points = n.points, remove = n.remove, slot = u.slot, place = u.place, from = u.from,
+						lines = u.lines, with_lines = n.lines, unmeasured = u.unmeasured, variants = u.variants, o = o,
+					}
+				end
+			end
+		end
+	end
+	TRADE.pick(list, base, TRADE.ITEM_WIN, out)
+end
+
+-- Support của skill phụ có sát thương riêng: đặt nó làm skill chính rồi thử thay support yếu nhất bằng support cùng công dụng.
+-- Chấm bằng sát thương và tốc độ dọn quái của chính skill đó, không theo hướng của build, vì skill phụ có việc riêng.
+function TRADE.skills(group, pool)
+	local out, held, mainAt = setmetatable({}, { __jsontype = "array" }), aim, build.mainSocketGroup
+	local clear = held and held.clear or 0
+	local slow, minions = slowdown, minionCount
+	local seen = 0
+	for at, g in ipairs(build.skillsTab.socketGroupList) do
+		local first = g ~= group and g.enabled and g.gemList[1]
+		local e = first and first.enabled ~= false and first.gemData and first.gemData.grantedEffect
+		if e and not e.support and seen < TRADE.SKILLS then
+			build.mainSocketGroup, slowdown, minionCount = at, attack_slowdown(first.gemData.gameId), 1
+			aim = { clear = clear, keep = {}, floor = { share = 0, crit = 0, dot = 0 } }
+			local ok, r = pcall(function()
+				rebuild()
+				if out_dps(build.calcsTab.mainOutput) <= 0 then return nil end
+				local main = build.calcsTab.mainEnv.player.mainSkill
+				if main.activeEffect.grantedEffect ~= e then return nil end
+				seen = seen + 1
+				local calc, now = build.calcsTab:GetMiscCalculator()
+				local b = AIM.offence(now, mana_uptime(now))
+				local weak, loss, used = nil, nil, {}
+				for _, inst in ipairs(g.gemList) do
+					if inst.gemData then used[gem_family(inst.gemData.gameId or "")] = true end
+					if inst ~= first and inst.enabled ~= false and inst.gemData and inst.gemData.grantedEffect.support then
+						inst.enabled = false
+						local o = calc(nil, false, nil, false)
+						inst.enabled = true
+						local l = b - AIM.offence(o, mana_uptime(o))
+						-- PoB thấy như không thì có thể nó lo việc khác: không đụng.
+						if l >= 0.003 and (not loss or l < loss) then weak, loss = inst, l end
+					end
+				end
+				if not weak then return nil end
+				local gem, level = weak.gemData, weak.level
+				local best, bestV, after
+				for _, id in ipairs(pool or {}) do
+					local new = gem_of(id)
+					if new and new.grantedEffect and new.grantedEffect.support and new ~= gem and ROLE.same(gem, new) and not (new.tags and new.tags.minion)
+						and (not used[gem_family(id)] or gem_family(id) == gem_family(gem.gameId or ""))
+						and calcLib.canGrantedEffectSupportActiveSkill(new.grantedEffect, main) then
+						weak.gemData, weak.level = new, 1
+						local fine, o = pcall(calc, nil, false, nil, false)
+						if fine and AIM.targets(o) >= 0.95 * AIM.targets(now) and AIM.area(o) >= 0.9 * AIM.area(now) and TRADE.valid(o, now) then
+							local v = AIM.offence(o, mana_uptime(o))
+							if v > (bestV or b + TRADE.SKILL_WIN) then best, bestV, after = new, v, player_snapshot(o) end
+						end
+					end
+				end
+				weak.gemData, weak.level = gem, level
+				return best and { skill = first.gemData.name, from = gem.name, to = best.name, lines = { best.grantedEffect.description }, before = player_snapshot(now), after = after }
+			end)
+			if ok and r then out[#out + 1] = r end
+		end
+	end
+	build.mainSocketGroup, slowdown, minionCount, aim = mainAt, slow, minions, held
+	rebuild()
+	return out
 end
 
 -- Thứ build đang dựa vào: bỏ từng support, skill phụ, keystone, notable, unique, jewel rồi xem mặt nào sụp.
@@ -3225,11 +3630,14 @@ function TRADE.advise(w, group, pool, level)
 	guard = nil
 	if up_close(function() TRADE.supports(w, group, pool, picks) return true end) == nil then TRADE.supports(w, group, pool, picks) end
 	local closeBase = up_close(function() return player_snapshot(build.calcsTab:GetMiscCalculator()(nil, false, nil, false)) end)
-	TRADE.nodes(w, picks)
-	TRADE.uniques(level, picks)
+	local nodes = TRADE.nodes(w, picks)
+	TRADE.pairs(nodes, TRADE.uniques(level, picks), picks)
 	local keys = TRADE.keys(group)
+	-- Những thứ chỉ dùng khi tính, không gửi ra ngoài.
+	for _, c in ipairs(picks) do c.o, c.axes, c.add, c.drop, c.item = nil end
+	local skills = TRADE.skills(group, pool)
 	guard = held
-	return { picks = picks, keys = keys, base = player_snapshot(build.calcsTab.mainOutput), close_base = closeBase }
+	return { picks = picks, keys = keys, skills = skills, base = player_snapshot(build.calcsTab.mainOutput), close_base = closeBase }
 end
 
 -- `dest` {skills: [{id, name, supports: [{id, name}]}], nodes[], later[]}, xem crates/buildgen/src/dest.rs.
@@ -3440,6 +3848,7 @@ function runeglass_advise(json)
 	loadedXml = nil
 	local report = dkjson.decode(runeglass_report(req.xml))
 	loadedXml = nil
+	ROLE.load(req.purposes)
 	return with_player_build(req, function(group, mainInst, direction, archetypes)
 		local o = build.calcsTab.mainOutput
 		guard = {}
@@ -3560,9 +3969,11 @@ function runeglass_advise(json)
 			local kept = {}
 			for _, g in ipairs(group.gemList) do kept[g], g.rgKeep = g.rgKeep or false, true end
 			group.gemList[#group.gemList + 1] = new_gem(first, 1)
+			group.gemList[#group.gemList].rgFree = true
 			build.skillsTab:ProcessSocketGroup(group)
 			rebuild()
 			optimize_supports(w, req.support_pool, addUntil, quiet, group)
+			group.gemList[#group.gemList].rgFree = nil
 			for g, keep in pairs(kept) do g.rgKeep = keep end
 			if score() <= b + 0.01 then
 				table.remove(group.gemList)

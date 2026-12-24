@@ -108,6 +108,7 @@ pub fn run(dir: &Path) -> i32 {
                 "conditions" => lua
                     .call(c"runeglass_conditions", &req.arg)
                     .map_err(|e| e.to_string()),
+                "codex" => lua.call(c"runeglass_codex", "").map_err(|e| e.to_string()),
                 "items" => lua.call(c"runeglass_items", "").map_err(|e| e.to_string()),
                 "impale" => lua
                     .call(c"runeglass_impale", &req.arg)

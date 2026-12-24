@@ -1,0 +1,371 @@
+//! Từ điển game: đọc từng dòng chỉ số xem nó làm việc gì. Luật và phần chỉnh tay nằm ở `data/codex/purposes.json`;
+//! các file còn lại trong `data/codex` do `cargo run -p runeglass-pobengine --example codex` ghi từ dữ liệu của PoB.
+//! Dòng không luật nào đọc được thì trả về rỗng (chưa hiểu), không đoán.
+use regex::Regex;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::OnceLock;
+
+/// Việc một dòng (hoặc cả một support) làm: được gì, mất gì, và trong điều kiện nào.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Meaning {
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub gain: BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub lose: BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<String>,
+}
+
+impl Meaning {
+    pub fn is_empty(&self) -> bool {
+        self.gain.is_empty() && self.lose.is_empty()
+    }
+    fn add(&mut self, o: Meaning) {
+        self.gain.extend(o.gain);
+        self.lose.extend(o.lose);
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Purpose {
+    pub id: String,
+    pub vi: String,
+    pub en: String,
+}
+
+/// Khớp rồi thì tính là được hay mất.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum When {
+    /// "increased" là được, "reduced" là mất.
+    Sign,
+    /// Ngược lại: chỉ số càng nhỏ càng tốt.
+    Bad,
+    Good,
+    AlwaysBad,
+    /// Chỉ bỏ phần chữ này đi.
+    Skip,
+}
+
+#[derive(Deserialize)]
+struct Rule {
+    find: String,
+    purpose: String,
+    when: When,
+}
+
+#[derive(Deserialize)]
+struct File {
+    purposes: Vec<Purpose>,
+    rules: Vec<Rule>,
+    /// Support đọc từng dòng sẽ sai hoặc thiếu: ghi tay sau khi đọc mô tả.
+    supports: HashMap<String, Meaning>,
+}
+
+struct Reader {
+    purposes: Vec<Purpose>,
+    rules: Vec<(Regex, String, When)>,
+    supports: HashMap<String, Meaning>,
+    tag: Regex,
+    range: Regex,
+    number: Regex,
+    chance: Regex,
+    used: Regex,
+    lead: Regex,
+    cut: Regex,
+    negative: Regex,
+    uses: Regex,
+    info: Regex,
+}
+
+fn reader() -> &'static Reader {
+    static READER: OnceLock<Reader> = OnceLock::new();
+    READER.get_or_init(|| {
+        let f: File = serde_json::from_str(include_str!("../data/codex/purposes.json"))
+            .expect("data/codex/purposes.json");
+        let re = |s: &str| Regex::new(&format!("(?i){s}")).expect("mẫu đọc dòng");
+        Reader {
+            rules: f.rules.into_iter().map(|r| (re(&r.find), r.purpose, r.when)).collect(),
+            purposes: f.purposes,
+            supports: f.supports,
+            tag: re(r"\{[^}]*\}"),
+            range: re(r"\((-?[\d.]+)-(-?[\d.]+)\)"),
+            number: re(r"\d+(\.\d+)?"),
+            chance: re(r"^#% chance (?:when|that if) .*?(?:to|instead) ((?:gain|use|not|be|cause) .*)$"),
+            used: re(r"^((?:\w+ )?skills|attacks|spells|hits) used while \w+ "),
+            lead: re(r"^(if|while|when|whenever|every|after|once|during|for each|on)\b[^,]*,\s*"),
+            cut: re(r",? (if|while|when|whenever|during|against|for each|for every|per|until|unless|once|after|no more than once|for # seconds|with (at least|daggers|bows|spears|swords|axes|maces|one|two|quarterstaves|crossbows|flails|claws|warstaves|talismans|traps)|with an? \w+ requirement|up to|equal to|based on|scaling|instead of|within # metres|of those)\b"),
+            negative: re(r"\b(reduced|less|fewer|slower|cannot|can't|no|lose|loses|halved|doesn't|don't|never|lowering)\b|(^|\s)[-−]#"),
+            uses: re("maximum|limit|uses?"),
+            info: re(r"^((the |this |each |every |one |first |maximum |minimum |base |up to )?[\w' ,-]+ (is|are|has|have a|every|lasts?|frequency|within|width|length|radius|limit) ?(up to |a |an |every )?[+-]?#( to #)?( metres?| seconds?|m|s|%)?( \w+){0,3}|.* frequency|.* (every|within) # (seconds?|metres?)|creates? # .*|fires .*|limit # .*|maximum # .*|# second.*|# to # base .*|.* radius|.* (is|are) # (metres?|seconds?).*)$"),
+        }
+    })
+}
+
+pub fn purposes() -> &'static [Purpose] {
+    &reader().purposes
+}
+
+/// Dòng bỏ hết con số: "(5-8)% increased Damage" và "12% increased Damage" là cùng một dòng.
+pub fn normal(line: &str) -> String {
+    let r = reader();
+    let line = r.tag.replace_all(line, "");
+    let line = r.range.replace_all(&line, "$1");
+    let line = r.number.replace_all(&line, "#");
+    line.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Tách phần tác dụng khỏi điều kiện.
+fn split(line: &str) -> (&str, Option<&str>) {
+    let r = reader();
+    if let Some(m) = r.chance.captures(line).and_then(|c| c.get(1)) {
+        return (m.as_str(), Some(line[..m.start()].trim()));
+    }
+    for re in [&r.used, &r.lead] {
+        if let Some(m) = re.find(line).filter(|m| m.end() < line.len()) {
+            return (&line[m.end()..], Some(m.as_str().trim_matches([' ', ','])));
+        }
+    }
+    match r.cut.find(line).filter(|m| m.start() > 4) {
+        Some(m) => (
+            &line[..m.start()],
+            Some(line[m.start()..].trim_matches([' ', ','])),
+        ),
+        None => (line, None),
+    }
+}
+
+/// Đọc một dòng của món đồ, passive, support… Rỗng là chưa đọc được.
+pub fn read(line: &str) -> Meaning {
+    let r = reader();
+    let line = normal(line);
+    let (effect, when) = split(&line);
+    let negative = r.negative.is_match(effect);
+    let mut out = Meaning {
+        when: when.map(str::to_owned),
+        ..Default::default()
+    };
+    let mut text = effect.to_owned();
+    for (re, purpose, kind) in &r.rules {
+        if !re.is_match(&text) {
+            continue;
+        }
+        // Chữ đã đọc thì lấy đi để luật chung phía sau không đọc lại.
+        text = re.replace_all(&text, " ; ").into_owned();
+        let lose = match kind {
+            When::Skip => continue,
+            When::Sign => negative,
+            When::Bad => !negative,
+            When::Good => false,
+            When::AlwaysBad => true,
+        };
+        if lose { &mut out.lose } else { &mut out.gain }.insert(purpose.clone());
+        if purpose == "skill" || purpose == "socket" {
+            break;
+        }
+    }
+    // Chữ chung chung chỉ có nghĩa khi không có gì cụ thể hơn.
+    let vague = |set: &mut BTreeSet<String>, id: &str, others: usize| {
+        if others > 1 {
+            set.remove(id);
+        }
+    };
+    let n = out.gain.len() + out.lose.len();
+    vague(&mut out.lose, "condition", n);
+    vague(&mut out.gain, "buff", n);
+    if !r.uses.is_match(effect) {
+        vague(&mut out.gain, "limit", n);
+    }
+    if ["bleed", "poison", "ignite", "shock", "control", "dot"]
+        .iter()
+        .any(|k| out.gain.contains(*k) || out.lose.contains(*k))
+    {
+        out.gain.remove("ailment");
+        out.lose.remove("ailment");
+    }
+    out
+}
+
+/// Dòng trong mô tả của skill: nhiều dòng chỉ là thông số ("Explosion radius is 2 metres").
+pub fn read_skill(line: &str) -> Meaning {
+    if reader().info.is_match(&normal(line)) {
+        return Meaning {
+            gain: BTreeSet::from(["info".to_owned()]),
+            ..Default::default()
+        };
+    }
+    read(line)
+}
+
+/// Cả một support: bản ghi tay nếu có, không thì gộp các dòng; không có dòng nào thì đọc mô tả.
+pub fn read_support(name: &str, lines: &[String], text: &str) -> Meaning {
+    if let Some(m) = reader().supports.get(name) {
+        return m.clone();
+    }
+    let mut out = Meaning::default();
+    for l in lines {
+        out.add(read(l));
+    }
+    if out.is_empty() {
+        // "Supports X, causing them to …": chỉ phần sau dấu phẩy là tác dụng.
+        out.add(read(text.split_once(", ").map_or(text, |(_, t)| t)));
+    }
+    out
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Support {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub lines: Vec<String>,
+    #[serde(default)]
+    pub text: String,
+    #[serde(flatten)]
+    pub meaning: Meaning,
+}
+
+/// Mọi support trong từ điển.
+pub fn supports() -> &'static [Support] {
+    static SUPPORTS: OnceLock<Vec<Support>> = OnceLock::new();
+    SUPPORTS.get_or_init(|| {
+        serde_json::from_str(include_str!("../data/codex/supports.json"))
+            .expect("data/codex/supports.json")
+    })
+}
+
+/// Ghi thêm `gain`, `lose` vào từng mục và gom mọi dòng khác nhau vào `lines`.
+/// `raw` là JSON từ `Engine::codex`. Trả về {tên file: các mục}.
+pub fn build(raw: &str) -> serde_json::Result<BTreeMap<String, Vec<serde_json::Value>>> {
+    use serde_json::Value;
+    let mut files: BTreeMap<String, Vec<Value>> = serde_json::from_str(raw)?;
+    let texts = |v: &Value| -> Vec<String> {
+        v["lines"].as_array().map_or(Vec::new(), |a| {
+            a.iter()
+                .filter_map(|l| l.as_str().map(str::to_owned))
+                .collect()
+        })
+    };
+    // Dòng chỉ ghi tên một keystone hay notable thì nghĩa là các dòng của nó.
+    let mut named: HashMap<String, Meaning> = HashMap::new();
+    for p in files.get("passives").into_iter().flatten() {
+        let mut m = Meaning::default();
+        texts(p).iter().for_each(|l| m.add(read(l)));
+        if let (Some(n), false) = (p["name"].as_str(), m.is_empty()) {
+            named.entry(n.to_owned()).or_insert(m);
+        }
+    }
+    let mut lines: BTreeMap<String, (Meaning, BTreeMap<String, usize>)> = BTreeMap::new();
+    for (kind, list) in &mut files {
+        for item in list.iter_mut() {
+            let all = texts(item);
+            let mut whole = Meaning::default();
+            for l in &all {
+                let mut m = if kind == "skills" {
+                    read_skill(l)
+                } else {
+                    read(l)
+                };
+                if m.is_empty() {
+                    m = named.get(l.as_str()).cloned().unwrap_or_default();
+                }
+                whole.add(m.clone());
+                let e = lines
+                    .entry(normal(l))
+                    .or_insert_with(|| (m.clone(), BTreeMap::new()));
+                if e.0.is_empty() {
+                    e.0 = m;
+                }
+                *e.1.entry(kind.clone()).or_default() += 1;
+            }
+            if kind == "supports" {
+                let s = |k: &str| item[k].as_str().unwrap_or_default().to_owned();
+                whole = read_support(&s("name"), &all, &s("text"));
+            }
+            if let (Value::Object(o), false) = (item, whole.is_empty()) {
+                if let Value::Object(m) = serde_json::to_value(whole)? {
+                    o.extend(m);
+                }
+            }
+        }
+    }
+    let list = lines
+        .into_iter()
+        .map(|(line, (m, from))| {
+            let mut v = serde_json::to_value(&m)?;
+            v["line"] = line.into();
+            v["from"] = serde_json::to_value(from)?;
+            if m.is_empty() {
+                v["unread"] = true.into();
+            }
+            Ok(v)
+        })
+        .collect::<serde_json::Result<_>>()?;
+    files.insert("lines".into(), list);
+    Ok(files)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ids(s: &BTreeSet<String>) -> String {
+        s.iter().cloned().collect::<Vec<_>>().join(",")
+    }
+
+    #[test]
+    fn reads_what_a_line_does() {
+        for (line, gain, lose, when) in [
+            ("(10-15)% increased Area of Effect", "area", "", ""),
+            ("20% less Area of Effect", "", "area", ""),
+            ("12% increased Mana Cost Efficiency", "cost", "", ""),
+            ("20% increased Mana Cost of Skills", "", "cost", ""),
+            ("Projectiles have 20% chance to Fork", "projectiles", "", ""),
+            (
+                "30% increased Damage while on Low Life",
+                "damage",
+                "",
+                "while on Low Life",
+            ),
+            ("10% reduced Damage taken", "mitigation", "", ""),
+            ("+40% to Fire Resistance", "resist", "", ""),
+            ("Damage Penetrates 10% Fire Resistance", "expose", "", ""),
+            ("Gain a word nobody wrote a rule for, xyzzy", "buff", "", ""),
+            ("Xyzzy", "", "", ""),
+        ] {
+            let m = read(line);
+            assert_eq!(
+                (
+                    ids(&m.gain).as_str(),
+                    ids(&m.lose).as_str(),
+                    m.when.as_deref().unwrap_or("")
+                ),
+                (gain, lose, when),
+                "{line}"
+            );
+        }
+    }
+
+    #[test]
+    fn every_support_is_understood_and_up_to_date() {
+        let known: BTreeSet<_> = purposes().iter().map(|p| p.id.as_str()).collect();
+        for s in supports() {
+            assert!(!s.meaning.is_empty(), "chưa hiểu support {}", s.name);
+            let now = read_support(&s.name, &s.lines, &s.text);
+            assert_eq!(
+                (&now.gain, &now.lose),
+                (&s.meaning.gain, &s.meaning.lose),
+                "{}: sửa purposes.json thì chạy lại example codex",
+                s.name
+            );
+            for id in now.gain.iter().chain(&now.lose) {
+                assert!(known.contains(id.as_str()), "{id}");
+            }
+        }
+        // Tên trong phần ghi tay phải còn trong game.
+        for name in reader().supports.keys() {
+            assert!(supports().iter().any(|s| &s.name == name), "{name}");
+        }
+    }
+}

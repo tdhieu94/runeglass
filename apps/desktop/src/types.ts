@@ -715,13 +715,19 @@ export interface AdviceRunes {
 
 /** Ba mặt của build: DPS, dọn quái, chịu đòn. */
 export type BuildAxis = "dps" | "clear" | "hit";
-type PartKind = "support" | "skill" | "keystone" | "notable" | "unique" | "item";
+type PartKind = "support" | "skill" | "keystone" | "notable" | "unique" | "pair" | "item";
 /** Thứ làm mặt `axis` mạnh lên nhưng có thể làm mặt khác yếu đi (`Trade` trong crates/pobengine/src/advise.rs). */
 export interface Trade {
   kind: PartKind;
   name: string;
   axis: BuildAxis;
   from: string | null;
+  /** Keystone đi kèm (kind "pair") và tác dụng của nó. */
+  with: string | null;
+  with_lines: string[];
+  /** Đổi support: công dụng được thêm và mất đi (id trong codex/purposes.json). */
+  gets: string[];
+  gives: string[];
   slot: string | null;
   place: string | null;
   points: number;
@@ -735,6 +741,8 @@ export interface Trade {
 export interface Trades {
   picks: Trade[];
   keys: { kind: PartKind; name: string; axis: BuildAxis; loss: number; slot: string | null; place: string | null }[];
+  /** Support nên thay ở skill phụ, đo bằng sát thương của chính skill đó. */
+  skills: { skill: string; from: string; to: string; lines: string[]; before: AdviceStats; after: AdviceStats }[];
   base: AdviceStats;
   close_base: AdviceStats | null;
 }
