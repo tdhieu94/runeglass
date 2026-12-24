@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Icon from "./Icon.vue";
 import { applyZoom } from "./zoom";
 import { iconFor, loadIcons } from "./icons";
 import { computed, onMounted, ref, watch } from "vue";
@@ -287,28 +288,23 @@ window.addEventListener("keydown", (e) => {
   <div v-if="item" class="panel">
     <div class="bar grab" :title="t.dragHint" @pointerdown="dragBar">
       <span>{{ league }}</span>
-      <button class="x" :title="t.close" @click="close">✕</button>
+      <button class="x" :title="t.close" @click="close"><Icon name="close" /></button>
     </div>
     <div class="body">
-      <div class="title">
+      <div :class="['plate', `q-${item.rarity}`]">
         <img v-if="headIcon" :src="headIcon" class="item-icon" alt="" />
-        <div>
-          <div :class="['name', `rarity-${item.rarity}`]">{{ item.name }}</div>
-          <div v-if="item.base_type && item.base_type !== item.name" class="quiet small">{{ item.base_type }}</div>
-        </div>
+        <div class="item-name">{{ item.name }}</div>
+        <div v-if="item.base_type && item.base_type !== item.name" class="item-base">{{ item.base_type }}</div>
       </div>
 
-      <div class="chips">
-        <span class="box grow">{{ t.ovCategory }}: <b>{{ item.item_class || item.rarity }}</b></span>
-        <span class="box dim">{{ item.corrupted ? t.ovCorrupted : t.ovNotCorrupted }}</span>
-      </div>
-      <div class="chips">
-        <span v-if="item.item_level" class="box">{{ t.ovIlvl }}: <b>{{ item.item_level }}</b></span>
-        <span v-if="item.quality" class="box">{{ t.ovQuality }}: <b>{{ item.quality }}%</b></span>
-        <span v-if="item.gem_level" class="box">Lv <b>{{ item.gem_level }}</b></span>
-        <span v-if="item.stack_size" class="box">{{ item.stack_size[0] }}/{{ item.stack_size[1] }}</span>
-        <span v-if="filters.length" class="box outline">{{ t.ovStats(enabledCount, filters.length) }}</span>
-        <span v-if="maxAffix && hasAffix" class="box dim">{{ t.affixSlots(affixCount.prefix, affixCount.suffix, maxAffix) }}</span>
+      <div class="facts">
+        <span>{{ item.item_class || item.rarity }}</span>
+        <span v-if="item.item_level">{{ t.ovIlvl }} <b>{{ item.item_level }}</b></span>
+        <span v-if="item.quality">{{ t.ovQuality }} <b>{{ item.quality }}%</b></span>
+        <span v-if="item.gem_level">Lv <b>{{ item.gem_level }}</b></span>
+        <span v-if="item.stack_size"><b>{{ item.stack_size[0] }}/{{ item.stack_size[1] }}</b></span>
+        <span v-if="maxAffix && hasAffix">{{ t.affixSlots(affixCount.prefix, affixCount.suffix, maxAffix) }}</span>
+        <span :class="{ error: item.corrupted }">{{ item.corrupted ? t.ovCorrupted : t.ovNotCorrupted }}</span>
       </div>
 
       <div v-if="ninja" class="ninja">
@@ -324,11 +320,12 @@ window.addEventListener("keydown", (e) => {
           <strong>{{ danger.length ? t.mapDanger(danger.length) : t.mapSafe }}</strong>
         </div>
         <div v-for="(m, i) in item.mods" :key="i" :class="['mrow', danger.includes(i) ? 'bad' : '']">
-          {{ danger.includes(i) ? "⚠ " : "" }}{{ m.text }}
+          <Icon v-if="danger.includes(i)" name="warn" /> {{ m.text }}
         </div>
       </div>
 
       <div v-if="rows.length" class="filters">
+        <div class="fhead"><span>{{ t.ovStats(enabledCount, filters.length) }}</span></div>
         <label v-for="r in rows" :key="r.f.id" :class="['frow', { off: !r.f.enabled }]">
           <input v-model="r.f.enabled" type="checkbox" />
           <span class="ftext">
@@ -363,7 +360,7 @@ window.addEventListener("keydown", (e) => {
       <div class="toolbar">
         <button class="primary" :class="{ stale }" :disabled="loading" @click="search">{{ loading ? (waitSecs > 0 ? t.ovWaiting(waitSecs) : t.searching) : stale ? t.ovSearchAgain : t.search }}</button>
         <span v-if="result" class="quiet small caps">{{ t.ovMatched(result.total) }} · {{ t.ovOnline }}</span>
-        <button class="mini right" :disabled="loading" :title="t.gpOpenHint" @click="openTrade">Trade ↗</button>
+        <button class="mini right" :disabled="loading" :title="t.gpOpenHint" @click="openTrade">Trade <Icon name="external" /></button>
       </div>
       <p v-if="error" class="error small">{{ error }}</p>
       <template v-if="result">
@@ -400,7 +397,7 @@ window.addEventListener("keydown", (e) => {
         </div>
         <ol class="gc-lines">
           <li v-for="(l, i) in guideBest.lines" :key="i" :class="l.mod ? 'hit' : 'miss'">
-            <span class="gc-mark">{{ l.mod ? "✓" : "✗" }}</span>
+            <span class="gc-mark"><Icon :name="l.mod ? 'check' : 'close'" /></span>
             <span>{{ l.line }}<span v-if="l.mod" class="quiet"> · {{ l.mod }}</span></span>
           </li>
         </ol>
@@ -426,8 +423,8 @@ window.addEventListener("keydown", (e) => {
             <span v-for="d in itemDelta(fitData.base, bestSlot.after)" :key="d.label" :class="d.good ? 'up' : 'down'">{{ d.label }} {{ d.text }}</span>
             <span v-if="!itemDelta(fitData.base, bestSlot.after).length" class="quiet small">{{ t.cmpSame }}</span>
           </div>
-          <p v-if="bestSlot.off_aim" class="small down warn-line">⚠ {{ t.fitOffAim }}</p>
-          <p v-for="(w, i) in bestSlot.warnings" :key="i" class="small down warn-line">⚠ {{ warnText(w) }}</p>
+          <p v-if="bestSlot.off_aim" class="small down warn-line"><Icon name="warn" /> {{ t.fitOffAim }}</p>
+          <p v-for="(w, i) in bestSlot.warnings" :key="i" class="small down warn-line"><Icon name="warn" /> {{ warnText(w) }}</p>
           <div v-if="modTags.length" class="fit-mods">
             <div v-for="m in modTags" :key="m.text" class="fit-mod">
               <span :class="['chip', m.tag]">{{ m.tag === "need" ? t.fitNeed : m.tag === "useful" ? t.fitUseful : t.fitExtra }}</span>
@@ -437,7 +434,7 @@ window.addEventListener("keydown", (e) => {
           <template v-if="bestSlot.want">
             <p class="small" :class="{ up: bestSlot.want.wanted }">{{ bestSlot.want.wanted ? t.fitWanted : t.fitWant }} ({{ bestSlot.want.hits }}/{{ bestSlot.want.lines.length }})</p>
             <ol class="gc-lines">
-              <li v-for="(l, i) in bestSlot.want.lines" :key="i" :class="l.ok ? 'hit' : 'miss'"><span class="gc-mark">{{ l.ok ? "✓" : "✗" }}</span><span>{{ l.text }}</span></li>
+              <li v-for="(l, i) in bestSlot.want.lines" :key="i" :class="l.ok ? 'hit' : 'miss'"><span class="gc-mark"><Icon :name="l.ok ? 'check' : 'close'" /></span><span>{{ l.text }}</span></li>
             </ol>
           </template>
           <p v-else class="small quiet">{{ fitData.advised ? t.fitSlotFine : t.fitNoAdvice }}</p>
@@ -460,88 +457,80 @@ window.addEventListener("keydown", (e) => {
 </template>
 
 <style scoped>
-/* Bảng kiểm giá cao bằng cửa sổ game, tông xám xanh để tách khỏi nền game. */
-.panel {
-  --bg: #1d2430; --card: #262f3d; --line: #344055; --line-strong: #46536b; --text: #dfe6f1; --quiet: #8e9bb0;
-  --accent: #d4a24e; --accent-ink: #1a1206; --accent-soft: rgba(212, 162, 78, 0.14);
-  height: calc(100vh / var(--zoom, 1)); display: flex; flex-direction: column; background: var(--bg); color: var(--text);
-  border-left: 1px solid #0d1117; border-right: 1px solid #0d1117; font-size: 13px;
-}
-.bar { position: relative; text-align: center; padding: 6px 30px; font-variant: small-caps; letter-spacing: 0.04em; color: var(--quiet); background: #171d27; border-bottom: 1px solid #0d1117; }
-.bar .x { position: absolute; right: 6px; top: 3px; }
-.body { flex: 1; overflow-y: auto; padding: 10px 14px 16px; }
-.caps { font-variant: small-caps; letter-spacing: 0.03em; }
-.title { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
-.name { font-size: 16px; font-weight: 700; }
-.small { font-size: 12px; }
-.x { border: none; background: transparent; padding: 0 4px; color: var(--quiet); }
-.x:hover { color: var(--bad); background: transparent; }
-.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
-.box { background: var(--card); border-radius: 3px; padding: 3px 9px; font-variant: small-caps; letter-spacing: 0.03em; }
-.box b { font-weight: 700; }
-.box.grow { flex: 1; }
-.box.dim { color: var(--quiet); }
-.box.outline { background: transparent; border: 1px solid var(--line-strong); }
-.ninja { display: flex; align-items: baseline; gap: 8px; margin: 8px 0 4px; padding: 6px 9px; background: var(--card); border-radius: 3px; }
-.ninja .label { color: var(--quiet); font-variant: small-caps; }
-.ninja strong { color: var(--accent); font-size: 15px; }
-.ninja .mini { margin-left: auto; }
-.mini { font-size: 12px; padding: 2px 9px; }
-.right { margin-left: auto; }
-.filters { margin-top: 10px; }
-.frow { display: grid; grid-template-columns: 18px minmax(0, 1fr) 62px; gap: 9px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
-.frow.off .ftext > span:first-child { color: var(--quiet); }
-.ftext { display: flex; flex-direction: column; gap: 3px; font-weight: 600; font-variant: small-caps; letter-spacing: 0.02em; }
-.tags { display: flex; align-items: center; gap: 5px; font-weight: 400; }
-.toolbar button.stale { box-shadow: 0 0 0 2px rgba(212, 162, 78, 0.45); }
-.tag { font-size: 10px; line-height: 14px; padding: 0 5px; border-radius: 3px; background: #313b4c; color: var(--quiet); text-transform: uppercase; letter-spacing: 0.04em; font-variant: normal; }
-.tag.pseudo { background: #3a3550; color: #b9addf; }
-.tag.rune { background: #23498a; color: #cfe0ff; }
-.tag.implicit { background: #2f4a44; color: #a7d8c9; }
-.tag.fractured, .tag.desecrated { background: #4a3a26; color: #e8c98f; }
-.tag.tier { background: transparent; border: 1px solid #c9a227; color: #f0cf5a; }
-.tag.tier.suffix { border-color: #a98bd6; color: #cdb6f2; }
-.tag.tier.implicit, .tag.tier.unique { border-color: var(--line-strong); color: var(--quiet); }
-.min { width: 62px; padding: 4px 6px; text-align: center; background: #151b24; }
-.others { margin-top: 10px; }
-.mrow { padding: 3px 0; font-size: 12px; }
-.hint { margin-top: 4px; }
-.roll { width: 40px; height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
-.roll span { display: block; height: 100%; background: var(--accent); }
-label.need { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
-.toolbar { display: flex; align-items: center; gap: 10px; margin: 12px 0 6px; }
-.listings { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-.listings th { text-align: left; font-variant: small-caps; color: var(--quiet); font-weight: 600; padding: 3px 6px; border-bottom: 1px solid var(--line-strong); }
-.listings td { padding: 3px 6px; }
-.listings tbody tr:nth-child(odd) { background: rgba(255, 255, 255, 0.035); }
-.dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #e8913a; margin-right: 6px; vertical-align: 1px; }
+/* Bảng kiểm giá cao bằng cửa sổ game. Thứ tự đọc: tên món, giá, các dòng lọc, danh sách bán. */
+.panel { height: calc(100vh / var(--zoom, 1)); display: flex; flex-direction: column; background: var(--panel); color: var(--ink); border: solid #0a0a09; border-width: 0 1px; font-size: 13px; }
+.bar { position: relative; text-align: center; padding: 6px 32px; font-size: 12px; color: var(--quiet); background: var(--side); }
+.bar .x { position: absolute; right: 4px; top: 2px; }
+.x { border: none; background: transparent; padding: 4px 8px; color: var(--quiet); }
+.x:hover:not(:disabled) { color: var(--bad); background: transparent; }
+.body { flex: 1; overflow-y: auto; padding: 0 16px 16px; }
+.small { font-size: 12px; line-height: 16px; }
+.caps { color: var(--quiet); }
 .error { color: var(--bad); }
-.item-icon { width: 40px; height: 40px; object-fit: contain; flex: none; }
-.cur-icon { width: 18px; height: 18px; vertical-align: -4px; margin-right: 4px; }
-.gcheck, .fit { margin-top: 12px; padding: 9px 11px; background: var(--card); border-radius: 4px; }
-.gc-lines { list-style: none; margin: 6px 0 4px; padding: 0; font-size: 12px; }
-.gc-lines li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 4px; padding: 1px 0; }
+
+.plate { position: relative; margin: 0 -16px; padding: 8px 64px; min-height: 60px; display: grid; align-content: center; }
+.item-icon { position: absolute; left: 12px; top: 50%; width: 44px; height: 44px; margin-top: -22px; object-fit: contain; }
+.facts { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 12px; padding: 8px 0; font-size: 12px; color: var(--quiet); }
+.facts b { font-weight: 500; color: var(--soft); font-variant-numeric: tabular-nums; }
+
+.ninja { display: flex; align-items: baseline; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+.ninja .label { color: var(--quiet); font-size: 12px; }
+.ninja strong { color: var(--accent); font-size: 20px; line-height: 28px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.ninja .mini { margin-left: auto; align-self: center; }
+.mini { font-size: 12px; padding: 1px 8px; }
+.right { margin-left: auto; }
+
+.fhead { padding: 8px 0 4px; font-size: 12px; color: var(--quiet); border-top: 1px solid var(--line); }
+.frow { display: grid; grid-template-columns: 16px minmax(0, 1fr) 60px; gap: 12px; align-items: center; min-height: 44px; padding: 4px 0; cursor: pointer; }
+.frow + .frow { border-top: 1px solid var(--line); }
+.frow.off .ftext > span:first-child { color: var(--quiet); }
+.frow.off .roll span { background: var(--quiet); }
+.ftext { display: flex; flex-direction: column; font-weight: 500; line-height: 18px; }
+.tags { display: flex; align-items: center; gap: 8px; font-size: 11px; line-height: 16px; font-weight: 400; color: var(--quiet); }
+/* Loại dòng ghi bằng chữ; chỉ rune, enchant, fractured có màu vì đổi cách định giá. */
+.tag.rune, .tag.enchant { color: var(--support); }
+.tag.fractured, .tag.desecrated { color: var(--unique); }
+.tag.tier { font-size: 11px; font-weight: 500; color: var(--soft); font-variant-numeric: tabular-nums; }
+.min { width: 60px; padding: 3px 4px; text-align: right; font-variant-numeric: tabular-nums; }
+.roll { width: 40px; height: 3px; background: var(--line-strong); border-radius: 2px; overflow: hidden; }
+.roll span { display: block; height: 100%; background: var(--soft); }
+.others { margin-top: 12px; }
+.mrow { padding: 2px 0; font-size: 12px; }
+.hint { margin-top: 8px; }
+
+.toolbar { display: flex; align-items: center; gap: 12px; margin: 12px 0 8px; }
+.toolbar button.stale { box-shadow: var(--ring); }
+.listings { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.listings th { text-align: left; font-size: 12px; color: var(--quiet); font-weight: 400; padding: 4px 0; border-bottom: 1px solid var(--line-strong); }
+.listings td { padding: 3px 0; border-bottom: 1px solid var(--line); }
+.listings th:not(:first-child), .listings td:not(:first-child) { text-align: right; color: var(--quiet); }
+.dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--good); margin-right: 8px; vertical-align: 1px; }
+.cur-icon { width: 18px; height: 18px; vertical-align: -4px; margin-right: 6px; }
+
+.gcheck, .fit { margin: 16px -16px 0; padding: 12px 16px; background: var(--bg); border-top: 1px solid var(--line); }
+.gcheck + .fit { margin-top: 0; }
+.gc-lines { list-style: none; margin: 8px 0 4px; padding: 0; font-size: 12px; }
+.gc-lines li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 4px; padding: 2px 0; line-height: 16px; }
 .gc-lines li.hit .gc-mark { color: var(--good); }
 .gc-lines li.miss { color: var(--quiet); }
-.fit button { width: 100%; margin-top: 6px; }
-.fit-head { display: flex; align-items: center; gap: 8px; margin: 4px 0 2px; }
-.verdict { font-weight: 700; padding: 1px 8px; border-radius: 4px; font-size: 13px; }
-.verdict.mini { font-size: 11px; padding: 0 5px; font-weight: 600; }
-.verdict.upgrade { background: rgba(116, 194, 122, 0.2); color: var(--good); }
-.verdict.same { background: rgba(212, 162, 78, 0.18); color: var(--accent); }
-.verdict.worse { background: rgba(229, 128, 106, 0.2); color: var(--bad); }
-.warn-line { margin: 2px 0; }
-.fit-mods { margin: 6px 0 4px; }
-.fit-mod { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 6px; align-items: center; padding: 1px 0; }
-.chip { font-size: 10.5px; text-align: center; border-radius: 4px; padding: 0 4px; }
-.chip.need { background: rgba(116, 194, 122, 0.18); color: var(--good); }
-.chip.useful { background: rgba(212, 162, 78, 0.14); color: var(--accent); }
-.chip.extra { background: rgba(255, 255, 255, 0.06); color: #9a8f80; }
+.fit button { width: 100%; margin-top: 8px; }
+.fit-head { display: flex; align-items: baseline; gap: 8px; margin: 4px 0; }
+.verdict { font-weight: 500; font-size: 16px; line-height: 24px; }
+.verdict.mini { font-size: 12px; line-height: 16px; padding: 0; }
+.verdict.upgrade { color: var(--good); }
+.verdict.same { color: var(--soft); }
+.verdict.worse { color: var(--bad); }
+.warn-line { margin: 4px 0; }
+.fit-mods { margin: 8px 0 4px; }
+.fit-mod { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 8px; align-items: baseline; padding: 2px 0; }
+.chip { font-size: 12px; color: var(--quiet); }
+.chip.need { color: var(--good); }
+.chip.useful { color: var(--soft); }
 .cmp-slot { padding: 4px 0; border-top: 1px solid var(--line); }
-.deltas { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; }
-.fit .up { color: var(--good); }
-.fit .down { color: var(--bad); }
-.mapmods .bad { color: var(--bad); font-weight: 600; }
+.up { color: var(--good); }
+.down { color: var(--bad); }
+.deltas { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 8px 0; font-size: 12px; font-variant-numeric: tabular-nums; }
+.mapmods { padding-top: 8px; }
+.mapmods .bad { color: var(--bad); font-weight: 500; }
 .ok { color: var(--good); }
-.watch { margin-top: 6px; font-size: 12px; padding: 2px 8px; }
 </style>

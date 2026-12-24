@@ -8,6 +8,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { lang, setLang, t } from "./i18n";
 import { isEndgameArea, pickStage, slotName, stageView } from "./guideBook";
 import { routeView } from "./actRoute";
+import Icon from "./Icon.vue";
 import RegexTool from "./RegexTool.vue";
 import QuestList from "./QuestList.vue";
 import CharacterView from "./CharacterView.vue";
@@ -860,7 +861,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
         </a>
       </nav>
       <div class="aside-foot">
-        <span :class="['pill', game ? 'on' : 'off']"><span class="dot" />{{ game ? `${gameLabel(game)} · ${t.gameOn}` : t.gameOff }}</span>
+        <span :class="['live', { on: game }]"><span :class="['dot', { on: game }]" />{{ game ? `${gameLabel(game)} · ${t.gameOn}` : t.gameOff }}</span>
         <span v-if="appVersion" class="quiet small">v{{ appVersion }}</span>
       </div>
     </aside>
@@ -877,23 +878,20 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
         </button>
       </div>
       <div class="grid">
-      <section v-show="tab === 'overview'" class="card wide hero">
-        <div class="hero-status">
-          <span :class="['big-dot', game ? 'on' : 'off']" />
-          <div>
-            <h3>{{ t.status }}</h3>
-            <p v-if="game">{{ t.gameRunning(gameLabel(game)) }}</p>
-            <p v-else class="quiet">{{ t.gameNotFound }}</p>
-            <p v-if="lastError" class="error small">{{ t.lastError }}: {{ lastError }}</p>
-          </div>
+      <section v-show="tab === 'overview'" class="card wide status">
+        <div class="now">
+          <span :class="['dot', { on: game }]" />
+          <span v-if="game">{{ t.gameRunning(gameLabel(game)) }}</span>
+          <span v-else class="quiet">{{ t.gameNotFound }}</span>
         </div>
-        <div class="hero-meta">
-          <div><span class="label">{{ t.league }} PoE2</span><strong>{{ settings.league_poe2 || "–" }}</strong></div>
-          <div><span class="label">{{ t.league }} PoE1</span><strong>{{ settings.league_poe1 || "–" }}</strong></div>
-          <div v-if="dataVersion('poe2')"><span class="label">{{ t.dataVersionOf("PoE2") }}</span><strong>{{ dataVersion("poe2")!.version }}</strong></div>
-          <div v-if="dataVersion('poe1')"><span class="label">{{ t.dataVersionOf("PoE1") }}</span><strong>{{ dataVersion("poe1")!.version }}</strong></div>
-          <div><span class="label">{{ t.priceApi }}</span><strong>{{ settings.price_api_url.trim() ? "✓" : "–" }}</strong></div>
+        <div class="facts">
+          <span>PoE2<b>{{ settings.league_poe2 || "–" }}</b></span>
+          <span>PoE1<b>{{ settings.league_poe1 || "–" }}</b></span>
+          <span v-if="dataVersion('poe2')">{{ t.dataVersionOf("PoE2") }}<b>{{ dataVersion("poe2")!.version }}</b></span>
+          <span v-if="dataVersion('poe1')">{{ t.dataVersionOf("PoE1") }}<b>{{ dataVersion("poe1")!.version }}</b></span>
+          <span>{{ t.priceApi }}<b><Icon v-if="settings.price_api_url.trim()" name="check" /><template v-else>–</template></b></span>
         </div>
+        <p v-if="lastError" class="error small">{{ t.lastError }}: {{ lastError }}</p>
       </section>
       <section v-show="tab === 'overview'" class="card wide">
         <div class="row">
@@ -927,7 +925,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
             <button
               v-for="(s, i) in guide.book.stages"
               :key="i"
-              :class="['chip', { current: i === bookStageIdx, pinned: guide.pinned === i }]"
+              :class="[{ current: i === bookStageIdx, pinned: guide.pinned === i }]"
               @click="pinStage(i)"
             >{{ s.title }}</button>
           </div>
@@ -940,7 +938,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
                 <div>
                   <img v-if="k.icon" :src="k.icon" class="gem-icon" alt="" />
                   <strong>{{ k.name }}</strong>
-                  <span v-if="k.isNew" class="pill on small">{{ t.guideNew }}</span>
+                  <span v-if="k.isNew" class="new">{{ t.guideNew }}</span>
                 </div>
                 <div class="small sups">
                   <span v-for="g in k.supports" :key="g.id" :class="{ fresh: !k.isNew && k.newSupports.has(g.id) }">{{ g.name }}</span>
@@ -955,12 +953,13 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
               </div>
               <h4>{{ t.bookGear }}</h4>
               <div v-for="i in bookView.items" :key="i.slot" :class="['book-item', { changed: i.changed }]">
+                <span class="quiet small">{{ slotName(i.slot) }}</span>
                 <div>
-                  <span class="quiet">{{ slotName(i.slot) }}:</span> <strong>{{ i.unique || i.base }}</strong>
-                  <span v-if="i.changed" class="pill on small">{{ t.guideNew }}</span>
+                  <strong :class="{ 'rarity-unique': i.unique }">{{ i.unique || i.base }}</strong>
+                  <span v-if="i.changed" class="new">{{ t.guideNew }}</span>
                   <span v-if="i.from" class="quiet small"> · {{ t.bookFrom(i.from) }}</span>
                 </div>
-                <div v-for="l in i.lines" :key="l" class="quiet small">{{ l }}</div>
+                <div v-if="i.lines.length" class="book-lines quiet small"><span v-for="l in i.lines" :key="l">{{ l.replace(/^\d+\.\s*/, "") }}</span></div>
               </div>
             </div>
           </div>
@@ -1027,13 +1026,13 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
       <section v-show="tab === 'overview'" class="card wide">
         <h3>{{ t.hotkeys }}</h3>
         <div class="keys">
-          <div class="key"><kbd>Ctrl</kbd><kbd>D</kbd><span>{{ t.hkCheck }}</span></div>
-          <div class="key"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>D</kbd><span>{{ t.hkPinned }}</span></div>
-          <div class="key"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>G</kbd><span>{{ t.guideTitle }}</span></div>
-          <div class="key"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>H</kbd><span>{{ t.hubKey }}</span></div>
-          <div class="key"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>T</kbd><span>{{ t.treeTitle }}</span></div>
-          <div v-if="settings.hideout_key" class="key"><kbd v-for="k in settings.hideout_key.split('+')" :key="k">{{ k }}</kbd><span>{{ t.hkHideout }}</span></div>
-          <div v-if="settings.wiki_key" class="key"><kbd v-for="k in settings.wiki_key.split('+')" :key="k">{{ k }}</kbd><span>{{ t.hkWiki }}</span></div>
+          <div class="key"><span class="caps"><kbd>Ctrl</kbd><kbd>D</kbd></span><span>{{ t.hkCheck }}</span></div>
+          <div class="key"><span class="caps"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>D</kbd></span><span>{{ t.hkPinned }}</span></div>
+          <div class="key"><span class="caps"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>G</kbd></span><span>{{ t.guideTitle }}</span></div>
+          <div class="key"><span class="caps"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>H</kbd></span><span>{{ t.hubKey }}</span></div>
+          <div class="key"><span class="caps"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>T</kbd></span><span>{{ t.treeTitle }}</span></div>
+          <div v-if="settings.hideout_key" class="key"><span class="caps"><kbd v-for="k in settings.hideout_key.split('+')" :key="k">{{ k }}</kbd></span><span>{{ t.hkHideout }}</span></div>
+          <div v-if="settings.wiki_key" class="key"><span class="caps"><kbd v-for="k in settings.wiki_key.split('+')" :key="k">{{ k }}</kbd></span><span>{{ t.hkWiki }}</span></div>
         </div>
       </section>
       <section v-show="tab === 'settings'" class="card wide">
@@ -1225,7 +1224,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
           <div class="tile"><span class="label">{{ t.msShare }}</span><strong>{{ msStats.share ? `${msStats.share.toFixed(0)}%` : "–" }}</strong></div>
         </div>
         <div v-if="ms?.active" class="ms-active">
-          <span class="big-dot on" />
+          <span class="dot on" />
           <div>
             <span class="label">{{ t.msNow }}</span>
             <div><strong>{{ ms.active.name }}</strong> <span class="quiet">· lv {{ ms.active.level }}</span></div>
@@ -1357,14 +1356,13 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
               <span :class="`rarity-${w.rarity}`">{{ w.name }}</span>
               <span class="quiet"> · {{ gameLabel(w.game) }}</span>
             </span>
-            <span v-if="w.current">
-              <strong>{{ fmtPrice(w.current.value) }} {{ w.current.primary }}</strong>
-              <span v-if="w.change_pct !== null" :class="w.change_pct >= 0 ? 'up' : 'down'">
-                {{ w.change_pct >= 0 ? "▲" : "▼" }} {{ Math.abs(w.change_pct).toFixed(1) }}%
-              </span>
-            </span>
+            <strong v-if="w.current">{{ fmtPrice(w.current.value) }} {{ w.current.primary }}</strong>
             <span v-else class="quiet">{{ t.watchNoPrice }}</span>
-            <button class="x" :title="t.watchRemove" @click="removeWatch(w.id)">✕</button>
+            <span v-if="w.current && w.change_pct !== null" :class="w.change_pct >= 0 ? 'up' : 'down'">
+              <Icon :name="w.change_pct >= 0 ? 'up' : 'down'" />{{ Math.abs(w.change_pct).toFixed(1) }}%
+            </span>
+            <span v-else />
+            <button class="x" :title="t.watchRemove" @click="removeWatch(w.id)"><Icon name="close" /></button>
           </li>
         </ul>
       </section>
@@ -1638,144 +1636,157 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
 </template>
 
 <style scoped>
-.layout { display: grid; grid-template-columns: 208px 1fr; height: 100vh; }
-aside { background: var(--side); border-right: 1px solid var(--line); padding: 18px 12px; display: flex; flex-direction: column; gap: 18px; }
-.brand { display: flex; align-items: center; gap: 10px; padding: 0 6px; }
-.brand strong { display: block; color: var(--accent); font-size: 17px; letter-spacing: 0.3px; }
-.brand span { display: block; color: var(--quiet); font-size: 11px; }
-.logo { width: 30px; height: 30px; fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-linejoin: round; }
+.layout { display: grid; grid-template-columns: 216px minmax(0, 1fr); height: 100vh; }
+aside { background: var(--side); padding: 16px 8px 12px; display: flex; flex-direction: column; gap: 16px; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 0 8px; }
+.brand strong { display: block; font-family: var(--item-font); font-size: 22px; line-height: 24px; font-weight: 500; }
+.brand span { display: block; color: var(--quiet); font-size: 12px; line-height: 16px; }
+.logo { width: 28px; height: 28px; fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linejoin: round; }
 nav { display: grid; gap: 2px; }
-nav a { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--r); color: var(--quiet); text-decoration: none; cursor: pointer; position: relative; }
-nav a:hover { background: #18202c; color: var(--ink); }
-nav .nav-group { margin: 14px 10px 4px; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--quiet); opacity: 0.8; }
-nav a.more { font-size: 13px; }
-nav a.active { background: var(--accent-soft); color: var(--ink); }
-nav a.active::before { content: ""; position: absolute; left: -12px; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); }
-.nav-icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+nav a { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 8px; border-radius: var(--r); color: var(--soft); text-decoration: none; cursor: pointer; transition: background-color 0.14s var(--ease), color 0.14s var(--ease); }
+nav a:hover { background: var(--panel); color: var(--ink); }
+nav a:focus-visible { outline: none; box-shadow: var(--ring); }
+nav a.active { background: var(--panel-2); color: var(--ink); }
+nav .nav-group { margin: 20px 8px 6px; font-size: 12px; line-height: 16px; color: var(--quiet); }
+.nav-icon { width: 18px; height: 18px; fill: none; stroke: var(--quiet); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 nav a.active .nav-icon { stroke: var(--accent); }
-.badge { margin-left: auto; background: var(--bad); color: #fff; border-radius: 9px; padding: 0 7px; font-size: 11px; font-weight: 600; }
-.aside-foot { margin-top: auto; display: grid; gap: 6px; padding: 0 6px; }
-.pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--quiet); }
-.pill.on { color: var(--good); border-color: rgba(116, 194, 122, 0.35); }
-.dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; display: inline-block; }
-main { overflow-y: auto; padding: 22px 26px 16px; }
-.page-head { margin-bottom: 18px; }
-.page-head h1 { margin: 0; font-size: 22px; font-weight: 600; }
+.badge { margin-left: auto; font-size: 12px; font-weight: 500; color: var(--accent); font-variant-numeric: tabular-nums; }
+.aside-foot { margin-top: auto; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 0 8px; font-size: 12px; }
+.live { display: inline-flex; align-items: center; gap: 8px; color: var(--quiet); }
+.live.on { color: var(--soft); }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: #55534c; flex: none; }
+.dot.on { background: var(--good); }
+main { overflow-y: auto; padding: 24px 32px 16px; }
+main > * { max-width: 1240px; }
+.page-head { margin-bottom: 16px; }
+.page-head h1 { margin: 0; font-size: 26px; line-height: 32px; font-weight: 500; }
 .page-head p { margin: 4px 0 0; color: var(--quiet); font-size: 13px; }
-.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-content: start; }
-.card { border: 1px solid var(--line); border-radius: var(--r-lg); padding: 16px 18px; background: var(--panel); min-width: 0; }
+
+/* Mỗi khu là một phần trên cùng mặt nền, ngăn bằng đường kẻ mảnh, không đóng hộp. */
+.grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 32px; align-content: start; }
+.card { border-top: 1px solid var(--line); padding: 20px 0 28px; min-width: 0; }
 .card.wide, footer { grid-column: 1 / -1; }
-.card > * + h3 { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
-h3 { margin: 0 0 10px; font-size: 14px; font-weight: 600; }
-.card p { margin: 6px 0; }
-.card label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--quiet); }
-.card label.check { flex-direction: row; align-items: center; gap: 8px; font-size: 14px; color: var(--ink); margin: 4px 0; }
-.hint { font-size: 12px; color: var(--quiet); }
-.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; }
+.card > * + h3 { margin-top: 28px; }
+h3 { margin: 0 0 8px; font-size: 16px; line-height: 24px; font-weight: 500; }
+h4 { margin: 20px 0 8px; font-size: 13px; line-height: 20px; font-weight: 500; color: var(--soft); }
+.card p { margin: 8px 0; max-width: 76ch; }
+.card label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--quiet); }
+.card label.check { flex-direction: row; align-items: center; gap: 8px; font-size: 13px; color: var(--ink); margin: 8px 0; }
+.hint { font-size: 12px; line-height: 16px; color: var(--quiet); }
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; max-width: 880px; }
 .span2 { grid-column: 1 / -1; }
-.actions-row { display: flex; gap: 8px; margin-top: 14px; }
-.hero { display: flex; justify-content: space-between; gap: 24px; align-items: center; flex-wrap: wrap; background: linear-gradient(120deg, #262f3d, var(--panel) 60%); }
-.hero-status { display: flex; gap: 14px; align-items: flex-start; }
-.hero-status h3 { margin-bottom: 2px; }
-.hero-status p { margin: 0; }
-.big-dot { width: 12px; height: 12px; border-radius: 50%; margin-top: 4px; flex: none; }
-.big-dot.on { background: var(--good); box-shadow: 0 0 0 4px rgba(116, 194, 122, 0.15); }
-.big-dot.off { background: #5a6882; box-shadow: 0 0 0 4px rgba(90, 104, 130, 0.2); }
-.hero-meta { display: flex; gap: 24px; }
-.hero-meta div { display: grid; gap: 2px; }
+.actions-row { display: flex; gap: 8px; margin-top: 16px; }
+.status { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 32px; padding: 12px 0 16px; }
+.now { display: flex; align-items: center; gap: 10px; }
+.facts { display: flex; flex-wrap: wrap; gap: 4px 24px; font-size: 12px; color: var(--quiet); }
+.facts b { margin-left: 4px; font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
+.status .error { flex-basis: 100%; margin: 0; }
 .versions { border-collapse: collapse; margin: 4px 0 8px; }
-.versions td { padding: 3px 12px 3px 0; }
-.label { font-size: 11px; color: var(--quiet); text-transform: uppercase; letter-spacing: 0.5px; }
-.keys { display: flex; gap: 28px; flex-wrap: wrap; }
-.key { display: flex; align-items: center; gap: 4px; }
-.key span { margin-left: 8px; }
-kbd { font-family: inherit; font-size: 12px; border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 6px; padding: 2px 8px; background: var(--panel-2); }
+.versions td { padding: 4px 16px 4px 0; }
+.label { font-size: 12px; line-height: 16px; color: var(--quiet); }
+.keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px 32px; }
+.key { display: grid; grid-template-columns: 116px minmax(0, 1fr); align-items: center; }
+.key span:last-child { color: var(--soft); }
+.caps { display: flex; gap: 4px; }
+kbd { font-family: inherit; font-size: 12px; line-height: 16px; border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: var(--r-sm); padding: 1px 6px; background: var(--panel); }
 .error { color: var(--bad); }
-ul { list-style: none; padding: 0; margin: 0; max-height: 340px; overflow-y: auto; }
-li { padding: 8px 6px; border-bottom: 1px solid var(--line); }
+ul { list-style: none; padding: 0; margin: 0; max-height: 400px; overflow-y: auto; }
+li { padding: 8px 0; border-bottom: 1px solid var(--line); }
 li:last-child { border-bottom: none; }
-ul > li:hover { background: rgba(255, 255, 255, 0.02); }
-footer { font-size: 12px; text-align: center; color: var(--quiet); padding: 8px 0; }
-.small { font-size: 12px; }
-.row { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 6px; }
+footer { font-size: 12px; color: var(--quiet); padding: 16px 0 8px; border-top: 1px solid var(--line); }
+.small { font-size: 12px; line-height: 18px; }
+.row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px; margin-bottom: 4px; }
 .row h3 { margin: 0; }
-.tools { display: flex; gap: 8px; align-items: center; }
-.seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: var(--r); padding: 2px; background: #121822; }
-.seg button { border: none; background: transparent; padding: 4px 12px; border-radius: 6px; color: var(--quiet); }
-.seg button.on { background: var(--accent-soft); color: var(--accent); }
-.watch-row { display: grid; grid-template-columns: 1fr auto 28px; gap: 12px; align-items: center; }
-.up { color: var(--good); margin-left: 6px; }
-.down { color: var(--bad); margin-left: 6px; }
-.mid { color: var(--accent); }
+.tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.seg { display: inline-flex; border-radius: var(--r); padding: 2px; background: var(--panel); }
+.seg button { border: none; background: transparent; padding: 3px 12px; border-radius: var(--r-sm); color: var(--quiet); }
+.seg button.on { background: var(--hover); color: var(--ink); }
+.watch-row { display: grid; grid-template-columns: minmax(0, 1fr) 140px 80px 32px; gap: 12px; align-items: center; font-variant-numeric: tabular-nums; }
+.watch-row > :nth-child(n + 2) { text-align: right; }
+.watch-row .rarity-unique, .watch-row .rarity-rare, .watch-row .rarity-magic { font-weight: 500; }
+.up { color: var(--good); }
+.down { color: var(--bad); }
 .warn { color: var(--accent); }
-.chip { font-size: 11px; text-align: center; border-radius: 4px; padding: 1px 4px; }
-.x { border: none; background: transparent; padding: 0 4px; color: var(--quiet); }
+.x { border: none; background: transparent; padding: 4px; line-height: 16px; color: var(--quiet); justify-self: end; }
 .x:hover:not(:disabled) { color: var(--bad); background: transparent; }
 .check { display: flex; gap: 8px; align-items: center; }
-.pathrow { display: flex; gap: 6px; }
+.pathrow { display: flex; gap: 8px; }
 .pathrow input { flex: 1; }
+.leagues { display: grid; gap: 12px; justify-items: start; max-width: 880px; margin: 12px 0 28px; }
+.leagues > label:not(.check) { width: 100%; }
 .whisper { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; }
-.actions { display: flex; gap: 6px; }
+.actions { display: flex; gap: 8px; }
 .accent { color: var(--accent); }
-.nums { display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-end; margin: 8px 0; }
-.nums input { width: 90px; }
+.nums { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; margin: 12px 0; }
+.nums input { width: 96px; }
 .mono { font-family: "Cascadia Mono", Consolas, monospace; }
 .full { width: 100%; }
-.stats { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 10px 0; padding: 10px 12px; background: #141a24; border-radius: var(--r); }
+.stats { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 12px 0; }
 .stats dt { color: var(--quiet); }
 .stats dd { margin: 0; font-variant-numeric: tabular-nums; }
-.gem { display: inline-flex; align-items: center; margin: 2px 10px 2px 0; }
-.gem-icon { width: 24px; height: 24px; object-fit: contain; vertical-align: -7px; margin-right: 6px; }
-.gem-icon.big { width: 36px; height: 36px; vertical-align: -12px; }
-.item-icon-sm { width: 22px; height: 22px; object-fit: contain; vertical-align: -6px; margin-right: 6px; }
-.skill-group { border-left: 3px solid var(--accent); padding: 6px 0 6px 12px; margin: 8px 0; background: linear-gradient(90deg, rgba(212, 162, 78, 0.06), transparent 40%); border-radius: 0 var(--r) var(--r) 0; }
-.skill-supports { margin: 6px 0 0; padding-left: 22px; max-height: none; }
-.skill-supports li { margin: 2px 0; border-bottom: none; }
-.gem.active { color: var(--accent); }
+.gem { display: inline-flex; align-items: center; }
+.gem-icon { width: 24px; height: 24px; object-fit: contain; vertical-align: -7px; margin-right: 8px; }
+.gem-icon.big { width: 40px; height: 40px; vertical-align: -14px; }
+.item-icon-sm { width: 24px; height: 24px; object-fit: contain; vertical-align: -7px; margin-right: 8px; }
+.skill-group { margin: 12px 0; }
+.skill-supports { margin: 8px 0 0; padding-left: 24px; max-height: none; }
+.skill-supports li { margin: 4px 0; border-bottom: none; }
+.gem.active { font-size: 16px; font-weight: 500; }
 .gem.support { color: var(--support); }
-.gem.off { text-decoration: line-through; opacity: 0.6; }
-.tabs { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; margin: 8px 0; }
-.conv { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 10px 0; padding: 10px 12px; background: #141a24; border-radius: var(--r); }
-.conv input { width: 90px; }
-.rate-row { display: grid; grid-template-columns: 1fr 150px 150px; gap: 12px; align-items: center; font-variant-numeric: tabular-nums; }
-.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 10px 0; }
-.tile { background: #141a24; border-radius: var(--r); padding: 10px 12px; display: grid; gap: 2px; }
-.tile strong { font-size: 20px; font-variant-numeric: tabular-nums; }
-.ms-active { display: flex; align-items: center; gap: 12px; padding: 10px 12px; margin-bottom: 8px; border: 1px solid rgba(116, 194, 122, 0.3); border-radius: var(--r); }
-.ms-timer { margin-left: auto; font-size: 20px; font-variant-numeric: tabular-nums; color: var(--good); }
+.tabs { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; margin: 12px 0; }
+.conv { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 12px 0; }
+.conv input { width: 88px; }
+.conv .accent { font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.rate-row { display: grid; grid-template-columns: minmax(0, 1fr) 150px 130px; gap: 12px; align-items: center; font-variant-numeric: tabular-nums; }
+.rate-row > :nth-child(n + 2) { text-align: right; }
+.rate-row strong, .watch-row strong { font-weight: 500; }
+.tiles { display: flex; flex-wrap: wrap; gap: 16px 48px; margin: 16px 0 20px; }
+.tile { display: grid; gap: 4px; }
+.tile strong { font-size: 26px; line-height: 32px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.ms-active { display: flex; align-items: center; gap: 12px; padding: 12px 16px; margin-bottom: 8px; border-radius: var(--r); background: var(--panel); }
+.ms-timer { margin-left: auto; font-size: 26px; line-height: 32px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--good); }
 .ms-row { display: grid; grid-template-columns: 90px 1fr auto 70px; gap: 12px; align-items: center; font-variant-numeric: tabular-nums; }
-.ms-row strong { text-align: right; }
-.note-form { display: grid; gap: 6px; margin-top: 8px; }
+.ms-row strong { text-align: right; font-weight: 500; }
+.note-form { display: grid; gap: 8px; margin-top: 12px; max-width: 880px; }
 .note-form textarea { width: 100%; resize: vertical; font-family: inherit; }
-.route-sum { margin-top: 12px; }
-.quest-title { margin: 14px 0 6px; }
-.route-sum .zones { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0 4px; }
-.route-sum .zone { font-size: 12px; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--line); color: var(--quiet); }
-.route-sum .zone small { opacity: 0.7; }
-.route-sum .zone.done { color: inherit; border-color: var(--line-strong); background: var(--accent-soft); }
-.route-sum .zone.here { color: var(--accent); border-color: var(--accent); }
-.stage-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-.stage-chips .chip.current { border-color: var(--accent); color: var(--accent); }
-.stage-chips .chip.pinned { background: rgba(200, 160, 80, 0.15); }
-.book-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 8px; }
-.book-grid h4 { margin: 10px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--quiet); }
-.book-skill { padding: 3px 0; }
-.book-skill .gem-icon { width: 20px; height: 20px; vertical-align: middle; margin-right: 6px; }
-.book-skill .sups { margin-left: 26px; color: var(--support); }
-.book-skill .sups span:not(:last-child)::after { content: " · "; color: var(--quiet); }
-.book-skill .sups .fresh { color: var(--good); font-weight: 600; }
-.node-chip { display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px; border: 1px solid var(--line-strong); border-radius: 10px; }
-.node-chip.keystone { border-color: var(--accent); color: var(--accent); }
-.node-chip.ascendancy { border-color: #c9a2e6; color: #c9a2e6; }
-.book-item { padding: 3px 0; }
-.book-item.changed strong { color: var(--good); }
-.guide-sum { display: flex; gap: 12px; align-items: center; padding: 10px 12px; background: #141a24; border-radius: var(--r); }
-.two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 10px; }
+.route-sum { margin-top: 16px; }
+.quest-title { margin: 24px 0 8px; }
+/* Khu vực của act: đã qua thì sáng, chưa tới thì mờ, đang đứng thì màu đồng. */
+.route-sum .zones { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0; }
+.route-sum .zone { color: var(--quiet); }
+.route-sum .zone small { font-size: 11px; opacity: 0.7; font-variant-numeric: tabular-nums; }
+.route-sum .zone.done { color: var(--ink); }
+.route-sum .zone.here { color: var(--accent); font-weight: 500; }
+.stage-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 12px; }
+.stage-chips button { font-size: 12px; padding: 3px 10px; background: transparent; border-color: var(--line); color: var(--soft); }
+.stage-chips button.primary { background: var(--panel-2); color: var(--ink); }
+.stage-chips .current { color: var(--accent); }
+.stage-chips .pinned { background: var(--accent-soft); }
+.book-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 0 40px; margin-top: 8px; }
+.book-skill { position: relative; min-height: 44px; padding: 4px 0 4px 40px; }
+.book-skill strong { font-weight: 500; }
+.book-skill .gem-icon { position: absolute; left: 0; top: 6px; width: 30px; height: 30px; margin: 0; }
+.book-skill .sups { color: var(--quiet); }
+.book-skill .sups span:not(:last-child)::after { content: ", "; color: var(--quiet); }
+.book-skill .sups .fresh { color: var(--good); font-weight: 500; }
+.new { margin-left: 8px; font-size: 12px; color: var(--good); }
+.node-chip { display: inline-block; margin: 0 12px 4px 0; color: var(--soft); }
+.node-chip.keystone { color: var(--accent); }
+.node-chip.ascendancy { color: #c9a2e6; }
+.book-item { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 0 12px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.book-item strong { font-weight: 500; }
+.book-lines { grid-column: 2; }
+.book-lines span:not(:last-child)::after { content: " · "; }
+.guide-sum { display: flex; gap: 12px; align-items: center; padding: 8px 0; }
+.guide-sum strong { font-size: 16px; line-height: 24px; font-weight: 500; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 12px; }
 textarea { resize: vertical; }
 ol { padding-left: 20px; }
 ol li { border-bottom: none; padding: 4px 0; }
 details summary { cursor: pointer; }
 @media (max-width: 900px) {
-  .grid, .form-grid, .two { grid-template-columns: 1fr; }
+  .layout { grid-template-columns: 180px minmax(0, 1fr); }
+  main { padding: 20px; }
+  .grid, .form-grid, .two, .book-grid { grid-template-columns: minmax(0, 1fr); }
 }
 </style>
