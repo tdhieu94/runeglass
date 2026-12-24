@@ -13,7 +13,7 @@
     "allow-hide-overlay",
     "allow-guide-get",
     "allow-guide-set",
-    "allow-guide-clear",
+    "allow-guide-follow",
     "allow-guide-show",
     "allow-guide-move",
     "allow-windows-reset",

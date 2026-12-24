@@ -10,7 +10,7 @@ const COMMANDS: &[&str] = &[
     "trade_wait",
     "guide_get",
     "guide_set",
-    "guide_clear",
+    "guide_follow",
     "guide_show",
     "guide_move",
     "window_drag",

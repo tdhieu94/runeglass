@@ -394,8 +394,25 @@ export interface GuideArea {
 /** auto = log báo xong, likely = mới thấy gặp boss, done/undone = người chơi tự chọn. */
 export type QuestMark = "auto" | "likely" | "done" | "undone";
 
+export type Follow = "none" | "book" | "plan";
+
+/** Build đang theo khác class hoặc Ascendancy với build đã nhập (hoặc nhân vật đang chơi). */
+export interface Clash {
+  kind: "class" | "ascendancy";
+  goal: string;
+  yours: string;
+}
+
 export interface GuideState {
+  /** "Build đang theo": chỉ `book` hoặc `plan` tương ứng có giá trị. */
+  follow: Follow;
   plan: GenBuild | null;
+  /** Đồ của `plan`, cùng dạng với đồ trong guide. */
+  plan_items: GuideBookItem[];
+  /** Tên guide đã nhập và build app dựng đã lưu, kể cả khi không theo. */
+  saved_book: string | null;
+  saved_plan: string | null;
+  clash: Clash | null;
   character: CharLevel | null;
   area: GuideArea | null;
   /** Khu vực cốt truyện nhân vật hiện tại đã vào. */
@@ -405,7 +422,7 @@ export interface GuideState {
   visible: boolean;
   /** Khung đang ở chế độ di chuyển (nhận chuột). */
   moving: boolean;
-  /** Build guide nhiều giai đoạn đang theo (ưu tiên hơn plan). */
+  /** Build guide nhiều giai đoạn đang theo. */
   book: GuideBook | null;
   /** Giai đoạn đã ghim; null = tự chọn theo act. */
   pinned: number | null;
@@ -627,7 +644,22 @@ export interface GearWants {
   gear: GearPiece[];
 }
 
+/** Build còn cách "Build đang theo" những gì (crates/pobengine/src/advise.rs). */
+export interface Toward {
+  same_skill: boolean;
+  later: string[];
+  nodes_left: number;
+  skills: string[];
+  ascendancy: string[];
+  items: { slot: string; unique: string | null; base: string; lines: string[] }[];
+}
+
 export interface BuildAdvice {
+  dest_name: string | null;
+  toward: Toward | null;
+  /** Thay đổi PoB thấy lợi nhưng khác build đang theo, tính từ `off_from`. */
+  off_dest: AdviceStep[];
+  off_from: AdviceStats | null;
   skill: string;
   direction: BuildDirection;
   level: number;

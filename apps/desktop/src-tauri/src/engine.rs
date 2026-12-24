@@ -215,6 +215,9 @@ fn aim(state: &AppState) -> Aim {
 #[derive(Clone, Serialize, serde::Deserialize)]
 pub struct Wants {
     aim: Aim,
+    /// "Build đang theo" lúc xem.
+    #[serde(default)]
+    follow: Option<String>,
     pub level: u32,
     pub gear: Vec<Upgrade>,
 }
@@ -225,7 +228,8 @@ fn wants_file(state: &AppState) -> PathBuf {
 
 pub fn wants(state: &AppState) -> Option<Wants> {
     crate::store::read_json::<Wants>(&wants_file(state))
-        .filter(|w| w.aim == aim(state) && !w.gear.is_empty())
+        .filter(|w| w.aim == aim(state) && w.follow == crate::guide::follow_key(state))
+        .filter(|w| !w.gear.is_empty())
 }
 
 /// Build khác được nhập hoặc xoá: mọi thứ tính từ build cũ bỏ theo.
@@ -430,6 +434,8 @@ pub struct BuildAdvice {
     #[serde(flatten)]
     pub advice: runeglass_pobengine::advise::Advice,
     pub level: u32,
+    /// Tên đích đã dùng ("Act 3, 4"); None khi không theo gì hoặc khác class.
+    pub dest_name: Option<String>,
     /// Chỗ yếu của build đang dùng.
     pub findings: Vec<runeglass_buildscore::Finding>,
     /// Có bản build trước lần áp dụng gần nhất để hoàn tác.
@@ -446,7 +452,8 @@ fn tweak_files(state: &AppState) -> (PathBuf, PathBuf) {
 
 /// Xem build đã import, thử từng thay đổi rồi xếp thứ tự nên làm. Không ghi đè build:
 /// bản sau khi đổi được giữ riêng cho tới khi người dùng bấm áp dụng.
-pub async fn advise(app: &AppHandle) -> Result<BuildAdvice, String> {
+/// `stage`: giai đoạn đang theo của guide (nếu theo guide).
+pub async fn advise(app: &AppHandle, stage: Option<usize>) -> Result<BuildAdvice, String> {
     let state = app.state::<AppState>();
     let xml = std::fs::read_to_string(&state.paths.build_xml_file)
         .map_err(|_| "chưa import build PoB (tab Build)".to_string())?;
@@ -460,9 +467,12 @@ pub async fn advise(app: &AppHandle) -> Result<BuildAdvice, String> {
     let source = source_key(&xml);
     let aim = aim(&state);
     let used = aim.clone();
+    let follow = crate::guide::follow_key(&state);
+    let dest = crate::guide::destination(&state, stage, level);
+    let dest_name = dest.as_ref().map(|d| d.name.clone());
     let t = Instant::now();
     let mut advice = with_engine(app, move |e| {
-        runeglass_pobengine::advise::advise(e, &xml, level, &used, ADVISE_SECONDS)
+        runeglass_pobengine::advise::advise(e, &xml, level, &used, dest.as_ref(), ADVISE_SECONDS)
     })
     .await?;
     log::info!(
@@ -482,6 +492,7 @@ pub async fn advise(app: &AppHandle) -> Result<BuildAdvice, String> {
     crate::store::write_json(&pending, &tweak).map_err(|e| e.to_string())?;
     let list = Wants {
         aim,
+        follow,
         level,
         gear: advice.gear.clone(),
     };
@@ -490,6 +501,7 @@ pub async fn advise(app: &AppHandle) -> Result<BuildAdvice, String> {
         findings: runeglass_buildscore::findings(&report),
         advice,
         level,
+        dest_name,
         can_undo: prev.exists(),
     })
 }
@@ -513,6 +525,7 @@ fn replace_build(app: &AppHandle, xml: &str) -> Result<runeglass_pob::Build, Str
     let _ = crate::store::write_json(&state.paths.build_file, &build);
     *state.build.lock().unwrap() = Some(build.clone());
     let _ = app.emit_to("main", "pob-build-changed", &build);
+    crate::guide::broadcast(app);
     Ok(build)
 }
 

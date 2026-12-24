@@ -10,8 +10,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { dragBar } from "./drag";
 import { setLang, t } from "./i18n";
 import { checkItem } from "./guideItem";
-import { isEndgameArea, pickStage, slotName } from "./guideBook";
-import { routeView } from "./actRoute";
+import { clashText, goalGear, slotName } from "./guideBook";
 import { aimText, itemDelta } from "./buildAim";
 import type { Game, GuideState, FitSlot, ItemFit, ModLine, ParsedItem, PriceCheckEvent, PriceRef, SearchResult, Settings, StatFilter } from "./types";
 
@@ -105,6 +104,7 @@ onMounted(async () => {
     if (result.value) return;
     filters.value = e.payload.filters;
   });
+  await listen<GuideState>("guide-state", (e) => (guideSt.value = e.payload));
   await listen<PriceCheckEvent>("price-check", (e) => {
     item.value = e.payload.item;
     filters.value = e.payload.filters;
@@ -132,22 +132,11 @@ onMounted(async () => {
   });
 });
 
-// Kiểm đồ theo build guide đang theo (file .build): giai đoạn chọn giống khung leveling.
+// Dòng mà build đang theo cần ở ô này. Kết luận nên mặc hay không chỉ lấy từ số đo của PoB.
 const guideSt = ref<GuideState | null>(null);
-const guideStage = computed(() => {
-  const g = guideSt.value;
-  const b = g?.book;
-  if (!b) return null;
-  const lv = g.character?.level ?? 1;
-  const act = routeView(g.visited ?? [], g.area?.id ?? null).act.act;
-  return b.stages[pickStage(b, act, lv, isEndgameArea(g.area?.id ?? null, lv), g.pinned ?? null)] ?? null;
-});
-const guideChecks = computed(() => (item.value && guideStage.value && fitApplies(item.value, isMap.value) ? checkItem(guideStage.value, item.value) : []));
-const guideBest = computed(() => guideChecks.value[0] ?? null);
-const guideGood = computed(() => {
-  const c = guideBest.value;
-  return !!c && (c.uniqueMatch || c.topHit || c.hits * 2 >= Math.max(1, c.lines.length));
-});
+const goal = computed(() => goalGear(guideSt.value));
+const goalChecks = computed(() => (item.value && goal.value && fitApplies(item.value, isMap.value) ? checkItem(goal.value, item.value) : []));
+const goalBest = computed(() => goalChecks.value[0] ?? null);
 
 // Giá tham khảo từ backend Runeglass (không gọi tới GGG); lỗi thì bỏ qua im lặng.
 async function loadNinja(it: ParsedItem) {
@@ -210,7 +199,7 @@ const priceText = computed(() => {
 const fitTile = computed(() => {
   if (fitBusy.value) return { text: t.fitRunning, cls: "quiet" };
   if (bestSlot.value) return { text: t.fitVerdict[bestSlot.value.verdict], cls: bestSlot.value.verdict };
-  if (guideBest.value) return { text: guideGood.value ? t.gcGood : t.gcWeak, cls: guideGood.value ? "upgrade" : "worse" };
+  if (!hasBuild.value && goalBest.value) return { text: t.gcHits(goalBest.value.hits, goalBest.value.lines.length), cls: "quiet" };
   return { text: t.seeAll, cls: "quiet" };
 });
 function openFit() {
@@ -401,30 +390,7 @@ window.addEventListener("keydown", (e) => {
       </div>
 
       <div v-if="showFit" v-show="pane === 'fit'">
-    <section v-if="guideStage" class="gcheck">
-      <div class="quiet small">{{ t.gcTitle(guideStage.title) }}</div>
-      <p v-if="!guideBest" class="quiet small">{{ t.gcNoSlot }}</p>
-      <template v-else>
-        <div class="fit-head">
-          <span :class="['verdict', guideGood ? 'upgrade' : 'worse']">{{ guideGood ? t.gcGood : t.gcWeak }}</span>
-          <span class="small">{{ slotName(guideBest.slot) }} · {{ t.gcHits(guideBest.hits, guideBest.lines.length) }}</span>
-        </div>
-        <div v-if="guideBest.guide.unique" class="small" :class="guideBest.uniqueMatch ? 'up' : 'quiet'">
-          <Icon v-if="guideBest.uniqueMatch" name="check" /> {{ t.gcUnique(guideBest.guide.unique) }}
-        </div>
-        <div v-else-if="guideBest.guide.base" class="small" :class="guideBest.baseMatch ? 'up' : 'quiet'">
-          <Icon v-if="guideBest.baseMatch" name="check" /> {{ guideBest.baseMatch ? t.gcBaseOk : t.gcBase(guideBest.guide.base) }}
-        </div>
-        <ol class="gc-lines">
-          <li v-for="(l, i) in guideBest.lines" :key="i" :class="l.mod ? 'hit' : 'miss'">
-            <span class="gc-mark"><Icon :name="l.mod ? 'check' : 'close'" /></span>
-            <span>{{ l.line }}<span v-if="l.mod" class="quiet"> · {{ l.mod }}</span></span>
-          </li>
-        </ol>
-        <div v-for="c in guideChecks.slice(1)" :key="c.slot" class="quiet small">{{ slotName(c.slot) }} · {{ t.gcHits(c.hits, c.lines.length) }}</div>
-      </template>
-    </section>
-      <section v-if="hasBuild || !guideStage" class="fit">
+      <section class="fit">
       <p v-if="!hasBuild" class="quiet small">{{ t.fitNoBuild }}</p>
       <button v-else-if="!fitData && !fitBusy" @click="runFit">{{ t.fitRun }}</button>
       <p v-if="fitBusy" class="quiet small">{{ t.fitRunning }}</p>
@@ -452,7 +418,7 @@ window.addEventListener("keydown", (e) => {
           </div>
           <template v-if="bestSlot.want">
             <p class="small" :class="{ up: bestSlot.want.wanted }">{{ bestSlot.want.wanted ? t.fitWanted : t.fitWant }} ({{ bestSlot.want.hits }}/{{ bestSlot.want.lines.length }})</p>
-            <ol class="gc-lines">
+            <ol v-if="!goalBest" class="gc-lines">
               <li v-for="(l, i) in bestSlot.want.lines" :key="i" :class="l.ok ? 'hit' : 'miss'"><span class="gc-mark"><Icon :name="l.ok ? 'check' : 'close'" /></span><span>{{ l.text }}</span></li>
             </ol>
           </template>
@@ -470,6 +436,26 @@ window.addEventListener("keydown", (e) => {
         <p v-if="equipMsg" class="small up">{{ equipMsg }}</p>
       </template>
     </section>
+      <p v-if="guideSt?.clash" class="small warn-line down"><Icon name="warn" /> {{ clashText(guideSt.clash) }}</p>
+      <section v-if="goal" class="gcheck">
+        <div class="quiet small">{{ t.gcTitle(goal.title) }}<template v-if="goalBest"> · {{ slotName(goalBest.slot) }} · {{ t.gcHits(goalBest.hits, goalBest.lines.length) }}</template></div>
+        <p v-if="!goalBest" class="quiet small">{{ t.gcNoSlot }}</p>
+        <template v-else>
+          <div v-if="goalBest.guide.unique" class="small" :class="goalBest.uniqueMatch ? 'up' : 'quiet'">
+            <Icon v-if="goalBest.uniqueMatch" name="check" /> {{ t.gcUnique(goalBest.guide.unique) }}
+          </div>
+          <div v-else-if="goalBest.guide.base" class="small" :class="goalBest.baseMatch ? 'up' : 'quiet'">
+            <Icon v-if="goalBest.baseMatch" name="check" /> {{ goalBest.baseMatch ? t.gcBaseOk : t.gcBase(goalBest.guide.base) }}
+          </div>
+          <p v-if="goalBest.uniqueMatch && bestSlot && bestSlot.verdict !== 'upgrade'" class="quiet small">{{ t.gcUniqueLow }}</p>
+          <ol class="gc-lines">
+            <li v-for="(l, i) in goalBest.lines" :key="i" :class="l.mod ? 'hit' : 'miss'">
+              <span class="gc-mark"><Icon :name="l.mod ? 'check' : 'close'" /></span>
+              <span>{{ l.line }}<span v-if="l.mod && l.mod !== l.line" class="quiet"> · {{ l.mod }}</span></span>
+            </li>
+          </ol>
+        </template>
+      </section>
       </div>
     </div>
     <div v-show="pane === 'price' || !showFit" class="dockbar">
@@ -552,7 +538,7 @@ window.addEventListener("keydown", (e) => {
 .tiles .quiet { font-size: 13px; color: var(--quiet); }
 .dockbar { padding: 8px 16px; background: var(--side); border-top: 1px solid var(--line-strong); }
 .gcheck, .fit { padding: 12px 0; }
-.gcheck + .fit { border-top: 1px solid var(--line); }
+.fit + .gcheck { border-top: 1px solid var(--line); }
 .gc-lines { list-style: none; margin: 8px 0 4px; padding: 0; font-size: 12px; }
 .gc-lines li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 4px; padding: 2px 0; line-height: 16px; }
 .gc-lines li.hit .gc-mark { color: var(--good); }

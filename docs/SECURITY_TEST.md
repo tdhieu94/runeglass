@@ -16,7 +16,7 @@ Lấy bản cài từ artifact `runeglass-nsis` của CI trên PR.
 ## Các bước
 
 1. **Overlay (Ctrl+D)** trên một món đồ hiếm: có giá poe.ninja, bấm **Tìm** ra bảng kết quả,
-   mục **Hợp build?** và **Theo guide** hiện như trước, bấm ★ thêm vào danh sách theo dõi được.
+   mục **Hợp build?** và **Build đang theo** hiện như trước, bấm ★ thêm vào danh sách theo dõi được.
 2. **Trade ↗** trên overlay: trình duyệt mở trang trade của pathofexile.com.
 3. **Đã mặc món này** trên overlay (khi đã import build): build cập nhật, không báo lỗi.
 4. **Hub (Ctrl+Alt+H)**: các tab đều có nội dung; bấm sao chép regex vẫn chép được.

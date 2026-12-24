@@ -4,6 +4,7 @@
 use crate::{Engine, EngineError, Stats};
 use runeglass_buildgen::{
     archetype, ascendancy_points, data,
+    dest::{pob_slot, Dest},
     lab::{extra_pool, GearPiece},
     support_pool,
 };
@@ -221,6 +222,14 @@ pub struct Advice {
     pub steps: Vec<Step>,
     pub slots: Vec<Worn>,
     pub gear: Vec<Upgrade>,
+    /// Có khi đang theo guide hoặc build app dựng.
+    #[serde(default)]
+    pub toward: Option<Toward>,
+    /// Thay đổi PoB đo thấy lợi nhưng khác đích: không áp dụng. `off_from` là chỉ số trước bước đầu.
+    #[serde(default)]
+    pub off_dest: Vec<Step>,
+    #[serde(default)]
+    pub off_from: Option<Snapshot>,
     /// Support PoB không đo được tác dụng, nên giữ nguyên.
     pub unmeasured: Vec<String>,
     /// Build dựa vào Impale mà PoB chưa tính.
@@ -238,13 +247,87 @@ pub struct Advice {
     pub xml_full: String,
 }
 
-/// `seconds`: thời gian cho gem và passive; trang bị chạy tới khi xong.
+/// Build của người chơi còn cách "Build đang theo" những gì. `Advice::steps` là các bước đi tới đó.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Toward {
+    /// Đích có dùng skill chính của người chơi không; không thì chưa so được support.
+    pub same_skill: bool,
+    /// Support của đích chưa gắn được (chưa đủ level hoặc hết ô).
+    pub later: Vec<String>,
+    /// Số node passive của đích còn chưa cộng sau các bước trên.
+    pub nodes_left: u32,
+    /// Skill và node Ascendancy của đích mà build chưa có.
+    pub skills: Vec<String>,
+    pub ascendancy: Vec<String>,
+    /// Đồ của đích, theo tên ô của PoB.
+    #[serde(default)]
+    pub items: Vec<DestItem>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DestItem {
+    pub slot: String,
+    pub unique: Option<String>,
+    pub base: String,
+    pub lines: Vec<String>,
+}
+
+fn dest_items(d: &Dest) -> Vec<DestItem> {
+    d.items
+        .iter()
+        .filter_map(|i| {
+            Some(DestItem {
+                slot: pob_slot(&i.slot)?.to_string(),
+                unique: i.unique.clone(),
+                base: i.base.clone(),
+                lines: i.lines.clone(),
+            })
+        })
+        .collect()
+}
+
+/// `seconds`: thời gian cho gem và passive; trang bị chạy tới khi xong. `dest`: "Build đang theo", nếu có.
 pub fn advise(
     engine: &mut Engine,
     xml: &str,
     level: u32,
     aim: &Aim,
+    dest: Option<&Dest>,
     seconds: usize,
+) -> Result<Advice, EngineError> {
+    let Some(dest) = dest else {
+        return ask(engine, xml, level, aim, seconds, serde_json::json!({}));
+    };
+    let items = dest_items(dest);
+    let uniques: Vec<&DestItem> = items.iter().filter(|i| i.unique.is_some()).collect();
+    let toward = serde_json::json!({ "dest": {
+        "skills": dest.skills,
+        "nodes": dest.nodes,
+        "later": dest.later,
+        "uniques": uniques,
+    }});
+    let mut a = ask(engine, xml, level, aim, seconds, toward)?;
+    if let Some(t) = &mut a.toward {
+        t.items = items;
+    }
+    // Chỗ PoB thấy hơn đích, chỉ để tham khảo. Không tính được thì vẫn còn phần chính.
+    let xml = a.xml.clone().unwrap_or_else(|| xml.to_string());
+    let free = serde_json::json!({ "free_only": true });
+    if let Ok(o) = ask(engine, &xml, level, aim, seconds, free) {
+        a.unmeasured = o.unmeasured;
+        a.off_dest = o.steps;
+        a.off_from = Some(o.before);
+    }
+    Ok(a)
+}
+
+fn ask(
+    engine: &mut Engine,
+    xml: &str,
+    level: u32,
+    aim: &Aim,
+    seconds: usize,
+    extra: serde_json::Value,
 ) -> Result<Advice, EngineError> {
     let known: Vec<u32> = data::graph().nodes.iter().map(|n| n.h).collect();
     let mut req = aim.request(xml);
@@ -252,6 +335,9 @@ pub fn advise(
     req["support_pool"] = support_pool(level).into();
     req["extra_pool"] = extra_pool(level).into();
     req["known_nodes"] = known.into();
+    for (k, v) in extra.as_object().into_iter().flatten() {
+        req[k] = v.clone();
+    }
     let out = engine.call("advise", &req.to_string())?;
     let mut a: Advice = crate::parse(&out)?;
     for f in &mut a.archetypes {

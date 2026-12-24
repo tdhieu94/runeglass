@@ -14,6 +14,7 @@
 pub mod archetype;
 pub mod art;
 pub mod data;
+pub mod dest;
 pub mod guidebook;
 pub mod guidetree;
 pub mod lab;

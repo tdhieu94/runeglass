@@ -4,13 +4,16 @@
 import { computed, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { lang, t } from "./i18n";
+import FollowPick from "./FollowPick.vue";
 import GearList from "./GearList.vue";
+import { cleanLine } from "./guideItem";
 import Hint from "./Hint.vue";
 import Icon from "./Icon.vue";
+import { currentStage } from "./guideBook";
 import { DAMAGE, FIGHTS, GOALS, STYLE, keptText, statDelta } from "./buildAim";
-import type { AdviceStats, AdviceStep, BuildAdvice, BuildAim, Finding, GearWants, PobBuild } from "./types";
+import type { AdviceStats, AdviceStep, BuildAdvice, BuildAim, Finding, GearWants, GuideState, PobBuild } from "./types";
 
-const props = defineProps<{ build: PobBuild; engReady: boolean; nowLevel: number | null; save: () => Promise<void> }>();
+const props = defineProps<{ build: PobBuild; engReady: boolean; guide: GuideState | null; save: () => Promise<void> }>();
 // Hướng build nằm trong cài đặt: "Hợp build?" khi Ctrl+D cũng đọc từ đó.
 const aim = defineModel<BuildAim>("aim", { required: true });
 const FIELDS: { key: keyof BuildAim; values: string[]; label: () => string; names: () => Record<string, string> }[] = [
@@ -44,6 +47,11 @@ async function loadWants() {
   wants.value = await invoke<GearWants | null>("build_wants").catch(() => null);
 }
 loadWants();
+// Đổi "Build đang theo" cũng vậy.
+watch(() => [props.guide?.follow, props.guide?.saved_book, props.guide?.saved_plan].join("|"), () => {
+  advice.value = null;
+  loadWants();
+});
 // Đổi hướng thì lời khuyên cũ không còn đúng.
 // Phần tính đọc hướng từ cài đặt đã lưu, nên phải lưu xong mới xem tiếp.
 let saving = Promise.resolve();
@@ -74,7 +82,7 @@ async function advise() {
   applied.value = false;
   const r = await run(async () => {
     await saving;
-    return invoke<BuildAdvice>("build_advise");
+    return invoke<BuildAdvice>("build_advise", { stage: currentStage(props.guide) });
   });
   if (r) {
     advice.value = r;
@@ -94,7 +102,10 @@ const undo = async () => {
 const copy = () => run(async () => navigator.clipboard.writeText(await invoke<string>("build_tweak_code")), t.twCodeCopied);
 
 // Nhân vật trong Client.txt đã lên level cao hơn build đã nhập từ 5 trở lên: nhắc nhập lại.
-const stale = computed(() => (props.nowLevel && props.nowLevel >= props.build.level + 5 ? { built: props.build.level, now: props.nowLevel } : null));
+const stale = computed(() => {
+  const now = props.guide?.character?.level;
+  return now && now >= props.build.level + 5 ? { built: props.build.level, now } : null;
+});
 
 function findingText(x: Finding): string {
   switch (x.kind) {
@@ -164,10 +175,13 @@ const GROUPS: { id: string; kinds: AdviceStep["kind"][] }[] = [
   { id: "passive", kinds: ["passive"] },
   { id: "skill", kinds: ["aura", "skill"] },
 ];
+const rowsOf = (steps: AdviceStep[], from: AdviceStats) => steps.map((step, i) => ({ step, delta: statDelta(i ? steps[i - 1].after : from, step.after) }));
 const groups = computed(() => {
   const a = advice.value;
   if (!a) return [];
-  const rows = a.steps.map((step, i) => ({ step, delta: statDelta(i ? a.steps[i - 1].after : a.before, step.after) }));
+  const rows = rowsOf(a.steps, a.before);
+  // Đi theo đích thì giữ đúng thứ tự nên làm, không chia nhóm.
+  if (a.toward) return rows.length ? [{ id: "toward", rows }] : [];
   return GROUPS.map((g) => ({ id: g.id, rows: rows.filter((r) => g.kinds.includes(r.step.kind)) })).filter((g) => g.rows.length);
 });
 /** Node trùng tên thì gộp: "Attack Damage ×2". */
@@ -195,6 +209,29 @@ function stepText(x: AdviceStep): string {
       return t.adSkill(x.to, t.labRole[x.role] ?? x.role);
   }
 }
+const offRows = computed(() => (advice.value?.off_from ? rowsOf(advice.value.off_dest, advice.value.off_from) : []));
+// Sau các bước trên, build còn cách đích những gì.
+const left = computed(() => {
+  const x = advice.value?.toward;
+  if (!x) return [];
+  const out: string[] = [];
+  if (!x.same_skill) out.push(t.twdSkill(advice.value!.skill));
+  if (x.later.length) out.push(t.twdLater(x.later.join(", ")));
+  if (x.nodes_left) out.push(t.twdNodes(x.nodes_left));
+  if (x.skills.length) out.push(t.twdMissing(x.skills.join(", ")));
+  if (x.ascendancy.length) out.push(t.twdAsc(x.ascendancy.join(", ")));
+  return out;
+});
+// Đồ đích dùng: unique thì nêu riêng, ô còn lại ghi kèm dòng đích cần vào thẻ đồ nên tìm.
+const goalUniques = computed(() => (advice.value?.toward?.items ?? []).filter((i) => i.unique).map((i) => ({
+  slot: i.slot,
+  name: i.unique!,
+  worn: !!advice.value!.slots.find((s) => s.slot === i.slot)?.item?.toLowerCase().startsWith(i.unique!.toLowerCase()),
+})));
+const goalNotes = computed(() => Object.fromEntries(
+  (advice.value?.toward?.items ?? []).filter((i) => !i.unique).map((i) => [i.slot, `${t.gcTitle(advice.value!.dest_name!)}: ${[i.base, ...i.lines.map(cleanLine)].filter(Boolean).join("; ")}`]),
+));
+
 // Vì sao một ô được giữ nguyên.
 const kept = computed(() => {
   const a = advice.value;
@@ -212,6 +249,7 @@ const summary = computed(() => {
 
 <template>
   <section class="advisor">
+    <FollowPick v-if="guide" :guide="guide" />
     <div class="tabs aim">
       <label v-for="f in FIELDS" :key="f.key">{{ f.label() }}
         <select :value="aim[f.key]" @change="changeAim(f.key, ($event.target as HTMLSelectElement).value)">
@@ -241,15 +279,21 @@ const summary = computed(() => {
         <button role="tab" :aria-selected="part === 'why'" :class="{ on: part === 'why' }" @click="part = 'why'">{{ t.adWeak }}</button>
       </div>
       <div v-show="part === 'free'">
-      <p v-if="!advice.steps.length" class="quiet small">{{ t.adNoChange }}</p>
+      <p v-if="advice.toward && advice.steps.length" class="small">{{ t.twdTitle(advice.dest_name!) }}<Hint :text="t.twdHint" /></p>
+      <p v-if="!advice.steps.length && !advice.toward" class="quiet small">{{ t.adNoChange }}</p>
+      <p v-else-if="!advice.steps.length && advice.toward?.same_skill && !advice.toward.nodes_left" class="quiet small">{{ t.twdDone }}</p>
       <template v-for="g in groups" :key="g.id">
-        <h4>{{ t.adGroups[g.id] }}</h4>
+        <h4 v-if="!advice.toward">{{ t.adGroups[g.id] }}</h4>
         <ol class="steps">
           <li v-for="(r, i) in g.rows" :key="i">
             <span>{{ stepText(r.step) }}</span>
-            <span class="deltas"><span v-for="d in r.delta" :key="d.label" :class="d.good ? 'up' : 'down'">{{ d.label }} {{ d.text }}</span></span>
+            <span class="deltas"><span v-for="d in r.delta" :key="d.label" :class="d.good ? 'up' : 'down'">{{ d.label }} {{ d.text }}</span><span v-if="advice.toward && !r.delta.length" class="quiet">{{ t.twdNoDelta }}</span></span>
           </li>
         </ol>
+      </template>
+      <template v-if="left.length">
+        <h4>{{ t.twdLeft }}</h4>
+        <ul class="ad-list small"><li v-for="l in left" :key="l">{{ l }}</li></ul>
       </template>
       <p v-if="advice.unmeasured.length" class="quiet small">{{ t.adUnmeasured(advice.unmeasured.join(", ")) }}</p>
       <div v-if="!applied" class="tabs">
@@ -257,12 +301,25 @@ const summary = computed(() => {
         <button :disabled="busy" @click="copy">{{ t.adCode }}</button>
       </div>
       <p v-if="advice.steps.length" class="quiet small">{{ t.twRespec }}</p>
+      <template v-if="offRows.length">
+        <h4>{{ t.twdOff }}<Hint :text="t.twdOffHint" /></h4>
+        <ol class="steps">
+          <li v-for="(r, i) in offRows" :key="i">
+            <span>{{ stepText(r.step) }}</span>
+            <span class="deltas"><span v-for="d in r.delta" :key="d.label" :class="d.good ? 'up' : 'down'">{{ d.label }} {{ d.text }}</span></span>
+          </li>
+        </ol>
+      </template>
       </div>
       <div v-show="part === 'gear'">
+        <template v-if="goalUniques.length">
+          <h4>{{ t.twdUniques }}</h4>
+          <ul class="ad-list small"><li v-for="u in goalUniques" :key="u.slot">{{ slotName(u.slot) }}: <span class="rarity-unique">{{ u.name }}</span> <span :class="u.worn ? 'up' : 'quiet'">{{ u.worn ? t.twdWorn : t.twdNotWorn }}</span></li></ul>
+        </template>
         <p v-if="advice.gear.length" class="quiet small">{{ t.adGearHint }}</p>
       <p v-if="!advice.gear.length" class="quiet small">{{ t.adNoGear }}</p>
       <template v-else>
-        <GearList :gear="advice.gear" :level="advice.level" :store-key="null" />
+        <GearList :gear="advice.gear" :level="advice.level" :store-key="null" :notes="goalNotes" />
       </template>
       <template v-if="kept.length">
         <h4>{{ t.adKeep }}</h4>

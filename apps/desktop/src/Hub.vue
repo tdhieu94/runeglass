@@ -9,6 +9,7 @@ import { listen } from "@tauri-apps/api/event";
 import { dragBar } from "./drag";
 import { setLang, t } from "./i18n";
 import { iconFor, loadIcons } from "./icons";
+import { currentStage } from "./guideBook";
 import { guideView } from "./guidePlan";
 import { actOf } from "./actRoute";
 import QuestList from "./QuestList.vue";
@@ -111,6 +112,8 @@ async function copyDangerRegex() {
 }
 
 const trades = computed(() => whispers.value.filter((w) => w.incoming && w.trade).slice(0, 12));
+/** Skill của giai đoạn đang theo trong guide. */
+const stage = computed(() => (guide.value?.book ? (guide.value.book.stages[currentStage(guide.value) ?? -1] ?? null) : null));
 const view = computed(() => (guide.value?.plan ? guideView(guide.value.plan, guide.value.character?.level ?? 1) : null));
 
 function close() {
@@ -250,7 +253,15 @@ onUnmounted(() => {
       </template>
 
       <template v-else>
-        <p v-if="!guide?.plan" class="quiet small">{{ t.guideNoPlan }}</p>
+        <template v-if="guide && stage">
+          <div class="label">{{ stage.title }} · {{ t.guideLevel(guide.character?.level ?? 1) }}</div>
+          <template v-for="k in stage.skills" :key="k.id">
+            <div class="gem main"><img v-if="k.icon" :src="k.icon" alt="" />{{ k.name }}</div>
+            <div v-if="k.supports.length" class="quiet small">{{ k.supports.map((g) => g.name).join(", ") }}</div>
+          </template>
+          <button class="wide" @click="invoke('guide_show', { show: !guide.visible })">{{ t.hubGuideToggle }}</button>
+        </template>
+        <p v-else-if="!guide?.plan" class="quiet small">{{ t.guideNoPlan }}</p>
         <template v-else-if="view">
           <div class="label">{{ guide.plan.ascendancy }} · {{ t.guideLevel(guide.character?.level ?? 1) }}</div>
           <div v-for="g in view.ready" :key="g.id" :class="['gem', g.main ? 'main' : 'sup']">

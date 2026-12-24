@@ -23,3 +23,13 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 16. Chọn một hệ build không có: hiện cảnh báo màu vàng.
 17. Khung "Hướng của build" liệt kê đúng cách đánh, cơ chế sát thương và phòng thủ của build bạn; ghi lại hướng nào sai hoặc thiếu.
 18. Đổi lựa chọn, đóng rồi mở lại app: lựa chọn được giữ.
+
+## Build đang theo
+
+19. Trên cùng có ô **Build đang theo**: guide đã nhập, build app dựng, hoặc không theo build nào. Đổi ở đây thì Tổng quan, khung leveling, cây passive và bảng Ctrl+Alt+H đổi theo.
+20. Theo guide rồi bấm xem: phần "Nên đổi" ghi "Để build của bạn giống <giai đoạn>", các bước đổi support và passive đi về đúng guide, việc lợi nhất đứng trước.
+21. "Còn thiếu so với build đang theo": support chưa đủ level, số điểm passive, skill và Ascendancy còn thiếu. Làm xong các bước, bấm áp dụng rồi xem lại thì danh sách ngắn đi.
+22. "Khác build đang theo, nhưng đo thấy lợi hơn": bấm **Áp dụng** thì các bước này không được làm.
+23. "Trang bị nên thay": unique guide dùng được nêu riêng, ô đó không bị đề nghị thay bằng rare; các ô khác ghi thêm dòng guide cần.
+24. Theo build khác class: có cảnh báo, Cố vấn làm như khi không theo build nào.
+25. Có guide đã nhập, sang tab Tạo build bấm **Theo build này**: khung leveling và cây passive chuyển sang build đó ngay. Guide vẫn còn để chọn lại.
