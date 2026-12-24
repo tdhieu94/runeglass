@@ -45,7 +45,7 @@ pub enum Clash {
 }
 
 /// Ô trong file .build và tên ô của PoB.
-const SLOTS: [(&str, &str); 10] = [
+const SLOTS: [(&str, &str); 12] = [
     ("Weapon1", "Weapon 1"),
     ("Offhand1", "Weapon 2"),
     ("Helm1", "Helmet"),
@@ -56,9 +56,12 @@ const SLOTS: [(&str, &str); 10] = [
     ("Ring1", "Ring 1"),
     ("Ring2", "Ring 2"),
     ("Belt1", "Belt"),
+    // Guide chỉ ghi chung một ô cho cả bộ.
+    ("Flask1", "Flask"),
+    ("Charm1", "Charm"),
 ];
 
-/// "Helm1" -> "Helmet"; ô PoB không có (jewel, flask, bộ vũ khí thứ hai) -> None.
+/// "Helm1" -> "Helmet"; ô PoB không có (jewel, bộ vũ khí thứ hai) -> None.
 pub fn pob_slot(slot: &str) -> Option<&'static str> {
     SLOTS.iter().find(|s| s.0 == slot).map(|s| s.1)
 }

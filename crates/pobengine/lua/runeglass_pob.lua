@@ -1644,7 +1644,8 @@ end
 -- Mọi nhóm affix ra được trên base, mỗi nhóm lấy bậc cao nhất ở item level tầm trung.
 local function affix_pool(base, level)
 	local found = {}
-	for id, m in pairs(base.type == "Jewel" and data.itemMods.Jewel or data.itemMods.Item) do
+	-- Jewel, Flask và Charm có bảng affix riêng.
+	for id, m in pairs(data.itemMods[base.type] or data.itemMods.Item) do
 		if (m.type == "Prefix" or m.type == "Suffix") and m.level <= level * GEAR_AFFIX_LEVEL then
 			local cur = found[m.group]
 			if not cur or m.level > cur.level or (m.level == cur.level and id < cur.id) then
@@ -1873,7 +1874,10 @@ end
 -- Unique làm build mạnh hơn món rare đang mặc, tính cả kháng và máu bị mất. Chỉ gợi ý, không tính vào số của build.
 local MAX_UNIQUES = 3
 local uniqueItems
-local function unique_tips(w, req)
+-- Unique hơn món đang ở ô đó trên build đang mở, mỗi ô một món. `player` {weapon, offhand}: build của người chơi,
+-- chỉ xét vũ khí và tay trái đúng loại đang cầm; không có thì bỏ qua vũ khí chính (phòng thử build).
+local function unique_tips(w, req, player)
+	local min, most = player and player.min or 0.03, player and player.max or MAX_UNIQUES
 	if not uniqueItems then
 		uniqueItems = {}
 		for _, typ in ipairs(sorted_keys(data.uniques)) do
@@ -1890,10 +1894,19 @@ local function unique_tips(w, req)
 		if (item.requirements and item.requirements.level or 0) <= req.level then
 			for _, slot in ipairs(GEAR_SLOTS) do
 				-- Thay vũ khí hai tay làm rơi món tay trái: phép so một ô không còn đúng.
-				if slot ~= "Ring 2" and slot ~= "Weapon 1" and build.itemsTab:IsItemValidForSlot(item, slot) then
+				local allowed = slot ~= "Ring 2" and slot ~= "Weapon 1"
+				if player then
+					local cur = build.itemsTab.items[build.itemsTab.slots[slot].selItemId]
+					local hand = slot == "Weapon 1" or slot == "Weapon 2"
+					allowed = not (cur and cur.title == item.title and cur.rarity == "UNIQUE")
+						and (not hand or cur ~= nil and cur.base.type == item.base.type)
+				end
+				if allowed and build.itemsTab:IsItemValidForSlot(item, slot) then
 					local ok, o = pcall(calcFunc, { repSlotName = slot, repItem = item })
 					local gain = ok and objective(o, w) - now or 0
-					if gain > 0.03 then list[#list + 1] = { slot = slot, name = item.title or item.name, base = item.baseName, gain = gain } end
+					if gain > min and gain < math.huge then
+						list[#list + 1] = { slot = slot, name = item.title or item.name, base = item.baseName, gain = gain, item = player and item or nil }
+					end
 				end
 			end
 		end
@@ -1901,8 +1914,9 @@ local function unique_tips(w, req)
 	table.sort(list, function(x, y) return x.gain > y.gain or (x.gain == y.gain and x.name < y.name) end)
 	local out, seen = {}, {}
 	for _, u in ipairs(list) do
-		if not seen[u.slot] and #out < MAX_UNIQUES then
-			seen[u.slot] = true
+		-- Một unique hợp cả hai ô nhẫn thì chỉ nêu ở ô lợi hơn.
+		if not seen[u.slot] and not seen[u.name] and #out < most then
+			seen[u.slot], seen[u.name] = true, player ~= nil
 			out[#out + 1] = u
 		end
 	end
@@ -2401,6 +2415,7 @@ local GEAR_GAIN = 0.04
 local TREE_STEPS = 8
 
 -- Jewel và rune của người chơi (cố vấn và "Hợp build?").
+local FLASK
 local SOCKET = {
 	JEWEL_GAIN = 0.02, RUNE_GAIN = 0.01, OTHERS = 3,
 	SLOTS = { "Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boots" },
@@ -2408,6 +2423,7 @@ local SOCKET = {
 
 -- Món tăng build từ mức này mới đáng đổi.
 function SOCKET.min_gain(item)
+	if item.base.flask or item.base.charm then return FLASK.MIN_GAIN end
 	return item.base.type == "Jewel" and SOCKET.JEWEL_GAIN or GEAR_GAIN
 end
 
@@ -2571,6 +2587,261 @@ function SOCKET.runes(name, w, used)
 		slot = name, item = item.name, add_sockets = count - have, now = array(now), runes = array(best), lines = lines,
 		gain = bestV - was, others = others,
 	}, unknown, fresh
+end
+
+-- ===== Flask và charm =====
+-- PoB chỉ cho lượng hồi, số charge và build đang miễn nhiễm gì; nó không đo được uống flask hay charm chặn đóng băng
+-- giúp build bao nhiêu. Nên phần này chấm bằng quy tắc viết rõ ở đây, cố vấn và "Hợp build?" cùng dùng.
+FLASK = {
+	MIN_GAIN = 0.1,
+	-- Charge có thêm từ giết quái trong một trận, khi flask chưa có dòng tăng charge; và số giây của trận đó.
+	KILL_CHARGES = 30, FIGHT = 20,
+	-- Dòng có mặt trái (rút máu hoặc mana) hoặc lo cho đệ tử: không tự đề nghị.
+	SKIP = { FlaskExtraLifeCostsMana = true, FlaskExtraManaCostsLife = true, FlaskHealsMinions = true },
+	-- Mức cần khi build chưa miễn nhiễm. Mất điều khiển đứng đầu, rồi tới sát thương theo thời gian.
+	NEED = {
+		["Thawing Charm"] = { avoid = "FreezeAvoidChance", need = 1 },
+		["Stone Charm"] = { avoid = "StunAvoidChance", need = 0.9 },
+		["Staunching Charm"] = { avoid = "BleedAvoidChance", need = 0.65 },
+		["Silver Charm"] = { need = 0.6 },
+		["Dousing Charm"] = { avoid = "IgniteAvoidChance", need = 0.5 },
+		["Grounding Charm"] = { avoid = "ShockAvoidChance", need = 0.5 },
+		["Antidote Charm"] = { avoid = "PoisonAvoidChance", need = 0.45 },
+		["Cleansing Charm"] = { avoid = "CurseAvoidChance", need = 0.3 },
+		["Ruby Charm"] = { resist = "FireResist", need = 0.55 },
+		["Sapphire Charm"] = { resist = "ColdResist", need = 0.55 },
+		["Topaz Charm"] = { resist = "LightningResist", need = 0.55 },
+		["Amethyst Charm"] = { resist = "ChaosResist", need = 0.4 },
+		["Golden Charm"] = { need = 0.05 },
+	},
+}
+
+-- Chỉ số của build khi không charm hay flask nào đang chạy: charm bật sẵn trong PoB làm build trông như đã miễn nhiễm.
+function FLASK.bare()
+	local on = {}
+	for _, slot in ipairs(build.itemsTab.orderedSlots) do
+		if slot.slotName:match("^Flask %d") or slot.slotName:match("^Charm %d") then
+			if slot.active then on[#on + 1] = slot end
+			slot.active = false
+		end
+	end
+	if #on == 0 then return build.calcsTab.mainOutput end
+	rebuild()
+	local o = build.calcsTab.mainOutput
+	for _, slot in ipairs(on) do slot.active = true end
+	rebuild()
+	return o
+end
+
+function FLASK.uses(d)
+	local charges = d.chargesMax + FLASK.FIGHT * d.gainBase + FLASK.KILL_CHARGES * (1 + d.gainInc / 100) * d.gainMod
+	return math.max(0.1, charges / math.max(1, d.chargesUsed))
+end
+
+-- Một lần uống hồi được gì: {pool, total, first (trong giây đầu), uses}. nil khi build không có máu hay mana để hồi.
+function FLASK.heal(item, o)
+	local key = item.base.flask.life and "life" or "mana"
+	local pool = key == "life" and num(o.Life) or num(o.Mana)
+	if pool <= 1 then return nil end
+	local d = item.flaskData
+	local more = 1
+	for _, l in ipairs(item.explicitModLines) do
+		-- PoB bỏ qua dòng này. Người chơi hay uống lúc nguy, nhưng không phải lần nào cũng vậy: tính một nửa.
+		local low = l.line:match("(%d+)%% more Recovery if used while on Low")
+		if low then more = more + tonumber(low) / 200 end
+	end
+	local now, slow = num(d[key .. "Instant"]) * more, num(d[key .. "Gradual"]) * more
+	return {
+		pool = key, total = now + slow, first = now + slow / math.max(1, num(d.duration)), uses = FLASK.uses(d),
+		full = pool,
+	}
+end
+
+function FLASK.flask(item, o)
+	local h = item and item.base and item.base.flask and FLASK.heal(item, o)
+	if not h then return 0 end
+	-- Hồi quá đầy thì thừa.
+	local first, total = math.min(h.first, h.full), math.min(h.total, h.full)
+	return 0.45 * math.log(first + 1) + 0.3 * math.log(total + 1) + 0.25 * math.log(h.uses)
+end
+
+-- Build cần loại charm này tới đâu, và vì sao: "immune" (đã miễn nhiễm), "capped" (kháng đã đủ), "resist", "open".
+function FLASK.need(base, o)
+	local n = FLASK.NEED[base]
+	if not n then return 0.2, "open" end
+	if n.resist then
+		local lack = 75 - num(o[n.resist])
+		if n.resist == "ChaosResist" and num(o.ChaosMaximumHitTaken) == math.huge then return 0, "immune" end
+		if lack <= 0 then return 0.05, "capped", num(o[n.resist]) end
+		return n.need * math.min(1, 0.4 + lack / 60), "resist", num(o[n.resist])
+	end
+	local avoid = n.avoid and num(o[n.avoid]) or 0
+	if avoid >= 100 then return 0, "immune" end
+	return n.need * (1 - avoid / 100), "open", avoid
+end
+
+function FLASK.charm(item, o)
+	local need, why, now = FLASK.need(item.baseName, o)
+	local d, life = item.charmData, math.max(1, num(o.Life) + num(o.EnergyShield))
+	local extra = 0.2 * math.log(FLASK.uses(d) / 2) + 0.2 * math.log(math.max(0.1, d.duration) / item.base.charm.duration)
+	for _, l in ipairs(item.explicitModLines) do
+		local heal = tonumber(l.line:match("Recover ([%d%.]+) Life when Used") or l.line:match("Also grants ([%d%.]+) Guard"))
+		local mana = tonumber(l.line:match("Recover ([%d%.]+) Mana when Used"))
+		if heal then extra = extra + 0.5 * math.min(1, heal / life) end
+		if mana then extra = extra + 0.05 * math.min(1, mana / math.max(1, num(o.Mana))) end
+	end
+	return math.max(0, need * (1 + extra)), why, now
+end
+
+-- Điểm của cả bộ charm. Hai charm cùng loại chạy cùng lúc nên chỉ tính một.
+function FLASK.set(charms, o)
+	local best = {}
+	for _, item in pairs(charms) do
+		best[item.baseName] = math.max(best[item.baseName] or 0, (FLASK.charm(item, o)))
+	end
+	local sum = 0
+	for _, v in pairs(best) do sum = sum + v end
+	return sum
+end
+
+function FLASK.worn(slot)
+	local s = build.itemsTab.slots[slot]
+	return s and build.itemsTab.items[s.selItemId]
+end
+
+function FLASK.charms(o)
+	local out, limit = {}, math.min(6, num(o.CharmLimit))
+	-- Ô charm từ quest có thể không có trong PoB: charm đang mang là bằng chứng có ô.
+	for i = 1, 6 do
+		out[i] = FLASK.worn("Charm " .. i)
+		if out[i] then limit = math.max(limit, i) end
+	end
+	return out, limit
+end
+
+-- Món tốt nhất của một base: tối đa một prefix và một suffix.
+function FLASK.best(key, value, level)
+	local best, bestV, bestItem
+	local kinds = { Prefix = { false }, Suffix = { false } }
+	for _, a in ipairs(affix_pool(data.itemBases[key], level)) do
+		if not FLASK.SKIP[a.group] then table.insert(kinds[a.kind], a) end
+	end
+	for _, p in ipairs(kinds.Prefix) do
+		for _, x in ipairs(kinds.Suffix) do
+			local list = {}
+			if p then list[#list + 1] = p end
+			if x then list[#list + 1] = x end
+			local piece = new_piece(key, list)
+			local item = piece_item(piece, level)
+			local v = item and value(item) or -1
+			if not best or v > bestV + 1e-9 then best, bestV, bestItem = piece, v, item end
+		end
+	end
+	return best, bestV, bestItem
+end
+
+function FLASK.bases(typ, sub, level)
+	local out = {}
+	for _, key in ipairs(sorted_keys(data.itemBases)) do
+		local b = data.itemBases[key]
+		if b.type == typ and (b.subType == sub) and not b.hidden and num(b.req and b.req.level) <= level then out[#out + 1] = key end
+	end
+	return out
+end
+
+-- Flask và charm nên có. Trả về {limit, picks, kept}.
+function FLASK.advise(level)
+	local o = FLASK.bare()
+	local picks, kept = setmetatable({}, { __jsontype = "array" }), setmetatable({}, { __jsontype = "array" })
+	local function pick(slot, piece, kind, cur, gain, more)
+		more.slot, more.base, more.implicit, more.mods = slot, piece.base, setmetatable(piece.implicit, { __jsontype = "array" }), setmetatable(piece.mods, { __jsontype = "array" })
+		more.kind, more.gain, more.dps_gain, more.hit_gain, more.replaces = kind, gain, 0, 0, cur and cur.name or nil
+		picks[#picks + 1] = more
+	end
+	for i, sub in ipairs({ "Life", "Mana" }) do
+		local slot = "Flask " .. i
+		local cur = FLASK.worn(slot)
+		local was = FLASK.flask(cur, o)
+		local best, bestV, bestItem
+		for _, key in ipairs(FLASK.bases("Flask", sub, level)) do
+			local p, v, item = FLASK.best(key, function(x) return FLASK.flask(x, o) end, level)
+			if p and v > (bestV or 0) then best, bestV, bestItem = p, v, item end
+		end
+		if best and not (cur and cur.rarity == "UNIQUE") and bestV - was >= FLASK.MIN_GAIN then
+			pick(slot, best, sub .. " Flask", cur, bestV - was, { why = "flask", now = cur and FLASK.heal(cur, o) or nil, new = FLASK.heal(bestItem, o) })
+		elseif cur then
+			kept[#kept + 1] = { slot = slot, item = cur.name, why = cur.rarity == "UNIQUE" and "unique" or best and "fine" or "useless" }
+		end
+	end
+	local worn, limit = FLASK.charms(o)
+	local pool = {}
+	for _, key in ipairs(limit > 0 and FLASK.bases("Charm", nil, level) or {}) do
+		local p, _, item = FLASK.best(key, function(x) return (FLASK.charm(x, o)) end, level)
+		if p then pool[#pool + 1] = { piece = p, item = item } end
+	end
+	local set, changed = {}, {}
+	for i, item in pairs(worn) do set[i] = item end
+	for _ = 1, limit do
+		local was, best = FLASK.set(set, o), nil
+		for i = 1, limit do
+			if not changed[i] and not (worn[i] and worn[i].rarity == "UNIQUE") then
+				local old = set[i]
+				for _, c in ipairs(pool) do
+					set[i] = c.item
+					local gain = FLASK.set(set, o) - was
+					if gain >= FLASK.MIN_GAIN and (not best or gain > best.gain + 1e-9) then best = { i = i, c = c, gain = gain } end
+				end
+				set[i] = old
+			end
+		end
+		if not best then break end
+		set[best.i], changed[best.i] = best.c.item, true
+		local _, why, now = FLASK.charm(best.c.item, o)
+		pick("Charm " .. best.i, best.c.piece, "Charm", worn[best.i], best.gain, { why = why, value = now })
+	end
+	for i = 1, limit do
+		if worn[i] and not changed[i] then
+			local _, why = FLASK.charm(worn[i], o)
+			kept[#kept + 1] = { slot = "Charm " .. i, item = worn[i].name, why = worn[i].rarity == "UNIQUE" and "unique" or why == "immune" and "immune" or "fine" }
+		end
+	end
+	return { charm_slots = limit, picks = picks, kept = kept }
+end
+
+-- "Hợp build?" cho flask và charm: từng ô mặc được, cùng cách chấm ở trên.
+function FLASK.fit(item)
+	local o = FLASK.bare()
+	local slots = {}
+	if item.base.flask then
+		local slot = item.base.flask.life and "Flask 1" or "Flask 2"
+		local cur = FLASK.worn(slot)
+		local was = FLASK.flask(cur, o)
+		local new = FLASK.heal(item, o)
+		slots[1] = {
+			slot = slot, equipped = cur and cur.name or nil, value = function(x) return FLASK.flask(x, o) - was end,
+			rule = { why = not new and "useless" or item.rarity == "UNIQUE" and "unique" or "flask", now = cur and FLASK.heal(cur, o) or nil, new = new },
+		}
+		return slots
+	end
+	local worn, limit = FLASK.charms(o)
+	local was = FLASK.set(worn, o)
+	local _, why, now = FLASK.charm(item, o)
+	for i = 1, limit do
+		local set, dup = {}, false
+		for k, x in pairs(worn) do
+			set[k] = x
+			if k ~= i and x.baseName == item.baseName then dup = true end
+		end
+		slots[#slots + 1] = {
+			slot = "Charm " .. i, equipped = worn[i] and worn[i].name or nil,
+			value = function(x)
+				set[i] = x
+				return FLASK.set(set, o) - was
+			end,
+			rule = { why = dup and "dup" or item.rarity == "UNIQUE" and "unique" or why, value = now },
+		}
+	end
+	return slots
 end
 
 -- PoB 0.27 chưa tính Impale: build dựa vào nó thì DPS báo thấp hơn thật.
@@ -3048,6 +3319,8 @@ function runeglass_advise(json)
 		for _, c in ipairs(req.dest and {} or add_combo(w, mini, pool, within(0.15))) do step({ kind = "skill", to = c.name, role = c.role }) end
 		local afterFree = snapshot()
 		local xml = build:SaveDB("runeglass")
+		-- Flask và charm: chấm trên build đang có, trước khi giả định đồ mới.
+		local flasks = not req.free_only and FLASK.advise(level) or nil
 
 		resistPenalty, gearLater = 0.01, false
 		-- 5. Trang bị: đo từng ô, rồi thay dần từ ô có ích nhất, tính lại sau mỗi món.
@@ -3120,7 +3393,31 @@ function runeglass_advise(json)
 			}
 		end
 
-		-- 7. Rune cho đồ sẽ mặc: món giữ lại và món mới.
+		-- 7. Unique đáng thử: hơn cả món đang mặc lẫn món rare vừa đề nghị cho ô đó. Chỉ nêu, không tự thay.
+		local uniques = array({})
+		for _, u in ipairs(req.free_only and {} or unique_tips(w, { level = level }, { min = GEAR_GAIN, max = 5 })) do
+			if not uniqueSlots[u.slot] then
+				local old = snapshot()
+				local now = player_snapshot(build.calcsTab:GetMiscCalculator()({ repSlotName = u.slot, repItem = u.item }))
+				local mods, implicit, unknown = array({}), array({}), array({})
+				for _, l in ipairs(u.item.implicitModLines) do
+					if u.item:CheckModLineVariant(l) then implicit[#implicit + 1] = itemLib.applyRange(l.line, l.range or 0.5, l.valueScalar or 1) end
+				end
+				for _, l in ipairs(u.item.explicitModLines) do
+					if u.item:CheckModLineVariant(l) then
+						local text = itemLib.applyRange(l.line, l.range or 0.5, l.valueScalar or 1)
+						mods[#mods + 1] = text
+						if not understood(l.line) then unknown[#unknown + 1] = text end
+					end
+				end
+				uniques[#uniques + 1] = {
+					slot = u.slot, name = u.name, base = u.base, implicit = implicit, mods = mods, unmeasured = unknown, variants = #(u.item.variantList or {}) > 1, kind = u.item.base.type,
+					gain = u.gain, dps_gain = now.dps / math.max(1, old.dps) - 1, hit_gain = now.hit / math.max(1, old.hit) - 1,
+				}
+			end
+		end
+
+		-- 8. Rune cho đồ sẽ mặc: món giữ lại và món mới.
 		local runes, runesKept, used, fresh = array({}), array({}), {}, {}
 		for _, g in ipairs(gear) do fresh[g.slot] = true end
 		for _, name in ipairs(req.free_only and {} or SOCKET.SLOTS) do
@@ -3149,7 +3446,7 @@ function runeglass_advise(json)
 			archetypes = archetypes,
 			direction = direction,
 			report = report, before = before, after_free = afterFree, after = snapshot(), steps = steps, slots = slots, gear = gear,
-			runes = runes, runes_kept = runesKept,
+			runes = runes, runes_kept = runesKept, flasks = flasks, uniques = uniques,
 			toward = toward, unmeasured = unmeasured, impale = uses_impale(),
 			unspent = unspent, ascendancy_spent = ascendancySpent, skill = mainInst.gemData.name, gem_level = mainInst.level, gem_level_max = best,
 			xml = #steps > 0 and xml or nil, xml_full = build:SaveDB("runeglass"),
@@ -3160,7 +3457,7 @@ end
 -- ===== "Hợp build?": một món đồ so với món đang mặc, cùng cách chấm với cố vấn =====
 
 -- {xml, item, weight, damage, style, clear, archetypes} -> {item, direction, report, base, min_gain, best,
---   slots: [{slot, equipped, gain, off_aim, after, report}], lines: [{text, gain}] cho ô `best`}.
+--   slots: [{slot, equipped, gain, off_aim, after, report, rule (flask, charm)}], lines: [{text, gain}] cho ô `best`}.
 -- `gain` cùng thang với gear[].gain của cố vấn; `lines[].gain` là phần build mất đi nếu món thiếu dòng đó.
 function runeglass_item_fit(json)
 	local req = dkjson.decode(json)
@@ -3178,12 +3475,25 @@ function runeglass_item_fit(json)
 		local was = objective(base, w)
 		local weaponSet = build.calcsTab.mainEnv and build.calcsTab.mainEnv.weaponSet or itemsTab.activeItemSet.weaponSet
 		local slots, best = setmetatable({}, { __jsontype = "array" }), nil
+		-- PoB không đo được ích lợi của flask và charm: chấm theo quy tắc của cố vấn.
+		local rules = (item.base.flask or item.base.charm) and FLASK.fit(item)
+		for i, r in ipairs(rules or {}) do
+			local cur = FLASK.worn(r.slot)
+			local gain = r.value(item)
+			-- Hiệu ứng riêng của unique đang mang không được tính, nên không kết luận món khác hơn nó.
+			if cur and cur.rarity == "UNIQUE" then gain, r.rule.why = math.min(gain, 0), "unique" end
+			slots[i] = {
+				slot = r.slot, equipped = r.equipped, gain = gain, off_aim = false,
+				after = player_snapshot(base), report = extended(base), rule = r.rule,
+			}
+			if not best or slots[i].gain > slots[best].gain then best = i end
+		end
 		for _, slot in ipairs(itemsTab.orderedSlots) do
 			local name = slot.slotName
 			local usable
 			if slot.nodeId then usable = build.spec.allocNodes[slot.nodeId]
 			else usable = not name:match("Jewel") and (not slot.weaponSet or slot.weaponSet == weaponSet) and (slot.weaponSet or slot.shown()) end
-			if usable and not slot.inactive and itemsTab:IsItemValidForSlot(item, name) then
+			if not rules and usable and not slot.inactive and itemsTab:IsItemValidForSlot(item, name) then
 				local cur = itemsTab.items[slot.selItemId]
 				local o = calcFunc({ repSlotName = name, repItem = item })
 				slots[#slots + 1] = {
@@ -3197,13 +3507,16 @@ function runeglass_item_fit(json)
 		local lines = setmetatable({}, { __jsontype = "array" })
 		for i, l in ipairs(item.explicitModLines) do
 			local gain = 0
-			if best then
+			-- Chữ mô tả của flask và charm ("Lasts 3 Seconds") không phải affix.
+			local note = rules and (l.line:match("^Lasts ") or l.line:match("^Consumes ") or l.line:match("^Currently ") or l.line:match("^Recovers "))
+			if best and not note then
 				local less = new("Item"):Item(raw)
 				table.remove(less.explicitModLines, i)
 				less:BuildAndParseRaw()
-				gain = slots[best].gain + was - objective(calcFunc({ repSlotName = slots[best].slot, repItem = less }), w)
+				if rules then gain = slots[best].gain - rules[best].value(less)
+				else gain = slots[best].gain + was - objective(calcFunc({ repSlotName = slots[best].slot, repItem = less }), w) end
 			end
-			lines[i] = { text = l.line, gain = gain }
+			if not note then lines[#lines + 1] = { text = l.line, gain = gain } end
 		end
 		return {
 			item = item.name, direction = direction, report = extended(base), base = player_snapshot(base),

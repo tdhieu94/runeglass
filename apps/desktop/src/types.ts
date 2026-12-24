@@ -287,6 +287,8 @@ export interface GearPiece {
   replaces?: string | null;
   /** Notable gần ổ jewel nhất. */
   place?: string | null;
+  /** Tên, nếu là unique. */
+  name?: string;
 }
 
 /** Giá một món tra trên trade; `price` theo đơn vị chính (`primary`). */
@@ -583,6 +585,8 @@ export interface FitSlot {
   warnings: FitWarning[];
   /** So với món cố vấn đang tìm cho ô này. */
   want: { lines: { text: string; ok: boolean }[]; hits: number; wanted: boolean } | null;
+  /** Chỉ có với flask và charm: chấm theo quy tắc vì PoB không đo được. */
+  rule: FlaskRule | null;
 }
 
 export interface ItemFit {
@@ -646,6 +650,28 @@ export interface BuildDirection {
 export interface GearWants {
   level: number;
   gear: GearPiece[];
+  flasks: FlaskPick[];
+}
+
+/** Một lần uống flask: hồi trong giây đầu, tổng, và số lần uống ước lượng mỗi trận. */
+export interface Heal {
+  total: number;
+  first: number;
+  uses: number;
+}
+
+/** Vì sao flask hoặc charm được chấm như vậy (`Why` trong crates/pobengine/src/advise.rs). */
+export interface FlaskRule {
+  why: "flask" | "useless" | "open" | "resist" | "capped" | "immune" | "dup" | "unique" | "fine";
+  value: number | null;
+  now: Heal | null;
+  new: Heal | null;
+}
+export type FlaskPick = GearPiece & FlaskRule;
+export interface Flasks {
+  charm_slots: number;
+  picks: FlaskPick[];
+  kept: { slot: string; item: string; why: FlaskRule["why"] }[];
 }
 
 /** Build còn cách "Build đang theo" những gì (crates/pobengine/src/advise.rs). */
@@ -692,6 +718,9 @@ export interface BuildAdvice {
   runes: AdviceRunes[];
   /** Rune PoB không hiểu nên giữ nguyên. */
   runes_kept: string[];
+  flasks: Flasks | null;
+  /** Unique hơn cả món rare đề nghị cho ô đó; `unmeasured` là dòng PoB không hiểu. */
+  uniques: (GearPiece & { name: string; unmeasured: string[]; variants: boolean })[];
   rune_prices: Record<string, PriceRef>;
   slots: { slot: string; place: string | null; item: string | null; rarity: string | null; gain: number }[];
   gear: GearPiece[];

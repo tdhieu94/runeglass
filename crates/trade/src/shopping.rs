@@ -11,6 +11,11 @@ pub struct Want {
     pub slot: String,
     pub kind: String,
     #[serde(default)]
+    pub base: String,
+    /// Tên unique: tìm đúng món đó, không lọc theo dòng.
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
     pub implicit: Vec<String>,
     /// Mỗi phần tử một affix, dòng quan trọng nhất đứng đầu; affix ghép có nhiều dòng.
     pub mods: Vec<String>,
@@ -48,6 +53,8 @@ pub fn category(kind: &str) -> Option<&'static str> {
         "Dagger" => "weapon.dagger",
         "Claw" => "weapon.claw",
         "Jewel" => "jewel",
+        "Life Flask" => "flask.life",
+        "Mana Flask" => "flask.mana",
         _ => return None,
     })
 }
@@ -84,6 +91,8 @@ pub fn class_category(item_class: &str) -> Option<&'static str> {
         "Daggers" | "Rune Daggers" => "Dagger",
         "Claws" => "Claw",
         "Jewels" | "Abyss Jewels" => return Some("jewel"),
+        "Life Flasks" => "Life Flask",
+        "Mana Flasks" => "Mana Flask",
         _ => return None,
     })
 }
@@ -151,9 +160,10 @@ pub fn line_stats(want: &Want, stats: &StatIndex) -> Vec<WantStat> {
 }
 
 fn collect(want: &Want, stats: &StatIndex, total_resist: bool) -> Vec<WantStat> {
-    let Some(category) = category(&want.kind) else {
+    let category = category(&want.kind);
+    if want.name.is_some() || category.is_none() && !by_base(want) {
         return Vec::new();
-    };
+    }
     let mut out: Vec<WantStat> = Vec::new();
     let mut add = |id: &str, value: f64| match out.iter_mut().find(|s| s.id == id) {
         Some(s) => s.value += value,
@@ -174,8 +184,14 @@ fn collect(want: &Want, stats: &StatIndex, total_resist: bool) -> Vec<WantStat> 
             add(ELEMENTAL, value * n);
             continue;
         }
-        if let Some(id) = stat_id(Some(category), stats, "explicit", &m.template) {
+        if let Some(id) = stat_id(category, stats, "explicit", &m.template) {
             add(id, value);
+        } else if m.template.contains(" reduced ") {
+            // Trang trade chỉ có dòng "increased", "reduced" là giá trị âm.
+            let inc = m.template.replace(" reduced ", " increased ");
+            if let Some(id) = stat_id(category, stats, "explicit", &inc) {
+                add(id, -value);
+            }
         }
     }
     // Tổng kháng của trade tính cả implicit.
@@ -246,6 +262,9 @@ pub fn coverage(want: &Want, have: &[String]) -> Coverage {
 /// Truy vấn tìm món gần giống: bắt buộc có stat quan trọng nhất, các stat còn lại được thiếu
 /// `missing` dòng, mỗi dòng đạt ít nhất 70% giá trị mục tiêu. Rẻ nhất đứng đầu.
 pub fn query(want: &Want, stats: &[WantStat], level: u32, missing: usize) -> Option<Value> {
+    if want.name.is_some() {
+        return search(want, vec![], level);
+    }
     let (first, rest) = stats.split_first()?;
     let mut groups = vec![json!({ "type": "and", "filters": [filter(first)] })];
     let min = rest.len().saturating_sub(missing);
@@ -267,6 +286,9 @@ pub fn open_tries(lines: usize) -> Vec<usize> {
 
 /// Truy vấn để người chơi mở trang trade: mọi dòng của món nằm trong một nhóm, khớp ít nhất `need` dòng.
 pub fn open_query(want: &Want, stats: &[WantStat], level: u32, need: usize) -> Option<Value> {
+    if want.name.is_some() {
+        return search(want, vec![], level);
+    }
     if stats.is_empty() {
         return None;
     }
@@ -285,25 +307,39 @@ pub fn open_query(want: &Want, stats: &[WantStat], level: u32, need: usize) -> O
 const ENOUGH: f64 = 0.7;
 
 fn filter(s: &WantStat) -> Value {
-    json!({ "id": s.id, "value": { "min": (s.value * ENOUGH * 10.0).round() / 10.0 } })
+    let bar = (s.value * ENOUGH * 10.0).round() / 10.0;
+    // Dòng "reduced": càng âm càng tốt.
+    let side = if bar < 0.0 { "max" } else { "min" };
+    json!({ "id": s.id, "value": { side: bar } })
+}
+
+/// Flask và charm tìm đúng base: base quyết định lượng hồi hoặc thứ charm chặn.
+fn by_base(want: &Want) -> bool {
+    !want.base.is_empty() && matches!(want.kind.as_str(), "Life Flask" | "Mana Flask" | "Charm")
 }
 
 fn search(want: &Want, groups: Vec<Value>, level: u32) -> Option<Value> {
-    let category = category(&want.kind)?;
-    Some(json!({
-        "query": {
-            "status": { "option": "online" },
-            "filters": {
-                "type_filters": { "filters": {
-                    "category": { "option": category },
-                    "rarity": { "option": "nonunique" }
-                }},
-                "req_filters": { "filters": { "lvl": { "max": level } } }
-            },
-            "stats": groups
+    let mut query = json!({
+        "status": { "option": "online" },
+        "filters": {
+            "type_filters": { "filters": { "rarity": { "option": "nonunique" } } },
+            "req_filters": { "filters": { "lvl": { "max": level } } }
         },
-        "sort": { "price": "asc" }
-    }))
+        "stats": groups
+    });
+    if let Some(name) = &want.name {
+        query["name"] = json!(name);
+        query["type"] = json!(want.base);
+        query["filters"]
+            .as_object_mut()
+            .map(|f| f.remove("type_filters"));
+    } else if by_base(want) {
+        query["type"] = json!(want.base);
+    } else {
+        query["filters"]["type_filters"]["filters"]["category"] =
+            json!({ "option": category(&want.kind)? });
+    }
+    Some(json!({ "query": query, "sort": { "price": "asc" } }))
 }
 
 /// Đổi giá sang đơn vị chính của bảng tỷ giá; None nếu không biết tỷ giá.
@@ -390,6 +426,7 @@ mod tests {
             {"id":"explicit.speed_local","text":"#% increased Attack Speed (Local)","type":"explicit"},
             {"id":"explicit.phys_local","text":"Adds # to # Physical Damage (Local)","type":"explicit"},
             {"id":"explicit.minion","text":"Minions have #% to Chaos Resistance","type":"explicit"},
+            {"id":"explicit.uses","text":"#% increased Charges per use","type":"explicit"},
             {"id":"explicit.life","text":"# to maximum Life","type":"explicit"}]}]}"##,
         )
         .unwrap()
@@ -405,6 +442,38 @@ mod tests {
             q["query"]["filters"]["type_filters"]["filters"]["category"]["option"],
             "jewel"
         );
+    }
+
+    #[test]
+    fn flasks_and_charms_are_searched_by_base() {
+        let mut w = want("Charm", &[], &["Minions have +8% to Chaos Resistance"]);
+        assert!(line_stats(&w, &stats()).is_empty());
+        w.base = "Stone Charm".into();
+        let l = line_stats(&w, &stats());
+        let q = open_query(&w, &l, 90, 1).unwrap();
+        assert_eq!(q["query"]["type"], "Stone Charm");
+        assert!(q["query"]["filters"]["type_filters"]["filters"]["category"].is_null());
+        w.mods = vec!["20% reduced Charges per use".into()];
+        let q = open_query(&w, &line_stats(&w, &stats()), 90, 1).unwrap();
+        let f = &q["query"]["stats"][0]["filters"][0];
+        assert_eq!(f["id"], "explicit.uses");
+        assert_eq!(f["value"], json!({ "max": -14.0 }));
+    }
+
+    #[test]
+    fn a_unique_is_searched_by_name() {
+        let mut w = want("Ring", &[], &["+100 to maximum Life"]);
+        w.base = "Ruby Ring".into();
+        w.name = Some("Blackheart".into());
+        let l = line_stats(&w, &stats());
+        assert!(l.is_empty() && open_tries(l.len()) == [0]);
+        for q in [open_query(&w, &l, 90, 0), query(&w, &l, 90, 0)] {
+            let q = q.unwrap();
+            assert_eq!(q["query"]["name"], "Blackheart");
+            assert_eq!(q["query"]["type"], "Ruby Ring");
+            assert_eq!(q["query"]["stats"], json!([]));
+            assert!(q["query"]["filters"]["type_filters"].is_null());
+        }
     }
 
     #[test]
@@ -445,6 +514,8 @@ mod tests {
         Want {
             slot: kind.into(),
             kind: kind.into(),
+            base: String::new(),
+            name: None,
             implicit: own(implicit),
             mods: own(mods),
         }

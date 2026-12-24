@@ -235,6 +235,85 @@ pub struct OtherRune {
     pub gain: f64,
 }
 
+/// Một lần uống flask hồi được gì. `uses`: số lần uống ước lượng trong một trận.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Heal {
+    pub total: f64,
+    /// Hồi trong giây đầu.
+    pub first: f64,
+    pub uses: f64,
+}
+
+/// Vì sao một flask hoặc charm được chấm như vậy. PoB không đo được chúng nên cố vấn dùng quy tắc
+/// (`FLASK` trong runeglass_pob.lua).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Why {
+    /// Flask: so lượng hồi.
+    #[default]
+    Flask,
+    /// Build không có máu (hoặc mana) để hồi.
+    Useless,
+    /// Build chưa miễn nhiễm thứ charm này chặn; `value` là phần trăm tránh được.
+    Open,
+    /// Kháng còn thiếu; `value` là kháng hiện có.
+    Resist,
+    Capped,
+    Immune,
+    /// Ô khác đã có charm cùng loại.
+    Dup,
+    /// Hiệu ứng riêng của unique không được tính.
+    Unique,
+    Fine,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Rule {
+    pub why: Why,
+    pub value: Option<f64>,
+    pub now: Option<Heal>,
+    pub new: Option<Heal>,
+}
+
+/// Flask hoặc charm nên có; `gain` theo thang riêng, không cộng với trang bị.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FlaskPick {
+    #[serde(flatten)]
+    pub item: Upgrade,
+    #[serde(flatten)]
+    pub rule: Rule,
+}
+
+/// Unique đáng thử: hơn cả món rare cố vấn đề nghị cho ô đó.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UniquePick {
+    #[serde(flatten)]
+    pub piece: GearPiece,
+    pub name: String,
+    /// Dòng PoB không hiểu: món có thể hơn hoặc kém con số đo được.
+    #[serde(default)]
+    pub unmeasured: Vec<String>,
+    /// Món có nhiều phiên bản; `piece.mods` là phiên bản đã đo.
+    #[serde(default)]
+    pub variants: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FlaskKept {
+    pub slot: String,
+    pub item: String,
+    pub why: Why,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Flasks {
+    /// Số charm build mang được theo PoB.
+    pub charm_slots: u32,
+    pub picks: Vec<FlaskPick>,
+    pub kept: Vec<FlaskKept>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Advice {
     pub skill: String,
@@ -260,6 +339,10 @@ pub struct Advice {
     /// Rune đang gắn mà PoB không hiểu, nên giữ nguyên.
     #[serde(default)]
     pub runes_kept: Vec<String>,
+    #[serde(default)]
+    pub flasks: Option<Flasks>,
+    #[serde(default)]
+    pub uniques: Vec<UniquePick>,
     /// Có khi đang theo guide hoặc build app dựng.
     #[serde(default)]
     pub toward: Option<Toward>,
@@ -403,6 +486,9 @@ pub struct FitSlot {
     pub after: Snapshot,
     /// Chỉ số mở rộng (`runeglass_buildscore::Report`).
     pub report: serde_json::Value,
+    /// Chỉ có với flask và charm.
+    #[serde(default)]
+    pub rule: Option<Rule>,
 }
 
 /// Một dòng của món đồ: thiếu dòng này thì build mất bao nhiêu.
@@ -471,5 +557,12 @@ mod tests {
         )
         .unwrap();
         assert_eq!((r.now[0].as_str(), r.others.len()), ("None", 1));
+        let f: Flasks = serde_json::from_str(
+            r#"{"charm_slots":2,"kept":[{"slot":"Charm 2","item":"X","why":"immune"}],"picks":[{"slot":"Flask 1","base":"Ultimate Life Flask","implicit":[],"mods":["Instant Recovery"],"kind":"Life Flask","gain":0.4,"dps_gain":0,"hit_gain":0,"why":"flask","new":{"pool":"life","total":460,"first":460,"uses":10,"full":2000}}]}"#,
+        )
+        .unwrap();
+        assert_eq!(f.kept[0].why, Why::Immune);
+        assert_eq!(f.picks[0].item.piece.kind, "Life Flask");
+        assert_eq!(f.picks[0].rule.new.unwrap().first, 460.0);
     }
 }

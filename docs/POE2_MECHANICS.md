@@ -212,13 +212,23 @@ Giới hạn:
 4. Aura và skill phụ còn thiếu (curse, mark, buff, di chuyển).
 5. Trang bị: thay dần từ ô có ích nhất bằng đồ rare tầm trung, đo lại sau mỗi món. Unique chỉ ghi chú.
 6. Jewel, sau khi đã thay đồ: mỗi ổ jewel đã cộng trên cây được dựng một jewel rare (Ruby, Emerald, Sapphire, tối đa 2 prefix và 2 suffix), ổ trống trước. Jewel unique và Time-Lost giữ nguyên vì ăn theo node quanh ổ. Tăng từ 2% điểm mục tiêu trở lên mới đề nghị (đồ mặc là 4%). "Hợp build?" dùng cùng mức này khi Ctrl+D vào jewel.
-7. Rune (gồm soul core, idol) cho đồ sẽ mặc: thử từng rune đủ level cho từng ô, tính cả rune đang gắn, rồi nêu tối đa 3 rune khác để chọn theo giá. Luật đã theo: gắn đè thì rune cũ mất; rune "Limited to" đếm trên cả build, vài nhóm chung một giới hạn; đồ corrupt không mở thêm ô và chỉ nhận rune cho phép; rune gắn chết (socket-bound, như Legacy từ Aldur's Legacy) không đề nghị và không thay. Rune đang gắn mà PoB không hiểu thì giữ nguyên và báo.
+7. Unique đáng thử (tối đa 5, mỗi ô một món): đo mọi unique đủ level PoB biết, lấy giá trị giữa của mỗi dòng, trên build đã thay đồ rare và jewel, trước khi gắn rune. Chỉ nêu món hơn từ 4% điểm mục tiêu, vũ khí và tay trái phải đúng loại đang cầm. Dòng PoB không hiểu được ghi ra. Không tự thay, không tính vào kết quả. Chưa xét jewel, flask và charm unique.
+8. Rune (gồm soul core, idol) cho đồ sẽ mặc: thử từng rune đủ level cho từng ô, tính cả rune đang gắn, rồi nêu tối đa 3 rune khác để chọn theo giá. Luật đã theo: gắn đè thì rune cũ mất; rune "Limited to" đếm trên cả build, vài nhóm chung một giới hạn; đồ corrupt không mở thêm ô và chỉ nhận rune cho phép; rune gắn chết (socket-bound, như Legacy từ Aldur's Legacy) không đề nghị và không thay. Rune đang gắn mà PoB không hiểu thì giữ nguyên và báo.
 
 Số ô rune tính theo mức Artificer's Orb mở được: vũ khí hai tay và áo giáp 2, món khác 1 (`socketLimit` của PoB trừ 2, vì PoB tính cả ô thêm khi corrupt và món đặc biệt). Giá rune lấy từ bảng tỷ giá app đã tải cho currency, không gọi trade API.
 
 PoB đếm số đòn chịu được sai khi có Runic Ward (25 Ward làm EHP gấp đôi), nên khi chấm build có Ward chỉ tin EHP tới 1,2 lần mức chịu đòn lớn nhất. Số EHP hiện trên app vẫn là số của PoB.
 
-Chưa có: chọn cộng thêm ổ jewel nào trên cây, flask, charm, anoint. Build ở tab Tạo build chưa có jewel và rune.
+Flask và charm chấm bằng quy tắc (`FLASK` trong `runeglass_pob.lua`), vì PoB chỉ cho biết lượng hồi, số charge và build đang miễn nhiễm gì, không cho biết chúng giúp sống lâu hơn bao nhiêu:
+
+- Flask: 45% lượng hồi trong giây đầu, 30% tổng lượng hồi, 25% số lần uống trong một trận (đều lấy log; phần hồi quá đầy không tính). Số lần uống ước lượng với trận 20 giây và 30 charge từ giết quái. Build không có máu (Chaos Inoculation) thì flask máu không có giá trị. Dòng có mặt trái (rút mana hoặc máu) không tự đề nghị.
+- Charm: mỗi loại có một mức cần, đóng băng 1, choáng 0,9, chảy máu 0,65, làm chậm 0,6, đốt và sốc 0,5, độc 0,45, nguyền rủa 0,3, và giảm theo phần trăm build đã tránh được. Charm kháng tính theo kháng còn thiếu, tối đa 0,55 (chaos 0,4), vì đồ bù kháng rẻ hơn. Hai charm cùng loại chỉ tính một. Thứ tự này là đánh giá của app, không phải số đo.
+- Miễn nhiễm được đọc khi mọi charm và flask trong PoB đã tắt, để charm đang bật không làm build trông như đã miễn nhiễm.
+- Số ô charm lấy từ PoB (đai, passive), hoặc từ charm đang mang nếu nhiều hơn, vì ô từ quest có thể không có trong build đã nhập.
+- Flask và charm unique không tự thay: hiệu ứng riêng của chúng chưa được tính.
+- Chấm trên build đang có, trước khi giả định đồ mới, nên cùng kết quả với "Hợp build?". Mức tăng không cùng thang với trang bị nên không vào thứ tự nên mua.
+
+Chưa có: chọn cộng thêm ổ jewel nào trên cây, anoint. Build ở tab Tạo build chưa có jewel, rune, flask và charm.
 
 Trước bước trang bị, DPS và mức chịu đòn không được tụt quá 5% trong mỗi nhóm thay đổi, và thiếu kháng gần như không tính, vì đồ bù kháng rẻ hơn passive.
 Chỗ yếu lấy từ `runeglass_buildscore::findings`. App không cho điểm build.
