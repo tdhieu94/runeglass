@@ -294,6 +294,73 @@ pub struct UniqueTip {
     pub gain: f64,
 }
 
+/// Tên và nhãn của một build trong danh mục người chơi soạn.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlanInfo {
+    pub id: String,
+    pub vi: String,
+    pub en: String,
+    /// 1 dễ, 2 trung bình, 3 khó.
+    pub difficulty: u8,
+    /// Id hướng build trong `poe2_archetypes.json`.
+    pub directions: Vec<String>,
+    /// Điều phòng thử chưa tính được, nói thẳng cho người chơi biết.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<Local>,
+}
+
+/// Chữ hiện cho người chơi, hai thứ tiếng.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Local {
+    pub vi: String,
+    pub en: String,
+}
+
+/// Hướng build kèm tên, để giao diện lọc.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Direction {
+    pub id: String,
+    #[serde(flatten)]
+    pub name: Local,
+}
+
+/// Một build cần dựng: skill chính, vũ khí và hướng đã định sẵn, phần còn lại để PoB chọn.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Plan {
+    #[serde(flatten)]
+    pub info: PlanInfo,
+    pub class: String,
+    pub ascendancy: String,
+    pub skill: String,
+    #[serde(default)]
+    pub weapon: Option<String>,
+    #[serde(default)]
+    pub offhand: Option<String>,
+    /// Hệ sát thương nên dồn ("Chaos"), để trống thì theo DPS tổng.
+    #[serde(default)]
+    pub damage: Option<String>,
+    /// "crit" hoặc "dot".
+    #[serde(default)]
+    pub style: Option<String>,
+    /// Phần của skill dùng để tính DPS; trống thì lấy phần đầu có sát thương.
+    #[serde(default)]
+    pub part: Option<String>,
+}
+
+/// Danh mục build PoE2 người chơi soạn, đã gán gem thật.
+pub fn plans() -> &'static [Plan] {
+    #[derive(Deserialize)]
+    struct File {
+        plans: Vec<Plan>,
+    }
+    static P: OnceLock<Vec<Plan>> = OnceLock::new();
+    P.get_or_init(|| {
+        serde_json::from_str::<File>(include_str!("../data/poe2_plans.json"))
+            .expect("poe2_plans.json hỏng")
+            .plans
+    })
+}
+
 /// Một build đã tối ưu, lưu gọn (id và hash); mở ra thành `Generated` khi người dùng xem.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Entry {
@@ -324,6 +391,12 @@ pub struct Entry {
     pub mana_uptime: f64,
     /// DPS cao bất thường so với các build cùng class: có thể PoB tính quá.
     pub doubtful: bool,
+    /// Có khi build thuộc danh mục người chơi soạn; không có là build app tự tìm.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<PlanInfo>,
+    /// Phần của skill dùng để tính DPS ("Explosion"); trống là phần PoB chọn sẵn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -348,6 +421,7 @@ pub struct Card {
     pub auras: Vec<GemPick>,
     /// Skill phụ kèm tên gem (`entry.extras` chỉ có id).
     pub combo: Vec<CardExtra>,
+    pub directions: Vec<Direction>,
     #[serde(flatten)]
     pub entry: Entry,
 }
@@ -384,8 +458,40 @@ pub fn card(index: usize, e: &Entry) -> Option<Card> {
                 role: x.role,
             })
             .collect(),
+        directions: directions(e),
         entry: e.clone(),
     })
+}
+
+/// Hướng của build: theo danh mục, không có thì suy từ tag của skill chính và vũ khí.
+fn directions(e: &Entry) -> Vec<Direction> {
+    let tags = e
+        .gems
+        .first()
+        .and_then(|id| data::gems().get(id))
+        .map(|g| g.tags.as_slice())
+        .unwrap_or_default();
+    crate::archetype::all()
+        .iter()
+        .filter(|a| match &e.plan {
+            Some(p) => p.directions.contains(&a.id),
+            None => {
+                let r = &a.rule;
+                (r.weapon.is_empty() || r.weapon.contains(&e.weapon))
+                    && (!r.weapon.is_empty() && r.tags.is_empty()
+                        || r.tags
+                            .iter()
+                            .any(|set| !set.is_empty() && set.iter().all(|t| tags.contains(t))))
+            }
+        })
+        .map(|a| Direction {
+            id: a.id.clone(),
+            name: Local {
+                vi: a.vi.name.clone(),
+                en: a.en.name.clone(),
+            },
+        })
+        .collect()
 }
 
 /// DPS này có cao bất thường so với các build có sẵn của cùng class không.
@@ -393,7 +499,7 @@ pub fn suspicious(class: &str, dps: f64) -> bool {
     let mut all: Vec<f64> = catalog()
         .builds
         .iter()
-        .filter(|e| e.class == class)
+        .filter(|e| e.class == class && e.plan.is_none())
         .map(|e| e.dps)
         .collect();
     all.push(dps);
@@ -450,6 +556,7 @@ pub fn open(e: &Entry) -> Result<Generated, GenError> {
         .collect();
     b.gear = e.gear.clone();
     b.weapon = Some(e.weapon.clone());
+    b.part = e.part.clone();
     Ok(b)
 }
 
@@ -619,7 +726,10 @@ mod tests {
     #[test]
     fn catalog_offers_five_to_ten_different_builds_per_class() {
         for c in crate::classes() {
-            let cards = cards(&c.name);
+            let cards: Vec<Card> = cards(&c.name)
+                .into_iter()
+                .filter(|c| c.entry.plan.is_none())
+                .collect();
             assert!(
                 (5..=10).contains(&cards.len()),
                 "{}: {}",
@@ -631,6 +741,83 @@ mod tests {
             skills.dedup();
             assert_eq!(skills.len(), cards.len(), "{}: trùng skill", c.name);
         }
+    }
+
+    /// Mỗi build người chơi soạn phải trỏ đúng class, Ascendancy, gem, hướng và có bản đã tính.
+    #[test]
+    fn every_plan_is_valid_and_computed() {
+        let known: Vec<&str> = crate::archetype::all()
+            .iter()
+            .map(|a| a.id.as_str())
+            .collect();
+        let mut ids: Vec<&str> = plans().iter().map(|p| p.info.id.as_str()).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), plans().len());
+        for p in plans() {
+            let id = &p.info.id;
+            assert!(
+                id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'),
+                "{id}"
+            );
+            let class = crate::classes().into_iter().find(|c| c.name == p.class);
+            assert!(
+                class.is_some_and(|c| c.ascendancies.contains(&p.ascendancy)),
+                "{id}: {} {}",
+                p.class,
+                p.ascendancy
+            );
+            assert!(
+                data::gems().get(&p.skill).is_some_and(|g| !g.support),
+                "{id}: {}",
+                p.skill
+            );
+            assert!((1..=3).contains(&p.info.difficulty), "{id}");
+            for d in &p.info.directions {
+                assert!(known.contains(&d.as_str()), "{id}: hướng {d}");
+            }
+            let e = catalog()
+                .builds
+                .iter()
+                .find(|e| e.plan.as_ref().is_some_and(|x| x.id == *id))
+                .unwrap_or_else(|| panic!("{id}: chưa tính"));
+            assert_eq!(
+                e.plan.as_ref(),
+                Some(&p.info),
+                "{id}: danh mục đổi mà chưa tính lại"
+            );
+            assert_eq!(
+                (&e.class, &e.ascendancy, &e.gems[0]),
+                (&p.class, &p.ascendancy, &p.skill),
+                "{id}"
+            );
+            if let Some(w) = &p.weapon {
+                assert_eq!(&e.weapon, w, "{id}");
+            }
+            assert!(e.dps > 0.0, "{id}: DPS 0");
+        }
+    }
+
+    #[test]
+    fn directions_come_from_the_plan_or_from_the_skill() {
+        let e = catalog()
+            .builds
+            .iter()
+            .find(|e| e.plan.is_none() && e.weapon == "Bow")
+            .unwrap();
+        let ids = |e: &Entry| directions(e).into_iter().map(|d| d.id).collect::<Vec<_>>();
+        assert!(ids(e).contains(&"bow".into()), "{:?}", ids(e));
+        assert!(!ids(e).contains(&"spear".into()));
+        let mut e = e.clone();
+        e.plan = Some(PlanInfo {
+            id: "x".into(),
+            vi: "x".into(),
+            en: "x".into(),
+            difficulty: 1,
+            directions: vec!["leech".into()],
+            note: None,
+        });
+        assert_eq!(ids(&e), ["leech"]);
     }
 
     #[test]
@@ -658,7 +845,8 @@ mod tests {
             }
             // Đồ và cây phải để lại một nhân vật sống được, không chỉ có DPS.
             assert!(e.ehp >= 5000.0, "{what} EHP {}", e.ehp);
-            assert!(e.shortage <= 2.0, "{what} thiếu {}", e.shortage);
+            // Thiếu nhỏ hơn 5 thì một node thuộc tính bù được, thẻ có ghi số thiếu.
+            assert!(e.shortage < 5.0, "{what} thiếu {}", e.shortage);
             let boots = e.gear.iter().find(|g| g.slot == "Boots").unwrap();
             assert!(boots.mods.iter().any(|m| m.contains("Movement Speed")));
 

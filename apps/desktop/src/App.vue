@@ -5,7 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { setLang, t } from "./i18n";
+import { lang, setLang, t } from "./i18n";
 import { isEndgameArea, pickStage, slotName, stageView } from "./guideBook";
 import { routeView } from "./actRoute";
 import RegexTool from "./RegexTool.vue";
@@ -383,6 +383,23 @@ const genFitCount = computed(() => genSkills.value.filter((s) => s.fits_class).l
 // Phòng thử build: các build khác kiểu nhau đã được dựng và đo sẵn cho từng class.
 const labCards = ref<LabCard[]>([]);
 const labError = ref<string | null>(null);
+const labSource = ref<"" | "plan" | "found">("");
+const labDirection = ref("");
+const labDirections = computed(() => {
+  const seen = new Map(labCards.value.flatMap((c) => c.directions ?? []).map((d) => [d.id, d[lang.value]]));
+  return [...seen].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+});
+const labShown = computed(() =>
+  labCards.value.filter(
+    (c) =>
+      (!labSource.value || (labSource.value === "plan") === !!c.plan) &&
+      (!labDirection.value || c.directions?.some((d) => d.id === labDirection.value)),
+  ),
+);
+// Class khác có thể không có hướng đang lọc.
+watch(labDirections, (list) => {
+  if (!list.some((d) => d.id === labDirection.value)) labDirection.value = "";
+});
 watch(genClass, async (c) => {
   labError.value = null;
   try {
@@ -399,7 +416,7 @@ function weaponName(weapon: string, delivery: string | undefined) {
 }
 const labOpened = ref<LabCard | null>(null);
 /** Khoá nhớ món đã có của build đang xem. */
-const gearKey = computed(() => (labOpened.value ? `${labOpened.value.ascendancy}:${labOpened.value.skill.id}:${labOpened.value.level}` : null));
+const gearKey = computed(() => (labOpened.value ? `${labOpened.value.plan?.id ?? labOpened.value.ascendancy}:${labOpened.value.skill.id}:${labOpened.value.level}` : null));
 /** "conditionEnemyShocked" -> "Shocked". */
 const givesText = (v: string) => v.replace(/^conditionEnemy/, "").replace(/([a-z])([A-Z])/g, "$1 $2");
 async function openLab(card: LabCard) {
@@ -409,7 +426,7 @@ async function openLab(card: LabCard) {
     genResult.value = card.mine
       ? await invoke<GenBuild>("buildlab_open_saved", { entry: card })
       : await invoke<GenBuild>("buildlab_open", { index: card.index });
-    genName.value = `${card.ascendancy} ${card.skill.name}`;
+    genName.value = `${card.ascendancy} ${card.plan?.[lang.value] ?? card.skill.name}`;
     labOpened.value = card;
   } catch (e) {
     labError.value = String(e);
@@ -1593,13 +1610,31 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
         <template v-if="labCards.length">
           <h3>{{ t.labTitle(genClass, labCards.length) }}</h3>
           <p class="quiet small">{{ t.labHint }}</p>
+          <div class="gear-budget small">
+            <label>{{ t.labSource }}
+              <select v-model="labSource">
+                <option value="">{{ t.labAll }}</option>
+                <option value="plan">{{ t.labSourcePlan }}</option>
+                <option value="found">{{ t.labSourceFound }}</option>
+              </select>
+            </label>
+            <label>{{ t.labDirection }}
+              <select v-model="labDirection">
+                <option value="">{{ t.labAll }}</option>
+                <option v-for="d in labDirections" :key="d.id" :value="d.id">{{ d.name }}</option>
+              </select>
+            </label>
+            <span class="quiet">{{ t.labCount(labShown.length, labCards.length) }}</span>
+          </div>
+          <p v-if="!labShown.length" class="quiet small">{{ t.labNone }}</p>
           <ul class="lab-list">
-            <li v-for="c in labCards" :key="c.index" class="lab-card">
+            <li v-for="c in labShown" :key="c.index" class="lab-card">
               <div class="lab-head">
                 <img v-if="c.skill.icon" :src="c.skill.icon" class="gem-icon" alt="" />
-                <strong>{{ c.skill.name }}</strong>
+                <strong>{{ c.plan?.[lang] ?? c.skill.name }}</strong>
                 <span class="quiet small">{{ c.ascendancy }}</span>
               </div>
+              <div v-if="c.plan" class="small">{{ c.skill.name }}<template v-if="c.part"> ({{ c.part }})</template> · {{ t.labDifficulty[c.plan.difficulty] }}</div>
               <div class="small">{{ t.labDelivery[c.style.delivery] ?? c.style.delivery }} · {{ t.labElement[c.style.element] ?? c.style.element }} · {{ weaponName(c.weapon, c.style.delivery) }}</div>
               <div class="small">{{ t.stDps }} <span class="accent">{{ fmtN(c.dps) }}</span> · {{ t.stEhp }} {{ fmtN(c.ehp) }}<template v-if="c.minions > 1"> · {{ t.labMinions(c.minions) }}</template></div>
               <div v-if="c.auras.length" class="quiet small">{{ t.labAuras }}: {{ c.auras.map((a) => a.name).join(", ") }}</div>
@@ -1607,6 +1642,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
               <div v-if="c.shortage > 0" class="quiet small">{{ t.labShortage(Math.ceil(c.shortage)) }}</div>
               <div v-if="c.mana_uptime < 0.95" class="quiet small">{{ t.labMana(Math.round(c.mana_uptime * 100)) }}</div>
               <div v-if="c.doubtful" class="quiet small">{{ t.labDoubt }}</div>
+              <div v-if="c.plan?.note" class="quiet small">{{ c.plan.note[lang] }}</div>
               <button @click="openLab(c)">{{ t.labOpen }}</button>
             </li>
           </ul>

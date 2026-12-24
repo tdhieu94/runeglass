@@ -101,11 +101,20 @@ pub struct LabStats {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LabPart {
+    pub label: String,
+    pub dps: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LabScreen {
     pub weapon: String,
     /// Số đệ giữ được bằng Spirit (1 với skill thường).
     pub minions: u32,
     pub stats: LabStats,
+    /// DPS của từng phần skill, chỉ có khi yêu cầu `all_parts`.
+    #[serde(default)]
+    pub parts: Vec<LabPart>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -168,6 +177,8 @@ pub struct LabCondition {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LabBuild {
     pub weapon: String,
+    #[serde(default)]
+    pub part: Option<String>,
     pub minions: u32,
     /// Hash node passive và Ascendancy.
     pub nodes: Vec<u32>,

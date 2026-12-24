@@ -168,7 +168,7 @@ cargo run -p runeglass-buildmind --example explore -- knowledge.json "Spark" syn
 
 ## Phòng thử build: app tự dựng 5 đến 10 build mỗi class
 
-Đầu vào chỉ là dữ liệu game và phép tính của Path of Building. Build người dùng gửi và guide trên mạng không được dùng làm mẫu.
+Phần app tự tìm chỉ dùng dữ liệu game và phép tính của Path of Building. Build người dùng gửi và guide trên mạng không được dùng làm mẫu.
 
 1. **Mặt bằng chung.** Mọi build được đo ở level 90 với cùng một kiểu đồ rare tầm trung: base thường, affix bậc cao nhất ra được ở item level bằng 2/3 level nhân vật, giá trị giữa khoảng roll, kèm thưởng quest không phải chọn (Spirit, máu, kháng). Đồ trắng không so được skill đánh thường với phép và đệ.
 2. **Đo mọi skill.** Skill hợp class và tự gánh được build (không phải skill kết liễu, đi lại, nổ xác, aura). Skill dùng được nhiều loại vũ khí thì thử từng loại. Đệ giữ Spirit được nhân với số con nuôi được.
@@ -179,6 +179,15 @@ cargo run -p runeglass-buildmind --example explore -- knowledge.json "Spark" syn
    - **Đóng góp của từng món** (`runeglass_lab_gains`): so với base trắng cùng loại, lấy trung bình của hai cách đo (lắp vào bộ đồ trắng, tháo khỏi bộ đồ đủ). App dùng số này cùng giá trên trade để xếp món nên mua trước (`crates/trade/src/shopping.rs`).
    - **Unique** chỉ là gợi ý: món hơn đồ rare ở cùng ô ít nhất 3% theo PoB, không tính vào số của build.
 5. **Ghi số đo lại từ bản lưu**, nên app tính lại ra cùng con số.
+
+### Danh mục build soạn sẵn
+
+`crates/buildgen/data/poe2_plans.json` có 72 build cho mọi Ascendancy, mỗi build ghi skill chính, vũ khí, tay trái, hệ sát thương cần dồn, độ khó và hướng build. Phòng thử giữ nguyên các lựa chọn đó và tự chọn phần còn lại như bước 4, rồi lưu chung vào `poe2_lab.json` (mục `plan`).
+
+- Skill có nhiều phần (chuông rung, vụ nổ của bẫy, cú dậm của totem) thì `part` chỉ phần dùng để tính DPS. PoB mặc định lấy phần đầu, nên totem và chuông từng ra 0. Không ghi `part` mà phần đầu không có sát thương thì phòng thử lấy phần mạnh nhất.
+- `note` ghi điều chưa tính được của build đó, app hiện ngay trên thẻ.
+- Xem DPS từng phần để chọn gem: `lab -- <thư mục engine> parts crates/buildgen/data/poe2_plans.json`.
+- Tính lại: `lab -- <thư mục engine> plans crates/buildgen/data/poe2_lab.json`, thêm `ONLY=<id,...>` để tính vài build.
 
 Chạy lại: `cargo run --release -p runeglass-pobengine --example lab -- <thư mục engine> crates/buildgen/data/poe2_lab.json 4`, kiểm bằng `lab -- <thư mục engine> check <file>`.
 

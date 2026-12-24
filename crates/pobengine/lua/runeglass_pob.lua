@@ -1971,8 +1971,9 @@ end
 -- Spell dùng gậy hai tay, hoặc wand kèm món tay trái: dựng cả hai rồi giữ bộ mạnh hơn.
 local function choose_hands(w, req, gear, deadline)
 	if weapon_kind(req.gems[1]) ~= "spell" or #weapon_types(req.gems[1]) > 0 then return end
+	local types = req.keep_weapon and { req.weapon } or { "Staff", "Wand" }
 	local bestV, bestHands, bestWeapon
-	for _, typ in ipairs({ "Staff", "Wand" }) do
+	for _, typ in ipairs(types) do
 		req.weapon = typ
 		wear("Weapon 2", nil)
 		local hands = {}
@@ -2348,6 +2349,45 @@ local function attack_slowdown(gemId)
 	return 1
 end
 
+-- Các phần của skill chính: gem như totem hay bẫy có phần đặt (0 DPS) và phần gây sát thương riêng.
+local function skill_parts()
+	local group = build.skillsTab.socketGroupList[1]
+	local list = {}
+	for i, active in ipairs(group and group.displaySkillList or {}) do
+		for j, set in ipairs(active.activeEffect.grantedEffect.statSets or {}) do
+			list[#list + 1] = { label = set.label, skill = i, set = j, id = active.activeEffect.grantedEffect.id }
+		end
+	end
+	return list
+end
+
+local function use_part(p)
+	local group = build.skillsTab.socketGroupList[1]
+	local inst = group.gemList[1]
+	inst.statSet = inst.statSet or {}
+	inst.statSet[p.id] = p.set
+	group.mainActiveSkill = p.skill
+	rebuild()
+	local v = out_dps(build.calcsTab.mainOutput)
+	-- Phần không tự đánh (đồ gắn trên người, vụ nổ) có khi ra vô cực hoặc không xác định.
+	return v == v and v < math.huge and v or 0
+end
+
+-- Dùng phần tên `label`; không nêu tên mà phần đang chọn không có sát thương thì lấy phần mạnh nhất.
+local function choose_part(label)
+	if not label and out_dps(build.calcsTab.mainOutput) > 0 then return nil end
+	local parts = skill_parts()
+	local best, bestV
+	for _, p in ipairs(parts) do
+		if not label or p.label == label then
+			local v = use_part(p)
+			if v > 0 and (not bestV or v > bestV) then best, bestV = p, v end
+		end
+	end
+	if best then use_part(best) elseif parts[1] then use_part(parts[1]) end
+	return best and best.label
+end
+
 local function lab_load(req)
 	req.gem_level = req.gem_level or math.min(20, math.max(1, math.floor(req.level / 5)))
 	req.gear = "rare"
@@ -2356,6 +2396,7 @@ local function lab_load(req)
 	local fixed = req.weapon ~= nil
 	loadBuildFromXML(to_xml(req), "runeglass")
 	best_weapon(req, fixed)
+	req.part = choose_part(req.part)
 	assign_attributes()
 	return count_minions(req)
 end
@@ -2369,7 +2410,7 @@ end
 function runeglass_lab_run(json, body)
 	local ok, r = pcall(body, dkjson.decode(json))
 	minionCount, planGear, slowdown, attributeSlack = 1, false, 1, 30
-	knownNodes = nil
+	knownNodes, aim = nil, nil
 	if not ok then error(r, 0) end
 	return dkjson.encode(r)
 end
@@ -2436,7 +2477,11 @@ end
 function runeglass_lab_screen(json)
 	return runeglass_lab_run(json, function(req)
 		lab_load(req)
-		return { weapon = req.weapon, minions = minionCount, stats = lab_stats() }
+		local out = { weapon = req.weapon, minions = minionCount, stats = lab_stats(), parts = setmetatable({}, { __jsontype = "array" }) }
+		if req.all_parts then
+			for i, p in ipairs(skill_parts()) do out.parts[i] = { label = p.label, dps = use_part(p) } end
+		end
+		return out
 	end)
 end
 
@@ -2452,6 +2497,10 @@ function runeglass_lab_build(json)
 		local lines = {}
 		local function log(s) lines[#lines + 1] = s end
 		knownNodes = req.known_nodes and set_ids(req.known_nodes)
+		-- Build trong danh mục có hướng định sẵn: ưu tiên hệ và kiểu sát thương đó thay vì DPS tổng.
+		if req.damage or req.style then
+			aim = { type = req.damage, style = req.style, clear = 0, keep = {}, floor = { share = 0, crit = 0, dot = 0 } }
+		end
 		local summoner = lab_load(req)
 		local before = lab_stats()
 		local conditions = detect_conditions(req.mode or "map")
@@ -2490,7 +2539,7 @@ function runeglass_lab_build(json)
 		setmetatable(uniques, { __jsontype = "array" })
 		return {
 			items = items, uniques = uniques,
-			weapon = req.weapon, minions = minionCount, nodes = allocated_nodes(), gems = main_gems(), auras = auras, combo = combo,
+			weapon = req.weapon, part = req.part, minions = minionCount, nodes = allocated_nodes(), gems = main_gems(), auras = auras, combo = combo,
 			conditions = conditions, before = before, after = lab_stats(), log = lines, seconds = os.clock() - start,
 		}
 	end)
