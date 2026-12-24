@@ -8,7 +8,9 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { lang, setLang, t } from "./i18n";
 import { isEndgameArea, pickStage, slotName, stageView } from "./guideBook";
 import { routeView } from "./actRoute";
-import Icon from "./Icon.vue";
+import Icon, { type IconName } from "./Icon.vue";
+import Hint from "./Hint.vue";
+import { fmtPrice } from "./money";
 import RegexTool from "./RegexTool.vue";
 import QuestList from "./QuestList.vue";
 import CharacterView from "./CharacterView.vue";
@@ -55,7 +57,6 @@ async function checkData() {
     dataBusy.value = false;
   }
 }
-const dataVersion = (key: string) => dataStatus.value?.versions.find((v) => v.key === key) ?? null;
 const dataChecked = computed(() =>
   dataStatus.value?.checked ? new Date(dataStatus.value.checked * 1000).toLocaleString() : null,
 );
@@ -112,20 +113,46 @@ function setDanger(g: Game, text: string) {
 const whispers = ref<Whisper[]>([]);
 type Tab = "overview" | "trade" | "maps" | "prices" | "build" | "gen" | "settings";
 const tab = ref<Tab>("overview");
-// Icon menu: nét SVG 24x24 tự vẽ, không dùng ảnh của game.
-// more: tab ít dùng, xếp riêng dưới mục "Công cụ khác" ở thanh bên.
-const tabs: { id: Tab; label: () => string; sub: () => string; icon: string; more?: boolean }[] = [
-  { id: "overview", label: () => t.overview, sub: () => t.subOverview, icon: "M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-3H4zM14 4v3h6V4z" },
-  { id: "trade", label: () => t.tabTrade, sub: () => t.subTrade, icon: "M4 5h16v11H9l-5 4z" },
-  { id: "maps", label: () => t.tabMaps, sub: () => t.subMaps, icon: "M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14" , more: true },
-  { id: "prices", label: () => t.tabPrices, sub: () => t.subPrices, icon: "M4 19V9M10 19V5M16 19v-7M22 19H2" },
-  { id: "build", label: () => t.tabBuild, sub: () => t.subBuild, icon: "M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5" },
-  { id: "gen", label: () => t.tabGen, sub: () => t.subGen, icon: "M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6" , more: true },
-  { id: "settings", label: () => t.tabSettings, sub: () => t.subSettings, icon: "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" },
+// Mỗi tab chia thành vài màn hình nhỏ, mỗi màn hình một việc, để không phải cuộn dài.
+const tabs: { id: Tab; label: () => string; icon: IconName }[] = [
+  { id: "overview", label: () => t.overview, icon: "home" },
+  { id: "build", label: () => t.tabBuild, icon: "build" },
+  { id: "gen", label: () => t.tabGen, icon: "gen" },
+  { id: "prices", label: () => t.tabPrices, icon: "prices" },
+  { id: "trade", label: () => t.tabTrade, icon: "trade" },
+  { id: "maps", label: () => t.tabMaps, icon: "map" },
+  { id: "settings", label: () => t.tabSettings, icon: "settings" },
 ];
 const current = computed(() => tabs.find((x) => x.id === tab.value)!);
-const mainTabs = tabs.filter((x) => !x.more);
-const moreTabs = tabs.filter((x) => x.more);
+const view = ref({ overview: "now", build: "gear", gen: "list", prices: "rates", trade: "", maps: "session", settings: "general" });
+const views = computed<{ id: string; label: string }[]>(() => {
+  switch (tab.value) {
+    case "overview":
+      return [{ id: "now", label: t.vNow }, { id: "book", label: t.bookTitle }, { id: "sheets", label: t.sheetsTitle }];
+    case "build":
+      if (!pobBuild.value) return [];
+      return [
+        { id: "gear", label: t.vGear },
+        { id: "tree", label: t.chTree },
+        { id: "skills", label: t.pobSkills },
+        ...(pobBuild.value.game === "poe2" ? [{ id: "advisor", label: t.ad }] : []),
+        { id: "export", label: t.vExport },
+      ];
+    case "prices":
+      return [{ id: "rates", label: t.vRates }, { id: "filter", label: t.lf }];
+    case "maps":
+      return [{ id: "session", label: t.msTitle }, { id: "warn", label: t.mapWarn }, { id: "regex", label: t.regex }];
+    case "settings":
+      return [{ id: "general", label: t.secGeneral }, { id: "keys", label: t.hotkeys }, { id: "log", label: t.vLog }, { id: "pob", label: "Path of Building" }, { id: "data", label: t.vData }];
+    default:
+      return [];
+  }
+});
+const at = (id: Tab, v: string) => tab.value === id && view.value[id] === v;
+function go(id: Tab, v: string) {
+  view.value[id] = v;
+  openTab(id);
+}
 const perfStats = ref<PerfStats | null>(null);
 let perfTimer: number | undefined;
 // Chỉ đo khi tab Cài đặt đang mở và cửa sổ đang hiện, để không tốn CPU khi không cần.
@@ -413,6 +440,18 @@ function weaponName(weapon: string, delivery: string | undefined) {
   return weapon === "Staff" && !["spell", "spell_projectile"].includes(delivery ?? "") ? "Quarterstaff" : weapon;
 }
 const labOpened = ref<LabCard | null>(null);
+// Cột trái của tab Tạo build: build có sẵn hay tự chọn skill; cột phải: phần đang xem của build đã mở.
+const genPick = ref<"ready" | "custom">("ready");
+const genPart = ref<"skills" | "gear" | "passives" | "send">("skills");
+const genParts = computed(() => [
+  { id: "skills" as const, label: t.gdTitle },
+  ...(genResult.value?.gear?.length ? [{ id: "gear" as const, label: t.labGear }] : []),
+  { id: "passives" as const, label: t.chTree },
+  { id: "send" as const, label: t.vExport },
+]);
+watch(genParts, (l) => {
+  if (!l.some((x) => x.id === genPart.value)) genPart.value = "skills";
+});
 /** Khoá nhớ món đã có của build đang xem. */
 const gearKey = computed(() => (labOpened.value ? `${labOpened.value.plan?.id ?? labOpened.value.ascendancy}:${labOpened.value.skill.id}:${labOpened.value.level}` : null));
 /** "conditionEnemyShocked" -> "Shocked". */
@@ -742,7 +781,6 @@ async function removeWatch(id: string) {
   watchList.value = watchList.value.filter((w) => w.id !== id);
 }
 
-const fmtPrice = (n: number) => (n >= 100 ? n.toFixed(0) : n >= 1 ? n.toFixed(1) : n.toPrecision(2));
 
 async function loadLeagues() {
   leagueError.value = null;
@@ -843,32 +881,27 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
     <aside>
       <div class="brand">
         <svg viewBox="0 0 24 24" class="logo" aria-hidden="true"><path d="M12 2l8 5v10l-8 5-8-5V7z" /><path d="M12 7l4 2.5v5L12 17l-4-2.5v-5z" /></svg>
-        <div>
-          <strong>{{ t.appName }}</strong>
-          <span>PoE 1 &amp; 2</span>
-        </div>
+        <strong>{{ t.appName }}</strong>
       </div>
       <nav>
-        <a v-for="x in mainTabs" :key="x.id" href="#" :class="{ active: tab === x.id }" @click.prevent="openTab(x.id)">
-          <svg viewBox="0 0 24 24" class="nav-icon" aria-hidden="true"><path :d="x.icon" /></svg>
+        <a v-for="x in tabs" :key="x.id" href="#" :class="[x.id, { active: tab === x.id }]" :aria-current="tab === x.id ? 'page' : undefined" @click.prevent="openTab(x.id)">
+          <Icon :name="x.icon" />
           <span>{{ x.label() }}</span>
           <span v-if="x.id === 'trade' && unseenWhispers" class="badge">{{ unseenWhispers }}</span>
         </a>
-        <div class="nav-group">{{ t.navMore }}</div>
-        <a v-for="x in moreTabs" :key="x.id" href="#" :class="['more', { active: tab === x.id }]" @click.prevent="openTab(x.id)">
-          <svg viewBox="0 0 24 24" class="nav-icon" aria-hidden="true"><path :d="x.icon" /></svg>
-          <span>{{ x.label() }}</span>
-        </a>
       </nav>
       <div class="aside-foot">
-        <span :class="['live', { on: game }]"><span :class="['dot', { on: game }]" />{{ game ? `${gameLabel(game)} · ${t.gameOn}` : t.gameOff }}</span>
-        <span v-if="appVersion" class="quiet small">v{{ appVersion }}</span>
+        <span :class="['live', { on: game }]" :title="game ? undefined : t.gameNotFound"><span :class="['dot', { on: game }]" />{{ game ? `${gameLabel(game)} · ${t.gameOn}` : t.gameOff }}</span>
+        <span v-if="game" class="quiet">{{ (game === "poe1" ? settings.league_poe1 : settings.league_poe2) || "–" }}</span>
+        <span v-if="appVersion" class="quiet">v{{ appVersion }}</span>
       </div>
     </aside>
     <main>
       <header class="page-head">
         <h1>{{ current.label() }}</h1>
-        <p>{{ current.sub() }}</p>
+        <div v-if="views.length" class="views" role="tablist">
+          <button v-for="v in views" :key="v.id" role="tab" :aria-selected="view[tab] === v.id" :class="{ on: view[tab] === v.id }" @click="view[tab] = v.id">{{ v.label }}</button>
+        </div>
       </header>
       <div v-if="updateInfo?.available || dataStatus?.pending.length" class="notice">
         <span v-if="updateInfo?.available">{{ t.updateAvailable(updateInfo.available) }}</span>
@@ -877,28 +910,84 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
           {{ updateBusy === "install" ? t.updateInstalling : t.updateInstall }}
         </button>
       </div>
-      <div class="grid">
-      <section v-show="tab === 'overview'" class="card wide status">
-        <div class="now">
-          <span :class="['dot', { on: game }]" />
-          <span v-if="game">{{ t.gameRunning(gameLabel(game)) }}</span>
-          <span v-else class="quiet">{{ t.gameNotFound }}</span>
-        </div>
-        <div class="facts">
-          <span>PoE2<b>{{ settings.league_poe2 || "–" }}</b></span>
-          <span>PoE1<b>{{ settings.league_poe1 || "–" }}</b></span>
-          <span v-if="dataVersion('poe2')">{{ t.dataVersionOf("PoE2") }}<b>{{ dataVersion("poe2")!.version }}</b></span>
-          <span v-if="dataVersion('poe1')">{{ t.dataVersionOf("PoE1") }}<b>{{ dataVersion("poe1")!.version }}</b></span>
-          <span>{{ t.priceApi }}<b><Icon v-if="settings.price_api_url.trim()" name="check" /><template v-else>–</template></b></span>
-        </div>
-        <p v-if="lastError" class="error small">{{ t.lastError }}: {{ lastError }}</p>
-      </section>
-      <section v-show="tab === 'overview'" class="card wide">
+      <p v-if="lastError && tab === 'overview'" class="error small">{{ t.lastError }}: {{ lastError }}</p>
+      <div v-if="!engReady && (tab === 'build' || tab === 'gen')" class="notice">
+        <span>{{ engProgress ? t.engProgress(engProgress.done, engProgress.total) : t.engNeed }}</span>
+        <button v-if="!engProgress" @click="go('settings', 'pob')">{{ t.openSettings }}</button>
+      </div>
+      <div v-show="at('overview', 'now')" class="split">
+        <section class="main-col">
         <div class="row">
-          <h3>{{ t.bookTitle }}</h3>
+          <h3>{{ t.guideTitle }}<Hint :text="t.guideHint" /></h3>
           <span class="tools">
             <button v-if="guide" :class="{ primary: !guide.visible }" @click="showGuide(!guide.visible)">{{ guide.visible ? t.guideHide : t.guideShow }}</button>
             <button v-if="guide" @click="showTree">{{ t.treeTitle }}</button>
+            <button v-if="guide?.visited.length" @click="resetRoute">{{ t.routeReset }}</button>
+            <button v-if="guide?.plan" @click="clearGuide">{{ t.guideClear }}</button>
+            <button v-else-if="!guide?.book" @click="openTab('gen')">{{ t.tabGen }}</button>
+          </span>
+        </div>
+        <div v-if="guide?.plan" class="guide-sum">
+          <img v-if="guide.plan.main_skill.icon" :src="guide.plan.main_skill.icon" class="gem-icon big" alt="" />
+          <div>
+            <strong>{{ guide.plan.ascendancy }} · {{ guide.plan.main_skill.name }}</strong>
+            <div class="quiet small">
+              {{ guide.character ? `${guide.character.character} · ${t.guideLevel(guide.character.level)}` : t.guideNoLevel }}
+              <template v-if="guide.area"> · {{ guide.area.name }}</template>
+            </div>
+          </div>
+        </div>
+        <p v-else-if="!guide?.book" class="quiet">{{ t.guideNoPlan }}</p>
+        <div class="route-sum">
+          <div class="row">
+            <h4>{{ t.routeAct(route.act.act, route.done, route.total) }}<Hint :text="t.routeHint" /></h4>
+            <span v-if="route.here" class="quiet small">{{ t.routeHere }}: {{ route.here.name }}</span>
+          </div>
+          <div class="zones">
+            <span v-for="a in route.act.areas" :key="a.id" :class="['zone', route.marks.get(a.id)]" :title="`lv ${a.level}`">
+              {{ a.name }}<small> {{ a.level }}</small>
+            </span>
+          </div>
+        </div>
+        <h4 class="quest-title">{{ t.questTitle }}</h4>
+        <QuestList :guide="guide" />
+        <p v-if="!settings.client_log_enabled" class="small error">{{ t.guideNeedLog }} <a href="#" @click.prevent="go('settings', 'log')">{{ t.openSettings }}</a></p>
+        </section>
+        <aside class="side">
+          <template v-if="settings.client_log_enabled">
+            <div class="row"><h3>{{ t.whispers }}</h3><a href="#" class="small" @click.prevent="openTab('trade')">{{ t.seeAll }}</a></div>
+            <p v-if="!whispers.length" class="quiet small">{{ t.whispersEmpty }}</p>
+            <ul>
+              <li v-for="(w, i) in whispers.slice(0, 3)" :key="i" class="side-row">
+                <span>{{ w.trade?.item ?? w.message }}<span class="quiet small block">{{ w.player }}</span></span>
+                <span v-if="w.trade?.price" class="accent">{{ w.trade.price }}</span>
+              </li>
+            </ul>
+          </template>
+          <div class="row"><h3>{{ t.watch }}</h3><a href="#" class="small" @click.prevent="go('prices', 'rates')">{{ t.seeAll }}</a></div>
+          <p v-if="!watchList.length" class="quiet small">{{ t.watchEmpty }}</p>
+          <ul>
+            <li v-for="w in watchList.slice(0, 5)" :key="w.id" class="side-row">
+              <span :class="`rarity-${w.rarity}`">{{ w.name }}</span>
+              <span v-if="w.current" class="num">{{ fmtPrice(w.current.value) }} <span class="quiet">{{ w.current.primary }}</span></span>
+              <span v-else class="quiet small">{{ t.watchNoPrice }}</span>
+            </li>
+          </ul>
+          <h3>{{ t.history }}</h3>
+          <p v-if="!history.length" class="quiet small">{{ t.emptyHistory }}</p>
+          <ul>
+            <li v-for="(h, i) in history.slice(0, 8)" :key="i" class="side-row">
+              <span :class="`rarity-${h.rarity}`">{{ h.name }}</span>
+              <span class="quiet small">{{ fmtTime(h.at) }}</span>
+            </li>
+          </ul>
+        </aside>
+      </div>
+      <div v-show="at('overview', 'book')" class="solo">
+        <section>
+        <div class="row">
+          <h3>{{ t.bookTitle }}<Hint :text="t.bookHint" /></h3>
+          <span class="tools">
             <button :class="{ primary: !guide?.book }" @click="bookFolderInput?.click()">{{ t.bookPickFolder }}</button>
             <button @click="bookFilesInput?.click()">{{ t.bookPickFiles }}</button>
             <button v-if="guide?.book" @click="clearBook">{{ t.bookClear }}</button>
@@ -906,7 +995,6 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
         </div>
         <input ref="bookFolderInput" type="file" webkitdirectory multiple hidden @change="onBookFiles" />
         <input ref="bookFilesInput" type="file" accept=".build" multiple hidden @change="onBookFiles" />
-        <p class="quiet small">{{ t.bookHint }}</p>
         <p v-if="bookMsg" class="small">{{ bookMsg }}</p>
         <template v-if="guide?.book && bookView">
           <div class="guide-sum">
@@ -928,8 +1016,8 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
               :class="[{ current: i === bookStageIdx, pinned: guide.pinned === i }]"
               @click="pinStage(i)"
             >{{ s.title }}</button>
+            <Hint :text="t.bookPinHint" />
           </div>
-          <p class="quiet small">{{ t.bookPinHint }}</p>
           <div class="book-grid">
             <div>
               <h4>{{ t.bookGems }}</h4>
@@ -965,55 +1053,17 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
           </div>
         </template>
         <p v-else-if="!bookMsg" class="quiet">{{ t.bookNone }}</p>
-      </section>
-      <section v-show="tab === 'overview'" class="card wide">
+        </section>
+      </div>
+      <div v-show="at('overview', 'sheets')" class="solo">
+        <section>
         <div class="row">
-          <h3>{{ t.guideTitle }}</h3>
-          <span class="tools">
-            <button v-if="guide" :class="{ primary: !guide.visible }" @click="showGuide(!guide.visible)">{{ guide.visible ? t.guideHide : t.guideShow }}</button>
-            <button v-if="guide" @click="showTree">{{ t.treeTitle }}</button>
-            <button v-if="guide?.visited.length" @click="resetRoute">{{ t.routeReset }}</button>
-            <button v-if="guide?.plan" @click="clearGuide">{{ t.guideClear }}</button>
-            <button v-else-if="!guide?.book" @click="openTab('gen')">{{ t.tabGen }}</button>
-          </span>
-        </div>
-        <p class="quiet small">{{ t.guideHint }}</p>
-        <div v-if="guide?.plan" class="guide-sum">
-          <img v-if="guide.plan.main_skill.icon" :src="guide.plan.main_skill.icon" class="gem-icon big" alt="" />
-          <div>
-            <strong>{{ guide.plan.ascendancy }} · {{ guide.plan.main_skill.name }}</strong>
-            <div class="quiet small">
-              {{ guide.character ? `${guide.character.character} · ${t.guideLevel(guide.character.level)}` : t.guideNoLevel }}
-              <template v-if="guide.area"> · {{ guide.area.name }}</template>
-            </div>
-          </div>
-        </div>
-        <p v-else-if="!guide?.book" class="quiet">{{ t.guideNoPlan }}</p>
-        <div class="route-sum">
-          <div class="row">
-            <strong>{{ t.routeAct(route.act.act, route.done, route.total) }}</strong>
-            <span v-if="route.here" class="quiet small">{{ t.routeHere }}: {{ route.here.name }}</span>
-          </div>
-          <div class="zones">
-            <span v-for="a in route.act.areas" :key="a.id" :class="['zone', route.marks.get(a.id)]" :title="`lv ${a.level}`">
-              {{ a.name }}<small> {{ a.level }}</small>
-            </span>
-          </div>
-          <p class="quiet small">{{ t.routeHint }}</p>
-        </div>
-        <h4 class="quest-title">{{ t.questTitle }}</h4>
-        <QuestList :guide="guide" />
-        <p v-if="!settings.client_log_enabled" class="small error">{{ t.guideNeedLog }}</p>
-      </section>
-      <section v-show="tab === 'overview'" class="card wide">
-        <div class="row">
-          <h3>{{ t.sheetsTitle }}</h3>
+          <h3>{{ t.sheetsTitle }}<Hint :text="t.sheetsHint" /></h3>
           <span class="tools">
             <span class="quiet small">{{ t.sheetsCount(sheetCount) }}</span>
             <button @click="openSheets">{{ t.sheetsOpen }}</button>
           </span>
         </div>
-        <p class="quiet small">{{ t.sheetsHint }}</p>
         <div class="note-form">
           <input v-model="noteTitle" :placeholder="t.sheetsNoteTitle" />
           <textarea v-model="noteText" rows="4" :placeholder="t.sheetsNoteText" />
@@ -1022,20 +1072,437 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
             <button class="primary" :disabled="!noteTitle.trim() || !noteText.trim()" @click="saveNote">{{ t.sheetsSave }}</button>
           </div>
         </div>
-      </section>
-      <section v-show="tab === 'overview'" class="card wide">
-        <h3>{{ t.hotkeys }}</h3>
-        <div class="keys">
-          <div class="key"><span class="caps"><kbd>Ctrl</kbd><kbd>D</kbd></span><span>{{ t.hkCheck }}</span></div>
-          <div class="key"><span class="caps"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>D</kbd></span><span>{{ t.hkPinned }}</span></div>
-          <div class="key"><span class="caps"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>G</kbd></span><span>{{ t.guideTitle }}</span></div>
-          <div class="key"><span class="caps"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>H</kbd></span><span>{{ t.hubKey }}</span></div>
-          <div class="key"><span class="caps"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>T</kbd></span><span>{{ t.treeTitle }}</span></div>
-          <div v-if="settings.hideout_key" class="key"><span class="caps"><kbd v-for="k in settings.hideout_key.split('+')" :key="k">{{ k }}</kbd></span><span>{{ t.hkHideout }}</span></div>
-          <div v-if="settings.wiki_key" class="key"><span class="caps"><kbd v-for="k in settings.wiki_key.split('+')" :key="k">{{ k }}</kbd></span><span>{{ t.hkWiki }}</span></div>
+        </section>
+      </div>
+      <div v-show="tab === 'trade'" class="solo">
+        <section>
+          <div class="row">
+            <h3>{{ t.whispers }}</h3>
+            <button v-if="whispers.length" @click="clearWhispers">{{ t.whisperClear }}</button>
+          </div>
+          <p v-if="!settings.client_log_enabled" class="empty"><span>{{ t.logOff }}</span><button class="primary" @click="go('settings', 'log')">{{ t.openSettings }}</button></p>
+          <p v-else-if="!whispers.length" class="empty">{{ t.whispersEmpty }}</p>
+          <ul>
+            <li v-for="(w, i) in whispers" :key="i" class="whisper">
+              <span class="quiet small num">{{ w.time.slice(11, 16) }}<br />{{ gameLabel(w.game) }}</span>
+              <div>
+                <div v-if="w.trade" class="deal"><strong>{{ w.trade.item }}</strong><strong v-if="w.trade.price" class="accent">{{ w.trade.price }}</strong></div>
+                <div v-else>{{ w.message }}</div>
+                <div class="quiet small deal">
+                  <span>{{ w.player }} {{ w.incoming ? (w.trade ? t.wantsToBuy : "") : t.youWrote }}</span>
+                  <span v-if="w.trade && w.trade.stash_tab !== null && w.trade.left !== null && w.trade.top !== null">{{ t.stashPos(w.trade.stash_tab, w.trade.left, w.trade.top) }}</span>
+                </div>
+              </div>
+              <span v-if="w.incoming" class="actions">
+                <button @click="copyText(`r${i}`, `@${w.player} `)">{{ copiedKey === `r${i}` ? t.copied : t.copyReply }}</button>
+                <button @click="copyText(`i${i}`, `/invite ${w.player}`)">{{ copiedKey === `i${i}` ? t.copied : t.copyInvite }}</button>
+              </span>
+            </li>
+          </ul>
+        </section>
+      </div>
+      <div v-show="at('maps', 'session')" class="solo">
+        <section>
+        <div class="row">
+          <h3>{{ t.msTitle }}<Hint :text="t.msHint" /></h3>
+          <span class="tools">
+            <span class="seg">
+              <button v-for="r in (['today', 'week', 'all'] as const)" :key="r" :class="{ on: msRange === r }" @click="msRange = r">
+                {{ r === "today" ? t.msToday : r === "week" ? t.msWeek : t.msAll }}
+              </button>
+            </span>
+            <span class="seg">
+              <button v-for="g in (['poe2', 'poe1'] as Game[])" :key="g" :class="{ on: msGame === g }" @click="loadMaps(g)">{{ gameLabel(g) }}</button>
+            </span>
+          </span>
         </div>
-      </section>
-      <section v-show="tab === 'settings'" class="card wide">
+        <p v-if="!settings.client_log_enabled" class="small error">{{ t.msNeedLog }} <a href="#" @click.prevent="go('settings', 'log')">{{ t.openSettings }}</a></p>
+        <div class="tiles">
+          <div class="tile"><span class="label">{{ t.msCount }}</span><strong>{{ msStats.count }}</strong></div>
+          <div class="tile"><span class="label">{{ t.msAvg }}</span><strong>{{ msStats.avg ? fmtDur(msStats.avg) : "–" }}</strong></div>
+          <div class="tile"><span class="label">{{ t.msRate }}</span><strong>{{ msStats.rate ? msStats.rate.toFixed(1) : "–" }}</strong></div>
+          <div class="tile"><span class="label">{{ t.msShare }}</span><strong>{{ msStats.share ? `${msStats.share.toFixed(0)}%` : "–" }}</strong></div>
+        </div>
+        <div v-if="ms?.active" class="ms-active">
+          <span class="dot on" />
+          <div>
+            <span class="label">{{ t.msNow }}</span>
+            <div><strong>{{ ms.active.name }}</strong> <span class="quiet">· lv {{ ms.active.level }}</span></div>
+          </div>
+          <strong class="ms-timer">{{ fmtDur(msActiveSecs) }}</strong>
+        </div>
+        <p v-if="!msRuns.length" class="quiet">{{ t.msEmpty }}</p>
+        <ul v-else>
+          <li v-for="r in msRuns.slice(0, 100)" :key="`${r.id}-${r.seed}-${r.started}`" class="ms-row">
+            <span class="quiet">{{ msRange === "today" ? "" : dayOf(r.started).slice(5) + " " }}{{ fmtClock(r.started) }}</span>
+            <span>{{ r.name }} <span class="quiet small">· lv {{ r.level }}</span></span>
+            <span class="quiet small">{{ r.entries > 1 ? t.msPortals(r.entries) : "" }}</span>
+            <strong :class="{ up: ms?.active?.seed === r.seed && ms?.active?.id === r.id }">{{ fmtDur(ms?.active?.seed === r.seed && ms?.active?.id === r.id ? msActiveSecs : r.in_map) }}</strong>
+          </li>
+        </ul>
+        <div v-if="ms?.runs.length" class="actions-row">
+          <button class="small" @click="clearMaps">{{ t.msClear }}</button>
+        </div>
+        </section>
+      </div>
+      <div v-show="at('maps', 'warn')" class="solo">
+        <section>
+        <h3>{{ t.mapWarn }}<Hint :text="t.mapWarnHint" /></h3>
+        <div class="two">
+          <label v-for="g in (['poe2', 'poe1'] as Game[])" :key="g">
+            {{ t.mapWarnFor(gameLabel(g)) }}
+            <textarea rows="5" :value="dangerText(g)" @change="setDanger(g, ($event.target as HTMLTextAreaElement).value)" />
+          </label>
+        </div>
+        <button class="primary" @click="saveSettings">{{ savedNote ? t.saved : t.save }}</button>
+        </section>
+      </div>
+      <RegexTool v-show="at('maps', 'regex')" :danger="{ poe2: settings.map_danger_poe2, poe1: settings.map_danger_poe1 }" />
+      <div v-show="at('prices', 'rates')" class="split">
+        <section class="main-col">
+        <div class="row">
+          <h3>{{ t.rates }}<Hint :text="t.ratesHint" /></h3>
+          <span class="tools">
+            <span class="seg">
+              <button v-for="g in (['poe2', 'poe1'] as Game[])" :key="g" :class="{ on: rateGame === g }" @click="pickRateGame(g)">
+                {{ gameLabel(g) }}
+              </button>
+            </span>
+            <button :disabled="ratesLoading" @click="loadRates">{{ t.watchRefresh }}</button>
+          </span>
+        </div>
+        <p v-if="ratesLoading && !rates" class="quiet">{{ t.ratesLoading }}</p>
+        <p v-else-if="!rates && !ratesError" class="quiet">{{ t.ratesNone }}</p>
+        <p v-if="ratesError" class="error small">{{ ratesError }}</p>
+        <template v-if="rates && rates.rows.length">
+          <ul>
+            <li v-for="r in rates.rows" :key="r.name" class="rate-row">
+              <span><img v-if="iconFor(rateGame, { name: r.name })" :src="iconFor(rateGame, { name: r.name })" class="item-icon-sm" alt="" />{{ r.name }}</span>
+              <strong>{{ fmtPrice(r.value) }} {{ rates.primary }}</strong>
+              <span class="quiet">{{ r.secondary_value !== null && rates.secondary ? `${fmtPrice(r.secondary_value)} ${rates.secondary}` : "" }}</span>
+            </li>
+          </ul>
+          <p class="quiet small">{{ rates.league }} · {{ t.ratesFrom(rates.source, new Date(rates.updated_at)) }}</p>
+        </template>
+        </section>
+        <aside class="side">
+          <h3>{{ t.convert }}</h3>
+          <div v-if="rates?.rows.length" class="conv">
+            <input v-model.number="conv.amount" type="number" min="0" step="any" />
+            <select v-model="conv.from">
+              <option v-for="r in rates.rows" :key="r.name" :value="r.name">{{ r.name }}</option>
+            </select>
+            <strong class="accent">= {{ converted === null ? "–" : fmtPrice(converted) }}</strong>
+            <select v-model="conv.to">
+              <option v-for="r in rates.rows" :key="r.name" :value="r.name">{{ r.name }}</option>
+            </select>
+          </div>
+        <div class="row">
+          <h3>{{ t.watch }}<Hint :text="t.watchHint" /></h3>
+          <button :disabled="watchLoading" @click="loadWatch">{{ t.watchRefresh }}</button>
+        </div>
+        <p v-if="!watchList.length" class="quiet">{{ t.watchEmpty }}</p>
+        <ul>
+          <li v-for="w in watchList" :key="w.id" class="watch-row">
+            <span>
+              <img v-if="iconFor(w.game, { name: w.name })" :src="iconFor(w.game, { name: w.name })" class="item-icon-sm" alt="" />
+              <span :class="`rarity-${w.rarity}`">{{ w.name }}</span>
+              <span class="quiet"> · {{ gameLabel(w.game) }}</span>
+            </span>
+            <strong v-if="w.current">{{ fmtPrice(w.current.value) }} {{ w.current.primary }}</strong>
+            <span v-else class="quiet">{{ t.watchNoPrice }}</span>
+            <span v-if="w.current && w.change_pct !== null" :class="w.change_pct >= 0 ? 'up' : 'down'">
+              <Icon :name="w.change_pct >= 0 ? 'up' : 'down'" />{{ Math.abs(w.change_pct).toFixed(1) }}%
+            </span>
+            <span v-else />
+            <button class="x" :title="t.watchRemove" @click="removeWatch(w.id)"><Icon name="close" /></button>
+          </li>
+        </ul>
+        </aside>
+      </div>
+      <div v-show="at('prices', 'filter')" class="solo">
+        <section>
+        <div class="row">
+          <h3>{{ t.lf }}<Hint :text="t.lfHint" /></h3>
+          <span class="tools">
+            <span class="seg">
+              <button v-for="g in (['poe2', 'poe1'] as Game[])" :key="g" :class="{ on: lfGame === g }" @click="loadFilters(g)">
+                {{ gameLabel(g) }}
+              </button>
+            </span>
+            <button @click="loadFilters()">{{ t.watchRefresh }}</button>
+          </span>
+        </div>
+        <p v-if="!settings.price_api_url.trim()" class="quiet">{{ t.ratesNoBackend }}</p>
+        <p v-else-if="!lfFiles.length" class="quiet small">{{ t.lfNone }} {{ lfDir }}</p>
+        <template v-else>
+        <p v-if="lfLevel" class="small">
+          {{ t.lfHint2(lfLevel.character, lfLevel.level, t.lfStages[lfLevel.stage]) }}
+          <button v-if="lfStage !== lfLevel.stage" class="small" @click="applyStage(lfLevel.stage)">{{ t.lfApply }}</button>
+        </p>
+        <p v-else-if="!settings.client_log_enabled" class="quiet small">{{ t.lfHintOff }}</p>
+        <div class="nums">
+          <label>
+            {{ t.lfStage }}
+            <select :value="lfStage" @change="applyStage(($event.target as HTMLSelectElement).value as Stage | '')">
+              <option v-for="st in stages" :key="st" :value="st">{{ t.lfStages[st] }}</option>
+              <option value="">{{ t.lfCustom }}</option>
+            </select>
+          </label>
+          <label>
+            {{ t.lfSource }}
+            <select v-model="lf.source">
+              <option v-for="f in lfFiles" :key="f" :value="f">{{ f }}</option>
+            </select>
+          </label>
+          <label>{{ t.lfMin(lfUnit) }} <input v-model.number="lf.min" type="number" min="0" step="any" @input="lfStage = ''" /></label>
+          <label>{{ t.lfHigh(lfUnit) }} <input v-model.number="lf.high" type="number" min="0" step="any" @input="lfStage = ''" /></label>
+          <button class="primary" :disabled="lfBusy || !lf.source" @click="buildFilter">{{ lfBusy ? t.lfBuilding : t.lfBuild }}</button>
+        </div>
+        </template>
+        <p v-if="lfResult" class="small up"><Icon name="check" /> {{ t.lfDone(lfResult) }}</p>
+        <p v-if="filterAuto && filterAuto.game === lfGame" class="small up">
+          <Icon name="check" /> {{ t.lfAuto(filterAuto.path, filterAuto.version) }}
+        </p>
+        <p class="quiet small">{{ t.lfAutoHint }}</p>
+        <p v-if="lfError" class="error small">{{ lfError }}</p>
+        </section>
+      </div>
+      <div v-show="tab === 'build' && (!pobBuild || pobOpen)" class="solo">
+        <section class="import">
+        <h3>{{ t.pob }}<Hint :text="t.pobHint" /></h3>
+        <textarea v-model="pobInput" rows="3" class="mono full" placeholder="https://pobb.in/… / eNrtfQ…" />
+        <div class="tabs">
+          <button class="primary" :disabled="pobBusy || !pobInput.trim()" @click="importPob">{{ pobBusy ? t.pobImporting : t.pobImport }}</button>
+        </div>
+        <p v-if="pobError" class="error small">{{ pobError }}</p>
+        </section>
+      </div>
+      <template v-if="pobBuild">
+        <CharacterView v-show="tab === 'build'" :build="pobBuild" :name="pobName" :icons="pobIcons" :eng-ready="engReady" :guide="guide" :part="view.build">
+          <template #actions>
+            <button :aria-expanded="pobOpen" @click="pobOpen = !pobOpen">{{ t.chReimport }}</button>
+            <button @click="clearPob">{{ t.pobClear }}</button>
+          </template>
+        </CharacterView>
+        <Advisor v-if="pobBuild.game === 'poe2'" v-show="at('build', 'advisor')" v-model:aim="settings.build_aim" :save="saveSettings" :build="pobBuild" :eng-ready="engReady" :now-level="guide?.character?.level ?? null" />
+      <div v-show="at('build', 'export')" class="solo">
+        <section>
+          <h3>{{ t.bp }}</h3>
+          <p v-if="pobBuild.game !== 'poe2'" class="quiet">{{ t.bpPoe1 }}</p>
+          <p v-else-if="!pobBuild.specs?.length" class="quiet">{{ t.bpNoTree }}</p>
+          <template v-else>
+            <p class="quiet small">{{ t.bpHint }}</p>
+            <label>{{ t.bpName }} <input v-model="bpName" /></label>
+            <label v-if="pobBuild.specs.length > 1">{{ t.bpSpec }}
+              <select v-model="bpSpec">
+                <option v-for="(sp, i) in pobBuild.specs" :key="i" :value="String(i)">{{ sp.title ?? `#${i + 1}` }}</option>
+                <option value="">{{ t.bpAll }}</option>
+              </select>
+            </label>
+            <div class="tabs">
+              <button class="primary" @click="exportPlanner">{{ t.bpExport }}</button>
+            </div>
+            <template v-if="bpResult">
+              <p class="small up"><Icon name="check" /> {{ t.bpDone(bpResult.files.length, bpResult.dir) }}</p>
+              <ul class="small"><li v-for="f in bpResult.files" :key="f" class="mono">{{ f }}</li></ul>
+              <p v-if="bpResult.missing_nodes || bpResult.missing_gems" class="small error">{{ t.bpMissing(bpResult.missing_nodes, bpResult.missing_gems) }}</p>
+            </template>
+            <p v-if="bpError" class="error small">{{ bpError }}</p>
+          </template>
+        </section>
+      </div>
+      </template>
+      <div v-show="tab === 'gen'" class="gen-tab">
+        <div class="tabs gen-form">
+          <label>{{ t.stage }}
+            <select v-model="genStage">
+              <option value="">{{ t.stageCustom }}</option>
+              <option value="leveling">{{ t.stageLeveling }}</option>
+              <option value="early_maps">{{ t.stageEarly }}</option>
+              <option value="endgame">{{ t.stageEnd }}</option>
+            </select>
+          </label>
+          <label>{{ t.genClass }}
+            <select v-model="genClass"><option v-for="c in genClasses" :key="c.name" :value="c.name">{{ c.name }}</option></select>
+          </label>
+          <label>{{ t.genAsc }}
+            <select v-model="genAsc"><option v-for="a in genAscList" :key="a" :value="a">{{ a }}</option></select>
+          </label>
+          <label>{{ t.genLevel }} <input v-model.number="genLevel" type="number" min="2" max="100" style="width: 4.5em" /></label>
+          <label>{{ t.genDefence }}
+            <select v-model="genDefence">
+              <option value="">{{ t.genAuto }}</option>
+              <option v-for="(label, key) in t.genDefences" :key="key" :value="key">{{ label }}</option>
+            </select>
+          </label>
+        </div>
+        <div class="gen-left">
+          <span class="seg">
+            <button :class="{ on: genPick === 'ready' }" @click="genPick = 'ready'">{{ t.genReady }}</button>
+            <button :class="{ on: genPick === 'custom' }" @click="genPick = 'custom'">{{ t.labCustom }}</button>
+          </span>
+          <div v-show="genPick === 'ready'">
+            <div class="tabs">
+              <label>{{ t.labSource }}
+                <select v-model="labSource">
+                  <option value="">{{ t.labAll }}</option>
+                  <option value="plan">{{ t.labSourcePlan }}</option>
+                  <option value="found">{{ t.labSourceFound }}</option>
+                </select>
+              </label>
+              <label>{{ t.labDirection }}
+                <select v-model="labDirection">
+                  <option value="">{{ t.labAll }}</option>
+                  <option v-for="d in labDirections" :key="d.id" :value="d.id">{{ d.name }}</option>
+                </select>
+              </label>
+            </div>
+            <div class="gen-cols quiet small"><span>{{ t.labCount(labShown.length, labCards.length) }}<Hint :text="t.labHint" /></span><span>DPS<br />EHP</span></div>
+            <p v-if="labError" class="error small">{{ labError }}</p>
+            <p v-if="labCards.length && !labShown.length" class="quiet small">{{ t.labNone }}</p>
+            <template v-if="myClassCards.length">
+              <h4>{{ t.labMine }}</h4>
+              <div v-for="c in myClassCards" :key="`${c.skill.id}${c.ascendancy}${c.level}`" class="gen-mine">
+              <button :class="['gen-item', { on: labOpened === c }]" :aria-pressed="labOpened === c" @click="openLab(c)">
+                <img v-if="c.skill.icon" :src="c.skill.icon" alt="" /><span v-else />
+                <span class="gen-name">{{ c.skill.name }}<span class="quiet small">{{ c.ascendancy }} · {{ t.pobLevel(c.level) }}</span></span>
+                <span class="gen-nums"><span class="accent">{{ fmtN(c.dps) }}</span><span class="quiet small">{{ fmtN(c.ehp) }}</span></span>
+              </button>
+              <button class="x" :title="t.labForget" :aria-label="t.labForget" @click="saveMine(myCards.filter((x) => x !== c))"><Icon name="close" /></button>
+              </div>
+            </template>
+            <h4 v-if="labCards.length">{{ t.labTitle(genClass, labCards.length) }}</h4>
+            <template v-for="c in labShown" :key="c.index">
+              <button :class="['gen-item', { on: labOpened === c }]" :aria-pressed="labOpened === c" @click="openLab(c)">
+                <img v-if="c.skill.icon" :src="c.skill.icon" alt="" /><span v-else />
+                <span class="gen-name">{{ c.plan?.[lang] ?? c.skill.name }}<span class="quiet small">{{ c.ascendancy }}<template v-if="c.plan"> · {{ t.labDifficulty[c.plan.difficulty] }}</template></span></span>
+                <span class="gen-nums"><span class="accent">{{ fmtN(c.dps) }}</span><span class="quiet small">{{ fmtN(c.ehp) }}</span></span>
+              </button>
+            </template>
+          </div>
+          <div v-show="genPick === 'custom'">
+        <label>{{ t.genSkill }}
+          <input v-model="genQuery" :placeholder="t.genSearch" />
+          <select v-model="genSkill" size="14" class="full">
+            <option v-for="s in genSkillList" :key="s.id" :value="s.id">{{ s.fits_class ? "" : "· " }}{{ s.name }} · {{ t.genUnlock(s.unlock) }} · {{ s.tags.filter((x) => x !== "grants_active_skill").join(", ") }}</option>
+          </select>
+        </label>
+        <p class="quiet small">{{ t.genSkillNote(genFitCount, genSkills.length - genFitCount) }}<template v-if="genStage"> {{ t.stageNote[genStage] }}</template></p>
+        <div class="tabs">
+          <button class="primary" :disabled="fullBusy || !genClass || !genAsc || !genSkill" @click="engReady ? buildFull() : runGen()">{{ fullBusy ? t.labFullBusy : t.labFull }}</button>
+        </div>
+        <p class="quiet small">{{ engReady ? t.labFullHint : t.labFullNoPob }}</p>
+        <p v-if="genError" class="error small">{{ genError }}</p>
+          </div>
+        </div>
+        <div class="gen-right">
+          <p v-if="!genResult" class="empty">{{ t.genEmpty }}</p>
+          <template v-else>
+            <div class="row gen-title">
+              <img v-if="genResult.main_skill.icon" :src="genResult.main_skill.icon" class="gem-icon big" alt="" />
+              <div>
+                <h2>{{ labOpened?.plan?.[lang] ?? genResult.main_skill.name }}</h2>
+                <span class="quiet small">{{ genResult.ascendancy }} · {{ t.pobLevel(genResult.level) }}<template v-if="labOpened"> · {{ t.labDelivery[labOpened.style.delivery] ?? labOpened.style.delivery }} · {{ t.labElement[labOpened.style.element] ?? labOpened.style.element }}</template></span>
+              </div>
+              <button :class="{ primary: !guideFollowing }" :disabled="guideFollowing" @click="followGen"><Icon v-if="guideFollowing" name="check" /> {{ guideFollowing ? t.guideFollowing : t.guideFollow }}</button>
+            </div>
+            <p v-if="genStatsBusy" class="quiet small">{{ t.engCalcing }}</p>
+            <template v-if="genStats">
+              <div class="tiles">
+                <div class="tile"><span class="label">{{ t.stDps }}</span><strong class="accent">{{ fmtN(genStats.dps) }}</strong></div>
+                <div class="tile"><span class="label">{{ t.stEhp }}</span><strong>{{ fmtN(genStats.ehp) }}</strong></div>
+                <div class="tile"><span class="label">{{ t.stLife }} / {{ t.stEs }} / {{ t.stMana }}</span><strong>{{ fmtN(genStats.life) }} / {{ fmtN(genStats.energy_shield) }} / {{ fmtN(genStats.mana) }}</strong></div>
+                <div class="tile"><span class="label">{{ t.stArmour }} / {{ t.stEvasion }}</span><strong>{{ fmtN(genStats.armour) }} / {{ fmtN(genStats.evasion) }}</strong></div>
+                <div class="tile"><span class="label">{{ t.stRes }}<Hint :text="genResult.weapon ? t.labGearNote : t.engGenNote" /></span><strong>{{ genStats.fire }} / {{ genStats.cold }} / {{ genStats.lightning }} / {{ genStats.chaos }}</strong></div>
+              </div>
+            </template>
+            <p v-if="genStatsError" class="error small">{{ genStatsError }}</p>
+            <ul v-if="labOpened" class="notes small">
+              <li v-if="labOpened.plan?.note">{{ labOpened.plan.note[lang] }}</li>
+              <li v-if="labOpened.minions > 1">{{ t.labMinions(labOpened.minions) }}</li>
+              <li v-if="labOpened.shortage > 0">{{ t.labShortage(Math.ceil(labOpened.shortage)) }}</li>
+              <li v-if="labOpened.mana_uptime < 0.95">{{ t.labMana(Math.round(labOpened.mana_uptime * 100)) }}</li>
+              <li v-if="labOpened.doubtful">{{ t.labDoubt }}</li>
+              <li v-if="labOpened.dps < 1">{{ t.labNoDps }}</li>
+            </ul>
+            <div class="views" role="tablist">
+              <button v-for="x in genParts" :key="x.id" role="tab" :aria-selected="genPart === x.id" :class="{ on: genPart === x.id }" @click="genPart = x.id">{{ x.label }}</button>
+            </div>
+            <div v-show="genPart === 'skills'">
+              <p class="small quiet">{{ t.genKeywords }}: {{ genResult.keywords.join(", ") }}<Hint :text="t.gdHint" /></p>
+          <div class="skill-group">
+            <div class="skill-main">
+              <img v-if="genResult.main_skill.icon" :src="genResult.main_skill.icon" class="gem-icon big" alt="" />
+              <span class="gem active">{{ genResult.main_skill.name }}</span>
+              <span class="quiet small"> · {{ t.gdMain }} · {{ t.gdGemLevel(gemLevel(genResult.level)) }}<template v-if="genResult.main_skill.unlock"> · {{ t.genUnlock(genResult.main_skill.unlock) }}</template></span>
+            </div>
+            <ol class="skill-supports">
+              <li v-for="s in genResult.supports" :key="s.id">
+                <img v-if="s.icon" :src="s.icon" class="gem-icon" alt="" />
+                <span class="gem support">{{ s.name }}</span>
+                <span v-if="s.unlock" class="quiet small"> · {{ t.genUnlock(s.unlock) }}</span>
+                <div v-if="s.text" class="quiet small">{{ s.text }}</div>
+              </li>
+            </ol>
+            <p v-if="!genResult.supports.length" class="quiet small">{{ t.gdNoSupport }}</p>
+            <p v-if="genResult.weapon" class="small">{{ t.labWeapon }}: {{ weaponName(genResult.weapon, labOpened?.style.delivery) }}</p>
+            <p v-if="genResult.auras?.length" class="small">{{ t.labAuras }}: {{ genResult.auras.map((a) => a.name).join(", ") }}</p>
+            <template v-if="genResult.extras?.length">
+              <h4>{{ t.labCombo }}</h4>
+              <ul class="lab-extras">
+                <li v-for="x in genResult.extras" :key="x.gem.id">
+                  <strong>{{ x.gem.name }}</strong> <span class="pill off">{{ t.labRole[x.role] ?? x.role }}</span>
+                  <div class="quiet small">{{ t.labRoleWhy[x.role] }}<template v-if="x.gives.length"> {{ t.labGives(x.gives.map(givesText).join(", ")) }}</template></div>
+                  <div v-if="x.supports.length" class="small">{{ t.labExtraSupports }}: {{ x.supports.map((s) => s.name).join(", ") }}</div>
+                </li>
+              </ul>
+            </template>
+          </div>
+            </div>
+            <div v-if="genResult.gear?.length" v-show="genPart === 'gear'">
+              <p class="quiet small">{{ t.labGearHint }}</p>
+              <GearList :gear="genResult.gear" :level="genResult.level" :store-key="gearKey" />
+              <p v-if="labOpened?.uniques.length" class="small">{{ t.labUniques }}: {{ labOpened.uniques.map((u) => `${u.name} (${t.labSlot[u.slot] ?? u.slot})`).join(", ") }}. <span class="quiet">{{ t.labUniquesHint }}</span></p>
+            </div>
+            <div v-show="genPart === 'passives'" class="halves">
+              <div>
+          <h3>{{ t.genAscNodes }}</h3>
+          <ol class="small"><li v-for="(a, i) in genResult.ascendancy_nodes" :key="i">{{ a.name }} <span class="quiet">(~{{ t.pobLevel(a.level) }})</span></li></ol>
+              </div>
+              <div>
+          <h3>{{ t.genNotables }}</h3>
+          <ul class="small">
+            <li v-for="n in genNotables" :key="n.id">
+              <span class="quiet">{{ t.pobLevel(n.level) }}</span> · <strong>{{ n.name }}</strong>
+              <div class="quiet">{{ n.stats.join(" · ") }}</div>
+            </li>
+          </ul>
+                <p class="small quiet">{{ t.genPoints(genResult.passives.length) }} · {{ t.genDefences[genResult.defence] }}</p>
+              </div>
+            </div>
+            <div v-show="genPart === 'send'">
+          <h3>{{ t.genSend }}</h3>
+          <label>{{ t.bpName }} <input v-model="genName" /></label>
+          <div class="tabs"><button class="primary" @click="sendGen">{{ t.genSend }}</button></div>
+          <p v-if="genSent" class="small up"><Icon name="check" /> {{ t.genSent(genSent) }}</p>
+          <h3>{{ t.gdPob }}</h3>
+          <p class="quiet small">{{ t.gdPobHint }}</p>
+          <div class="tabs">
+            <button :disabled="!engReady || genCodeBusy" @click="copyPobCode">{{ genCodeBusy ? t.engCalcing : t.gdPobCopy }}</button>
+          </div>
+          <p v-if="!engReady" class="quiet small">{{ t.engNeed }}</p>
+          <template v-if="genCode">
+            <p class="small up"><Icon name="check" /> {{ genCodeCopied ? t.gdCopied : t.gdCopyManual }}</p>
+            <textarea class="mono full small" rows="3" readonly :value="genCode" @focus="($event.target as HTMLTextAreaElement).select()" />
+          </template>
+          <p v-if="genCodeError" class="error small">{{ genCodeError }}</p>
+            </div>
+          </template>
+        </div>
+      </div>
+      <div v-show="at('settings', 'general')" class="solo">
+        <section>
         <h3>{{ t.secGeneral }}</h3>
         <div class="form-grid">
           <label>
@@ -1073,23 +1540,6 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
             </select>
             <span class="hint">{{ t.zoomHint }}</span>
           </label>
-          <label>
-            {{ t.priceKeySetting }}
-            <input v-model.trim="settings.price_key" type="text" placeholder="Ctrl+D" />
-          </label>
-          <label>
-            {{ t.pinnedKeySetting }}
-            <input v-model.trim="settings.pinned_key" type="text" placeholder="Ctrl+Alt+D" />
-          </label>
-          <label>
-            {{ t.hideoutKeySetting }}
-            <input v-model.trim="settings.hideout_key" type="text" placeholder="F5" />
-          </label>
-          <label>
-            {{ t.wikiKeySetting }}
-            <input v-model.trim="settings.wiki_key" type="text" placeholder="Alt+W" />
-          </label>
-          <span class="hint span2">{{ t.keyHint }} {{ t.keyOffHint }}</span>
         </div>
         <label class="check"><input v-model="settings.show_dock" type="checkbox" /> {{ t.dockSetting }}</label>
         <div class="actions-row">
@@ -1103,32 +1553,65 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
           {{ t.leagueLoadFailed }} ({{ leagueError }})
           <a href="#" @click.prevent="loadLeagues">{{ t.retry }}</a>
         </p>
-        <div class="actions-row">
-          <button class="primary" @click="saveSettings">{{ savedNote ? t.saved : t.save }}</button>
+        </section>
+      </div>
+      <div v-show="at('settings', 'keys')" class="solo">
+        <section>
+        <h3>{{ t.hotkeys }}<Hint :text="`${t.keyHint} ${t.keyOffHint}`" /></h3>
+        <div class="keys">
+          <label class="key"><span>{{ t.hkCheck }}</span><input v-model.trim="settings.price_key" type="text" placeholder="Ctrl+D" /></label>
+          <label class="key"><span>{{ t.hkPinned }}</span><input v-model.trim="settings.pinned_key" type="text" placeholder="Ctrl+Alt+D" /></label>
+          <label class="key"><span>{{ t.hkHideout }}</span><input v-model.trim="settings.hideout_key" type="text" placeholder="F5" /></label>
+          <label class="key"><span>{{ t.hkWiki }}</span><input v-model.trim="settings.wiki_key" type="text" placeholder="Alt+W" /></label>
+          <div v-for="[k, label] in [['G', t.guideTitle], ['H', t.hubKey], ['T', t.treeTitle]]" :key="k" class="key"><span>{{ label }}</span><span class="caps"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>{{ k }}</kbd></span></div>
         </div>
-      </section>
-      <section v-show="tab === 'settings'" class="card">
-        <div class="row">
-          <h3>{{ t.update }}</h3>
-          <span class="quiet small">{{ t.version(appVersion) }}</span>
+        </section>
+      </div>
+      <div v-show="at('settings', 'log')" class="solo">
+        <section>
+        <h3>{{ t.clientLog }}<Hint :text="t.clientLogHint" /></h3>
+        <label class="check">
+          <input v-model="settings.client_log_enabled" type="checkbox" />
+          {{ t.clientLogEnable }}
+        </label>
+        <div v-if="settings.client_log_enabled" class="leagues">
+          <label v-for="g in (['poe2', 'poe1'] as Game[])" :key="g">
+            {{ t.clientLogPath(gameLabel(g)) }}
+            <span class="pathrow">
+              <input v-model.trim="settings[logKey(g)]" type="text" placeholder="…\logs\Client.txt" @change="checkLogPath(g)" />
+              <button @click="detectLog(g)">{{ t.clientLogDetect }}</button>
+            </span>
+            <span v-if="logExists[g] === true" class="small up"><Icon name="check" /> {{ t.clientLogFound }}</span>
+            <span v-else-if="logExists[g] === false" class="small error">{{ t.clientLogNotFound }}</span>
+          </label>
+          <p v-if="detectNote" class="quiet small">{{ detectNote }}</p>
+          <label class="check">
+            <input v-model="settings.trade_notify" type="checkbox" />
+            {{ t.tradeNotify }}
+          </label>
         </div>
-        <div class="row">
-          <span v-if="updateInfo?.available">{{ t.updateAvailable(updateInfo.available) }}</span>
-          <span v-else-if="updateInfo" class="quiet">{{ t.updateNone }}</span>
-          <span v-else />
-          <button v-if="updateInfo?.available" class="primary" :disabled="!!updateBusy" @click="installUpdate">
-            {{ updateBusy === "install" ? t.updateInstalling : t.updateInstall }}
-          </button>
-          <button v-else :disabled="!!updateBusy" @click="checkUpdate">
-            {{ updateBusy === "check" ? t.updateChecking : t.updateCheck }}
-          </button>
+        </section>
+      </div>
+      <div v-show="tab === 'settings' && ['general', 'keys', 'log'].includes(view.settings)" class="savebar">
+        <button class="primary" @click="saveSettings">{{ savedNote ? t.saved : t.save }}</button>
+      </div>
+      <div v-show="at('settings', 'pob')" class="solo">
+        <section>
+        <h3>{{ t.eng }}<Hint :text="t.engHint" /></h3>
+        <p v-if="engProgress">{{ t.engProgress(engProgress.done, engProgress.total) }}</p>
+        <p v-else-if="engine?.installed">{{ t.engInstalled(engine.installed.version, engMb(engine.installed.bytes)) }}</p>
+        <p v-else class="quiet">{{ t.engNone }}</p>
+        <div class="tabs">
+          <button class="primary" :disabled="!!engProgress" @click="installEngine">{{ engine?.installed ? t.engUpdate : t.engInstall }}</button>
+          <button v-if="engine?.installed" :disabled="!!engProgress" @click="removeEngine">{{ t.engRemove }}</button>
         </div>
-        <p v-if="updateError" class="error small">{{ updateError }}</p>
-      </section>
-      <section v-show="tab === 'settings'" class="card">
-        <h3>{{ t.dataTitle }}</h3>
+        <p v-if="engError" class="error small">{{ engError }}</p>
+        </section>
+      </div>
+      <div v-show="at('settings', 'data')" class="halves">
+        <section>
+        <h3>{{ t.dataTitle }}<Hint :text="t.dataHint" /></h3>
         <label class="check"><input v-model="settings.data_update" type="checkbox" @change="saveSettings" /> {{ t.dataAuto }}</label>
-        <p class="quiet small">{{ t.dataHint }}</p>
         <p v-if="dataStatus?.pending.length" class="small up">{{ t.dataPending }}</p>
         <p v-else-if="dataStatus?.active.length" class="small">{{ t.dataActive(dataStatus.active.length) }}</p>
         <table v-if="dataStatus?.versions.length" class="versions small">
@@ -1147,583 +1630,114 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
         <div class="actions-row">
           <button :disabled="dataBusy" @click="checkData">{{ dataBusy ? t.updateChecking : t.dataCheck }}</button>
         </div>
-      </section>
-      <section v-show="tab === 'trade'" class="card wide">
-        <h3>{{ t.clientLog }}</h3>
-        <label class="check">
-          <input v-model="settings.client_log_enabled" type="checkbox" />
-          {{ t.clientLogEnable }}
-        </label>
-        <p class="quiet small">{{ t.clientLogHint }}</p>
-        <div v-if="settings.client_log_enabled" class="leagues">
-          <label v-for="g in (['poe2', 'poe1'] as Game[])" :key="g">
-            {{ t.clientLogPath(gameLabel(g)) }}
-            <span class="pathrow">
-              <input v-model.trim="settings[logKey(g)]" type="text" placeholder="…\logs\Client.txt" @change="checkLogPath(g)" />
-              <button @click="detectLog(g)">{{ t.clientLogDetect }}</button>
-            </span>
-            <span v-if="logExists[g] === true" class="small up">✓ {{ t.clientLogFound }}</span>
-            <span v-else-if="logExists[g] === false" class="small error">{{ t.clientLogNotFound }}</span>
-          </label>
-          <p v-if="detectNote" class="quiet small">{{ detectNote }}</p>
-          <label class="check">
-            <input v-model="settings.trade_notify" type="checkbox" />
-            {{ t.tradeNotify }}
-          </label>
-          <button class="primary" @click="saveSettings">{{ savedNote ? t.saved : t.save }}</button>
-        </div>
-        <template v-if="settings.client_log_enabled || whispers.length">
-          <div class="row">
-            <h3>{{ t.whispers }}</h3>
-            <button v-if="whispers.length" @click="clearWhispers">{{ t.whisperClear }}</button>
-          </div>
-          <p v-if="!whispers.length" class="quiet">{{ t.whispersEmpty }}</p>
-          <ul>
-            <li v-for="(w, i) in whispers" :key="i" class="whisper">
-              <div>
-                <span class="quiet small">{{ w.time.slice(11) }} · {{ gameLabel(w.game) }}</span>
-                <strong> {{ w.player }}</strong>
-                <span class="quiet"> {{ w.incoming ? (w.trade ? t.wantsToBuy : "") : t.youWrote }}</span>
-                <template v-if="w.trade">
-                  <span class="accent"> {{ w.trade.item }}</span>
-                  <strong v-if="w.trade.price"> · {{ w.trade.price }}</strong>
-                  <div v-if="w.trade.stash_tab !== null && w.trade.left !== null && w.trade.top !== null" class="quiet small">
-                    {{ t.stashPos(w.trade.stash_tab, w.trade.left, w.trade.top) }}
-                  </div>
-                </template>
-                <div v-else class="small">{{ w.message }}</div>
-              </div>
-              <span v-if="w.incoming" class="actions">
-                <button @click="copyText(`r${i}`, `@${w.player} `)">{{ copiedKey === `r${i}` ? t.copied : t.copyReply }}</button>
-                <button @click="copyText(`i${i}`, `/invite ${w.player}`)">{{ copiedKey === `i${i}` ? t.copied : t.copyInvite }}</button>
-              </span>
-            </li>
-          </ul>
-        </template>
-      </section>
-      <section v-show="tab === 'maps'" class="card wide">
-        <div class="row">
-          <h3>{{ t.msTitle }}</h3>
-          <span class="tools">
-            <span class="seg">
-              <button v-for="r in (['today', 'week', 'all'] as const)" :key="r" :class="{ on: msRange === r }" @click="msRange = r">
-                {{ r === "today" ? t.msToday : r === "week" ? t.msWeek : t.msAll }}
-              </button>
-            </span>
-            <span class="seg">
-              <button v-for="g in (['poe2', 'poe1'] as Game[])" :key="g" :class="{ on: msGame === g }" @click="loadMaps(g)">{{ gameLabel(g) }}</button>
-            </span>
-          </span>
-        </div>
-        <p class="quiet small">{{ t.msHint }}</p>
-        <p v-if="!settings.client_log_enabled" class="small error">{{ t.msNeedLog }}</p>
-        <div class="tiles">
-          <div class="tile"><span class="label">{{ t.msCount }}</span><strong>{{ msStats.count }}</strong></div>
-          <div class="tile"><span class="label">{{ t.msAvg }}</span><strong>{{ msStats.avg ? fmtDur(msStats.avg) : "–" }}</strong></div>
-          <div class="tile"><span class="label">{{ t.msRate }}</span><strong>{{ msStats.rate ? msStats.rate.toFixed(1) : "–" }}</strong></div>
-          <div class="tile"><span class="label">{{ t.msShare }}</span><strong>{{ msStats.share ? `${msStats.share.toFixed(0)}%` : "–" }}</strong></div>
-        </div>
-        <div v-if="ms?.active" class="ms-active">
-          <span class="dot on" />
-          <div>
-            <span class="label">{{ t.msNow }}</span>
-            <div><strong>{{ ms.active.name }}</strong> <span class="quiet">· lv {{ ms.active.level }}</span></div>
-          </div>
-          <strong class="ms-timer">{{ fmtDur(msActiveSecs) }}</strong>
-        </div>
-        <p v-if="!msRuns.length" class="quiet">{{ t.msEmpty }}</p>
-        <ul v-else>
-          <li v-for="r in msRuns.slice(0, 100)" :key="`${r.id}-${r.seed}-${r.started}`" class="ms-row">
-            <span class="quiet">{{ msRange === "today" ? "" : dayOf(r.started).slice(5) + " " }}{{ fmtClock(r.started) }}</span>
-            <span>{{ r.name }} <span class="quiet small">· lv {{ r.level }}</span></span>
-            <span class="quiet small">{{ r.entries > 1 ? t.msPortals(r.entries) : "" }}</span>
-            <strong :class="{ up: ms?.active?.seed === r.seed && ms?.active?.id === r.id }">{{ fmtDur(ms?.active?.seed === r.seed && ms?.active?.id === r.id ? msActiveSecs : r.in_map) }}</strong>
-          </li>
-        </ul>
-        <div v-if="ms?.runs.length" class="actions-row">
-          <button class="small" @click="clearMaps">{{ t.msClear }}</button>
-        </div>
-      </section>
-      <section v-show="tab === 'maps'" class="card wide">
-        <h3>{{ t.mapWarn }}</h3>
-        <p class="quiet small">{{ t.mapWarnHint }}</p>
-        <div class="two">
-          <label v-for="g in (['poe2', 'poe1'] as Game[])" :key="g">
-            {{ t.mapWarnFor(gameLabel(g)) }}
-            <textarea rows="5" :value="dangerText(g)" @change="setDanger(g, ($event.target as HTMLTextAreaElement).value)" />
-          </label>
-        </div>
-        <button class="primary" @click="saveSettings">{{ savedNote ? t.saved : t.save }}</button>
-      </section>
-      <section v-show="tab === 'prices'" class="card wide">
-        <div class="row">
-          <h3>{{ t.rates }}</h3>
-          <span class="tools">
-            <span class="seg">
-              <button v-for="g in (['poe2', 'poe1'] as Game[])" :key="g" :class="{ on: rateGame === g }" @click="pickRateGame(g)">
-                {{ gameLabel(g) }}
-              </button>
-            </span>
-            <button :disabled="ratesLoading" @click="loadRates">{{ t.watchRefresh }}</button>
-          </span>
-        </div>
-        <p class="quiet small">{{ t.ratesHint }}</p>
-        <p v-if="ratesLoading && !rates" class="quiet">{{ t.ratesLoading }}</p>
-        <p v-else-if="!rates && !ratesError" class="quiet">{{ t.ratesNone }}</p>
-        <p v-if="ratesError" class="error small">{{ ratesError }}</p>
-        <template v-if="rates && rates.rows.length">
-          <div class="conv">
-            <strong>{{ t.convert }}</strong>
-            <input v-model.number="conv.amount" type="number" min="0" step="any" />
-            <select v-model="conv.from">
-              <option v-for="r in rates.rows" :key="r.name" :value="r.name">{{ r.name }}</option>
-            </select>
-            <span>=</span>
-            <strong class="accent">{{ converted === null ? "–" : fmtPrice(converted) }}</strong>
-            <select v-model="conv.to">
-              <option v-for="r in rates.rows" :key="r.name" :value="r.name">{{ r.name }}</option>
-            </select>
-          </div>
-          <ul>
-            <li v-for="r in rates.rows" :key="r.name" class="rate-row">
-              <span><img v-if="iconFor(rateGame, { name: r.name })" :src="iconFor(rateGame, { name: r.name })" class="item-icon-sm" alt="" />{{ r.name }}</span>
-              <strong>{{ fmtPrice(r.value) }} {{ rates.primary }}</strong>
-              <span class="quiet">{{ r.secondary_value !== null && rates.secondary ? `${fmtPrice(r.secondary_value)} ${rates.secondary}` : "" }}</span>
-            </li>
-          </ul>
-          <p class="quiet small">{{ rates.league }} · {{ t.ratesFrom(rates.source, new Date(rates.updated_at)) }}</p>
-        </template>
-      </section>
-      <RegexTool v-show="tab === 'maps'" :danger="{ poe2: settings.map_danger_poe2, poe1: settings.map_danger_poe1 }" />
-      <section v-show="tab === 'prices'" class="card wide">
-        <div class="row">
-          <h3>{{ t.lf }}</h3>
-          <span class="tools">
-            <span class="seg">
-              <button v-for="g in (['poe2', 'poe1'] as Game[])" :key="g" :class="{ on: lfGame === g }" @click="loadFilters(g)">
-                {{ gameLabel(g) }}
-              </button>
-            </span>
-            <button @click="loadFilters()">{{ t.watchRefresh }}</button>
-          </span>
-        </div>
-        <p class="quiet small">{{ t.lfHint }}</p>
-        <p v-if="!settings.price_api_url.trim()" class="quiet">{{ t.ratesNoBackend }}</p>
-        <p v-else-if="!lfFiles.length" class="quiet small">{{ t.lfNone }} {{ lfDir }}</p>
-        <template v-else>
-        <p v-if="lfLevel" class="small">
-          {{ t.lfHint2(lfLevel.character, lfLevel.level, t.lfStages[lfLevel.stage]) }}
-          <button v-if="lfStage !== lfLevel.stage" class="small" @click="applyStage(lfLevel.stage)">{{ t.lfApply }}</button>
-        </p>
-        <p v-else-if="!settings.client_log_enabled" class="quiet small">{{ t.lfHintOff }}</p>
-        <div class="nums">
-          <label>
-            {{ t.lfStage }}
-            <select :value="lfStage" @change="applyStage(($event.target as HTMLSelectElement).value as Stage | '')">
-              <option v-for="st in stages" :key="st" :value="st">{{ t.lfStages[st] }}</option>
-              <option value="">{{ t.lfCustom }}</option>
-            </select>
-          </label>
-          <label>
-            {{ t.lfSource }}
-            <select v-model="lf.source">
-              <option v-for="f in lfFiles" :key="f" :value="f">{{ f }}</option>
-            </select>
-          </label>
-          <label>{{ t.lfMin(lfUnit) }} <input v-model.number="lf.min" type="number" min="0" step="any" @input="lfStage = ''" /></label>
-          <label>{{ t.lfHigh(lfUnit) }} <input v-model.number="lf.high" type="number" min="0" step="any" @input="lfStage = ''" /></label>
-          <button class="primary" :disabled="lfBusy || !lf.source" @click="buildFilter">{{ lfBusy ? t.lfBuilding : t.lfBuild }}</button>
-        </div>
-        </template>
-        <p v-if="lfResult" class="small up">✓ {{ t.lfDone(lfResult) }}</p>
-        <p v-if="filterAuto && filterAuto.game === lfGame" class="small up">
-          ✓ {{ t.lfAuto(filterAuto.path, filterAuto.version) }}
-        </p>
-        <p class="quiet small">{{ t.lfAutoHint }}</p>
-        <p v-if="lfError" class="error small">{{ lfError }}</p>
-      </section>
-      <section v-show="tab === 'prices'" class="card wide">
-        <div class="row">
-          <h3>{{ t.watch }}</h3>
-          <button :disabled="watchLoading" @click="loadWatch">{{ t.watchRefresh }}</button>
-        </div>
-        <p class="quiet small">{{ t.watchHint }}</p>
-        <p v-if="!watchList.length" class="quiet">{{ t.watchEmpty }}</p>
-        <ul>
-          <li v-for="w in watchList" :key="w.id" class="watch-row">
-            <span>
-              <img v-if="iconFor(w.game, { name: w.name })" :src="iconFor(w.game, { name: w.name })" class="item-icon-sm" alt="" />
-              <span :class="`rarity-${w.rarity}`">{{ w.name }}</span>
-              <span class="quiet"> · {{ gameLabel(w.game) }}</span>
-            </span>
-            <strong v-if="w.current">{{ fmtPrice(w.current.value) }} {{ w.current.primary }}</strong>
-            <span v-else class="quiet">{{ t.watchNoPrice }}</span>
-            <span v-if="w.current && w.change_pct !== null" :class="w.change_pct >= 0 ? 'up' : 'down'">
-              <Icon :name="w.change_pct >= 0 ? 'up' : 'down'" />{{ Math.abs(w.change_pct).toFixed(1) }}%
-            </span>
-            <span v-else />
-            <button class="x" :title="t.watchRemove" @click="removeWatch(w.id)"><Icon name="close" /></button>
-          </li>
-        </ul>
-      </section>
-      <section v-show="tab === 'build' && (!pobBuild || pobOpen)" class="card wide">
-        <h3>{{ t.pob }}</h3>
-        <p class="quiet small">{{ t.pobHint }}</p>
-        <textarea v-model="pobInput" rows="3" class="mono full" placeholder="https://pobb.in/… / eNrtfQ…" />
-        <div class="tabs">
-          <button class="primary" :disabled="pobBusy || !pobInput.trim()" @click="importPob">{{ pobBusy ? t.pobImporting : t.pobImport }}</button>
-        </div>
-        <p v-if="pobError" class="error small">{{ pobError }}</p>
-      </section>
-      <template v-if="pobBuild">
-        <CharacterView v-show="tab === 'build'" :build="pobBuild" :name="pobName" :icons="pobIcons" :eng-ready="engReady" :guide="guide">
-          <template #actions>
-            <button :aria-expanded="pobOpen" @click="pobOpen = !pobOpen">{{ t.chReimport }}</button>
-            <button @click="clearPob">{{ t.pobClear }}</button>
-          </template>
-        </CharacterView>
-        <Advisor v-if="pobBuild.game === 'poe2'" v-show="tab === 'build'" v-model:aim="settings.build_aim" :save="saveSettings" :build="pobBuild" :eng-ready="engReady" :now-level="guide?.character?.level ?? null" />
-        <section v-show="tab === 'build'" class="card wide">
-          <h3>{{ t.bp }}</h3>
-          <p v-if="pobBuild.game !== 'poe2'" class="quiet">{{ t.bpPoe1 }}</p>
-          <p v-else-if="!pobBuild.specs?.length" class="quiet">{{ t.bpNoTree }}</p>
-          <template v-else>
-            <p class="quiet small">{{ t.bpHint }}</p>
-            <label>{{ t.bpName }} <input v-model="bpName" /></label>
-            <label v-if="pobBuild.specs.length > 1">{{ t.bpSpec }}
-              <select v-model="bpSpec">
-                <option v-for="(sp, i) in pobBuild.specs" :key="i" :value="String(i)">{{ sp.title ?? `#${i + 1}` }}</option>
-                <option value="">{{ t.bpAll }}</option>
-              </select>
-            </label>
-            <div class="tabs">
-              <button class="primary" @click="exportPlanner">{{ t.bpExport }}</button>
-            </div>
-            <template v-if="bpResult">
-              <p class="small up">✓ {{ t.bpDone(bpResult.files.length, bpResult.dir) }}</p>
-              <ul class="small"><li v-for="f in bpResult.files" :key="f" class="mono">{{ f }}</li></ul>
-              <p v-if="bpResult.missing_nodes || bpResult.missing_gems" class="small error">{{ t.bpMissing(bpResult.missing_nodes, bpResult.missing_gems) }}</p>
-            </template>
-            <p v-if="bpError" class="error small">{{ bpError }}</p>
-          </template>
         </section>
-      </template>
-      <section v-show="tab === 'gen'" class="card wide">
-        <h3>{{ t.gen }}</h3>
-        <p class="quiet small">{{ t.genHint }}</p>
-        <div class="tabs">
-          <label>{{ t.stage }}
-            <select v-model="genStage">
-              <option value="">{{ t.stageCustom }}</option>
-              <option value="leveling">{{ t.stageLeveling }}</option>
-              <option value="early_maps">{{ t.stageEarly }}</option>
-              <option value="endgame">{{ t.stageEnd }}</option>
-            </select>
-          </label>
-          <label>{{ t.genClass }}
-            <select v-model="genClass"><option v-for="c in genClasses" :key="c.name" :value="c.name">{{ c.name }}</option></select>
-          </label>
-          <label>{{ t.genAsc }}
-            <select v-model="genAsc"><option v-for="a in genAscList" :key="a" :value="a">{{ a }}</option></select>
-          </label>
-          <label>{{ t.genLevel }} <input v-model.number="genLevel" type="number" min="2" max="100" style="width: 4.5em" /></label>
-          <label>{{ t.genDefence }}
-            <select v-model="genDefence">
-              <option value="">{{ t.genAuto }}</option>
-              <option v-for="(label, key) in t.genDefences" :key="key" :value="key">{{ label }}</option>
-            </select>
-          </label>
+        <div>
+        <section>
+        <div class="row">
+          <h3>{{ t.update }}</h3>
+          <span class="quiet small">{{ t.version(appVersion) }}</span>
         </div>
-        <template v-if="myClassCards.length">
-          <h3>{{ t.labMine }}</h3>
-          <ul class="lab-list">
-            <li v-for="c in myClassCards" :key="`${c.skill.id}${c.ascendancy}${c.level}`" class="lab-card">
-              <div class="lab-head">
-                <img v-if="c.skill.icon" :src="c.skill.icon" class="gem-icon" alt="" />
-                <strong>{{ c.skill.name }}</strong>
-                <span class="quiet small">{{ c.ascendancy }} · {{ t.pobLevel(c.level) }}</span>
-              </div>
-              <div class="small">{{ t.labDelivery[c.style.delivery] ?? c.style.delivery }} · {{ t.labElement[c.style.element] ?? c.style.element }} · {{ weaponName(c.weapon, c.style.delivery) }}</div>
-              <div class="small">{{ t.stDps }} <span class="accent">{{ fmtN(c.dps) }}</span> · {{ t.stEhp }} {{ fmtN(c.ehp) }}<template v-if="c.minions > 1"> · {{ t.labMinions(c.minions) }}</template></div>
-              <div v-if="c.auras.length" class="quiet small">{{ t.labAuras }}: {{ c.auras.map((a) => a.name).join(", ") }}</div>
-              <div v-if="c.combo.length" class="quiet small">{{ t.labCombo }}: {{ c.combo.map((x) => x.gem.name).join(", ") }}</div>
-              <div v-if="c.shortage > 0" class="quiet small">{{ t.labShortage(Math.ceil(c.shortage)) }}</div>
-              <div v-if="c.mana_uptime < 0.95" class="quiet small">{{ t.labMana(Math.round(c.mana_uptime * 100)) }}</div>
-              <div v-if="c.doubtful" class="quiet small">{{ t.labDoubt }}</div>
-              <div v-if="c.dps < 1" class="quiet small">{{ t.labNoDps }}</div>
-              <div class="gear-actions">
-                <button @click="openLab(c)">{{ t.labOpen }}</button>
-                <button @click="saveMine(myCards.filter((x) => x !== c))">{{ t.labForget }}</button>
-              </div>
-            </li>
-          </ul>
-        </template>
-        <template v-if="labCards.length">
-          <h3>{{ t.labTitle(genClass, labCards.length) }}</h3>
-          <p class="quiet small">{{ t.labHint }}</p>
-          <div class="gear-budget small">
-            <label>{{ t.labSource }}
-              <select v-model="labSource">
-                <option value="">{{ t.labAll }}</option>
-                <option value="plan">{{ t.labSourcePlan }}</option>
-                <option value="found">{{ t.labSourceFound }}</option>
-              </select>
-            </label>
-            <label>{{ t.labDirection }}
-              <select v-model="labDirection">
-                <option value="">{{ t.labAll }}</option>
-                <option v-for="d in labDirections" :key="d.id" :value="d.id">{{ d.name }}</option>
-              </select>
-            </label>
-            <span class="quiet">{{ t.labCount(labShown.length, labCards.length) }}</span>
-          </div>
-          <p v-if="!labShown.length" class="quiet small">{{ t.labNone }}</p>
-          <ul class="lab-list">
-            <li v-for="c in labShown" :key="c.index" class="lab-card">
-              <div class="lab-head">
-                <img v-if="c.skill.icon" :src="c.skill.icon" class="gem-icon" alt="" />
-                <strong>{{ c.plan?.[lang] ?? c.skill.name }}</strong>
-                <span class="quiet small">{{ c.ascendancy }}</span>
-              </div>
-              <div v-if="c.plan" class="small">{{ c.skill.name }}<template v-if="c.part"> ({{ c.part }})</template> · {{ t.labDifficulty[c.plan.difficulty] }}</div>
-              <div class="small">{{ t.labDelivery[c.style.delivery] ?? c.style.delivery }} · {{ t.labElement[c.style.element] ?? c.style.element }} · {{ weaponName(c.weapon, c.style.delivery) }}</div>
-              <div class="small">{{ t.stDps }} <span class="accent">{{ fmtN(c.dps) }}</span> · {{ t.stEhp }} {{ fmtN(c.ehp) }}<template v-if="c.minions > 1"> · {{ t.labMinions(c.minions) }}</template></div>
-              <div v-if="c.auras.length" class="quiet small">{{ t.labAuras }}: {{ c.auras.map((a) => a.name).join(", ") }}</div>
-              <div v-if="c.combo.length" class="quiet small">{{ t.labCombo }}: {{ c.combo.map((x) => x.gem.name).join(", ") }}</div>
-              <div v-if="c.shortage > 0" class="quiet small">{{ t.labShortage(Math.ceil(c.shortage)) }}</div>
-              <div v-if="c.mana_uptime < 0.95" class="quiet small">{{ t.labMana(Math.round(c.mana_uptime * 100)) }}</div>
-              <div v-if="c.doubtful" class="quiet small">{{ t.labDoubt }}</div>
-              <div v-if="c.plan?.note" class="quiet small">{{ c.plan.note[lang] }}</div>
-              <button @click="openLab(c)">{{ t.labOpen }}</button>
-            </li>
-          </ul>
-          <h3>{{ t.labCustom }}</h3>
-        </template>
-        <p v-if="labError" class="error small">{{ labError }}</p>
-        <label>{{ t.genSkill }}
-          <input v-model="genQuery" :placeholder="t.genSearch" />
-          <select v-model="genSkill" size="6" class="full">
-            <option v-for="s in genSkillList" :key="s.id" :value="s.id">{{ s.fits_class ? "" : "· " }}{{ s.name }} · {{ t.genUnlock(s.unlock) }} · {{ s.tags.filter((x) => x !== "grants_active_skill").join(", ") }}</option>
-          </select>
-        </label>
-        <p class="quiet small">{{ t.genSkillNote(genFitCount, genSkills.length - genFitCount) }}<template v-if="genStage"> {{ t.stageNote[genStage] }}</template></p>
-        <div class="tabs">
-          <button class="primary" :disabled="fullBusy || !genClass || !genAsc || !genSkill" @click="engReady ? buildFull() : runGen()">{{ fullBusy ? t.labFullBusy : t.labFull }}</button>
+        <div class="row">
+          <span v-if="updateInfo?.available">{{ t.updateAvailable(updateInfo.available) }}</span>
+          <span v-else-if="updateInfo" class="quiet">{{ t.updateNone }}</span>
+          <span v-else />
+          <button v-if="updateInfo?.available" class="primary" :disabled="!!updateBusy" @click="installUpdate">
+            {{ updateBusy === "install" ? t.updateInstalling : t.updateInstall }}
+          </button>
+          <button v-else :disabled="!!updateBusy" @click="checkUpdate">
+            {{ updateBusy === "check" ? t.updateChecking : t.updateCheck }}
+          </button>
         </div>
-        <p class="quiet small">{{ engReady ? t.labFullHint : t.labFullNoPob }}</p>
-        <p v-if="genError" class="error small">{{ genError }}</p>
-      </section>
-      <template v-if="genResult">
-        <section v-show="tab === 'gen'" class="card">
-          <h3>{{ genResult.ascendancy }} · {{ genResult.main_skill.name }}</h3>
-          <div class="tabs">
-            <button :class="{ primary: !guideFollowing }" :disabled="guideFollowing" @click="followGen">{{ guideFollowing ? `✓ ${t.guideFollowing}` : t.guideFollow }}</button>
-          </div>
-          <p class="small">{{ t.genPoints(genResult.passives.length) }} · {{ t.genDefences[genResult.defence] }} · {{ t.pobLevel(genResult.level) }}</p>
-          <p class="small quiet">{{ t.genKeywords }}: {{ genResult.keywords.join(", ") }}</p>
-          <p v-if="genStatsBusy" class="quiet small">{{ t.engCalcing }}</p>
-          <p v-if="!engReady" class="quiet small">{{ t.engNeed }}</p>
-          <dl v-if="genStats" class="stats small">
-            <dt>{{ t.stDps }}</dt><dd class="accent">{{ fmtN(genStats.dps) }}</dd>
-            <dt>{{ t.stEhp }}</dt><dd>{{ fmtN(genStats.ehp) }}</dd>
-            <dt>{{ t.stLife }} / {{ t.stEs }} / {{ t.stMana }}</dt><dd>{{ fmtN(genStats.life) }} / {{ fmtN(genStats.energy_shield) }} / {{ fmtN(genStats.mana) }}</dd>
-            <dt>{{ t.stArmour }} / {{ t.stEvasion }}</dt><dd>{{ fmtN(genStats.armour) }} / {{ fmtN(genStats.evasion) }}</dd>
-            <dt>{{ t.stRes }}</dt><dd>{{ genStats.fire }}% / {{ genStats.cold }}% / {{ genStats.lightning }}% / {{ genStats.chaos }}%</dd>
-          </dl>
-          <p v-if="genStats" class="quiet small">{{ genResult.weapon ? t.labGearNote : t.engGenNote }}</p>
-          <p v-if="genStatsError" class="error small">{{ genStatsError }}</p>
-          <h3>{{ t.genAscNodes }}</h3>
-          <ol class="small"><li v-for="(a, i) in genResult.ascendancy_nodes" :key="i">{{ a.name }} <span class="quiet">(~{{ t.pobLevel(a.level) }})</span></li></ol>
-          <h3>{{ t.genSend }}</h3>
-          <label>{{ t.bpName }} <input v-model="genName" /></label>
-          <div class="tabs"><button class="primary" @click="sendGen">{{ t.genSend }}</button></div>
-          <p v-if="genSent" class="small up">✓ {{ t.genSent(genSent) }}</p>
+        <p v-if="updateError" class="error small">{{ updateError }}</p>
         </section>
-        <section v-show="tab === 'gen'" class="card wide">
-          <h3>{{ t.gdTitle }}</h3>
-          <p class="quiet small">{{ t.gdHint }}</p>
-          <div class="skill-group">
-            <div class="skill-main">
-              <img v-if="genResult.main_skill.icon" :src="genResult.main_skill.icon" class="gem-icon big" alt="" />
-              <span class="gem active">{{ genResult.main_skill.name }}</span>
-              <span class="quiet small"> · {{ t.gdMain }} · {{ t.gdGemLevel(gemLevel(genResult.level)) }}<template v-if="genResult.main_skill.unlock"> · {{ t.genUnlock(genResult.main_skill.unlock) }}</template></span>
-            </div>
-            <ol class="skill-supports">
-              <li v-for="s in genResult.supports" :key="s.id">
-                <img v-if="s.icon" :src="s.icon" class="gem-icon" alt="" />
-                <span class="gem support">{{ s.name }}</span>
-                <span v-if="s.unlock" class="quiet small"> · {{ t.genUnlock(s.unlock) }}</span>
-                <div v-if="s.text" class="quiet small">{{ s.text }}</div>
-              </li>
-            </ol>
-            <p v-if="!genResult.supports.length" class="quiet small">{{ t.gdNoSupport }}</p>
-            <p v-if="genResult.weapon" class="small">{{ t.labWeapon }}: {{ weaponName(genResult.weapon, labOpened?.style.delivery) }}</p>
-            <p v-if="genResult.auras?.length" class="small">{{ t.labAuras }}: {{ genResult.auras.map((a) => a.name).join(", ") }}</p>
-            <template v-if="genResult.extras?.length">
-              <h4>{{ t.labCombo }}</h4>
-              <ul class="lab-extras">
-                <li v-for="x in genResult.extras" :key="x.gem.id">
-                  <strong>{{ x.gem.name }}</strong> <span class="pill off">{{ t.labRole[x.role] ?? x.role }}</span>
-                  <div class="quiet small">{{ t.labRoleWhy[x.role] }}<template v-if="x.gives.length"> {{ t.labGives(x.gives.map(givesText).join(", ")) }}</template></div>
-                  <div v-if="x.supports.length" class="small">{{ t.labExtraSupports }}: {{ x.supports.map((s) => s.name).join(", ") }}</div>
-                </li>
-              </ul>
-            </template>
-            <template v-if="genResult.gear?.length">
-              <h4>{{ t.labGear }}</h4>
-              <p class="quiet small">{{ t.labGearHint }}</p>
-              <GearList :gear="genResult.gear" :level="genResult.level" :store-key="gearKey" />
-              <p v-if="labOpened?.uniques.length" class="small">{{ t.labUniques }}: {{ labOpened.uniques.map((u) => `${u.name} (${t.labSlot[u.slot] ?? u.slot})`).join(", ") }}. <span class="quiet">{{ t.labUniquesHint }}</span></p>
-            </template>
-          </div>
-          <h3>{{ t.gdPob }}</h3>
-          <p class="quiet small">{{ t.gdPobHint }}</p>
-          <div class="tabs">
-            <button :disabled="!engReady || genCodeBusy" @click="copyPobCode">{{ genCodeBusy ? t.engCalcing : t.gdPobCopy }}</button>
-          </div>
-          <p v-if="!engReady" class="quiet small">{{ t.engNeed }}</p>
-          <template v-if="genCode">
-            <p class="small up">✓ {{ genCodeCopied ? t.gdCopied : t.gdCopyManual }}</p>
-            <textarea class="mono full small" rows="3" readonly :value="genCode" @focus="($event.target as HTMLTextAreaElement).select()" />
-          </template>
-          <p v-if="genCodeError" class="error small">{{ genCodeError }}</p>
-        </section>
-        <section v-show="tab === 'gen'" class="card">
-          <h3>{{ t.genNotables }}</h3>
-          <ul class="small">
-            <li v-for="n in genNotables" :key="n.id">
-              <span class="quiet">{{ t.pobLevel(n.level) }}</span> · <strong>{{ n.name }}</strong>
-              <div class="quiet">{{ n.stats.join(" · ") }}</div>
-            </li>
-          </ul>
-        </section>
-      </template>
-      <section v-show="tab === 'build' || tab === 'gen'" class="card">
-        <h3>{{ t.eng }}</h3>
-        <p class="quiet small">{{ t.engHint }}</p>
-        <p v-if="engProgress">{{ t.engProgress(engProgress.done, engProgress.total) }}</p>
-        <p v-else-if="engine?.installed">{{ t.engInstalled(engine.installed.version, engMb(engine.installed.bytes)) }}</p>
-        <p v-else class="quiet">{{ t.engNone }}</p>
-        <div class="tabs">
-          <button class="primary" :disabled="!!engProgress" @click="installEngine">{{ engine?.installed ? t.engUpdate : t.engInstall }}</button>
-          <button v-if="engine?.installed" :disabled="!!engProgress" @click="removeEngine">{{ t.engRemove }}</button>
-        </div>
-        <p v-if="engError" class="error small">{{ engError }}</p>
-      </section>
-      <section v-show="tab === 'settings'" class="card">
-        <h3>{{ t.perf }}</h3>
+        <section>
+        <h3>{{ t.perf }}<Hint :text="t.perfHint" /></h3>
         <p v-if="perfStats">{{ t.perfLine(perfStats.memory_mb.toFixed(0), fmtCpu(perfStats.cpu_pct), perfStats.processes) }}</p>
         <p v-if="perfStats" class="hint">{{ t.perfDetail(perfStats.windows, perfStats.pob_mb != null ? perfStats.pob_mb.toFixed(0) : null) }}</p>
-        <p class="quiet small">{{ t.perfHint }}</p>
-      </section>
-      <section v-show="tab === 'overview'" class="card wide">
-        <h3>{{ t.history }}</h3>
-        <p v-if="!history.length" class="quiet">{{ t.emptyHistory }}</p>
-        <ul>
-          <li v-for="(h, i) in history" :key="i">
-            <span :class="`rarity-${h.rarity}`">{{ h.name }}</span>
-            <span class="quiet"> · {{ h.base_type }} · {{ gameLabel(h.game) }} · {{ fmtTime(h.at) }}</span>
-          </li>
-        </ul>
-      </section>
-      <footer class="quiet">
-        <div>{{ t.disclaimer }}</div>
-        <div v-if="logDir" class="small">{{ t.logAt }}: {{ logDir }}</div>
-      </footer>
+        </section>
+          <p v-if="logDir" class="quiet small">{{ t.logAt }}: {{ logDir }}</p>
+        </div>
       </div>
+      <footer>{{ t.disclaimer }}</footer>
     </main>
   </div>
 </template>
 
 <style scoped>
-.layout { display: grid; grid-template-columns: 216px minmax(0, 1fr); height: 100vh; }
-aside { background: var(--side); padding: 16px 8px 12px; display: flex; flex-direction: column; gap: 16px; }
+.layout { display: grid; grid-template-columns: 184px minmax(0, 1fr); height: 100vh; }
+.layout > aside { background: var(--side); padding: 16px 8px 12px; display: flex; flex-direction: column; gap: 16px; }
 .brand { display: flex; align-items: center; gap: 10px; padding: 0 8px; }
-.brand strong { display: block; font-family: var(--item-font); font-size: 22px; line-height: 24px; font-weight: 500; }
-.brand span { display: block; color: var(--quiet); font-size: 12px; line-height: 16px; }
-.logo { width: 28px; height: 28px; fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linejoin: round; }
-nav { display: grid; gap: 2px; }
-nav a { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 8px; border-radius: var(--r); color: var(--soft); text-decoration: none; cursor: pointer; transition: background-color 0.14s var(--ease), color 0.14s var(--ease); }
+.brand strong { font-family: var(--item-font); font-size: 22px; line-height: 28px; font-weight: 500; }
+.logo { flex: none; width: 26px; height: 26px; fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linejoin: round; }
+nav { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+nav a { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 8px; border-radius: var(--r); color: var(--soft); white-space: nowrap; text-decoration: none; transition: background-color 0.14s var(--ease), color 0.14s var(--ease); }
 nav a:hover { background: var(--panel); color: var(--ink); }
 nav a:focus-visible { outline: none; box-shadow: var(--ring); }
 nav a.active { background: var(--panel-2); color: var(--ink); }
-nav .nav-group { margin: 20px 8px 6px; font-size: 12px; line-height: 16px; color: var(--quiet); }
-.nav-icon { width: 18px; height: 18px; fill: none; stroke: var(--quiet); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-nav a.active .nav-icon { stroke: var(--accent); }
+nav a.settings { margin-top: auto; }
+nav .icon { width: 18px; height: 18px; color: var(--quiet); }
+nav a.active .icon { color: var(--accent); }
 .badge { margin-left: auto; font-size: 12px; font-weight: 500; color: var(--accent); font-variant-numeric: tabular-nums; }
-.aside-foot { margin-top: auto; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 0 8px; font-size: 12px; }
+.aside-foot { display: grid; gap: 2px; padding: 12px 8px 0; border-top: 1px solid var(--line); font-size: 12px; line-height: 18px; }
 .live { display: inline-flex; align-items: center; gap: 8px; color: var(--quiet); }
-.live.on { color: var(--soft); }
+.live.on { color: var(--ink); }
 .dot { width: 7px; height: 7px; border-radius: 50%; background: #55534c; flex: none; }
 .dot.on { background: var(--good); }
-main { overflow-y: auto; padding: 24px 32px 16px; }
-main > * { max-width: 1240px; }
-.page-head { margin-bottom: 16px; }
-.page-head h1 { margin: 0; font-size: 26px; line-height: 32px; font-weight: 500; }
-.page-head p { margin: 4px 0 0; color: var(--quiet); font-size: 13px; }
+main { overflow-y: auto; padding: 16px 32px; display: flex; flex-direction: column; }
+/* Tiêu đề và dải màn hình con luôn thấy khi cuộn. */
+.page-head { position: sticky; top: -16px; z-index: 10; margin: -16px -32px 20px; padding: 16px 32px 0; background: var(--bg); }
+.page-head h1 { margin: 0 0 4px; font-size: 22px; line-height: 28px; font-weight: 500; }
 
-/* Mỗi khu là một phần trên cùng mặt nền, ngăn bằng đường kẻ mảnh, không đóng hộp. */
-.grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 32px; align-content: start; }
-.card { border-top: 1px solid var(--line); padding: 20px 0 28px; min-width: 0; }
-.card.wide, footer { grid-column: 1 / -1; }
-.card > * + h3 { margin-top: 28px; }
-h3 { margin: 0 0 8px; font-size: 16px; line-height: 24px; font-weight: 500; }
-h4 { margin: 20px 0 8px; font-size: 13px; line-height: 20px; font-weight: 500; color: var(--soft); }
-.card p { margin: 8px 0; max-width: 76ch; }
-.card label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--quiet); }
-.card label.check { flex-direction: row; align-items: center; gap: 8px; font-size: 13px; color: var(--ink); margin: 8px 0; }
+/* Ba kiểu bố cục: một cột, hai cột bằng nhau, và việc chính kèm cột phụ. */
+.solo { max-width: 1000px; }
+.solo > section + section { margin-top: 32px; }
+.halves { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 40px; align-items: start; }
+.halves section + section { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line); }
+.split { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 0 40px; align-items: start; }
+.side { padding-left: 24px; border-left: 1px solid var(--line); min-width: 0; }
+.side > .row:not(:first-child), .side > h3:not(:first-child) { margin-top: 28px; }
+.side-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 6px 0; font-size: 13px; }
+.side-row > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.side-row > :last-child { flex: none; }
+.side .conv { display: grid; grid-template-columns: 88px minmax(0, 1fr); }
+.side .conv strong { text-align: right; }
+.side .watch-row { grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; font-size: 13px; }
+.side .watch-row .x { grid-row: 1; grid-column: 2; }
+.block { display: block; }
+.num { font-variant-numeric: tabular-nums; }
+.savebar { position: sticky; bottom: -16px; max-width: 1000px; margin-top: 24px; padding: 12px 0; background: var(--bg); border-top: 1px solid var(--line); }
 .hint { font-size: 12px; line-height: 16px; color: var(--quiet); }
-.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; max-width: 880px; }
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .span2 { grid-column: 1 / -1; }
 .actions-row { display: flex; gap: 8px; margin-top: 16px; }
-.status { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 32px; padding: 12px 0 16px; }
-.now { display: flex; align-items: center; gap: 10px; }
-.facts { display: flex; flex-wrap: wrap; gap: 4px 24px; font-size: 12px; color: var(--quiet); }
-.facts b { margin-left: 4px; font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
-.status .error { flex-basis: 100%; margin: 0; }
 .versions { border-collapse: collapse; margin: 4px 0 8px; }
 .versions td { padding: 4px 16px 4px 0; }
 .label { font-size: 12px; line-height: 16px; color: var(--quiet); }
-.keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px 32px; }
-.key { display: grid; grid-template-columns: 116px minmax(0, 1fr); align-items: center; }
-.key span:last-child { color: var(--soft); }
+.keys { max-width: 640px; }
+.key { display: grid; grid-template-columns: minmax(0, 1fr) 160px; align-items: center; gap: 16px; min-height: 44px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--ink); }
 .caps { display: flex; gap: 4px; }
 kbd { font-family: inherit; font-size: 12px; line-height: 16px; border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: var(--r-sm); padding: 1px 6px; background: var(--panel); }
-.error { color: var(--bad); }
-ul { list-style: none; padding: 0; margin: 0; max-height: 400px; overflow-y: auto; }
+ul { list-style: none; padding: 0; margin: 0; }
 li { padding: 8px 0; border-bottom: 1px solid var(--line); }
 li:last-child { border-bottom: none; }
-footer { font-size: 12px; color: var(--quiet); padding: 16px 0 8px; border-top: 1px solid var(--line); }
-.small { font-size: 12px; line-height: 18px; }
 .row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px; margin-bottom: 4px; }
 .row h3 { margin: 0; }
 .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.seg { display: inline-flex; border-radius: var(--r); padding: 2px; background: var(--panel); }
-.seg button { border: none; background: transparent; padding: 3px 12px; border-radius: var(--r-sm); color: var(--quiet); }
-.seg button.on { background: var(--hover); color: var(--ink); }
 .watch-row { display: grid; grid-template-columns: minmax(0, 1fr) 140px 80px 32px; gap: 12px; align-items: center; font-variant-numeric: tabular-nums; }
 .watch-row > :nth-child(n + 2) { text-align: right; }
 .watch-row .rarity-unique, .watch-row .rarity-rare, .watch-row .rarity-magic { font-weight: 500; }
-.up { color: var(--good); }
-.down { color: var(--bad); }
-.warn { color: var(--accent); }
 .x { border: none; background: transparent; padding: 4px; line-height: 16px; color: var(--quiet); justify-self: end; }
 .x:hover:not(:disabled) { color: var(--bad); background: transparent; }
-.check { display: flex; gap: 8px; align-items: center; }
 .pathrow { display: flex; gap: 8px; }
 .pathrow input { flex: 1; }
-.leagues { display: grid; gap: 12px; justify-items: start; max-width: 880px; margin: 12px 0 28px; }
-.leagues > label:not(.check) { width: 100%; }
-.whisper { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; }
+.whisper { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+.deal { display: flex; flex-wrap: wrap; gap: 0 16px; }
+.deal strong { font-weight: 500; }
 .actions { display: flex; gap: 8px; }
-.accent { color: var(--accent); }
 .nums { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; margin: 12px 0; }
 .nums input { width: 96px; }
 .mono { font-family: "Cascadia Mono", Consolas, monospace; }
 .full { width: 100%; }
-.stats { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 12px 0; }
-.stats dt { color: var(--quiet); }
-.stats dd { margin: 0; font-variant-numeric: tabular-nums; }
 .gem { display: inline-flex; align-items: center; }
 .gem-icon { width: 24px; height: 24px; object-fit: contain; vertical-align: -7px; margin-right: 8px; }
 .gem-icon.big { width: 40px; height: 40px; vertical-align: -14px; }
@@ -1733,7 +1747,6 @@ footer { font-size: 12px; color: var(--quiet); padding: 16px 0 8px; border-top: 
 .skill-supports li { margin: 4px 0; border-bottom: none; }
 .gem.active { font-size: 16px; font-weight: 500; }
 .gem.support { color: var(--support); }
-.tabs { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; margin: 12px 0; }
 .conv { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 12px 0; }
 .conv input { width: 88px; }
 .conv .accent { font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; }
@@ -1747,14 +1760,13 @@ footer { font-size: 12px; color: var(--quiet); padding: 16px 0 8px; border-top: 
 .ms-timer { margin-left: auto; font-size: 26px; line-height: 32px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--good); }
 .ms-row { display: grid; grid-template-columns: 90px 1fr auto 70px; gap: 12px; align-items: center; font-variant-numeric: tabular-nums; }
 .ms-row strong { text-align: right; font-weight: 500; }
-.note-form { display: grid; gap: 8px; margin-top: 12px; max-width: 880px; }
+.note-form { display: grid; gap: 8px; margin-top: 12px; }
 .note-form textarea { width: 100%; resize: vertical; font-family: inherit; }
 .route-sum { margin-top: 16px; }
-.quest-title { margin: 24px 0 8px; }
 /* Khu vực của act: đã qua thì sáng, chưa tới thì mờ, đang đứng thì màu đồng. */
 .route-sum .zones { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0; }
 .route-sum .zone { color: var(--quiet); }
-.route-sum .zone small { font-size: 11px; opacity: 0.7; font-variant-numeric: tabular-nums; }
+.route-sum .zone small { margin-left: 4px; font-size: 11px; opacity: 0.7; font-variant-numeric: tabular-nums; }
 .route-sum .zone.done { color: var(--ink); }
 .route-sum .zone.here { color: var(--accent); font-weight: 500; }
 .stage-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 12px; }
@@ -1779,14 +1791,48 @@ footer { font-size: 12px; color: var(--quiet); padding: 16px 0 8px; border-top: 
 .book-lines span:not(:last-child)::after { content: " · "; }
 .guide-sum { display: flex; gap: 12px; align-items: center; padding: 8px 0; }
 .guide-sum strong { font-size: 16px; line-height: 24px; font-weight: 500; }
+.leagues { display: grid; gap: 12px; justify-items: start; margin-top: 12px; }
+.leagues > label:not(.check) { width: 100%; }
+footer { margin-top: auto; padding-top: 32px; font-size: 12px; color: var(--quiet); }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 12px; }
 textarea { resize: vertical; }
 ol { padding-left: 20px; }
 ol li { border-bottom: none; padding: 4px 0; }
-details summary { cursor: pointer; }
+/* Tạo build: danh sách bên trái, build đang xem bên phải. */
+.gen-tab { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 0 32px; align-items: start; }
+.gen-form { grid-column: 1 / -1; margin: 0 0 20px !important; }
+.gen-left .tabs label { flex: 1; min-width: 0; }
+.gen-left select { width: 100%; min-width: 0; }
+.gen-cols { display: flex; justify-content: space-between; align-items: end; text-align: right; }
+.gen-mine { display: flex; align-items: center; }
+.gen-item { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; padding: 8px; text-align: left; border: none; border-radius: var(--r); background: transparent; }
+.gen-item.on { background: var(--panel-2); }
+.gen-item img { width: 32px; height: 32px; object-fit: contain; }
+.gen-name, .gen-nums { display: grid; }
+.gen-nums { text-align: right; font-variant-numeric: tabular-nums; }
+.gen-right { position: sticky; top: 72px; padding-left: 24px; border-left: 1px solid var(--line); min-height: 320px; }
+.gen-title { flex-wrap: nowrap; }
+.gen-title > div { flex: 1; min-width: 0; }
+.gen-right .tiles { gap: 12px 32px; margin: 12px 0; }
+.gen-right .tile strong { font-size: 16px; line-height: 24px; }
+.gen-right .views { margin: 16px 0; }
+.notes { color: var(--quiet); }
+.notes li { padding: 2px 0; border: none; }
+@media (max-width: 1100px) {
+  main { padding: 16px 20px; }
+  .page-head { margin: -16px -20px 16px; padding: 16px 20px 0; }
+  .split { grid-template-columns: minmax(0, 1fr) 240px; gap: 0 24px; }
+  .side { padding-left: 16px; }
+  .gen-tab { grid-template-columns: 260px minmax(0, 1fr); gap: 0 20px; }
+  .gen-right { padding-left: 16px; }
+}
 @media (max-width: 900px) {
-  .layout { grid-template-columns: 180px minmax(0, 1fr); }
-  main { padding: 20px; }
-  .grid, .form-grid, .two, .book-grid { grid-template-columns: minmax(0, 1fr); }
+  .layout { grid-template-columns: 164px minmax(0, 1fr); }
+  .gen-tab { grid-template-columns: 210px minmax(0, 1fr); }
+  .gen-title { flex-wrap: wrap; }
+  .gen-title > div { flex-basis: 180px; }
+  .gen-left .tabs label { flex-basis: 100%; }
+  .split, .halves, .form-grid, .two, .book-grid { grid-template-columns: minmax(0, 1fr); }
+  .side { margin-top: 24px; padding: 20px 0 0; border-left: none; border-top: 1px solid var(--line); }
 }
 </style>

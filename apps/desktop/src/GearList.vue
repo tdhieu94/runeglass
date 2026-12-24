@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Hint from "./Hint.vue";
 // Danh sách món rare cần tìm: dòng cần có, món đó giúp gì, giá trên trade và thứ tự nên mua.
 // Dùng ở build đề xuất (tab Tạo build) và cố vấn (tab Build).
 import { computed, ref, watch } from "vue";
@@ -110,16 +111,17 @@ watch([gearPrices, gearOwned, gearBudget, gearUnit], async () => {
 </script>
 
 <template>
-  <div class="gear-budget">
-    <label>{{ t.gpBudget }} <input v-model.number="gearBudget" type="number" min="0" step="any" /></label>
+  <div class="tabs">
+    <label>{{ t.gpBudget }} <input v-model.number="gearBudget" type="number" min="0" step="any" class="budget" /></label>
     <select v-model="gearUnit" :aria-label="t.gpBudget">
       <option value="primary">{{ gearRate?.primary ?? "divine" }}</option>
       <option v-if="!gearRate || gearRate.secondary" value="secondary">{{ gearRate?.secondary ?? "exalted" }}</option>
     </select>
     <button v-if="gearStep" @click="gearStop = true">{{ t.gpStop }}</button>
     <button v-else class="primary" :disabled="!!gearBusy" @click="priceAllGear">{{ t.gpAll }}</button>
+    <Hint :text="t.gpHint" />
   </div>
-  <p class="quiet small">{{ gearStep ? t.gpProgress(gearStep.n, gearStep.all) : t.gpHint }}</p>
+  <p v-if="gearStep" class="quiet small">{{ t.gpProgress(gearStep.n, gearStep.all) }}</p>
   <div v-if="gearPlan" class="gear-plan">
     <strong>{{ t.gpPlan }}</strong>
     <ol v-if="gearPlan.buy.length">
@@ -129,33 +131,47 @@ watch([gearPrices, gearOwned, gearBudget, gearUnit], async () => {
     <p v-if="gearPlan.later.length" class="quiet small">{{ t.gpLater }}: {{ gearPlan.later.map((s) => `${t.labSlot[s] ?? s} (${gearMoney(gearPrices[s]?.price ?? 0)})`).join(", ") }}</p>
     <p v-if="gearUnpriced && !gearStep" class="quiet small">{{ t.gpUnpriced(gearUnpriced) }}</p>
   </div>
-  <div class="lab-gear">
-    <div v-for="g in gear" :key="g.slot" class="lab-item">
-      <div class="quiet small">{{ t.labSlot[g.slot] ?? g.slot }}</div>
-      <strong>{{ g.base }}</strong>
+  <div v-for="g in gear" :key="g.slot" :class="['gear-row', { owned: gearOwned.includes(g.slot) }]">
+    <div>
+      <span class="quiet small">{{ t.labSlot[g.slot] ?? g.slot }}</span>
+      <div class="base">{{ g.base }}</div>
       <div v-if="g.replaces" class="quiet small">{{ t.adReplaces(g.replaces) }}</div>
-      <div v-for="l in g.implicit" :key="l" class="quiet small">{{ l }}</div>
-      <ol class="small">
-        <li v-for="m in g.mods" :key="m">{{ m.replaceAll("\n", " · ") }}</li>
-      </ol>
-      <p v-if="gearWhy(g)" class="small">{{ t.gpNow }}: {{ gearWhy(g) }}</p>
+      <label class="check small"><input v-model="gearOwned" type="checkbox" :value="g.slot" @change="saveOwned" /> {{ t.gpOwned }}</label>
+    </div>
+    <div class="small">
+      <div v-for="l in g.implicit" :key="l" class="quiet">{{ l }}</div>
+      <div v-for="m in g.mods" :key="m">{{ m.replaceAll("\n", " · ") }}</div>
+      <p v-if="gearWhy(g)" class="quiet">{{ t.gpNow }}: {{ gearWhy(g) }}</p>
+      <p v-if="gearTrades[g.slot]" class="quiet">{{ t.gpOpened(gearTrades[g.slot].need, gearTrades[g.slot].lines, gearTrades[g.slot].total) }}</p>
+      <p v-if="gearErrors[g.slot]" class="error">{{ gearErrors[g.slot] }}</p>
+    </div>
+    <div class="buy">
       <template v-if="gearPrices[g.slot]">
-        <p v-if="gearPrices[g.slot].price != null" class="small accent">{{ t.gpPrice(gearMoney(gearPrices[g.slot].price!), gearPrices[g.slot].total) }}</p>
-        <p v-else class="small">{{ gearPrices[g.slot].total ? t.gpNoRate : t.gpNone }}</p>
-        <p v-if="gearPrices[g.slot].loose && gearPrices[g.slot].total" class="quiet small">{{ t.gpLoose }}</p>
+        <span v-if="gearPrices[g.slot].price != null" class="accent">{{ t.gpPrice(gearMoney(gearPrices[g.slot].price!), gearPrices[g.slot].total) }}</span>
+        <span v-else class="small">{{ gearPrices[g.slot].total ? t.gpNoRate : t.gpNone }}</span>
+        <span v-if="gearPrices[g.slot].loose && gearPrices[g.slot].total" class="quiet small">{{ t.gpLoose }}</span>
       </template>
-      <p v-if="gearTrades[g.slot]" class="quiet small">{{ t.gpOpened(gearTrades[g.slot].need, gearTrades[g.slot].lines, gearTrades[g.slot].total) }}</p>
-      <p v-if="gearErrors[g.slot]" class="error small">{{ gearErrors[g.slot] }}</p>
-      <div class="gear-actions">
-        <label class="check"><input v-model="gearOwned" type="checkbox" :value="g.slot" @change="saveOwned" /> {{ t.gpOwned }}</label>
-        <button v-if="g.kind" :disabled="!!gearBusy" @click="priceGear(g)">{{ gearBusy === g.slot ? t.gpBusy : gearPrices[g.slot] ? t.gpAgain : t.gpOne }}</button>
-        <button v-if="g.kind" :disabled="!!gearBusy" :title="t.gpOpenHint" @click="openGear(g)">{{ t.gpOpen }}</button>
-      </div>
+      <span v-if="g.kind" class="acts">
+        <button :disabled="!!gearBusy" @click="priceGear(g)">{{ gearBusy === g.slot ? t.gpBusy : gearPrices[g.slot] ? t.gpAgain : t.gpOne }}</button>
+        <button :disabled="!!gearBusy" :title="t.gpOpenHint" @click="openGear(g)">{{ t.gpOpen }}</button>
+      </span>
     </div>
   </div>
 </template>
 
 <style scoped>
-.accent { color: var(--accent); }
-.error { color: var(--bad); }
+.budget { width: 88px; }
+.gear-plan { margin: 12px 0; padding: 12px 16px; border-radius: var(--r); background: var(--panel); }
+.gear-plan strong { font-weight: 500; }
+.gear-plan ol { margin: 8px 0; padding-left: 20px; }
+.gear-row { display: grid; grid-template-columns: 200px minmax(0, 1fr) 190px; gap: 8px 24px; padding: 14px 0; border-top: 1px solid var(--line); }
+.gear-row.owned > div:not(:first-child), .gear-row.owned .base { opacity: 0.5; }
+.gear-row p { margin: 4px 0 0; }
+.base { font-family: var(--item-font); font-size: 18px; line-height: 22px; font-weight: 500; color: var(--rare); }
+.buy { display: grid; gap: 4px; align-content: start; justify-items: end; text-align: right; font-size: 13px; }
+.acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+@media (max-width: 1100px) {
+  .gear-row { grid-template-columns: 150px minmax(0, 1fr); }
+  .buy { grid-column: 2; justify-items: start; text-align: left; }
+}
 </style>

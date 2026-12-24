@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Icon from "./Icon.vue";
 import { applyZoom } from "./zoom";
 // Khung hướng dẫn leveling: chỉ hiển thị, chuột đi xuyên qua (đặt ở backend) trừ khi đang ở chế độ di chuyển.
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
@@ -90,49 +91,22 @@ onMounted(async () => {
       <button class="primary small" @click="invoke('guide_move', { on: false })">{{ t.guideMoveDone }}</button>
     </div>
     <header>
-      <div>
-        <div class="kicker">{{ t.guideTitle }}</div>
-        <div class="who">
-          <strong>{{ t.guideLevel(level) }}</strong>
-          <span v-if="st?.character" class="quiet"> · {{ st.character.character }}</span>
-        </div>
-      </div>
-      <div v-if="book && sv" class="plan quiet">
-        {{ book.ascendancy }}<br /><span class="stage">{{ sv.stage.title }}</span>
-        <span v-if="st?.pinned !== null && st?.pinned !== undefined"> · {{ t.bookPinned }}</span>
-      </div>
-      <div v-else-if="st?.plan" class="plan quiet">
-        {{ st.plan.ascendancy }}<br />{{ st.plan.main_skill.name }}
-      </div>
-    </header>
-
-    <div v-if="st?.area" class="area">
-      <span class="name">{{ st.area.name }}</span>
-      <span v-if="st.area.safe" class="tag">{{ t.guideTown }}</span>
-      <span v-else-if="st.area.level" class="tag">{{ t.guideAreaLv(st.area.level) }}</span>
-      <div v-if="gap !== null && gap >= 4" class="warn">{{ t.guideAreaHigh(gap) }}</div>
-      <div v-else-if="gap !== null && gap <= -6" class="soft">{{ t.guideAreaLow(-gap) }}</div>
-      <div v-if="xp !== null" :class="xp < 70 ? 'warn' : 'soft'" :title="t.xpHint">{{ t.xpRate(xp) }}</div>
-    </div>
-
-    <section class="route">
-      <h4 class="split">
-        <span>{{ t.routeAct(route.act.act, route.done, route.total) }}</span>
-        <span v-if="run" class="clock" :title="t.clockHint">{{ run.act === route.act.act ? fmtClock(run.secs) : t.clockAct(run.act, fmtClock(run.secs)) }} · {{ t.clockTotal(fmtClock(run.total)) }}</span>
-      </h4>
-      <div class="bar"><span :style="{ width: `${route.total ? (100 * route.done) / route.total : 0}%` }" /></div>
-      <div v-for="a in route.next.slice(0, book ? 1 : 3)" :key="a.id" class="zone">
-        <span>{{ a.name }}</span>
-        <span v-if="a.wp" class="ico" :title="t.routeWp">⛩</span>
-        <span v-if="a.boss" class="ico boss" :title="t.routeBoss">☠</span>
-        <span :class="['lv', { warn: under(a.level) }]">
-          {{ t.guideAt(a.level) }}<template v-if="under(a.level)"> · {{ t.routeUnder(under(a.level)) }}</template>
+      <strong class="lvl">{{ level }}</strong>
+      <div class="where">
+        <strong>{{ st?.area?.name ?? t.guideTitle }}</strong>
+        <span v-if="st?.area" class="quiet">
+          <template v-if="st.area.safe">{{ t.guideTown }}</template>
+          <template v-else-if="st.area.level">{{ t.guideAreaLv(st.area.level) }}</template>
+          <span v-if="xp !== null" :class="{ warn: xp < 70 }" :title="t.xpHint"> · {{ t.xpRate(xp) }}</span>
         </span>
       </div>
-      <p v-if="!route.next.length" class="quiet small">
-        {{ route.nextAct ? t.routeActDone(route.nextAct.act) : t.routeAllDone }}
-      </p>
-    </section>
+      <div class="plan quiet">
+        <template v-if="book && sv">{{ sv.stage.title }}<br /><template v-if="st?.pinned !== null && st?.pinned !== undefined">{{ t.bookPinned }}</template><template v-else>{{ book.ascendancy }}</template></template>
+        <template v-else-if="st?.plan">{{ st.plan.main_skill.name }}<br />{{ st.plan.ascendancy }}</template>
+      </div>
+    </header>
+    <p v-if="gap !== null && gap >= 4" class="warn alert">{{ t.guideAreaHigh(gap) }}</p>
+    <p v-else-if="gap !== null && gap <= -6" class="quiet alert">{{ t.guideAreaLow(-gap) }}</p>
 
     <section class="quests">
       <h4>{{ t.questTitle }} · {{ t.questBonus(quests.bonusDone, quests.bonusTotal) }}</h4>
@@ -143,6 +117,25 @@ onMounted(async () => {
       <div v-if="questNext" class="quest main"><span class="quiet">{{ t.questNext }}: </span>{{ questNext.q.task[lang] }}</div>
       <p v-if="questLeft.length" class="left small">
         {{ t.questLeftShort }}: {{ questLeft.slice(0, 3).map((r) => r.q.name).join(", ") }}<template v-if="questLeft.length > 3"> +{{ questLeft.length - 3 }}</template>
+      </p>
+    </section>
+
+    <section class="route">
+      <h4 class="split">
+        <span>{{ t.routeAct(route.act.act, route.done, route.total) }}</span>
+        <span v-if="run" class="clock" :title="t.clockHint">{{ run.act === route.act.act ? fmtClock(run.secs) : t.clockAct(run.act, fmtClock(run.secs)) }} · {{ t.clockTotal(fmtClock(run.total)) }}</span>
+      </h4>
+      <div class="bar"><span :style="{ width: `${route.total ? (100 * route.done) / route.total : 0}%` }" /></div>
+      <div v-for="a in route.next.slice(0, book ? 1 : 3)" :key="a.id" class="zone">
+        <span>{{ a.name }}</span>
+        <span v-if="a.wp" class="ico"><Icon name="waypoint" :label="t.routeWp" /></span>
+        <span v-if="a.boss" class="ico boss"><Icon name="boss" :label="t.routeBoss" /></span>
+        <span :class="['lv', { warn: under(a.level) }]">
+          {{ t.guideAt(a.level) }}<template v-if="under(a.level)"> · {{ t.routeUnder(under(a.level)) }}</template>
+        </span>
+      </div>
+      <p v-if="!route.next.length" class="quiet small">
+        {{ route.nextAct ? t.routeActDone(route.nextAct.act) : t.routeAllDone }}
       </p>
     </section>
 
@@ -164,11 +157,11 @@ onMounted(async () => {
       <section>
         <h4>{{ t.bookPassives(sv.passives, sv.passivesAdded) }}</h4>
         <div v-if="nextPoint" class="node next">
-          <span>➤ {{ t.treeNextLine(nextPoint.name) }}<span v-if="nextPoint.goal" class="quiet"> · {{ t.treeGoal(nextPoint.goal, nextPoint.points) }}</span></span>
+          <span><Icon name="next" /> {{ t.treeNextLine(nextPoint.name) }}<span v-if="nextPoint.goal" class="quiet"> · {{ t.treeGoal(nextPoint.goal, nextPoint.points) }}</span></span>
         </div>
         <div v-if="tree?.exact && tree.drop.length" class="drop small">{{ t.treeDrop(tree.drop.length) }}</div>
         <div v-for="n in sv.newNodes.slice(0, nextPoint ? 3 : 4)" :key="n.id" :class="['node', n.kind === 'ascendancy' ? 'asc' : 'due']">
-          <span>★ {{ n.name }}</span>
+          <span><Icon name="star" class="star" /> {{ n.name }}</span>
         </div>
         <div v-if="sv.newNodes.length > (nextPoint ? 3 : 4)" class="quiet small">+{{ sv.newNodes.length - (nextPoint ? 3 : 4) }}</div>
       </section>
@@ -207,9 +200,9 @@ onMounted(async () => {
       <section>
         <h4>{{ t.guidePassives(view.passivesDone, view.passivesTotal) }}</h4>
         <div class="bar"><span :style="{ width: `${view.passivesTotal ? (100 * view.passivesDone) / view.passivesTotal : 0}%` }" /></div>
-        <div v-if="nextPoint" class="node next"><span>➤ {{ t.treeNextLine(nextPoint.name) }}</span></div>
+        <div v-if="nextPoint" class="node next"><span><Icon name="next" /> {{ t.treeNextLine(nextPoint.name) }}</span></div>
         <div v-for="n in view.dueNotables" :key="n.id" class="node due">
-          <span>★ {{ n.name }}</span><span class="lv">{{ t.guideAt(n.level) }}</span>
+          <span><Icon name="star" class="star" /> {{ n.name }}</span><span class="lv">{{ t.guideAt(n.level) }}</span>
         </div>
         <div v-for="n in view.nextNotables" :key="n.id" class="node">
           <span>{{ n.name }}</span><span class="lv">{{ t.guideAt(n.level) }}</span>
@@ -225,60 +218,58 @@ onMounted(async () => {
 
 <style scoped>
 .panel {
-  margin: 6px; padding: 12px 14px; border: 1px solid var(--line-strong); border-top: 3px solid var(--accent);
-  border-radius: var(--r-lg); background: rgba(20, 26, 36, 0.88); max-height: 848px; overflow: hidden;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); font-size: 13px;
+  margin: 6px; padding: 12px; max-height: 848px; overflow: hidden;
+  border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: rgba(20, 20, 19, 0.9); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); font-size: 13px;
 }
 .panel.moving { border-color: var(--accent); box-shadow: var(--ring); }
 .mover { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; padding: 6px 8px; background: var(--accent-soft); border-radius: var(--r); }
-header { display: flex; justify-content: space-between; gap: 8px; }
-.kicker { font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--accent); }
-.who strong { font-size: 18px; }
-.plan { text-align: right; font-size: 12px; }
-.area { margin-top: 8px; padding: 6px 8px; background: rgba(255, 255, 255, 0.04); border-radius: var(--r); }
-.area .name { font-weight: 600; margin-right: 6px; }
-.warn { color: var(--bad); font-size: 12px; margin-top: 2px; }
-.soft { color: var(--quiet); font-size: 12px; margin-top: 2px; }
-section { margin-top: 10px; }
-h4 { margin: 0 0 4px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: var(--quiet); }
+header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding-bottom: 10px; }
+.lvl { font-size: 26px; line-height: 32px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.where { display: grid; line-height: 18px; min-width: 0; }
+.where strong { font-weight: 500; }
+.where span, .plan { font-size: 12px; }
+.plan { max-width: 110px; text-align: right; line-height: 18px; }
+.warn { color: var(--bad); }
+.alert { margin: 0 0 8px; font-size: 12px; line-height: 16px; }
+section { padding: 8px 0; border-top: 1px solid var(--line); }
+h4 { margin: 0 0 4px; font-size: 12px; line-height: 16px; font-weight: 400; color: var(--quiet); }
 .gem { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
 .gem img { width: 22px; height: 22px; object-fit: contain; }
-.gem.main span:first-of-type { color: var(--accent); }
+.gem.main span:first-of-type { font-weight: 500; }
 .gem.sup span:first-of-type { color: var(--support); }
 .gem.later { opacity: 0.75; }
-.tag { font-size: 10px; padding: 0 6px; border-radius: 8px; border: 1px solid var(--line-strong); color: var(--quiet); }
-.tag.new { border-color: var(--good); color: var(--good); }
-.lv { margin-left: auto; font-size: 11px; color: var(--quiet); }
-.bar { height: 4px; background: var(--line); border-radius: 2px; margin: 2px 0 6px; overflow: hidden; }
+.tag { font-size: 12px; color: var(--quiet); }
+.tag.new { color: var(--good); }
+.star { width: 13px; height: 13px; }
+.lv { margin-left: auto; font-size: 12px; color: var(--quiet); }
+.bar { height: 3px; background: var(--line); border-radius: 2px; margin: 2px 0 6px; overflow: hidden; }
 .bar span { display: block; height: 100%; background: var(--accent); }
 .zone { display: flex; align-items: center; gap: 6px; padding: 1px 0; }
-.ico { font-size: 11px; color: var(--quiet); }
+.ico { font-size: 12px; color: var(--quiet); }
 .ico.boss { color: var(--bad); }
 .lv.warn { color: var(--bad); }
-.quest { padding: 2px 0 2px 8px; margin: 2px 0; border-left: 2px solid var(--line-strong); font-size: 12.5px; line-height: 1.35; }
-.quest.bonus { border-left-color: var(--good); }
-.quest .reward { font-size: 11.5px; color: var(--good); }
+.quest { padding: 3px 0; line-height: 18px; }
+.quest .reward { font-size: 12px; color: var(--good); }
 .left { margin: 4px 0 0; color: var(--bad); }
 .node { display: flex; gap: 6px; padding: 1px 0; }
-.node.next { color: #8dff9a; }
+.node.next { color: var(--good); font-weight: 500; }
 .split { display: flex; justify-content: space-between; gap: 8px; }
-.clock { white-space: nowrap; text-transform: none; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.clock { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .node.due { color: var(--accent); }
 .node.asc { color: #c9a2e6; }
 .small { font-size: 12px; }
-.stage { color: var(--accent); }
 .drop { color: var(--bad); margin: 8px 0 0; }
-.skill { padding: 0 0 1px; font-size: 12.5px; }
+.skill { padding: 0 0 1px; font-size: 13px; }
 .skill .gem { padding: 0; }
 .skill .gem img { width: 18px; height: 18px; }
-.sups { margin-left: 24px; font-size: 11px; line-height: 1.3; color: var(--support); }
+.sups { margin-left: 24px; font-size: 12px; line-height: 1.3; color: var(--support); }
 .sups span:not(:last-child)::after { content: " · "; color: var(--quiet); }
-.sups .fresh { color: var(--good); font-weight: 600; }
+.sups .fresh { color: var(--good); font-weight: 500; }
 .item { padding: 2px 0; font-size: 12px; }
-.item .base { color: var(--text, #e3e9f3); font-weight: 600; }
+.item .base { color: var(--ink); font-weight: 500; }
 .item .lv { margin-left: 6px; }
-.stat { margin-left: 10px; color: var(--quiet); font-size: 11.5px; }
+.stat { margin-left: 10px; color: var(--quiet); font-size: 12px; }
 .next { margin: 8px 0 0; }
-footer { margin-top: 10px; font-size: 11px; text-align: right; }
+footer { margin-top: 10px; font-size: 12px; text-align: right; }
 .quiet { color: var(--quiet); }
 </style>

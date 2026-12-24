@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import Icon, { type IconName } from "./Icon.vue";
+import { fmtPrice } from "./money";
 import { applyZoom } from "./zoom";
 // Overlay trung tâm: không lấy focus của game; nút chỉ copy vào clipboard hoặc đổi cửa sổ Runeglass.
 import { computed, onMounted, onUnmounted, ref } from "vue";
@@ -14,6 +16,14 @@ import type { Game, GuideState, MapsView, RateBoard, Settings, Sheet, Whisper } 
 
 type HubTab = "quest" | "rates" | "maps" | "trade" | "build" | "sheets";
 const tab = ref<HubTab>("rates");
+const TABS: { id: HubTab; label: () => string; icon: IconName }[] = [
+  { id: "quest", label: () => t.hubQuest, icon: "quest" },
+  { id: "rates", label: () => t.hubRates, icon: "prices" },
+  { id: "maps", label: () => t.hubMaps, icon: "map" },
+  { id: "trade", label: () => t.hubTrade, icon: "trade" },
+  { id: "build", label: () => t.hubBuild, icon: "build" },
+  { id: "sheets", label: () => t.hubSheets, icon: "sheet" },
+];
 const game = ref<Game>("poe2");
 const settings = ref<Settings | null>(null);
 const rates = ref<RateBoard | null>(null);
@@ -45,7 +55,6 @@ const fmtDur = (s: number) => {
   const m = Math.floor(s / 60), x = s % 60;
   return `${m}:${String(x).padStart(2, "0")}`;
 };
-const fmtPrice = (n: number) => (n >= 100 ? n.toFixed(0) : n >= 1 ? n.toFixed(1) : n.toPrecision(2));
 const gameLabel = (g: Game) => (g === "poe2" ? "PoE2" : "PoE1");
 
 async function loadRates() {
@@ -88,7 +97,7 @@ const danger = computed(() => (game.value === "poe1" ? settings.value?.map_dange
 async function copy(text: string, msg = "") {
   try {
     await invoke("copy_text", { text });
-    note.value = msg || `✓ ${text}`;
+    note.value = msg || text;
   } catch (e) {
     note.value = String(e);
   }
@@ -158,19 +167,17 @@ onUnmounted(() => {
 
 <template>
   <div class="panel">
-    <header class="grab" :title="t.dragHint" @pointerdown="dragBar">
-      <div class="brand">
-        <strong>{{ t.hubTitle }}</strong>
-        <span class="game">{{ gameLabel(game) }}</span>
-      </div>
-      <button class="x" :title="t.hubClose" @click="close">✕</button>
-    </header>
     <nav>
-      <button v-for="x in (['quest', 'rates', 'maps', 'trade', 'build', 'sheets'] as HubTab[])" :key="x" :class="{ on: tab === x }" @click="tab = x; x === 'sheets' && loadSheets()">
-        {{ x === "quest" ? t.hubQuest : x === "rates" ? t.hubRates : x === "maps" ? t.hubMaps : x === "trade" ? t.hubTrade : x === "build" ? t.hubBuild : t.hubSheets }}
-        <span v-if="x === 'trade' && trades.length" class="count">{{ trades.length }}</span>
+      <button v-for="x in TABS" :key="x.id" :class="{ on: tab === x.id }" :title="x.label()" :aria-label="x.label()" :aria-current="tab === x.id ? 'page' : undefined" @click="tab = x.id; x.id === 'sheets' && loadSheets()">
+        <Icon :name="x.icon" /><span v-if="x.id === 'trade' && trades.length" class="count">{{ trades.length }}</span>
       </button>
     </nav>
+    <div class="col">
+    <header class="grab" :title="t.dragHint" @pointerdown="dragBar">
+      <strong>{{ TABS.find((x) => x.id === tab)?.label() }}</strong>
+      <span class="quiet">{{ gameLabel(game) }}</span>
+      <button class="x" :title="t.hubClose" @click="close"><Icon name="close" /></button>
+    </header>
 
     <div class="body">
       <QuestList v-if="tab === 'quest'" :guide="guide" />
@@ -257,57 +264,56 @@ onUnmounted(() => {
       </template>
     </div>
     <footer class="quiet">{{ note || (tab === 'quest' ? t.questFoot : t.hubHint) }}</footer>
+    </div>
   </div>
 </template>
 
 <style scoped>
 .panel {
-  margin: 6px; height: calc(100vh / var(--zoom, 1) - 12px); display: flex; flex-direction: column;
-  border: 1px solid var(--line-strong); border-top: 3px solid var(--accent); border-radius: var(--r-lg);
-  background: rgba(22, 28, 38, 0.97); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55); font-size: 13px;
+  margin: 6px; height: calc(100vh / var(--zoom, 1) - 12px); display: grid; grid-template-columns: 44px minmax(0, 1fr); overflow: hidden;
+  border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: rgba(20, 20, 19, 0.96); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); font-size: 13px;
 }
-header { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px 6px; }
-.brand { display: flex; gap: 8px; align-items: baseline; }
-.brand strong { color: var(--accent); font-size: 15px; }
-.game { font-size: 11px; color: var(--quiet); border: 1px solid var(--line-strong); border-radius: 8px; padding: 0 6px; }
-.x { border: none; background: transparent; color: var(--quiet); padding: 0 4px; }
-.x:hover { color: var(--bad); }
-nav { display: flex; gap: 2px; padding: 0 10px; border-bottom: 1px solid var(--line); }
-nav button { border: none; background: transparent; border-radius: 0; color: var(--quiet); padding: 6px 8px; border-bottom: 2px solid transparent; }
-nav button.on { color: var(--ink); border-bottom-color: var(--accent); }
-nav button:hover:not(:disabled) { background: transparent; color: var(--ink); }
-.count { font-size: 10px; background: var(--bad); color: #fff; border-radius: 8px; padding: 0 5px; margin-left: 4px; }
-.body { flex: 1; overflow-y: auto; padding: 10px 14px; }
-.conv { display: grid; grid-template-columns: 70px 1fr; gap: 6px; align-items: center; margin-bottom: 8px; padding: 8px; background: #161c26; border-radius: var(--r); }
+nav { display: flex; flex-direction: column; gap: 4px; padding: 8px 6px; background: var(--side); }
+nav button { position: relative; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: none; background: transparent; color: var(--quiet); }
+nav button.on { background: var(--panel-2); color: var(--accent); }
+nav .icon { width: 18px; height: 18px; }
+.count { position: absolute; right: 1px; top: 0; font-size: 11px; line-height: 14px; font-weight: 500; color: var(--bad); }
+.col { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+header { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 16px; }
+header strong { font-size: 16px; line-height: 24px; font-weight: 500; }
+.x { margin-left: auto; border: none; background: transparent; color: var(--quiet); padding: 4px; line-height: 16px; }
+.x:hover:not(:disabled) { color: var(--bad); background: transparent; }
+.body { flex: 1; overflow-y: auto; padding: 4px 16px 12px; }
+.conv { display: grid; grid-template-columns: 70px 1fr; gap: 6px; align-items: center; margin-bottom: 8px; padding-bottom: 12px; }
 .conv strong { text-align: right; padding-right: 4px; }
 .conv input, .conv select { font-size: 12px; padding: 4px 6px; min-width: 0; }
 .rate { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
 .rate img { width: 18px; height: 18px; vertical-align: -4px; margin-right: 6px; }
-.active { display: flex; padding: 8px 10px; border: 1px solid rgba(116, 194, 122, 0.35); border-radius: var(--r); margin-bottom: 8px; }
-.timer { font-size: 22px; color: var(--good); font-variant-numeric: tabular-nums; }
+.active { display: flex; padding: 8px 12px; border-radius: var(--r); background: var(--panel-2); margin-bottom: 8px; }
+.timer { font-size: 22px; line-height: 28px; font-weight: 500; color: var(--good); font-variant-numeric: tabular-nums; }
 .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
-.tiles div { background: #161c26; border-radius: var(--r); padding: 6px 10px; display: grid; }
-.tiles strong { font-size: 18px; }
-.label { font-size: 11px; color: var(--quiet); text-transform: uppercase; letter-spacing: 0.4px; }
+.tiles div { display: grid; }
+.tiles strong { font-size: 18px; line-height: 24px; font-weight: 500; }
+.label { font-size: 12px; color: var(--quiet); }
 .wide { width: 100%; margin: 6px 0; }
 .run { display: flex; justify-content: space-between; padding: 3px 0; border-bottom: 1px solid var(--line); }
 .whisper { display: grid; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .btns { display: flex; gap: 6px; }
 .gem { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
 .gem img { width: 22px; height: 22px; object-fit: contain; }
-.gem.main { color: var(--accent); }
+.gem.main { font-weight: 500; }
 .gem.sup { color: var(--support); }
 .gem.later { opacity: 0.7; }
 .accent { color: var(--accent); }
 .quiet { color: var(--quiet); }
-.small { font-size: 11px; }
+.small { font-size: 12px; }
 .error { color: var(--bad); }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
-.chips button { font-size: 11px; padding: 2px 8px; }
-.chips button.on { border-color: var(--accent); color: var(--accent); }
+.chips button { font-size: 12px; padding: 2px 8px; }
+.chips button.on { background: var(--hover); }
 .sheet-img { width: 100%; border-radius: var(--r); }
 .sheet-text .line { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 2px 4px; font-size: 12px; white-space: pre-wrap; border-radius: 4px; }
 .sheet-text .line:hover { background: var(--accent-soft); }
 .sheet-text .gap { height: 6px; }
-footer { padding: 6px 14px 10px; font-size: 11px; border-top: 1px solid var(--line); }
+footer { padding: 8px 16px; font-size: 12px; border-top: 1px solid var(--line); }
 </style>

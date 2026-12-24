@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { fmtPrice } from "./money";
 import Icon from "./Icon.vue";
 import { applyZoom } from "./zoom";
 import { iconFor, loadIcons } from "./icons";
@@ -27,6 +28,8 @@ const hasBuild = ref(false);
 const settings = ref<Settings | null>(null);
 const equipMsg = ref<string | null>(null);
 let fitId = 0;
+// Hai phần của bảng: giá và hợp build. Ô ở đầu bảng ghi luôn kết quả của từng phần.
+const pane = ref<"price" | "fit">("price");
 const error = ref<string | null>(null);
 const ninja = ref<PriceRef | null>(null);
 // Ảnh item: từ kết quả trade, nếu chưa có thì tra theo tên (currency, rune…).
@@ -69,7 +72,6 @@ function badge(m: ModLine): string {
   return a.tier ? `${k} T${a.tier}` : k;
 }
 
-const fmt = (n: number) => (n >= 100 ? n.toFixed(0) : n >= 1 ? n.toFixed(1) : n.toPrecision(2));
 
 const meta = computed(() => {
   if (!item.value) return "";
@@ -111,6 +113,7 @@ onMounted(async () => {
     danger.value = e.payload.danger;
     result.value = null;
     needPick.value = null;
+    pane.value = "price";
     error.value = null;
     fitData.value = null;
     fitError.value = null;
@@ -197,6 +200,23 @@ const bestSlot = computed<FitSlot | null>(() => {
   const f = fitData.value;
   return f && f.best !== null ? f.slots[f.best] ?? null : null;
 });
+const showFit = computed(() => !!item.value && fitApplies(item.value, isMap.value));
+/** Giá tham khảo, chưa có thì lấy món rẻ nhất vừa tìm được. */
+const priceText = computed(() => {
+  if (ninja.value) return `${fmtPrice(ninja.value.value)} ${ninja.value.primary}`;
+  const l = result.value?.listings[0];
+  return l ? `${l.amount} ${l.currency}` : "";
+});
+const fitTile = computed(() => {
+  if (fitBusy.value) return { text: t.fitRunning, cls: "quiet" };
+  if (bestSlot.value) return { text: t.fitVerdict[bestSlot.value.verdict], cls: bestSlot.value.verdict };
+  if (guideBest.value) return { text: guideGood.value ? t.gcGood : t.gcWeak, cls: guideGood.value ? "upgrade" : "worse" };
+  return { text: t.seeAll, cls: "quiet" };
+});
+function openFit() {
+  pane.value = "fit";
+  if (hasBuild.value && !fitData.value && !fitBusy.value) runFit();
+}
 const otherSlots = computed(() => (fitData.value?.slots ?? []).filter((s) => s !== bestSlot.value));
 // Nhãn từng dòng theo ô lợi nhất: thiếu dòng đó thì build mất bao nhiêu (PoB đo).
 const modTags = computed(() => {
@@ -307,10 +327,20 @@ window.addEventListener("keydown", (e) => {
         <span :class="{ error: item.corrupted }">{{ item.corrupted ? t.ovCorrupted : t.ovNotCorrupted }}</span>
       </div>
 
+      <div v-if="showFit" class="tiles" role="tablist">
+        <button role="tab" :aria-selected="pane === 'price'" :class="{ on: pane === 'price' }" @click="pane = 'price'">
+          <span>{{ t.ovTilePrice }}</span><strong :class="{ accent: priceText }">{{ priceText || t.ovUnpriced }}</strong>
+        </button>
+        <button role="tab" :aria-selected="pane === 'fit'" :class="{ on: pane === 'fit' }" @click="openFit">
+          <span>{{ t.fit }}</span><strong :class="fitTile.cls">{{ fitTile.text }}</strong>
+        </button>
+      </div>
+
+      <div v-show="pane === 'price' || !showFit">
       <div v-if="ninja" class="ninja">
         <span class="label">{{ ninja.source === "ggg" ? t.ovGgg : t.ovNinja }}</span>
-        <strong>{{ fmt(ninja.value) }} {{ ninja.primary }}</strong>
-        <span v-if="ninja.secondary_value !== null" class="quiet small">≈ {{ fmt(ninja.secondary_value) }} {{ ninja.secondary }}</span>
+        <strong v-if="!showFit">{{ fmtPrice(ninja.value) }} {{ ninja.primary }}</strong>
+        <span v-if="ninja.secondary_value !== null" class="quiet small">≈ {{ fmtPrice(ninja.secondary_value) }} {{ ninja.secondary }}</span>
         <span v-if="ninja.confidence < 10" class="quiet small" :title="t.lowConfidence">?</span>
         <button class="mini" :disabled="watched" @click="addWatch">{{ watched ? t.watching : t.watchAdd }}</button>
       </div>
@@ -350,18 +380,6 @@ window.addEventListener("keydown", (e) => {
       </div>
       <div v-if="hasAffix && !isMap" class="quiet small hint">{{ item.game === "poe2" ? t.tierHintPoe2 : t.tierHintPoe1 }}</div>
 
-      <label v-if="enabledCount > 1" class="small need">
-        {{ t.ovNeed }}
-        <select :value="need" @change="needPick = Number(($event.target as HTMLSelectElement).value)">
-          <option v-for="n in enabledCount" :key="n" :value="n">{{ n }}</option>
-        </select>
-        {{ t.ovNeedOf(enabledCount) }}
-      </label>
-      <div class="toolbar">
-        <button class="primary" :class="{ stale }" :disabled="loading" @click="search">{{ loading ? (waitSecs > 0 ? t.ovWaiting(waitSecs) : t.searching) : stale ? t.ovSearchAgain : t.search }}</button>
-        <span v-if="result" class="quiet small caps">{{ t.ovMatched(result.total) }} · {{ t.ovOnline }}</span>
-        <button class="mini right" :disabled="loading" :title="t.gpOpenHint" @click="openTrade">Trade <Icon name="external" /></button>
-      </div>
       <p v-if="error" class="error small">{{ error }}</p>
       <template v-if="result">
         <p v-if="!result.listings.length" class="quiet small">{{ t.noResults }}</p>
@@ -380,8 +398,10 @@ window.addEventListener("keydown", (e) => {
           </tbody>
         </table>
       </template>
+      </div>
 
-    <section v-if="guideStage && fitApplies(item, isMap)" class="gcheck">
+      <div v-if="showFit" v-show="pane === 'fit'">
+    <section v-if="guideStage" class="gcheck">
       <div class="quiet small">{{ t.gcTitle(guideStage.title) }}</div>
       <p v-if="!guideBest" class="quiet small">{{ t.gcNoSlot }}</p>
       <template v-else>
@@ -390,10 +410,10 @@ window.addEventListener("keydown", (e) => {
           <span class="small">{{ slotName(guideBest.slot) }} · {{ t.gcHits(guideBest.hits, guideBest.lines.length) }}</span>
         </div>
         <div v-if="guideBest.guide.unique" class="small" :class="guideBest.uniqueMatch ? 'up' : 'quiet'">
-          {{ guideBest.uniqueMatch ? "✓" : "" }} {{ t.gcUnique(guideBest.guide.unique) }}
+          <Icon v-if="guideBest.uniqueMatch" name="check" /> {{ t.gcUnique(guideBest.guide.unique) }}
         </div>
         <div v-else-if="guideBest.guide.base" class="small" :class="guideBest.baseMatch ? 'up' : 'quiet'">
-          {{ guideBest.baseMatch ? `✓ ${t.gcBaseOk}` : t.gcBase(guideBest.guide.base) }}
+          <Icon v-if="guideBest.baseMatch" name="check" /> {{ guideBest.baseMatch ? t.gcBaseOk : t.gcBase(guideBest.guide.base) }}
         </div>
         <ol class="gc-lines">
           <li v-for="(l, i) in guideBest.lines" :key="i" :class="l.mod ? 'hit' : 'miss'">
@@ -404,8 +424,7 @@ window.addEventListener("keydown", (e) => {
         <div v-for="c in guideChecks.slice(1)" :key="c.slot" class="quiet small">{{ slotName(c.slot) }} · {{ t.gcHits(c.hits, c.lines.length) }}</div>
       </template>
     </section>
-      <section v-if="fitApplies(item, isMap) && (hasBuild || !guideStage)" class="fit">
-      <div class="quiet small">{{ t.fit }}</div>
+      <section v-if="hasBuild || !guideStage" class="fit">
       <p v-if="!hasBuild" class="quiet small">{{ t.fitNoBuild }}</p>
       <button v-else-if="!fitData && !fitBusy" @click="runFit">{{ t.fitRun }}</button>
       <p v-if="fitBusy" class="quiet small">{{ t.fitRunning }}</p>
@@ -451,7 +470,21 @@ window.addEventListener("keydown", (e) => {
         <p v-if="equipMsg" class="small up">{{ equipMsg }}</p>
       </template>
     </section>
-
+      </div>
+    </div>
+    <div v-show="pane === 'price' || !showFit" class="dockbar">
+      <label v-if="enabledCount > 1" class="small need">
+        {{ t.ovNeed }}
+        <select :value="need" @change="needPick = Number(($event.target as HTMLSelectElement).value)">
+          <option v-for="n in enabledCount" :key="n" :value="n">{{ n }}</option>
+        </select>
+        {{ t.ovNeedOf(enabledCount) }}
+      </label>
+      <div class="toolbar">
+        <button class="primary" :class="{ stale }" :disabled="loading" @click="search">{{ loading ? (waitSecs > 0 ? t.ovWaiting(waitSecs) : t.searching) : stale ? t.ovSearchAgain : t.search }}</button>
+        <span v-if="result" class="quiet small caps">{{ t.ovMatched(result.total) }} · {{ t.ovOnline }}</span>
+        <button class="mini right" :disabled="loading" :title="t.gpOpenHint" @click="openTrade">Trade <Icon name="external" /></button>
+      </div>
     </div>
   </div>
 </template>
@@ -473,9 +506,9 @@ window.addEventListener("keydown", (e) => {
 .facts { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 12px; padding: 8px 0; font-size: 12px; color: var(--quiet); }
 .facts b { font-weight: 500; color: var(--soft); font-variant-numeric: tabular-nums; }
 
-.ninja { display: flex; align-items: baseline; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+.ninja { display: flex; align-items: baseline; gap: 8px; padding: 8px 0; }
 .ninja .label { color: var(--quiet); font-size: 12px; }
-.ninja strong { color: var(--accent); font-size: 20px; line-height: 28px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.ninja strong { color: var(--accent); font-size: 16px; line-height: 24px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .ninja .mini { margin-left: auto; align-self: center; }
 .mini { font-size: 12px; padding: 1px 8px; }
 .right { margin-left: auto; }
@@ -498,7 +531,7 @@ window.addEventListener("keydown", (e) => {
 .mrow { padding: 2px 0; font-size: 12px; }
 .hint { margin-top: 8px; }
 
-.toolbar { display: flex; align-items: center; gap: 12px; margin: 12px 0 8px; }
+.toolbar { display: flex; align-items: center; gap: 12px; margin: 4px 0; }
 .toolbar button.stale { box-shadow: var(--ring); }
 .listings { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .listings th { text-align: left; font-size: 12px; color: var(--quiet); font-weight: 400; padding: 4px 0; border-bottom: 1px solid var(--line-strong); }
@@ -507,8 +540,19 @@ window.addEventListener("keydown", (e) => {
 .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--good); margin-right: 8px; vertical-align: 1px; }
 .cur-icon { width: 18px; height: 18px; vertical-align: -4px; margin-right: 6px; }
 
-.gcheck, .fit { margin: 16px -16px 0; padding: 12px 16px; background: var(--bg); border-top: 1px solid var(--line); }
-.gcheck + .fit { margin-top: 0; }
+.tiles { display: grid; grid-template-columns: 1fr 1fr; margin: 0 -16px; border-block: 1px solid var(--line); }
+.tiles button { display: grid; gap: 2px; padding: 8px 16px; text-align: left; border: none; border-radius: 0; border-bottom: 2px solid transparent; background: var(--bg); }
+.tiles button + button { border-left: 1px solid var(--line); }
+.tiles button.on { background: transparent; border-bottom-color: var(--accent); }
+.tiles span { font-size: 12px; line-height: 16px; color: var(--quiet); }
+.tiles strong { font-size: 18px; line-height: 24px; font-weight: 500; color: var(--soft); font-variant-numeric: tabular-nums; }
+.tiles .accent { color: var(--accent); }
+.tiles .upgrade { color: var(--good); }
+.tiles .worse { color: var(--bad); }
+.tiles .quiet { font-size: 13px; color: var(--quiet); }
+.dockbar { padding: 8px 16px; background: var(--side); border-top: 1px solid var(--line-strong); }
+.gcheck, .fit { padding: 12px 0; }
+.gcheck + .fit { border-top: 1px solid var(--line); }
 .gc-lines { list-style: none; margin: 8px 0 4px; padding: 0; font-size: 12px; }
 .gc-lines li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 4px; padding: 2px 0; line-height: 16px; }
 .gc-lines li.hit .gc-mark { color: var(--good); }

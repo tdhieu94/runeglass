@@ -5,8 +5,8 @@ Ghi "đạt" / "không đạt" kèm ảnh chụp nếu có lỗi.
 
 | # | Tiêu chí | Cách kiểm tra |
 | --- | --- | --- |
-| 1 | Cửa sổ chính có 4 tab: Tổng quan, Mua bán, Map, Giá | Bấm lần lượt từng tab ở cột trái |
-| 2 | Client.txt mặc định tắt | Cài mới hoặc mở tab Mua bán: ô "Đọc Client.txt…" chưa được tích |
+| 1 | Cửa sổ chính có 7 tab: Tổng quan, Build, Tạo build, Giá, Mua bán, Map, Cài đặt | Bấm lần lượt từng tab ở cột trái |
+| 2 | Client.txt mặc định tắt | Cài mới hoặc mở Cài đặt → **Đọc Client.txt**: ô "Đọc Client.txt…" chưa được tích |
 | 3 | Tự dò đường dẫn Client.txt | Tích ô, bấm **Tự dò** cho PoE1/PoE2; hiện "✓ Đã thấy file" (nếu không dò được, dán đường dẫn `…\logs\Client.txt`) rồi bấm Lưu |
 | 4 | Nhận whisper mua bán | Nhờ bạn bè (hoặc acc phụ) bấm "Whisper" trên trade site cho một item của bạn: trong vài giây có thông báo Windows và dòng mới trong tab Mua bán (kèm tên item, giá, vị trí tab) |
 | 5 | Nút copy | Bấm **Copy @trả lời** / **Copy /invite**, dán vào chat game: đúng tên người mua |
