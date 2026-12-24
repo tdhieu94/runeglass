@@ -61,3 +61,13 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 39. Mỗi dòng đánh đổi ghi mặt được và mặt mất. Thử một dòng trong Path of Building trên máy: DPS thay đổi gần đúng với số app ghi.
 40. Mục **Gem và passive** không đổi một support sang support khác công dụng. Đổi khác công dụng chỉ nằm ở **Đánh đổi**, có ghi **Được** và **Mất**.
 41. Có skill phụ gây sát thương: nếu app thấy support hợp hơn thì ghi ở **Support của skill phụ**, cuối mục **Đánh đổi**.
+
+## Thứ Path of Building không đo được
+
+42. Build dùng Shade, Darkness hoặc Ambush: các notable về chúng nằm ở dòng "Giữ nguyên các notable", không có bước nào bảo bỏ chúng.
+43. Bật Jagged Edge mà build không gây Impale: có dòng báo skill đó không có tác dụng và số Spirit được lại khi tắt.
+44. Jewel hoặc đồ có dòng cho Rage trong build dùng Darkness: có dòng cảnh báo, ghi đúng món.
+45. Đồ đang mặc có ổ rune trống: mục **Ổ rune đang trống, gắn được ngay** ghi rune và dòng nhận được. Không còn ổ trống thì không có mục này.
+46. Bước thêm support ghi là support thứ mấy và Jeweller's Orb cần dùng.
+47. Gem chính còn lên level được: dòng ở "Chỗ yếu" ghi DPS tăng và mana mỗi đòn, chỉ nói thiếu thuộc tính khi thật sự thiếu.
+48. Đai đề nghị không ít ô charm hơn số charm đang mang; áo đề nghị không làm thiếu Spirit cho các aura đang bật.

@@ -162,8 +162,11 @@ pub enum Change {
         from: String,
         to: String,
     },
+    /// `socket`: đây là support thứ mấy của skill. PoB không biết gem có mấy ổ, nên người chơi có thể phải mở thêm.
     SupportAdd {
         to: String,
+        #[serde(default)]
+        socket: u32,
     },
     Passive {
         add: Vec<String>,
@@ -210,6 +213,37 @@ pub struct Upgrade {
     /// Như `Worn::place`.
     #[serde(default)]
     pub place: Option<String>,
+}
+
+/// Chỗ nên xem lại mà PoB không báo (`CHECK` trong runeglass_pob.lua).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Notice {
+    /// Skill giữ Spirit nhưng build không có `need` để nó chạy; bỏ đi được lại `spirit`.
+    Idle {
+        name: String,
+        need: String,
+        #[serde(default)]
+        spirit: f64,
+    },
+    /// Dòng cho Rage trong build dùng Darkness: hai thứ tranh chỗ nhau.
+    Rage {
+        name: String,
+        slot: String,
+        #[serde(default)]
+        place: Option<String>,
+        line: String,
+    },
+}
+
+/// Level cao nhất gem chính dùng được mà cố vấn không tự đổi, và lý do.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct GemNext {
+    pub dps_gain: f64,
+    pub cost_from: f64,
+    pub cost_to: f64,
+    /// Số điểm thuộc tính còn thiếu.
+    pub lack: f64,
 }
 
 /// Rune nên gắn vào một món. Các danh sách tính theo từng ô, "None" là ô trống.
@@ -438,6 +472,16 @@ pub struct Advice {
     pub gear: Vec<Upgrade>,
     #[serde(default)]
     pub runes: Vec<Runes>,
+    /// Rune cho các ổ còn trống của đồ đang mặc: gắn được ngay.
+    #[serde(default)]
+    pub runes_now: Vec<Runes>,
+    #[serde(default)]
+    pub notices: Vec<Notice>,
+    #[serde(default)]
+    pub gem_next: Option<GemNext>,
+    /// Notable có dòng PoB không đọc được, nên không đề nghị bỏ.
+    #[serde(default)]
+    pub kept_nodes: Vec<String>,
     /// Rune đang gắn mà PoB không hiểu, nên giữ nguyên.
     #[serde(default)]
     pub runes_kept: Vec<String>,
@@ -540,6 +584,7 @@ pub fn advise(
     let free = serde_json::json!({ "free_only": true });
     if let Ok(o) = ask(engine, &xml, level, aim, seconds, free) {
         a.unmeasured = o.unmeasured;
+        a.kept_nodes = o.kept_nodes;
         a.off_dest = o.steps;
         a.off_from = Some(o.before);
     }
@@ -689,7 +734,7 @@ mod tests {
             r#"{"kind":"support_add","to":"Heft","after":{"dps":1,"ehp":2,"life":3,"energy_shield":0,"mana":0,"armour":0,"evasion":0,"fire":0,"cold":0,"lightning":0,"chaos":0,"hit":4}}"#,
         )
         .unwrap();
-        assert!(matches!(s.change, Change::SupportAdd { ref to } if to == "Heft"));
+        assert!(matches!(s.change, Change::SupportAdd { ref to, socket: 0 } if to == "Heft"));
         assert_eq!(s.after.hit, 4.0);
         let u: Upgrade = serde_json::from_str(
             r#"{"slot":"Belt","base":"Plate Belt","implicit":[],"mods":["+149 to maximum Life"],"kind":"Belt","gain":0.2,"dps_gain":0,"hit_gain":0.1,"replaces":"Old Belt"}"#,
@@ -714,6 +759,12 @@ mod tests {
             r#"{{"base":{snap},"keys":[{{"kind":"item","name":"X","axis":"hit","loss":0.2,"slot":"Belt"}}],"picks":[{{"kind":"support","name":"Chain III","from":"Heft","axis":"clear","lines":["Chains"],"after":{snap}}}]}}"#
         ))
         .unwrap();
+        let n: Vec<Notice> = serde_json::from_str(
+            r#"[{"kind":"idle","name":"Jagged Edge","need":"Impale","spirit":27},{"kind":"rage","name":"X","slot":"Jewel 1","line":"Gain 1 Rage on Melee Hit"}]"#,
+        )
+        .unwrap();
+        assert!(matches!(&n[0], Notice::Idle { need, .. } if need == "Impale"));
+        assert!(matches!(&n[1], Notice::Rage { place: None, .. }));
         assert_eq!((t.keys[0].axis, t.picks[0].axis), (Axis::Hit, Axis::Clear));
         assert_eq!((t.picks[0].after.area, t.close_base.is_none()), (4.0, true));
     }

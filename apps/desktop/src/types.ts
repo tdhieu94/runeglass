@@ -633,7 +633,7 @@ export type AdviceStats = PobStats & {
 export type AdviceStep = { after: AdviceStats } & (
   | { kind: "gem_level" | "gem_quality"; gem: string; from: number; to: number }
   | { kind: "support"; from: string; to: string }
-  | { kind: "support_add"; to: string }
+  | { kind: "support_add"; to: string; socket: number }
   | { kind: "passive"; add: string[]; remove: string[] }
   | { kind: "aura"; to: string; spirit: number }
   | { kind: "skill"; to: string; role: string }
@@ -697,6 +697,11 @@ export interface Toward {
   ascendancy: string[];
   items: { slot: string; unique: string | null; base: string; lines: string[] }[];
 }
+
+/** Chỗ nên xem lại mà Path of Building không báo (`Notice` trong crates/pobengine/src/advise.rs). */
+export type BuildNotice =
+  | { kind: "idle"; name: string; need: string; spirit: number }
+  | { kind: "rage"; name: string; slot: string; place: string | null; line: string };
 
 /** Rune nên gắn vào một món; `now` và `runes` theo từng ô, "None" là ô trống. */
 export interface AdviceRunes {
@@ -765,6 +770,13 @@ export interface BuildAdvice {
   after: AdviceStats;
   steps: AdviceStep[];
   runes: AdviceRunes[];
+  /** Rune cho các ổ còn trống của đồ đang mặc. */
+  runes_now: AdviceRunes[];
+  notices: BuildNotice[];
+  /** Level cao nhất gem chính dùng được mà cố vấn không tự đổi: được gì, mất gì. */
+  gem_next: { dps_gain: number; cost_from: number; cost_to: number; lack: number } | null;
+  /** Notable có dòng PoB không đọc được, nên không đề nghị bỏ. */
+  kept_nodes: string[];
   /** Rune PoB không hiểu nên giữ nguyên. */
   runes_kept: string[];
   flasks: Flasks | null;

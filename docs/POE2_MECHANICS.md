@@ -245,6 +245,23 @@ DPS của skill chính không nói hết giá trị một build, nên các bư�
 - **Support của skill phụ**: tối đa 6 skill có sát thương riêng, chấm bằng sát thương của chính skill đó, chỉ so support cùng công dụng.
 - Chưa có: thử ba thứ trở lên cùng lúc, jewel đổi node quanh ổ mà PoB không tính khi so nhanh.
 
+### Thứ Path of Building không đo được trong build đang chơi
+
+PoB không tính Ambush, Darkness, Shade và Impale, nên điểm 0 của chúng không có nghĩa là vô ích. Luật trong game (nguồn: từ điển game, trang từ khoá trên poe2db):
+
+- **Darkness**: tối đa 30, tồn tại 30 giây. Đòn Ambush dùng hết Darkness, mỗi điểm thêm 2% sát thương. Darkness và Rage tranh chỗ nhau.
+- **Shade**: lặp lại đòn cận chiến Ambush, tối đa 3 bóng, 6 giây.
+- **Stealth**: không có Presence, cooldown không hồi.
+
+Vì vậy, với build người chơi nhập vào:
+
+- Notable có dòng PoB không đọc được, hoặc có dòng theo điều kiện mà bỏ đi PoB thấy không mất gì, thì không bị đề nghị bỏ. App liệt kê chúng ở cuối phần "Nên đổi".
+- Tự thay support không được làm DPS giảm quá 0,1%, kể cả khi thiếu mana.
+- `CHECK` trong `runeglass_pob.lua` báo thứ không chạy hoặc chống nhau: skill giữ Spirit cần Impale mà build không gây Impale; dòng cho Rage trong build dùng Darkness; ổ rune đang trống.
+- Món mới làm mất ô charm đang dùng (mỗi ô 0,1) hoặc làm thiếu Spirit (mỗi điểm 0,02) bị trừ trong `objective`. Hai mức này do app tự đặt.
+- Gem chính lên được level cao hơn mà app không tự đổi thì nêu DPS tăng, mana mỗi đòn, và thuộc tính còn thiếu nếu có.
+- Chưa có: đo sát thương Ambush kèm Darkness và Shade.
+
 ### Craft tiếp một món (Ctrl+D)
 
 `CRAFT` trong `runeglass_pob.lua`, chỉ với đồ magic và rare chưa corrupt, không phải flask hay charm:

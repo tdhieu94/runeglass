@@ -532,7 +532,11 @@ pub async fn advise(app: &AppHandle, stage: Option<usize>) -> Result<BuildAdvice
             .unwrap_or_default(),
     };
     crate::store::write_json(&wants_file(&state), &list).map_err(|e| e.to_string())?;
-    let rune_prices = rune_prices(&state, &advice.runes).await;
+    let rune_prices = rune_prices(
+        &state,
+        &[advice.runes.as_slice(), &advice.runes_now].concat(),
+    )
+    .await;
     Ok(BuildAdvice {
         rune_prices,
         findings: runeglass_buildscore::findings(&report),
