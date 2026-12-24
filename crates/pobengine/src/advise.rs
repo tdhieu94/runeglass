@@ -40,6 +40,9 @@ pub struct Snapshot {
     /// Vùng ảnh hưởng của skill (bình phương bán kính, mét); 0 khi skill không có vùng.
     #[serde(default)]
     pub area: f64,
+    /// Sát thương đòn Ambush với Darkness đầy; 0 khi build không mở đầu bằng Ambush.
+    #[serde(default)]
+    pub ambush: f64,
     /// Tốc độ chạy so với gốc (1.3 = +30%).
     #[serde(default)]
     pub r#move: f64,
@@ -244,6 +247,19 @@ pub struct GemNext {
     pub cost_to: f64,
     /// Số điểm thuộc tính còn thiếu.
     pub lack: f64,
+}
+
+/// Đòn Ambush mở đầu của build gốc (`AMBUSH` trong runeglass_pob.lua): PoB không tính, app tính thêm.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Ambush {
+    /// Skill dùng để vào Stealth, thời gian hồi (giây), và giết quái có hồi ngay không.
+    pub skill: String,
+    pub cooldown: f64,
+    pub resets: bool,
+    /// Sát thương đòn Ambush với Darkness đầy, và của một đòn thường.
+    pub hit: f64,
+    pub normal: f64,
+    pub darkness: f64,
 }
 
 /// Rune nên gắn vào một món. Các danh sách tính theo từng ô, "None" là ô trống.
@@ -479,6 +495,8 @@ pub struct Advice {
     pub notices: Vec<Notice>,
     #[serde(default)]
     pub gem_next: Option<GemNext>,
+    #[serde(default)]
+    pub ambush: Option<Ambush>,
     /// Notable có dòng PoB không đọc được, nên không đề nghị bỏ.
     #[serde(default)]
     pub kept_nodes: Vec<String>,

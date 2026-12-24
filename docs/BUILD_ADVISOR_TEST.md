@@ -70,4 +70,5 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 45. Đồ đang mặc có ổ rune trống: mục **Ổ rune đang trống, gắn được ngay** ghi rune và dòng nhận được. Không còn ổ trống thì không có mục này.
 46. Bước thêm support ghi là support thứ mấy và Jeweller's Orb cần dùng.
 47. Gem chính còn lên level được: dòng ở "Chỗ yếu" ghi DPS tăng và mana mỗi đòn, chỉ nói thiếu thuộc tính khi thật sự thiếu.
-48. Đai đề nghị không ít ô charm hơn số charm đang mang; áo đề nghị không làm thiếu Spirit cho các aura đang bật.
+48. Build có Shroud hoặc Bloodstalker và skill chính là đòn đánh: dưới bảng số có dòng "Đòn Ambush sau ...". Cột DPS vẫn bằng số trong Path of Building. Build không vào Stealth thì không có dòng này.
+49. Đai đề nghị không ít ô charm hơn số charm đang mang; áo đề nghị không làm thiếu Spirit cho các aura đang bật.

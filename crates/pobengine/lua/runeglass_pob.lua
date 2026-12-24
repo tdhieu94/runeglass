@@ -4,11 +4,87 @@ local dkjson
 
 function runeglass_init()
 	dkjson = require "dkjson"
+	AMBUSH.install()
 	return "ok"
 end
 
 local function num(v)
 	return type(v) == "number" and v == v and v or 0
+end
+
+-- ===== Đòn Ambush =====
+-- Luật trong game (KeywordPopups.lua của PoB): đòn đánh ra từ Stealth là Ambush, dùng hết Darkness, mỗi điểm thêm 2% (more)
+-- sát thương, mặc định tối đa 30 điểm. PoB không tính gì trong số này, nên app dạy PoB đọc các dòng về Ambush và Darkness, rồi
+-- đo thêm một lần với điều kiện Ambushing. Mọi số DPS của PoB vẫn giữ nguyên, đòn Ambush nằm riêng ở `AmbushHit`.
+-- Chưa tính: Shade lặp lại đòn (mỗi Shade thêm 50%), Corrupted Blood, các dòng chỉ của một vũ khí.
+AMBUSH = {
+	DARKNESS = 30, PER_DARKNESS = 0.02,
+	-- Thời gian bấm skill vào Stealth (giây). PoB chỉ cho thời gian hồi, nên đây là ước lượng.
+	ENTER = 0.5,
+	-- {skill, ratio, cooldown, resets}: chỉ có khi đang xem build của người chơi có skill vào Stealth, xem `AMBUSH.detect`.
+	on = nil,
+}
+
+-- Dòng PoB chưa đọc được -> mod. Trả nil khi không phải dòng về Ambush hoặc Darkness.
+function AMBUSH.parse(line, parse)
+	if line:find("Radius") then return nil end
+	local n = line:match("^%+([%d%.]+) to Maximum Darkness$")
+	if n then return { modLib.createMod("MaxDarkness", "BASE", tonumber(n), "") } end
+	n = line:match("^Skills that consume Darkness count as consuming ([%d%.]+)%% increased amount of Darkness$")
+	if n then return { modLib.createMod("DarknessEffect", "INC", tonumber(n), "") } end
+	local plain, found = line:gsub(" with Ambushing Skills$", "")
+	if found == 0 then return nil end
+	local mods, extra = parse(plain)
+	if not mods or extra then return nil end
+	for _, m in ipairs(mods) do m[#m + 1] = { type = "Condition", var = "Ambushing" } end
+	return mods
+end
+
+function AMBUSH.install()
+	local parse = modLib.parseMod
+	modLib.parseMod = function(line, combined)
+		local mods = AMBUSH.parse(line, parse)
+		if mods then return mods end
+		return parse(line, combined)
+	end
+	-- Cây đã nạp trước khi thêm cách đọc này.
+	for _, tree in pairs(main.tree) do
+		for _, node in pairs(tree.nodes) do
+			for _, l in ipairs(node.sd or {}) do
+				if l:find("Ambushing Skills") or l:find("Darkness") then tree:ProcessStats(node) break end
+			end
+		end
+	end
+	data.skillStatMap["skill_buff_grants_skills_count_as_consuming_darkness_amount_+%"] = {
+		modLib.createMod("DarknessEffect", "INC", nil, "", 0, 0, { type = "GlobalEffect", effectType = "Buff" }),
+	}
+	local calcs = require("Modules.CalcBase")
+	local offence = calcs.offence
+	calcs.offence = function(env, actor, skill)
+		local on = AMBUSH.on
+		if not on or actor ~= env.player or skill ~= actor.mainSkill then return offence(env, actor, skill) end
+		-- Đo đòn Ambush trước, xoá mọi dấu vết, rồi mới để PoB tính như thường.
+		local out, mods, keep = actor.output, skill.skillModList, {}
+		local count = #mods
+		for k, v in pairs(out) do keep[k] = v end
+		actor.modDB.conditions.Ambushing = true
+		offence(env, actor, skill)
+		local hit = AMBUSH.per_use(out)
+		actor.modDB.conditions.Ambushing = nil
+		for i = #mods, count + 1, -1 do mods[i] = nil end
+		for k in pairs(out) do out[k] = nil end
+		for k, v in pairs(keep) do out[k] = v end
+		local darkness = (AMBUSH.DARKNESS + actor.modDB:Sum("BASE", nil, "MaxDarkness")) * (1 + actor.modDB:Sum("INC", nil, "DarknessEffect") / 100)
+		offence(env, actor, skill)
+		out.AmbushDarkness = darkness
+		out.AmbushHit = hit * on.ratio * (1 + AMBUSH.PER_DARKNESS * darkness)
+	end
+end
+
+-- Sát thương trung bình của một lần dùng skill.
+function AMBUSH.per_use(o)
+	local speed = num(o.HitSpeed) > 0 and num(o.HitSpeed) or num(o.Speed)
+	return speed > 0 and num(o.TotalDPS) / speed or 0
 end
 
 local function stats(output)
@@ -479,8 +555,16 @@ function AIM.clear(o)
 	local speed = AIM.read(m, "Speed")
 	speed = speed > 0 and speed / slowdown or 1
 	-- Đánh dư sát thương thì thời gian do tốc độ đánh quyết định, thiếu thì do DPS.
-	local fight = 10 / AIM.targets(o) * (1 / speed + life / dps)
-	return 60 / (fight + 2 / math.max(0.3, num(o.MovementSpeedMod)))
+	local swing = 1 / speed + life / dps
+	local fight, walk = 10 / AIM.targets(o) * swing, 2 / math.max(0.3, num(o.MovementSpeedMod))
+	local on, hit = AMBUSH.on, num(o.AmbushHit)
+	if on and hit > 0 then
+		-- Mở đầu bầy bằng Ambush: nhóm quái đầu tiên chỉ còn phần máu đòn đó chưa đánh hết. Vào Stealth tính vào lúc chạy.
+		local opened = fight - swing + 1 / speed + math.max(0, life - hit) / dps
+		local share = on.resets and 1 or math.min(1, (fight + walk) / on.cooldown)
+		fight = fight + share * (opened - fight)
+	end
+	return 60 / (fight + walk)
 end
 
 -- Hướng mà build đang theo: hệ chiếm từ nửa DPS, và chí mạng hay sát thương theo thời gian nếu rõ.
@@ -573,7 +657,7 @@ end
 
 -- Sát thương tính theo hướng.
 function AIM.damage(o)
-	local dps = out_dps(o)
+	local dps = AMBUSH.dps(o, out_dps(o))
 	if not aim then return dps end
 	local share, dot, _, effect = AIM.split(o)
 	if aim.type then dps = dps * (share[aim.type] + AIM.OFF_TYPE * (1 - share[aim.type])) end
@@ -647,6 +731,67 @@ end
 local function rebuild()
 	build.buildFlag = true
 	runCallback("OnFrame")
+end
+
+-- Build người chơi mở trận bằng Ambush khi skill chính là đòn đánh và có skill tự bấm để vào Stealth (Shroud, Bloodstalker).
+-- `inst` là gem skill chính. Đặt `AMBUSH.on` {skill, ratio, cooldown, resets}: đòn khi Ambush mạnh gấp mấy lần đòn thường
+-- (có skill đổi hẳn cách đánh), bao lâu vào Stealth lại được, và giết quái có hồi ngay không.
+function AMBUSH.detect(inst)
+	AMBUSH.on = nil
+	local effect = inst.gemData.grantedEffect
+	if not effect.skillTypes[SkillType.Attack] or effect.skillTypes[SkillType.DoesNotBreakStealth] then return end
+	local enter
+	local mainGroup, best = build.mainSocketGroup, nil
+	for i, g in ipairs(build.skillsTab.socketGroupList) do
+		for _, gem in ipairs(g.enabled and i ~= mainGroup and g.gemList or {}) do
+			local e = gem.enabled and gem.gemData and gem.gemData.grantedEffect
+			if e and not e.support and e.skillTypes[SkillType.GrantsStealth] and e.skillTypes[SkillType.Cooldown]
+				and not e.skillTypes[SkillType.Triggered] and not e.skillTypes[SkillType.InbuiltTrigger] then
+				build.mainSocketGroup = i
+				rebuild()
+				local o = build.calcsTab.mainOutput
+				local cooldown, resets = num(o.Cooldown), false
+				for _, set in ipairs(e.statSets) do
+					for _, stat in ipairs(set.stats or {}) do resets = resets or stat:find("^skill_reset_a_cooldown_charge.*on_kill") ~= nil end
+				end
+				if cooldown > 0 and (not best or cooldown < best) then
+					best = cooldown
+					enter = { cooldown = cooldown, resets = resets, skill = gem.gemData.name }
+				end
+			end
+		end
+	end
+	build.mainSocketGroup = mainGroup
+	rebuild()
+	if not enter then return end
+	enter.ratio = 1
+	local normal = AMBUSH.per_use(build.calcsTab.mainOutput)
+	for j, set in ipairs(effect.statSets or {}) do
+		if set.label == "Ambushing" and normal > 0 then
+			local chosen = inst.statSet
+			inst.statSet = { [effect.id] = j }
+			rebuild()
+			enter.ratio = AMBUSH.per_use(build.calcsTab.mainOutput) / normal
+			inst.statSet = chosen
+		end
+	end
+	AMBUSH.on = enter
+	rebuild()
+end
+
+-- Nói cho người chơi biết đòn Ambush được tính thế nào (`pobengine::advise::Ambush`).
+function AMBUSH.info(o)
+	local on = AMBUSH.on
+	if not on or num(o.AmbushHit) <= 0 then return nil end
+	return { skill = on.skill, cooldown = on.cooldown, resets = on.resets, hit = o.AmbushHit, normal = AMBUSH.per_use(o), darkness = o.AmbushDarkness }
+end
+
+-- DPS tính cả đòn Ambush khi đánh boss: mỗi lần vào Stealth được một đòn, đổi lại mất thời gian vào Stealth và một nhịp đánh.
+function AMBUSH.dps(o, dps)
+	local on, hit = AMBUSH.on, num(o.AmbushHit)
+	if not on or hit <= 0 then return dps end
+	local busy = AMBUSH.ENTER + 1 / math.max(0.1, num(o.Speed))
+	return dps + (hit - dps * busy) / math.max(on.cooldown, busy)
 end
 
 -- Node lá (bỏ đi không làm đứt cây) đang được cộng.
@@ -3381,6 +3526,7 @@ local function with_player_build(req, body)
 		end
 		playing = { charms = math.min(worn, num(build.calcsTab.mainOutput.CharmLimit)), spirit = math.min(0, num(build.calcsTab.mainOutput.SpiritUnreserved)) }
 		minionCount, slowdown = 1, attack_slowdown(mainInst.gemData.gameId)
+		AMBUSH.detect(mainInst)
 		knownNodes = req.known_nodes and set_ids(req.known_nodes)
 		maxShortage = select(2, attribute_shortage(build.calcsTab.mainOutput))
 		local o = build.calcsTab.mainOutput
@@ -3415,6 +3561,7 @@ local function with_player_build(req, body)
 	guard, aim, knownNodes, step_stats, resistPenalty, gearLater = nil, nil, nil, stats, 0.01, false
 	planGear, keepAttributes, attributeSlack, maxShortage, playing = false, false, 30, 60, false
 	minionCount, slowdown = 1, 1
+	AMBUSH.on = nil
 	if not ok then error(r, 0) end
 	return dkjson.encode(r)
 end
@@ -3428,6 +3575,7 @@ function player_snapshot(o)
 	s.attribute_lack = attribute_lack(o)
 	s.shares, s.dot, s.crit, s.crit_effect = AIM.split(o)
 	s.clear, s.targets, s.area, s.move = AIM.clear(o), AIM.targets(o), AIM.area(o), num(o.MovementSpeedMod)
+	s.ambush = num(o.AmbushHit)
 	return s
 end
 
@@ -4039,6 +4187,7 @@ function runeglass_advise(json)
 
 		-- 1. Level và chất lượng gem chính.
 		local gemNext
+		local ambush = AMBUSH.info(build.calcsTab.mainOutput)
 		local dpsBefore, costBefore = out_dps(build.calcsTab.mainOutput), num(build.calcsTab.mainOutput.ManaCost)
 		local levels = mainInst.gemData.grantedEffect.levels or {}
 		local best = mainInst.level
@@ -4348,7 +4497,7 @@ function runeglass_advise(json)
 			direction = direction,
 			report = report, before = before, after_free = afterFree, after = snapshot(), steps = steps, slots = slots, gear = gear,
 			runes = runes, runes_kept = runesKept, flasks = flasks, uniques = uniques, trades = trades,
-			toward = toward, unmeasured = unmeasured, notices = notices, runes_now = runesNow, gem_next = gemNext, kept_nodes = keptNodes, impale = uses_impale(),
+			toward = toward, unmeasured = unmeasured, notices = notices, runes_now = runesNow, gem_next = gemNext, ambush = ambush, kept_nodes = keptNodes, impale = uses_impale(),
 			unspent = unspent, ascendancy_spent = ascendancySpent, skill = mainInst.gemData.name, gem_level = mainInst.level, gem_level_max = best,
 			xml = #steps > 0 and xml or nil, xml_full = build:SaveDB("runeglass"),
 		}
