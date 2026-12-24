@@ -4,16 +4,24 @@
 //! `lab -- <thư mục engine> check <file.json>`: tính lại từng build đã lưu, báo build nào lệch số.
 //! `lab -- <thư mục engine> one <class> <ascendancy> <id gem> [level]`: dựng một build, in ra JSON.
 //! `lab -- <thư mục engine> gains <file.json>`: tính lại đóng góp của từng món đồ, ghi đè file.
+//! `lab -- <thư mục engine> parts <poe2_plans.json>`: DPS từng phần skill của các build trong danh mục.
+//! `lab -- <thư mục engine> plans <file.json>`: dựng lại các build của danh mục (poe2_plans.json), ghi vào file.
 //! SECONDS=15 đổi thời gian tối ưu mỗi build; BUILDS=8 đổi số build mỗi class.
 use runeglass_buildgen::{
     classes, data, generate,
-    lab::{can_be_main, choose, is_plan, open, outliers, style, Candidate, Catalog, Entry},
+    lab::{
+        can_be_main, choose, is_plan, open, outliers, plans, style, Candidate, Catalog, Entry, Plan,
+    },
     pob_request, skills_for, Generated, Request, SkillInfo, Stage,
 };
 use runeglass_pobengine::{lab, Engine, LabBuild, LabScreen};
 use std::sync::Mutex;
 
 const LEVEL: u32 = 90;
+
+fn gem_name(id: &str) -> String {
+    data::gems().get(id).map_or(id, |g| &g.name).to_string()
+}
 
 fn env(name: &str, default: usize) -> usize {
     std::env::var(name)
@@ -140,6 +148,89 @@ fn main() {
         });
         let out = Catalog { builds, ..c };
         std::fs::write(&a[3], serde_json::to_string(&out).unwrap() + "\n").unwrap();
+        return;
+    }
+    if a[2] == "parts" {
+        // DPS từng phần skill của mọi build trong một file dạng poe2_plans.json, để chọn gem và phần skill.
+        #[derive(serde::Deserialize)]
+        struct File {
+            plans: Vec<Plan>,
+        }
+        let f: File = serde_json::from_str(&std::fs::read_to_string(&a[3]).unwrap()).unwrap();
+        let mut engines: Vec<Engine> = (0..env("WORKERS", 4))
+            .map(|_| Engine::spawn(&exe, std::path::Path::new(&a[1])).unwrap())
+            .collect();
+        spread(&mut engines, &f.plans, |e, p| {
+            let (_, mut r) = lab::plan_request(p, LEVEL, 1).unwrap();
+            r["all_parts"] = true.into();
+            match e.lab_screen(&r.to_string()) {
+                Ok(s) => eprintln!(
+                    "{:<44} {:<24} {:<14} x{} {}",
+                    p.info.id,
+                    gem_name(&p.skill),
+                    s.weapon,
+                    s.minions,
+                    s.parts
+                        .iter()
+                        .map(|x| format!("{} {:.0}", x.label, x.dps))
+                        .collect::<Vec<_>>()
+                        .join(" | ")
+                ),
+                Err(x) => eprintln!("bỏ {}: {x}", p.info.id),
+            }
+        });
+        return;
+    }
+    if a[2] == "plans" {
+        // Dựng mọi build của danh mục rồi thay phần danh mục trong file; ONLY=<id,...> chỉ dựng vài build.
+        let only = std::env::var("ONLY").ok();
+        let plans: Vec<&Plan> = plans()
+            .iter()
+            .filter(|p| {
+                only.as_ref()
+                    .is_none_or(|o| o.split(',').any(|x| x == p.info.id))
+            })
+            .collect();
+        let mut engines: Vec<Engine> = (0..env("WORKERS", 4))
+            .map(|_| Engine::spawn(&exe, std::path::Path::new(&a[1])).unwrap())
+            .collect();
+        let done: Vec<Entry> =
+            spread(&mut engines, &plans, |e, p| {
+                let r = lab::build_plan(e, p, LEVEL, env("SECONDS", 15));
+                match &r {
+                    Ok(x) => {
+                        eprintln!(
+                    "{:<44} {:<16} DPS {:>8.0} EHP {:>6.0} thiếu {:>3.0} mana {:.2} x{} | {}",
+                    p.info.id,
+                    x.weapon,
+                    x.dps,
+                    x.ehp,
+                    x.shortage,
+                    x.mana_uptime,
+                    x.minions,
+                    x.extras.iter().map(|x| gem_name(&x.id)).collect::<Vec<_>>().join(", ")
+                )
+                    }
+                    Err(x) => eprintln!("bỏ {}: {x}", p.info.id),
+                }
+                r.ok()
+            })
+            .into_iter()
+            .flatten()
+            .collect();
+        let mut c: Catalog =
+            serde_json::from_str(&std::fs::read_to_string(&a[3]).unwrap()).unwrap();
+        let ids: Vec<&String> = done
+            .iter()
+            .filter_map(|e| Some(&e.plan.as_ref()?.id))
+            .collect();
+        c.builds.retain(|e| {
+            e.plan
+                .as_ref()
+                .is_none_or(|p| only.is_some() && !ids.contains(&&p.id))
+        });
+        c.builds.extend(done.iter().cloned());
+        std::fs::write(&a[3], serde_json::to_string(&c).unwrap() + "\n").unwrap();
         return;
     }
     let workers: usize = a[3].parse().unwrap();

@@ -662,6 +662,112 @@
    "skills": []
   },
   {
+   "id": "unarmed",
+   "group": "delivery",
+   "rule": {
+    "keystones": [
+     "Hollow Palm Technique"
+    ]
+   },
+   "vi": {
+    "name": "Tay không (Hollow Palm)",
+    "want": "né và energy shield trên đồ, cấp gem skill gậy, chí mạng",
+    "avoid": "đeo vũ khí, vì keystone chỉ có tác dụng khi cả hai tay trống"
+   },
+   "en": {
+    "name": "Unarmed (Hollow Palm)",
+    "want": "evasion and energy shield on gear, quarterstaff gem levels, critical hits",
+    "avoid": "equipping a weapon, since the keystone needs both hands empty"
+   },
+   "keep": [
+    "Unarmed"
+   ],
+   "pob": "part",
+   "skills": [
+    "Ice Strike",
+    "Tempest Flurry",
+    "Whirling Assault"
+   ]
+  },
+  {
+   "id": "dual_wield",
+   "group": "delivery",
+   "rule": {
+    "nodes": [
+     "Dual Wielding"
+    ],
+    "min": 3
+   },
+   "vi": {
+    "name": "Hai vũ khí (dual wield)",
+    "want": "sát thương trên cả hai vũ khí, tốc độ đánh, node Dual Wielding",
+    "avoid": "chỉ nâng một vũ khí, vì hai tay cùng góp sát thương"
+   },
+   "en": {
+    "name": "Dual wielding",
+    "want": "damage on both weapons, attack speed, Dual Wielding passives",
+    "avoid": "upgrading only one weapon, since both hands contribute"
+   },
+   "keep": [
+    "Dual Wielding"
+   ],
+   "skills": [
+    "Perforate",
+    "Rain of Steel",
+    "Whirling Blades"
+   ]
+  },
+  {
+   "id": "weapon_swap",
+   "group": "delivery",
+   "rule": {
+    "nodes": [
+     "Weapon Set"
+    ],
+    "min": 2
+   },
+   "vi": {
+    "name": "Đổi hai bộ vũ khí",
+    "want": "điểm passive theo bộ vũ khí, gán skill đúng bộ, mỗi bộ lo một việc",
+    "avoid": "hai bộ làm cùng một việc"
+   },
+   "en": {
+    "name": "Weapon swapping",
+    "want": "weapon set passive points, skills bound to the right set, one job per set",
+    "avoid": "two sets that do the same job"
+   },
+   "keep": [
+    "Weapon Set"
+   ],
+   "pob": "part",
+   "skills": []
+  },
+  {
+   "id": "ally_support",
+   "group": "delivery",
+   "rule": {
+    "nodes": [
+     "Allies in your Presence"
+    ],
+    "min": 4
+   },
+   "vi": {
+    "name": "Hỗ trợ đồng đội",
+    "want": "Presence rộng, aura và banner, curse, Spirit",
+    "avoid": "chơi một mình, vì sát thương nằm ở đồng đội hoặc minion"
+   },
+   "en": {
+    "name": "Party support",
+    "want": "large Presence, auras and banners, curses, Spirit",
+    "avoid": "playing solo, since allies or minions deal the damage"
+   },
+   "keep": [
+    "Allies in your Presence"
+   ],
+   "pob": "part",
+   "skills": []
+  },
+  {
    "id": "crit",
    "group": "mechanic",
    "rule": {
@@ -1238,6 +1344,60 @@
    "skills": []
   },
   {
+   "id": "leech",
+   "group": "defence",
+   "rule": {
+    "nodes": [
+     "Leech"
+    ],
+    "supports": [
+     "Leech",
+     "Life Drain"
+    ]
+   },
+   "vi": {
+    "name": "Hút máu (leech)",
+    "want": "leech trên vũ khí hoặc nhẫn, đòn đánh lớn, tốc độ leech",
+    "avoid": "trông vào leech khi sát thương thấp hoặc đang phải né"
+   },
+   "en": {
+    "name": "Leech",
+    "want": "leech on weapon or rings, big hits, leech rate",
+    "avoid": "relying on leech when damage is low or you cannot attack"
+   },
+   "keep": [
+    "Leech"
+   ],
+   "skills": []
+  },
+  {
+   "id": "recovery",
+   "group": "defence",
+   "rule": {
+    "nodes": [
+     "Life Regeneration",
+     "Recoup"
+    ],
+    "min": 6
+   },
+   "vi": {
+    "name": "Hồi máu theo thời gian và recoup",
+    "want": "hồi máu mỗi giây, recoup, máu tối đa lớn",
+    "avoid": "chỉ có hồi phục mà không giảm sát thương nhận vào"
+   },
+   "en": {
+    "name": "Regeneration and recoup",
+    "want": "life regeneration, recoup, a large life pool",
+    "avoid": "recovery alone with nothing that lowers damage taken"
+   },
+   "keep": [
+    "Life Regeneration",
+    "Recoup"
+   ],
+   "pob": "part",
+   "skills": []
+  },
+  {
    "id": "attribute_stack",
    "group": "stacking",
    "rule": {
@@ -1355,6 +1515,64 @@
    "keep": [
     "Low Life"
    ],
+   "skills": []
+  },
+  {
+   "id": "cooldown",
+   "group": "stacking",
+   "rule": {
+    "nodes": [
+     "Cooldown Recovery"
+    ],
+    "supports": [
+     "Cooldown Recovery",
+     "Second Wind"
+    ]
+   },
+   "vi": {
+    "name": "Hồi chiêu nhanh",
+    "want": "Cooldown Recovery Rate, support Second Wind, skill mạnh có hồi chiêu",
+    "avoid": "dồn hồi chiêu khi skill chính không có hồi chiêu"
+   },
+   "en": {
+    "name": "Cooldown recovery",
+    "want": "Cooldown Recovery Rate, Second Wind support, strong skills with a cooldown",
+    "avoid": "stacking it when the main skill has no cooldown"
+   },
+   "keep": [
+    "Cooldown Recovery"
+   ],
+   "pob": "part",
+   "skills": []
+  },
+  {
+   "id": "flask_charm",
+   "group": "stacking",
+   "rule": {
+    "nodes": [
+     "Flask",
+     "Charm"
+    ],
+    "supports": [
+     "Charm Bounty"
+    ],
+    "min": 6
+   },
+   "vi": {
+    "name": "Bình máu và charm",
+    "want": "thêm ô charm, lượt dùng nhận được, hiệu lực bình",
+    "avoid": "dựa vào bình khi đánh boss, vì ít quái để nạp lại"
+   },
+   "en": {
+    "name": "Flasks and charms",
+    "want": "charm slots, charges gained, flask recovery",
+    "avoid": "depending on flasks on bosses, where few kills refill them"
+   },
+   "keep": [
+    "Flask",
+    "Charm"
+   ],
+   "pob": "part",
    "skills": []
   }
  ]

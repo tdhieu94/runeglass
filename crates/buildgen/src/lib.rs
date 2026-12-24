@@ -144,6 +144,9 @@ pub struct Generated {
     /// Loại vũ khí theo tên của PoB (chỉ build từ phòng thử).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub weapon: Option<String>,
+    /// Phần của skill dùng để tính DPS ("Explosion"); trống là phần PoB chọn sẵn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<String>,
 }
 
 /// Skill phụ và việc nó làm cho cả build.
@@ -177,6 +180,8 @@ pub struct PobRequest {
     pub items: Vec<lab::GearPiece>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub weapon: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub part: Option<String>,
     /// "rare": tính với bộ đồ rare tầm trung thay vì đồ trắng.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gear: Option<&'static str>,
@@ -204,6 +209,7 @@ pub fn pob_request(b: &Generated) -> PobRequest {
         extras: b.extras.iter().map(|x| x.gem.id.clone()).collect(),
         items: b.gear.clone(),
         weapon: b.weapon.clone(),
+        part: b.part.clone(),
         gear: b.weapon.is_some().then_some("rare"),
     }
 }
@@ -761,6 +767,7 @@ pub fn generate(req: &Request) -> Result<Generated, GenError> {
         extras: Vec::new(),
         gear: Vec::new(),
         weapon: None,
+        part: None,
     })
 }
 

@@ -3,9 +3,9 @@
 
 use crate::{Engine, EngineError, LabStats};
 use runeglass_buildgen::{
-    ascendancy_points, data,
-    lab::{extra_pool, open, style, Entry, Extra, GearPiece, UniqueTip},
-    pob_request, support_pool, Generated,
+    ascendancy_points, data, generate,
+    lab::{extra_pool, open, style, Entry, Extra, GearPiece, Plan, UniqueTip},
+    pob_request, support_pool, Generated, Request,
 };
 
 /// Phần của DPS trong điểm mục tiêu; còn lại là phòng thủ.
@@ -59,7 +59,64 @@ pub fn build(
     tags: &[String],
     seconds: usize,
 ) -> Result<Entry, EngineError> {
-    let r = engine.lab_build(&request(b, seconds, false)?)?;
+    finish(engine, b, tags, &request(b, seconds, false)?)
+}
+
+/// Yêu cầu cho một build của danh mục: giữ skill, vũ khí, tay trái và hướng sát thương đã định.
+pub fn plan_request(
+    plan: &Plan,
+    level: u32,
+    seconds: usize,
+) -> Result<(Generated, serde_json::Value), EngineError> {
+    let mut b = generate(&Request {
+        class: plan.class.clone(),
+        ascendancy: plan.ascendancy.clone(),
+        main_skill: plan.skill.clone(),
+        level,
+        defence: None,
+    })
+    .map_err(bad)?;
+    b.weapon = plan.weapon.clone();
+    let mut r: serde_json::Value =
+        serde_json::from_str(&request(&b, seconds, false)?).map_err(bad)?;
+    r["keep_weapon"] = plan.weapon.is_some().into();
+    for (key, v) in [
+        ("offhand", &plan.offhand),
+        ("part", &plan.part),
+        ("damage", &plan.damage),
+        ("style", &plan.style),
+    ] {
+        if let Some(v) = v {
+            r[key] = v.as_str().into();
+        }
+    }
+    Ok((b, r))
+}
+
+/// Dựng một build của danh mục.
+pub fn build_plan(
+    engine: &mut Engine,
+    plan: &Plan,
+    level: u32,
+    seconds: usize,
+) -> Result<Entry, EngineError> {
+    let (b, r) = plan_request(plan, level, seconds)?;
+    let tags = data::gems()
+        .get(&plan.skill)
+        .map(|g| g.tags.clone())
+        .unwrap_or_default();
+    let mut entry = finish(engine, &b, &tags, &r.to_string())?;
+    entry.plan = Some(plan.info.clone());
+    Ok(entry)
+}
+
+fn finish(
+    engine: &mut Engine,
+    b: &Generated,
+    tags: &[String],
+    req: &str,
+) -> Result<Entry, EngineError> {
+    let r = engine.lab_build(req)?;
     let x: &LabStats = &r.after;
     let mut entry = Entry {
         class: b.class.clone(),
@@ -110,6 +167,8 @@ pub fn build(
         shortage: x.attribute_shortage.round(),
         mana_uptime: (x.mana_uptime * 100.0).round() / 100.0,
         doubtful: false,
+        plan: None,
+        part: r.part.clone(),
     };
     // Số ghi lại là số đo từ chính bản lưu, đúng như app sẽ tính lại.
     let g = open(&entry).map_err(bad)?;

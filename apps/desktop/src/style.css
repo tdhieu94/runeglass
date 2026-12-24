@@ -85,6 +85,7 @@ select option { background: #161c26; }
 .card .lab-item li { padding: 1px 0; border-bottom: none; }
 .gear-budget, .gear-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .gear-budget { margin: 8px 0 4px; }
+.gear-budget + .lab-list { margin-top: 10px; }
 .gear-budget input { width: 90px; }
 .gear-budget select { width: auto; }
 .lab-item { display: flex; flex-direction: column; }

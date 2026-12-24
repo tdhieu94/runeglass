@@ -2,7 +2,7 @@
 
 Mở tab **Tạo build**. Mục 1 đến 5 không cần cài Path of Building.
 
-1. Chọn từng class: phía trên ô tìm skill hiện 5 đến 10 build, mỗi build một skill khác nhau, có Ascendancy, cách đánh, hệ sát thương, vũ khí, DPS và EHP.
+1. Chọn từng class: phía trên ô tìm skill hiện các build của danh mục cùng 5 đến 10 build app tự tìm, có Ascendancy, cách đánh, hệ sát thương, vũ khí, DPS và EHP.
 2. Bấm **Xem build**: khung bên dưới hiện skill, support, vũ khí, aura, cây passive và node Ascendancy của đúng build đó.
 3. Bấm gửi sang Build Planner rồi mở trong game: cây passive liền mạch, node Ascendancy đúng, aura nằm trong danh sách skill.
 4. Bấm **Theo build này**: khung leveling và cây passive trên game đi theo build.
@@ -12,6 +12,12 @@ Mở tab **Tạo build**. Mục 1 đến 5 không cần cài Path of Building.
 8. Trong **Xem build**, mục "Skill phụ" ghi vai trò từng skill (curse, mark, buff, mở đường, di chuyển). Thử trong game: skill phụ dùng được với vũ khí của build.
 9. Mục "Trang bị cần tìm" có đủ vũ khí, mũ, áo, găng, giày, dây chuyền, 2 nhẫn, đai. Mở build trong Build Planner của game: mỗi ô có tên base và các dòng cần tìm.
 10. So "Unique đáng thử" với hiểu biết của bạn: ghi lại món nào vô lý với build.
+
+## Lọc danh mục
+
+- Đổi **Nguồn** sang "Danh mục build" rồi "App tự tìm": số build và danh sách đổi theo.
+- Chọn một **Hướng build**: chỉ còn build đúng hướng. Đổi class: hướng không có ở class mới thì tự về "Tất cả".
+- Mở một build có dòng ghi chú (ví dụ Martial Artist tay không): ghi chú nói rõ phần chưa tính được.
 
 ## Dựng build từ skill bạn chọn (cần cài Path of Building)
 

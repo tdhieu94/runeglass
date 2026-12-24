@@ -31,6 +31,10 @@ Một build thường thuộc nhiều hướng cùng lúc, ví dụ cung + độ
 | Khiên, đỡ và parry | tỉ lệ đỡ, giáp hoặc né trên khiên, sát thương sau khi đỡ hoặc parry |  | Shield Wall, Parry | có |
 | Chuỗi combo | tốc độ đánh để tích combo, sát thương của skill xả combo |  | Tempest Bell, Shattering Palm | một phần |
 | Phản sát thương (Thorns) | sát thương Thorns trên đồ, giáp, đỡ, máu và hồi máu lớn | tốc độ đánh và chỉ số vũ khí khi Thorns là nguồn chính |  | một phần |
+| Tay không (Hollow Palm) | né và energy shield trên đồ, cấp gem skill gậy, chí mạng | đeo vũ khí, vì keystone chỉ có tác dụng khi cả hai tay trống | Ice Strike, Tempest Flurry, Whirling Assault | một phần |
+| Hai vũ khí (dual wield) | sát thương trên cả hai vũ khí, tốc độ đánh, node Dual Wielding | chỉ nâng một vũ khí, vì hai tay cùng góp sát thương | Perforate, Rain of Steel, Whirling Blades | có |
+| Đổi hai bộ vũ khí | điểm passive theo bộ vũ khí, gán skill đúng bộ, mỗi bộ lo một việc | hai bộ làm cùng một việc |  | một phần |
+| Hỗ trợ đồng đội | Presence rộng, aura và banner, curse, Spirit | chơi một mình, vì sát thương nằm ở đồng đội hoặc minion |  | một phần |
 
 ## Cơ chế sát thương
 
@@ -63,6 +67,8 @@ Một build thường thuộc nhiều hướng cùng lúc, ví dụ cung + độ
 | Giáp | giáp trên đồ, giáp áp dụng cho sát thương nguyên tố, máu lớn cho đòn nặng | chỉ dựa vào giáp trước đòn rất lớn |  | có |
 | Né và deflect | né trên đồ, deflection, thêm máu hoặc energy shield cho đòn lọt | bỏ trống lớp máu, vì vẫn có đòn không né được |  | có |
 | Runic Ward | Runic Ward từ giáp áo và rune, cách hồi Ward |  |  | một phần |
+| Hút máu (leech) | leech trên vũ khí hoặc nhẫn, đòn đánh lớn, tốc độ leech | trông vào leech khi sát thương thấp hoặc đang phải né |  | có |
+| Hồi máu theo thời gian và recoup | hồi máu mỗi giây, recoup, máu tối đa lớn | chỉ có hồi phục mà không giảm sát thương nhận vào |  | một phần |
 
 ## Dồn chỉ số
 
@@ -73,3 +79,5 @@ Một build thường thuộc nhiều hướng cùng lúc, ví dụ cung + độ
 | Rage | cách tích rage đều, rage tối đa, tốc độ đánh |  |  | có |
 | Charge | cách tạo charge đều, charge tối đa, skill tiêu charge |  |  | có |
 | Máu thấp (Low Life) | energy shield hoặc lớp chịu đòn khác, vì máu luôn thấp | máu tối đa |  | có |
+| Hồi chiêu nhanh | Cooldown Recovery Rate, support Second Wind, skill mạnh có hồi chiêu | dồn hồi chiêu khi skill chính không có hồi chiêu |  | một phần |
+| Bình máu và charm | thêm ô charm, lượt dùng nhận được, hiệu lực bình | dựa vào bình khi đánh boss, vì ít quái để nạp lại |  | một phần |

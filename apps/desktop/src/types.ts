@@ -257,6 +257,8 @@ export interface GenBuild {
   extras?: { gem: GemPick; role: string; gives: string[]; supports: GemPick[] }[];
   gear?: GearPiece[];
   weapon?: string;
+  /** Phần của skill dùng để tính DPS, ví dụ "Explosion". */
+  part?: string;
 }
 
 /** Món rare nên tìm cho một ô, dòng quan trọng nhất đứng đầu. */
@@ -316,6 +318,10 @@ export interface LabCard {
   shortage: number;
   mana_uptime: number;
   doubtful: boolean;
+  part?: string;
+  /** Có khi build thuộc danh mục build soạn sẵn. */
+  plan?: { id: string; vi: string; en: string; difficulty: number; note?: { vi: string; en: string } };
+  directions?: { id: string; vi: string; en: string }[];
 }
 
 export interface EngineInfo {

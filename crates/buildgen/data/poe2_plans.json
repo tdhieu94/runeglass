@@ -1,0 +1,1062 @@
+{
+ "plans": [
+  {
+   "id": "titan-earthquake",
+   "class": "Warrior",
+   "ascendancy": "Titan",
+   "vi": "Earthquake",
+   "en": "Earthquake",
+   "skill": "Metadata/Items/Gems/SkillGemEarthquake",
+   "difficulty": 1,
+   "directions": [
+    "slam",
+    "stun"
+   ],
+   "weapon": "Two Hand Mace",
+   "part": "Aftershock"
+  },
+  {
+   "id": "titan-hammer-of-the-gods",
+   "class": "Warrior",
+   "ascendancy": "Titan",
+   "vi": "Hammer of the Gods",
+   "en": "Hammer of the Gods",
+   "skill": "Metadata/Items/Gem/SkillGemHammerOfTheGods",
+   "difficulty": 2,
+   "directions": [
+    "slam",
+    "stun"
+   ],
+   "weapon": "Two Hand Mace"
+  },
+  {
+   "id": "titan-boneshatter",
+   "class": "Warrior",
+   "ascendancy": "Titan",
+   "vi": "Boneshatter",
+   "en": "Boneshatter",
+   "skill": "Metadata/Items/Gems/SkillGemBoneshatter",
+   "difficulty": 2,
+   "directions": [
+    "strike",
+    "stun"
+   ],
+   "weapon": "Two Hand Mace"
+  },
+  {
+   "id": "titan-fire-slam",
+   "class": "Warrior",
+   "ascendancy": "Titan",
+   "vi": "Slam lửa",
+   "en": "Fire slam",
+   "skill": "Metadata/Items/Gems/SkillGemSunder",
+   "difficulty": 2,
+   "directions": [
+    "slam"
+   ],
+   "weapon": "Two Hand Mace",
+   "damage": "Fire"
+  },
+  {
+   "id": "warbringer-totem",
+   "class": "Warrior",
+   "ascendancy": "Warbringer",
+   "vi": "Totem",
+   "en": "Totem",
+   "skill": "Metadata/Items/Gems/SkillGemShockwaveTotem",
+   "difficulty": 2,
+   "directions": [
+    "totem",
+    "slam"
+   ],
+   "weapon": "Two Hand Mace",
+   "part": "Slam"
+  },
+  {
+   "id": "warbringer-shield",
+   "class": "Warrior",
+   "ascendancy": "Warbringer",
+   "vi": "Khiên",
+   "en": "Shield",
+   "skill": "Metadata/Items/Gem/SkillGemShieldWall",
+   "difficulty": 2,
+   "directions": [
+    "shield"
+   ],
+   "weapon": "One Hand Mace",
+   "offhand": "Shield"
+  },
+  {
+   "id": "warbringer-warcry-slam",
+   "class": "Warrior",
+   "ascendancy": "Warbringer",
+   "vi": "Tiếng hét và slam",
+   "en": "Warcry slam",
+   "skill": "Metadata/Items/Gems/SkillGemSuperchargedSlam",
+   "difficulty": 3,
+   "directions": [
+    "warcry",
+    "slam"
+   ],
+   "weapon": "Two Hand Mace"
+  },
+  {
+   "id": "smith-of-kitava-fire-warrior",
+   "class": "Warrior",
+   "ascendancy": "Smith of Kitava",
+   "vi": "Chiến binh lửa",
+   "en": "Fire warrior",
+   "skill": "Metadata/Items/Gem/SkillGemMoltenBlast",
+   "difficulty": 2,
+   "directions": [],
+   "weapon": "One Hand Mace",
+   "offhand": "Shield",
+   "damage": "Fire"
+  },
+  {
+   "id": "smith-of-kitava-armour-scaling",
+   "class": "Warrior",
+   "ascendancy": "Smith of Kitava",
+   "vi": "Dồn giáp",
+   "en": "Armour scaling",
+   "skill": "Metadata/Items/Gem/SkillGemShieldWall",
+   "difficulty": 3,
+   "directions": [
+    "shield"
+   ],
+   "weapon": "One Hand Mace",
+   "offhand": "Shield"
+  },
+  {
+   "id": "deadeye-lightning-bow",
+   "class": "Ranger",
+   "ascendancy": "Deadeye",
+   "vi": "Cung sét",
+   "en": "Lightning bow",
+   "skill": "Metadata/Items/Gems/SkillGemLightningArrow",
+   "difficulty": 1,
+   "directions": [
+    "bow",
+    "shock"
+   ],
+   "weapon": "Bow"
+  },
+  {
+   "id": "deadeye-tornado-shot",
+   "class": "Ranger",
+   "ascendancy": "Deadeye",
+   "vi": "Tornado Shot",
+   "en": "Tornado Shot",
+   "skill": "Metadata/Items/Gem/SkillGemTornadoShot",
+   "difficulty": 2,
+   "directions": [
+    "bow"
+   ],
+   "weapon": "Bow"
+  },
+  {
+   "id": "deadeye-ice-bow",
+   "class": "Ranger",
+   "ascendancy": "Deadeye",
+   "vi": "Cung băng",
+   "en": "Ice bow",
+   "skill": "Metadata/Items/Gem/SkillGemIceShot",
+   "difficulty": 2,
+   "directions": [
+    "bow",
+    "freeze"
+   ],
+   "weapon": "Bow"
+  },
+  {
+   "id": "deadeye-elemental-bow",
+   "class": "Ranger",
+   "ascendancy": "Deadeye",
+   "vi": "Cung nguyên tố",
+   "en": "Elemental bow",
+   "skill": "Metadata/Items/Gem/SkillGemStormcallerArrow",
+   "difficulty": 2,
+   "directions": [
+    "bow"
+   ],
+   "weapon": "Bow",
+   "part": "Bolt"
+  },
+  {
+   "id": "pathfinder-poison-bow",
+   "class": "Ranger",
+   "ascendancy": "Pathfinder",
+   "vi": "Cung độc",
+   "en": "Poison bow",
+   "skill": "Metadata/Items/Gem/SkillGemPoisonBurstArrow",
+   "difficulty": 2,
+   "directions": [
+    "bow",
+    "poison"
+   ],
+   "weapon": "Bow",
+   "damage": "Chaos",
+   "style": "dot"
+  },
+  {
+   "id": "pathfinder-gas-arrow",
+   "class": "Ranger",
+   "ascendancy": "Pathfinder",
+   "vi": "Gas Arrow",
+   "en": "Gas Arrow",
+   "skill": "Metadata/Items/Gem/SkillGemGasArrow",
+   "difficulty": 2,
+   "directions": [
+    "bow",
+    "poison"
+   ],
+   "weapon": "Bow",
+   "damage": "Chaos",
+   "part": "Explosion",
+   "note": {
+    "vi": "DPS tính khi đám khí được châm nổ sau mỗi lần bắn.",
+    "en": "DPS assumes the gas cloud is detonated after every shot."
+   }
+  },
+  {
+   "id": "pathfinder-poison-attack",
+   "class": "Ranger",
+   "ascendancy": "Pathfinder",
+   "vi": "Đòn đánh độc",
+   "en": "Poison attack",
+   "skill": "Metadata/Items/Gem/SkillGemVineArrow",
+   "difficulty": 3,
+   "directions": [
+    "bow",
+    "poison"
+   ],
+   "weapon": "Bow",
+   "damage": "Chaos",
+   "style": "dot"
+  },
+  {
+   "id": "amazon-lightning-spear",
+   "class": "Huntress",
+   "ascendancy": "Amazon",
+   "vi": "Giáo sét",
+   "en": "Lightning spear",
+   "skill": "Metadata/Items/Gems/SkillGemLightningSpear",
+   "difficulty": 2,
+   "directions": [
+    "spear",
+    "shock"
+   ],
+   "weapon": "Spear"
+  },
+  {
+   "id": "amazon-critical-spear",
+   "class": "Huntress",
+   "ascendancy": "Amazon",
+   "vi": "Giáo chí mạng",
+   "en": "Critical spear",
+   "skill": "Metadata/Items/Gem/SkillGemPrimalStrikes",
+   "difficulty": 3,
+   "directions": [
+    "spear",
+    "crit"
+   ],
+   "weapon": "Spear",
+   "style": "crit"
+  },
+  {
+   "id": "amazon-elemental-spear",
+   "class": "Huntress",
+   "ascendancy": "Amazon",
+   "vi": "Giáo nguyên tố",
+   "en": "Elemental spear",
+   "skill": "Metadata/Items/Gems/SkillGemGlacialLance",
+   "difficulty": 2,
+   "directions": [
+    "spear",
+    "freeze"
+   ],
+   "weapon": "Spear"
+  },
+  {
+   "id": "ritualist-plague-spear",
+   "class": "Huntress",
+   "ascendancy": "Ritualist",
+   "vi": "Giáo độc",
+   "en": "Plague spear",
+   "skill": "Metadata/Items/Gem/SkillGemWhirlwindLance",
+   "difficulty": 2,
+   "directions": [
+    "spear",
+    "poison"
+   ],
+   "weapon": "Spear",
+   "damage": "Chaos",
+   "style": "dot"
+  },
+  {
+   "id": "ritualist-elemental-spear",
+   "class": "Huntress",
+   "ascendancy": "Ritualist",
+   "vi": "Giáo nguyên tố",
+   "en": "Elemental spear",
+   "skill": "Metadata/Items/Gem/SkillGemFangsOfFrost",
+   "difficulty": 2,
+   "directions": [
+    "spear",
+    "freeze"
+   ],
+   "weapon": "Spear"
+  },
+  {
+   "id": "spirit-walker-companion",
+   "class": "Huntress",
+   "ascendancy": "Spirit Walker",
+   "vi": "Thú đồng hành",
+   "en": "Companion",
+   "skill": "Metadata/Items/Gem/SkillGemWildProtector",
+   "difficulty": 2,
+   "directions": [
+    "companion"
+   ],
+   "weapon": "Spear"
+  },
+  {
+   "id": "spirit-walker-spear-and-companion",
+   "class": "Huntress",
+   "ascendancy": "Spirit Walker",
+   "vi": "Giáo và thú đồng hành",
+   "en": "Spear and companion",
+   "skill": "Metadata/Items/Gem/SkillGemStormLance",
+   "difficulty": 3,
+   "directions": [
+    "spear",
+    "companion"
+   ],
+   "weapon": "Spear",
+   "note": {
+    "vi": "DPS chỉ là của giáo, chưa cộng sát thương của companion.",
+    "en": "DPS covers the spear only, not the companion."
+   }
+  },
+  {
+   "id": "infernalist-fire-minions",
+   "class": "Witch",
+   "ascendancy": "Infernalist",
+   "vi": "Đệ lửa",
+   "en": "Fire minions",
+   "skill": "Metadata/Items/Gem/SkillGemRagingSpirits",
+   "difficulty": 2,
+   "directions": [
+    "minion"
+   ]
+  },
+  {
+   "id": "infernalist-demon-form",
+   "class": "Witch",
+   "ascendancy": "Infernalist",
+   "vi": "Biến hình quỷ",
+   "en": "Demon form",
+   "skill": "Metadata/Items/Gem/SkillGemFireball",
+   "difficulty": 3,
+   "directions": [
+    "spell_projectile",
+    "ignite"
+   ],
+   "damage": "Fire",
+   "note": {
+    "vi": "Tính ở dạng người, chưa tính Demon Form.",
+    "en": "Computed in human form, without Demon Form."
+   }
+  },
+  {
+   "id": "infernalist-infernal-hound",
+   "class": "Witch",
+   "ascendancy": "Infernalist",
+   "vi": "Chó địa ngục",
+   "en": "Infernal hound",
+   "skill": "Metadata/Items/Gem/SkillGemAscendancySummonInfernalHound",
+   "difficulty": 2,
+   "directions": [
+    "minion"
+   ]
+  },
+  {
+   "id": "blood-mage-critical-spell",
+   "class": "Witch",
+   "ascendancy": "Blood Mage",
+   "vi": "Phép chí mạng",
+   "en": "Critical spell",
+   "skill": "Metadata/Items/Gems/SkillGemComet",
+   "difficulty": 3,
+   "directions": [
+    "spell_area",
+    "crit"
+   ],
+   "style": "crit"
+  },
+  {
+   "id": "blood-mage-bone-spell",
+   "class": "Witch",
+   "ascendancy": "Blood Mage",
+   "vi": "Phép xương",
+   "en": "Bone spell",
+   "skill": "Metadata/Items/Gem/SkillGemBonestorm",
+   "difficulty": 2,
+   "directions": [
+    "spell_area"
+   ]
+  },
+  {
+   "id": "blood-mage-life-caster",
+   "class": "Witch",
+   "ascendancy": "Blood Mage",
+   "vi": "Phép dùng máu",
+   "en": "Life caster",
+   "skill": "Metadata/Items/Gems/SkillGemEmberFusillade",
+   "difficulty": 3,
+   "directions": [
+    "spell_projectile"
+   ]
+  },
+  {
+   "id": "lich-chaos-spell",
+   "class": "Witch",
+   "ascendancy": "Lich",
+   "vi": "Phép chaos",
+   "en": "Chaos spell",
+   "skill": "Metadata/Items/Gems/SkillGemEssenceDrain",
+   "difficulty": 2,
+   "directions": [
+    "spell_projectile",
+    "chaos_dot"
+   ],
+   "damage": "Chaos",
+   "style": "dot"
+  },
+  {
+   "id": "lich-skeleton-army",
+   "class": "Witch",
+   "ascendancy": "Lich",
+   "vi": "Đội quân xương",
+   "en": "Skeleton army",
+   "skill": "Metadata/Items/Gems/SkillGemSkeletalSniper",
+   "difficulty": 2,
+   "directions": [
+    "minion"
+   ]
+  },
+  {
+   "id": "lich-curses",
+   "class": "Witch",
+   "ascendancy": "Lich",
+   "vi": "Lời nguyền",
+   "en": "Curses",
+   "skill": "Metadata/Items/Gems/SkillGemHexblast",
+   "difficulty": 3,
+   "directions": [
+    "curse",
+    "spell_area"
+   ],
+   "damage": "Chaos"
+  },
+  {
+   "id": "stormweaver-spark",
+   "class": "Sorceress",
+   "ascendancy": "Stormweaver",
+   "vi": "Spark",
+   "en": "Spark",
+   "skill": "Metadata/Items/Gems/SkillGemSpark",
+   "difficulty": 1,
+   "directions": [
+    "spell_projectile",
+    "shock"
+   ]
+  },
+  {
+   "id": "stormweaver-arc",
+   "class": "Sorceress",
+   "ascendancy": "Stormweaver",
+   "vi": "Arc",
+   "en": "Arc",
+   "skill": "Metadata/Items/Gems/SkillGemArc",
+   "difficulty": 2,
+   "directions": [
+    "spell_projectile",
+    "shock"
+   ]
+  },
+  {
+   "id": "stormweaver-comet",
+   "class": "Sorceress",
+   "ascendancy": "Stormweaver",
+   "vi": "Comet",
+   "en": "Comet",
+   "skill": "Metadata/Items/Gems/SkillGemComet",
+   "difficulty": 2,
+   "directions": [
+    "spell_area",
+    "freeze"
+   ]
+  },
+  {
+   "id": "stormweaver-flameblast",
+   "class": "Sorceress",
+   "ascendancy": "Stormweaver",
+   "vi": "Flameblast",
+   "en": "Flameblast",
+   "skill": "Metadata/Items/Gems/SkillGemFlameblast",
+   "difficulty": 2,
+   "directions": [
+    "spell_area",
+    "ignite"
+   ],
+   "damage": "Fire"
+  },
+  {
+   "id": "chronomancer-cooldown-caster",
+   "class": "Sorceress",
+   "ascendancy": "Chronomancer",
+   "vi": "Hồi chiêu",
+   "en": "Cooldown caster",
+   "skill": "Metadata/Items/Gems/SkillGemComet",
+   "difficulty": 3,
+   "directions": [
+    "spell_area",
+    "cooldown"
+   ]
+  },
+  {
+   "id": "chronomancer-temporal-control",
+   "class": "Sorceress",
+   "ascendancy": "Chronomancer",
+   "vi": "Điều khiển thời gian",
+   "en": "Temporal control",
+   "skill": "Metadata/Items/Gems/SkillGemFirestorm",
+   "difficulty": 3,
+   "directions": [
+    "spell_area",
+    "cooldown"
+   ],
+   "note": {
+    "vi": "Chưa tính các skill thao túng thời gian, chỉ tính skill gây sát thương.",
+    "en": "Time manipulation skills are not included, only the damage skill."
+   }
+  },
+  {
+   "id": "disciple-of-varashta-djinn-summoner",
+   "class": "Sorceress",
+   "ascendancy": "Disciple of Varashta",
+   "vi": "Triệu hồi Djinn",
+   "en": "Djinn summoner",
+   "skill": "Metadata/Items/Gem/SkillGemAscendancySummonFireDjinn",
+   "difficulty": 2,
+   "directions": [
+    "minion"
+   ],
+   "note": {
+    "vi": "DPS chỉ là đòn thường của Djinn, chưa tính lệnh Command.",
+    "en": "DPS covers the Djinn's normal attacks, not its Command skill."
+   }
+  },
+  {
+   "id": "disciple-of-varashta-elemental-caster",
+   "class": "Sorceress",
+   "ascendancy": "Disciple of Varashta",
+   "vi": "Phép nguyên tố",
+   "en": "Elemental caster",
+   "skill": "Metadata/Items/Gem/SkillGemFireball",
+   "difficulty": 2,
+   "directions": [
+    "spell_projectile"
+   ]
+  },
+  {
+   "id": "witchhunter-explosive-crossbow",
+   "class": "Mercenary",
+   "ascendancy": "Witchhunter",
+   "vi": "Nỏ nổ",
+   "en": "Explosive crossbow",
+   "skill": "Metadata/Items/Gem/SkillGemSiegeCascade",
+   "difficulty": 1,
+   "directions": [
+    "crossbow"
+   ],
+   "weapon": "Crossbow",
+   "damage": "Fire",
+   "part": "Explosion"
+  },
+  {
+   "id": "witchhunter-shock-crossbow",
+   "class": "Mercenary",
+   "ascendancy": "Witchhunter",
+   "vi": "Nỏ sét",
+   "en": "Shock crossbow",
+   "skill": "Metadata/Items/Gem/SkillGemShockburstRounds",
+   "difficulty": 2,
+   "directions": [
+    "crossbow",
+    "shock"
+   ],
+   "weapon": "Crossbow"
+  },
+  {
+   "id": "witchhunter-grenades",
+   "class": "Mercenary",
+   "ascendancy": "Witchhunter",
+   "vi": "Lựu đạn",
+   "en": "Grenades",
+   "skill": "Metadata/Items/Gem/SkillGemExplosiveGrenade",
+   "difficulty": 2,
+   "directions": [
+    "grenade"
+   ],
+   "weapon": "Crossbow"
+  },
+  {
+   "id": "gemling-legionnaire-gem-scaling-crossbow",
+   "class": "Mercenary",
+   "ascendancy": "Gemling Legionnaire",
+   "vi": "Dồn gem, nỏ",
+   "en": "Gem scaling crossbow",
+   "skill": "Metadata/Items/Gem/SkillGemShockburstRounds",
+   "difficulty": 3,
+   "directions": [
+    "crossbow",
+    "attribute_stack"
+   ],
+   "weapon": "Crossbow"
+  },
+  {
+   "id": "gemling-legionnaire-gem-caster",
+   "class": "Mercenary",
+   "ascendancy": "Gemling Legionnaire",
+   "vi": "Dồn gem, phép",
+   "en": "Gem caster",
+   "skill": "Metadata/Items/Gems/SkillGemArc",
+   "difficulty": 3,
+   "directions": [
+    "spell_projectile",
+    "attribute_stack"
+   ]
+  },
+  {
+   "id": "tactician-ballista",
+   "class": "Mercenary",
+   "ascendancy": "Tactician",
+   "vi": "Ballista",
+   "en": "Ballista",
+   "skill": "Metadata/Items/Gems/SkillGemArtilleryBallista",
+   "difficulty": 2,
+   "directions": [
+    "totem"
+   ],
+   "weapon": "Crossbow",
+   "part": "Explosion"
+  },
+  {
+   "id": "tactician-banner",
+   "class": "Mercenary",
+   "ascendancy": "Tactician",
+   "vi": "Banner",
+   "en": "Banner",
+   "skill": "Metadata/Items/Gem/SkillGemRapidShot",
+   "difficulty": 2,
+   "directions": [
+    "crossbow",
+    "banner"
+   ],
+   "weapon": "Crossbow"
+  },
+  {
+   "id": "invoker-lightning-monk",
+   "class": "Monk",
+   "ascendancy": "Invoker",
+   "vi": "Monk sét",
+   "en": "Lightning monk",
+   "skill": "Metadata/Items/Gems/SkillGemFallingThunder",
+   "difficulty": 2,
+   "directions": [
+    "slam",
+    "shock",
+    "crit"
+   ],
+   "weapon": "Staff",
+   "style": "crit"
+  },
+  {
+   "id": "invoker-ice-monk",
+   "class": "Monk",
+   "ascendancy": "Invoker",
+   "vi": "Monk băng",
+   "en": "Ice monk",
+   "skill": "Metadata/Items/Gems/SkillGemIceStrike",
+   "difficulty": 2,
+   "directions": [
+    "strike",
+    "freeze"
+   ],
+   "weapon": "Staff"
+  },
+  {
+   "id": "invoker-elemental-combo",
+   "class": "Monk",
+   "ascendancy": "Invoker",
+   "vi": "Combo nguyên tố",
+   "en": "Elemental combo",
+   "skill": "Metadata/Items/Gem/SkillGemTempestBell",
+   "difficulty": 3,
+   "directions": [
+    "combo"
+   ],
+   "weapon": "Staff",
+   "part": "Impact",
+   "note": {
+    "vi": "DPS là phần chuông, chưa cộng các đòn quarterstaff khác trong combo.",
+    "en": "DPS covers the bell only, not the other quarterstaff skills in the combo."
+   }
+  },
+  {
+   "id": "acolyte-of-chayula-chaos-monk",
+   "class": "Monk",
+   "ascendancy": "Acolyte of Chayula",
+   "vi": "Monk chaos",
+   "en": "Chaos monk",
+   "skill": "Metadata/Items/Gems/SkillGemEssenceDrain",
+   "difficulty": 3,
+   "directions": [
+    "spell_projectile",
+    "chaos_dot"
+   ],
+   "damage": "Chaos",
+   "style": "dot"
+  },
+  {
+   "id": "acolyte-of-chayula-leech",
+   "class": "Monk",
+   "ascendancy": "Acolyte of Chayula",
+   "vi": "Leech và chaos (thay Darkness)",
+   "en": "Leech and chaos (replaces Darkness)",
+   "skill": "Metadata/Items/Gems/SkillGemTempestFlurry",
+   "difficulty": 3,
+   "directions": [
+    "leech"
+   ],
+   "weapon": "Staff",
+   "note": {
+    "vi": "Leech chưa được tính vào khả năng chịu đòn.",
+    "en": "Leech is not part of the survivability numbers."
+   }
+  },
+  {
+   "id": "martial-artist-bell-monk",
+   "class": "Monk",
+   "ascendancy": "Martial Artist",
+   "vi": "Chuông",
+   "en": "Bell monk",
+   "skill": "Metadata/Items/Gem/SkillGemTempestBell",
+   "difficulty": 2,
+   "directions": [
+    "combo"
+   ],
+   "weapon": "Staff",
+   "part": "Impact"
+  },
+  {
+   "id": "martial-artist-unarmed",
+   "class": "Monk",
+   "ascendancy": "Martial Artist",
+   "vi": "Tay không",
+   "en": "Unarmed",
+   "skill": "Metadata/Items/Gems/SkillGemIceStrike",
+   "difficulty": 3,
+   "directions": [
+    "unarmed",
+    "crit"
+   ],
+   "weapon": "Staff",
+   "style": "crit",
+   "note": {
+    "vi": "Tính với quarterstaff, vì phòng thử chưa dựng được keystone Hollow Palm Technique.",
+    "en": "Computed with a quarterstaff, since the lab cannot build around Hollow Palm Technique yet."
+   }
+  },
+  {
+   "id": "martial-artist-illusion",
+   "class": "Monk",
+   "ascendancy": "Martial Artist",
+   "vi": "Ảo ảnh",
+   "en": "Illusion",
+   "skill": "Metadata/Items/Gems/SkillGemTempestFlurry",
+   "difficulty": 3,
+   "directions": [
+    "strike"
+   ],
+   "weapon": "Staff",
+   "note": {
+    "vi": "Chưa tính phần đánh thêm của ảo ảnh.",
+    "en": "Damage from the illusions is not included."
+   }
+  },
+  {
+   "id": "shaman-bear",
+   "class": "Druid",
+   "ascendancy": "Shaman",
+   "vi": "Gấu",
+   "en": "Bear",
+   "skill": "Metadata/Items/Gem/SkillGemBearFuryOfTheMountain",
+   "difficulty": 2,
+   "directions": [
+    "shapeshift",
+    "slam"
+   ],
+   "weapon": "Talisman"
+  },
+  {
+   "id": "shaman-wolf",
+   "class": "Druid",
+   "ascendancy": "Shaman",
+   "vi": "Sói",
+   "en": "Wolf",
+   "skill": "Metadata/Items/Gem/SkillGemLunarAssault",
+   "difficulty": 2,
+   "directions": [
+    "shapeshift",
+    "freeze"
+   ],
+   "weapon": "Talisman"
+  },
+  {
+   "id": "shaman-nature-spell",
+   "class": "Druid",
+   "ascendancy": "Shaman",
+   "vi": "Phép thiên nhiên",
+   "en": "Nature spell",
+   "skill": "Metadata/Items/Gems/SkillGemVolcano",
+   "difficulty": 3,
+   "directions": [
+    "spell_area"
+   ],
+   "part": "Projectiles"
+  },
+  {
+   "id": "oracle-critical-spell",
+   "class": "Druid",
+   "ascendancy": "Oracle",
+   "vi": "Phép chí mạng",
+   "en": "Critical spell",
+   "skill": "Metadata/Items/Gems/SkillGemFirestorm",
+   "difficulty": 3,
+   "directions": [
+    "spell_area",
+    "crit"
+   ],
+   "style": "crit"
+  },
+  {
+   "id": "oracle-shapeshift",
+   "class": "Druid",
+   "ascendancy": "Oracle",
+   "vi": "Biến hình",
+   "en": "Shapeshift",
+   "skill": "Metadata/Items/Gem/SkillGemWolfCrossSlash",
+   "difficulty": 3,
+   "directions": [
+    "shapeshift"
+   ],
+   "weapon": "Talisman"
+  },
+  {
+   "id": "assassin-critical-dagger",
+   "class": "Shadow",
+   "ascendancy": "Assassin",
+   "vi": "Dao găm chí mạng",
+   "en": "Critical dagger",
+   "skill": "Metadata/Items/Gem/SkillGemShadowAssault",
+   "difficulty": 2,
+   "directions": [
+    "dagger",
+    "crit"
+   ],
+   "weapon": "Dagger",
+   "style": "crit"
+  },
+  {
+   "id": "assassin-poison",
+   "class": "Shadow",
+   "ascendancy": "Assassin",
+   "vi": "Độc",
+   "en": "Poison",
+   "skill": "Metadata/Items/Gems/SkillGemCobraLash",
+   "difficulty": 2,
+   "directions": [
+    "dagger",
+    "poison"
+   ],
+   "weapon": "Dagger",
+   "damage": "Chaos",
+   "style": "dot"
+  },
+  {
+   "id": "assassin-chaos-crit-spell",
+   "class": "Shadow",
+   "ascendancy": "Assassin",
+   "vi": "Phép chaos chí mạng",
+   "en": "Chaos crit spell",
+   "skill": "Metadata/Items/Gems/SkillGemHexblast",
+   "difficulty": 3,
+   "directions": [
+    "spell_area",
+    "crit"
+   ],
+   "damage": "Chaos",
+   "style": "crit"
+  },
+  {
+   "id": "infiltrator-traps",
+   "class": "Shadow",
+   "ascendancy": "Infiltrator",
+   "vi": "Bẫy",
+   "en": "Traps",
+   "skill": "Metadata/Items/Gems/SkillGemFreezingTrap",
+   "difficulty": 2,
+   "directions": [
+    "trap"
+   ],
+   "weapon": "Dagger",
+   "part": "Primary Explosion"
+  },
+  {
+   "id": "infiltrator-stealth-attack",
+   "class": "Shadow",
+   "ascendancy": "Infiltrator",
+   "vi": "Đánh lén",
+   "en": "Stealth attack",
+   "skill": "Metadata/Items/Gems/SkillGemBladeOfNight",
+   "difficulty": 3,
+   "directions": [
+    "dagger",
+    "crit"
+   ],
+   "weapon": "Dagger",
+   "style": "crit",
+   "part": "Ambushing",
+   "note": {
+    "vi": "DPS tính cho đòn đánh khi đang Ambush, đánh thường thấp hơn.",
+    "en": "DPS is for hits while Ambushing; normal hits deal less."
+   }
+  },
+  {
+   "id": "infiltrator-traps-and-daggers",
+   "class": "Shadow",
+   "ascendancy": "Infiltrator",
+   "vi": "Bẫy và dao găm",
+   "en": "Traps and daggers",
+   "skill": "Metadata/Items/Gems/SkillGemPoisonTrap",
+   "difficulty": 3,
+   "directions": [
+    "trap",
+    "dagger",
+    "poison"
+   ],
+   "weapon": "Dagger",
+   "damage": "Chaos",
+   "part": "Explosion",
+   "note": {
+    "vi": "DPS là phần bẫy, chưa cộng đòn dao găm.",
+    "en": "DPS covers the traps only, not dagger attacks."
+   }
+  },
+  {
+   "id": "knight-sword-melee",
+   "class": "Duelist",
+   "ascendancy": "Knight",
+   "vi": "Kiếm cận chiến",
+   "en": "Sword melee",
+   "skill": "Metadata/Items/Gems/SkillGemPerforate",
+   "difficulty": 1,
+   "directions": [
+    "stance"
+   ],
+   "weapon": "Two Hand Sword"
+  },
+  {
+   "id": "knight-bleed-sword",
+   "class": "Duelist",
+   "ascendancy": "Knight",
+   "vi": "Kiếm chảy máu",
+   "en": "Bleed sword",
+   "skill": "Metadata/Items/Gems/SkillGemEviscerate",
+   "difficulty": 2,
+   "directions": [
+    "bleed"
+   ],
+   "weapon": "Two Hand Sword",
+   "damage": "Physical",
+   "style": "dot"
+  },
+  {
+   "id": "knight-counter-attack",
+   "class": "Duelist",
+   "ascendancy": "Knight",
+   "vi": "Phản đòn",
+   "en": "Counter attack",
+   "skill": "Metadata/Items/Gems/SkillGemEngage",
+   "difficulty": 2,
+   "directions": [
+    "shield"
+   ],
+   "weapon": "One Hand Sword",
+   "offhand": "Shield",
+   "note": {
+    "vi": "DPS chỉ là đòn Engage, chưa tính đòn phản công.",
+    "en": "DPS covers Engage only, not counterattacks."
+   }
+  },
+  {
+   "id": "master-at-arms-weapon-master",
+   "class": "Duelist",
+   "ascendancy": "Master at Arms",
+   "vi": "Bậc thầy vũ khí",
+   "en": "Weapon master",
+   "skill": "Metadata/Items/Gem/SkillGemCyclone",
+   "difficulty": 2,
+   "directions": [
+    "channel",
+    "crit"
+   ],
+   "weapon": "Two Hand Sword",
+   "style": "crit"
+  },
+  {
+   "id": "master-at-arms-dual-weapon",
+   "class": "Duelist",
+   "ascendancy": "Master at Arms",
+   "vi": "Song kiếm",
+   "en": "Dual weapon",
+   "skill": "Metadata/Items/Gems/SkillGemPerforate",
+   "difficulty": 3,
+   "directions": [
+    "dual_wield"
+   ],
+   "weapon": "One Hand Sword",
+   "offhand": "One Hand Sword"
+  },
+  {
+   "id": "master-at-arms-hybrid-weapon",
+   "class": "Duelist",
+   "ascendancy": "Master at Arms",
+   "vi": "Đổi vũ khí",
+   "en": "Hybrid weapon",
+   "skill": "Metadata/Items/Gems/SkillGemChargedSlash",
+   "difficulty": 3,
+   "directions": [
+    "weapon_swap"
+   ],
+   "weapon": "Two Hand Sword",
+   "note": {
+    "vi": "Chỉ tính bộ vũ khí thứ nhất, chưa tính bộ thứ hai.",
+    "en": "Only the first weapon set is computed."
+   }
+  }
+ ]
+}
