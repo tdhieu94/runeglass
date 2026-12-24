@@ -80,7 +80,7 @@ let frame = 0;
 let observer: ResizeObserver | undefined;
 let touched = false;
 
-const COLORS = { line: "#3a475c", dot: "#6f7f98", notable: "#a9b6ca", keystone: "#d9c7a0", jewel: "#7fc7c0", on: "#f0c040", path: "#4f9a62", add: "#74c27a", next: "#8dff9a", drop: "#ff6b5e", str: "#e0705c", dex: "#6cc070", int: "#6f9be8" };
+const COLORS = { line: "#3f3e39", dot: "#77746b", notable: "#b3b0a7", keystone: "#d9c7a0", jewel: "#7fc7c0", on: "#f0c040", path: "#4f9a62", add: "#74c27a", next: "#8dff9a", drop: "#ff6b5e", str: "#e0705c", dex: "#6cc070", int: "#6f9be8" };
 
 function draw() {
   frame = 0;
@@ -291,15 +291,15 @@ const title = (n: TreeMapNode) => {
 </template>
 
 <style scoped>
-.tree { position: relative; height: 100%; min-height: 460px; background: #0a0e14; overflow: hidden; }
+.tree { position: relative; height: 100%; min-height: 460px; background: var(--side); overflow: hidden; }
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
 canvas:active { cursor: grabbing; }
-.tip { position: absolute; z-index: 2; width: max-content; max-width: 280px; padding: 8px 10px; background: #0d1118f5; border: 1px solid var(--line-strong); border-radius: 6px; font-size: 12px; pointer-events: none; }
-.tip p { margin: 2px 0 0; color: #9fb4e8; }
+.tip { position: absolute; z-index: 2; width: max-content; max-width: 280px; padding: 8px 10px; background: var(--panel-2); border: 1px solid var(--line-strong); border-radius: 6px; font-size: 12px; pointer-events: none; }
+.tip p { margin: 2px 0 0; color: var(--support); }
 .tip p.state { margin-top: 6px; color: var(--quiet); }
 .tip p.state.on { color: #f0c040; }
 .tip p.state.next, .tip p.state.add { margin-top: 0; color: #74c27a; }
 .tip p.state.drop { margin-top: 0; color: #ff6b5e; }
-.hint { position: absolute; left: 12px; bottom: 12px; margin: 0; padding: 2px 8px; border-radius: 4px; background: #0a0e14e0; font-size: 11px; color: var(--quiet); pointer-events: none; }
+.hint { position: absolute; left: 12px; bottom: 12px; margin: 0; padding: 2px 8px; border-radius: 4px; background: rgba(15, 15, 14, 0.88); font-size: 12px; color: var(--quiet); pointer-events: none; }
 .tools { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 6px; }
 </style>

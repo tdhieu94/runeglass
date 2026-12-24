@@ -1,9 +1,9 @@
 # Kiểm tra hướng dẫn leveling
 
-Chuẩn bị: bật đọc Client.txt ở tab **Mua bán** (đúng đường dẫn PoE2), cài Path of Building nếu muốn tính chỉ số.
+Chuẩn bị: bật đọc Client.txt ở Cài đặt → **Đọc Client.txt** (đúng đường dẫn PoE2), cài Path of Building nếu muốn tính chỉ số.
 
 1. Tab **Tạo build**: tạo một build (ví dụ giai đoạn Cốt truyện), bấm **Theo build này khi leveling**. Nút đổi thành "✓ Đang theo".
-2. Tab **Tổng quan**: thẻ "Hướng dẫn leveling" hiện ascendancy · skill chính. Bấm **Hiện khung**: khung nhỏ hiện ở góc phải màn hình.
+2. Tab **Tổng quan**: màn hình **Đang chơi**, phần "Hướng dẫn leveling" hiện ascendancy · skill chính. Bấm **Hiện khung**: khung nhỏ hiện ở góc phải màn hình.
 3. Vào game (windowed / windowed fullscreen), nhấn `Ctrl+Alt+G`: khung ẩn/hiện, nằm ở góc trên bên phải cửa sổ game.
 4. Click chuột vào chỗ khung đang che: thao tác đi xuyên qua vào game (khung không chặn chuột, không lấy focus).
 5. Đổi khu vực trong game: dòng khu vực trên khung đổi tên và level khu vực trong vài giây. Vào town/hideout thì hiện "Thị trấn / hideout".
@@ -14,8 +14,8 @@ Chuẩn bị: bật đọc Client.txt ở tab **Mua bán** (đúng đường d�
 
 ## Lộ trình act (1.4.x)
 
-10. Không cần chọn build: bấm **Hiện khung** ở Tổng quan, khung vẫn hiện mục "Act N · đã đi x/y khu vực" và 3 khu vực tiếp theo (tên, level, ⛩ waypoint, ☠ boss).
-11. Vào một khu vực cốt truyện mới: thanh tiến độ tăng, khu vực đó biến khỏi danh sách "tiếp theo". Ở Tổng quan, khu vực đó được tô sáng trong danh sách của act; khu vực đang đứng có viền vàng.
+10. Không cần chọn build: bấm **Hiện khung** ở Tổng quan, khung vẫn hiện mục "Act N · đã đi x/y khu vực" và 3 khu vực tiếp theo (tên, level, icon mỏ neo là waypoint, icon đầu lâu là boss).
+11. Vào một khu vực cốt truyện mới: thanh tiến độ tăng, khu vực đó biến khỏi danh sách "tiếp theo". Ở Tổng quan, khu vực đó được tô sáng trong danh sách của act; khu vực đang đứng có màu đồng.
 12. Khu vực tiếp theo cao hơn level nhân vật ≥ 3: dòng đó hiện "thấp hơn N lv" màu đỏ.
 13. Sang act mới (vào khu vực G3_…): khung tự chuyển sang Act 3. Về hideout thì vẫn giữ act cao nhất đã vào.
 14. Tắt mở lại app khi chưa lên cấp: tiến độ vẫn là của nhân vật đang chơi gần nhất. Đổi sang nhân vật khác và lên 1 level: tiến độ tách riêng cho nhân vật đó.

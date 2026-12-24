@@ -8,7 +8,7 @@ import QuestRewards from "./QuestRewards.vue";
 import { REWARDS } from "./questRewards";
 import type { CharacterCalc, CharacterData, CharItem, GuideState, PobBuild, PobSkillGroup, TreeMap } from "./types";
 
-const props = defineProps<{ build: PobBuild; name: string | null; icons: Record<string, string>; engReady: boolean; guide: GuideState | null }>();
+const props = defineProps<{ build: PobBuild; name: string | null; icons: Record<string, string>; engReady: boolean; guide: GuideState | null; part: string }>();
 
 const data = ref<CharacterData | null>(null);
 const map = ref<TreeMap | null>(null);
@@ -99,7 +99,8 @@ const pouch = computed(() => {
 });
 const jewels = computed(() => (data.value?.items ?? []).filter((i) => i.slot.startsWith("Jewel ")));
 const hasSwap = computed(() => !!(bySlot.value["Weapon 1 Swap"] || bySlot.value["Weapon 2 Swap"]));
-const shown = computed<CharItem | null>(() => bySlot.value[hovered.value ?? picked.value ?? ""] ?? null);
+// Chưa trỏ vào món nào thì hiện vũ khí, để khung chi tiết không trống.
+const shown = computed<CharItem | null>(() => bySlot.value[hovered.value ?? picked.value ?? slots.value[0].slot] ?? null);
 const slotLabel = (s: string) => {
   const base = s.replace(" Swap", "");
   const name = t.scSlots[base] ?? t.chSlot(base);
@@ -216,7 +217,7 @@ const updated = computed(() => (data.value?.updated ? new Date(data.value.update
 
 <template>
   <div class="char">
-    <header class="panel head">
+    <header class="head">
       <img v-if="ascId?.image && !broken[ascId.image]" :src="ascId.image" class="portrait" alt="" @error="broken[ascId.image] = true" />
       <div class="who">
         <h2>{{ name ?? build.ascendancy ?? build.class_name }}</h2>
@@ -233,8 +234,9 @@ const updated = computed(() => (data.value?.updated ? new Date(data.value.update
     <p v-if="error" class="error small">{{ error }}</p>
 
     <template v-if="data">
+      <div v-show="part === 'gear'" class="sheet">
       <div class="left">
-      <section class="panel gear">
+      <section>
         <h3>{{ t.pobGear }}
           <span v-if="hasSwap" class="seg" role="group" :aria-label="t.chWeaponSet">
             <button v-for="n in [1, 2] as const" :key="n" :class="{ on: weaponSet === n }" :aria-pressed="weaponSet === n" @click="weaponSet = n">{{ t.chWeaponSet }} {{ n === 1 ? "I" : "II" }}</button>
@@ -286,8 +288,10 @@ const updated = computed(() => (data.value?.updated ? new Date(data.value.update
           <div class="item">
             <template v-if="shown">
               <span class="label">{{ slotLabel(shown.slot) }}</span>
-              <strong :class="`rarity-${shown.rarity}`">{{ shown.name }}</strong>
-              <span v-if="shown.base_type !== shown.name" :class="`rarity-${shown.rarity}`">{{ shown.base_type }}</span>
+              <div :class="['plate', `q-${shown.rarity}`]">
+                <div class="item-name">{{ shown.name }}</div>
+                <div v-if="shown.base_type !== shown.name" class="item-base">{{ shown.base_type }}</div>
+              </div>
               <div class="lines props">
                 <span v-if="shown.quality">{{ t.chQuality }} <b>+{{ shown.quality }}%</b></span>
                 <span v-for="[k, v] in shown.props" :key="k">{{ k }} <b>{{ v }}</b></span>
@@ -299,16 +303,16 @@ const updated = computed(() => (data.value?.updated ? new Date(data.value.update
               <div v-if="shown.implicits.length" class="lines"><span v-for="(l, n) in shown.implicits" :key="n">{{ l }}</span></div>
               <div v-if="shown.explicits.length" class="lines"><span v-for="(l, n) in shown.explicits" :key="n">{{ l }}</span></div>
               <span v-if="shown.corrupted" class="error">Corrupted</span>
-              <button v-if="picked === shown.slot" class="small" @click="copy('item', () => itemText(shown!))">{{ copied === "item" ? t.chCopied : t.chCopyItem }}</button>
+              <button v-if="picked === shown.slot" class="small copy" @click="copy('item', () => itemText(shown!))">{{ copied === "item" ? t.chCopied : t.chCopyItem }}</button>
             </template>
-            <p v-else class="quiet small">{{ t.chItemHint }}</p>
+            <p v-if="!picked" class="quiet small">{{ t.chItemHint }}</p>
           </div>
         </div>
       </section>
 
-      <section v-if="damage.length || build.game === 'poe2'" class="panel">
+      <section v-if="damage.length || build.game === 'poe2'">
         <h3>{{ t.chDamage }}</h3>
-        <div class="pad damage">
+        <div class="damage">
         <div v-for="s in damage" :key="`${s.group}-${s.name}`" class="dmg">
           <img v-if="s.icon" :src="s.icon" alt="" />
           <div>
@@ -326,9 +330,9 @@ const updated = computed(() => (data.value?.updated ? new Date(data.value.update
       </section>
       </div>
 
-      <section class="panel stats">
+      <section class="stats">
         <h3>{{ t.chStats }}</h3>
-        <div class="pad">
+        <div>
           <p v-if="!sections.length" class="quiet small">{{ t.chNoStats }}</p>
           <template v-for="sec in sections" :key="sec.title">
             <h4>{{ sec.title }}</h4>
@@ -342,8 +346,10 @@ const updated = computed(() => (data.value?.updated ? new Date(data.value.update
         </div>
       </section>
 
-      <section v-if="build.game === 'poe2' && map && data.nodes.length" class="panel passives">
-        <h3>{{ t.chTree }} <span class="count">{{ t.chPoints(mainNodes.length, ascNodes.length) }}</span></h3>
+      </div>
+
+      <section v-if="build.game === 'poe2' && map && data.nodes.length" v-show="part === 'tree'">
+        <p class="quiet small">{{ t.chPoints(mainNodes.length, ascNodes.length) }}</p>
         <div class="passives-body">
           <PassiveTree :map="map" :nodes="data.nodes" :attributes="data.attributes" :ascendancy="ascId?.id ?? null" />
           <div class="list">
@@ -371,8 +377,9 @@ const updated = computed(() => (data.value?.updated ? new Date(data.value.update
         </div>
       </section>
 
-      <section class="panel skills">
-        <h3>{{ t.pobSkills }}</h3>
+      <p v-else v-show="part === 'tree'" class="empty">{{ t.bpNoTree }}</p>
+
+      <section v-show="part === 'skills'">
         <div class="groups">
           <div v-for="(x, i) in groups" :key="i" :class="['group', { main: x.main, off: !x.g.enabled }]">
             <div v-for="gem in x.actives" :key="gem.name" class="gem active">
@@ -392,64 +399,55 @@ const updated = computed(() => (data.value?.updated ? new Date(data.value.update
 </template>
 
 <style scoped>
-.char { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 14px; align-items: stretch; }
-.left { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-.left > .panel:last-child { flex: 1; }
-.panel { border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel); min-width: 0; overflow: hidden; }
-.head, .passives, .skills, .char > .error { grid-column: 1 / -1; }
-.panel > h3 { margin: 0; padding: 10px 18px; min-height: 45px; font-size: 14px; font-weight: 600; background: var(--panel-2); border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-h4 { margin: 16px 0 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--quiet); }
-.label { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--quiet); }
-.small { font-size: 12px; }
-.error { color: var(--bad); margin: 0; }
+.sheet { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 0 32px; align-items: start; }
+.left { display: grid; gap: 28px; min-width: 0; }
+.stats { padding-left: 24px; border-left: 1px solid var(--line); }
+.stats h4:first-child { margin-top: 0; }
+section > h3 { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.label { font-size: 12px; line-height: 16px; color: var(--quiet); }
 .good { color: var(--good); }
-.tag { margin-left: 8px; padding: 1px 7px; border-radius: 4px; background: rgba(255, 255, 255, 0.07); color: var(--quiet); font-size: 11px; font-weight: 400; white-space: nowrap; }
 
-.head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; padding: 16px 18px; }
-.portrait { width: 76px; height: 76px; object-fit: cover; object-position: 50% 25%; border: 1px solid var(--line-strong); border-radius: var(--r); background: #0a0e14; }
-.who { flex: 1 1 220px; min-width: 0; }
-.who h2 { margin: 0; font-size: 28px; line-height: 1.15; font-weight: 700; overflow-wrap: anywhere; }
-.who p { margin: 4px 0 0; font-size: 15px; }
-.meta { margin-left: auto; display: grid; gap: 8px; justify-items: end; }
-.meta > div:first-child:not(.btns) { display: flex; gap: 8px; align-items: baseline; font-size: 12px; }
-.btns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-bottom: 20px; }
+.portrait { width: 52px; height: 52px; object-fit: cover; object-position: 50% 25%; border-radius: var(--r); background: var(--field); }
+.who { flex: 1 1 200px; min-width: 0; }
+.who h2 { overflow-wrap: anywhere; }
+.who p { margin: 0; color: var(--soft); }
+.meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 16px; font-size: 12px; }
+.meta .label { margin-right: 6px; }
+.btns { display: flex; gap: 8px; flex-wrap: wrap; }
 
-.seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: var(--r); padding: 2px; background: #121822; }
-.seg button { border: none; background: transparent; padding: 2px 10px; border-radius: 6px; font-size: 12px; font-weight: 400; color: var(--quiet); }
-.seg button.on { background: var(--accent-soft); color: var(--accent); }
-.gear-body { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 20px; padding: 18px; }
-.doll { --u: 38px; --gap: 5px; width: calc(8 * var(--u) + 7 * var(--gap)); }
+.gear-body { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 28px; }
+.doll { --u: 38px; --gap: 4px; width: calc(8 * var(--u) + 7 * var(--gap)); }
 .cells { display: grid; grid-template-columns: repeat(8, var(--u)); grid-auto-rows: var(--u); gap: var(--gap); }
-.cell { display: grid; place-items: center; min-width: 0; min-height: 0; padding: 3px; overflow: hidden; border: 1px solid var(--line); border-radius: 4px; background: #161d28; }
+.cell { --q: transparent; display: grid; place-items: center; min-width: 0; min-height: 0; padding: 3px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--q) 45%, transparent); border-radius: var(--r-sm); background: color-mix(in srgb, var(--q) 9%, var(--panel)); }
 .cell img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
-.cell.empty { color: var(--quiet); opacity: 0.6; font-size: 11px; text-align: center; border-style: dashed; }
-.cell-name { font-size: 11px; line-height: 1.25; overflow-wrap: anywhere; }
-.r-magic { background: #1c2140; border-color: #454b8c; }
-.r-rare { background: #2b2c1e; border-color: #77743f; }
-.r-unique { background: #2d2019; border-color: #87502a; }
-button.cell:hover:not(:disabled) { border-color: var(--ink); background-color: #2d3747; }
+.cell.empty { padding: 3px; color: var(--quiet); font-size: 12px; text-align: center; background: var(--side); }
+.cell-name { font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
+.r-normal { --q: var(--normal); }
+.r-magic { --q: var(--magic); }
+.r-rare { --q: var(--rare); }
+.r-unique { --q: var(--unique); }
+button.cell:hover:not(:disabled) { border-color: var(--ink); background-color: var(--hover); }
 button.cell.on, .jewel.on .cell { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .pouch { display: flex; justify-content: center; align-items: center; gap: var(--gap); margin-top: 12px; }
 .pouch .flask { width: var(--u); height: calc(2 * var(--u) + var(--gap)); }
 .pouch .charm { width: var(--u); height: var(--u); }
-.jewels { display: flex; flex-wrap: wrap; gap: 6px 12px; }
+.jewels { display: flex; flex-wrap: wrap; gap: 8px 12px; }
 .jewel { display: flex; align-items: center; gap: 8px; padding: 0; border: none; background: transparent; font-size: 12px; }
 .jewel:hover:not(:disabled) { background: transparent; text-decoration: underline; }
 .jewel .cell { width: 34px; height: 34px; }
-.item { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; font-size: 12.5px; line-height: 1.4; }
-.item > strong { font-size: 15px; margin-top: 2px; }
-.lines { display: grid; gap: 2px; width: 100%; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); color: #a9b9ee; }
+.item { min-width: 0; font-size: 13px; line-height: 18px; }
+.item .plate { margin: 4px 0 8px; }
+.lines { display: grid; gap: 2px; padding: 8px 0; color: var(--support); }
+.lines + .lines { border-top: 1px solid var(--line); }
 .lines.props { color: var(--quiet); }
-.lines b { color: var(--ink); font-weight: 600; }
-.lines.enchant { color: #8fd0e0; }
-.item .error { margin-top: 8px; }
+.lines b { color: var(--ink); font-weight: 500; }
+.lines.enchant { color: var(--good); }
 .item button { margin-top: 12px; }
 
-.pad { padding: 2px 18px 16px; }
-.damage { padding-top: 8px; }
 dl { margin: 0; }
-dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; }
-dt { color: var(--ink); white-space: nowrap; }
+dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; font-size: 13px; }
+dt { color: var(--soft); white-space: nowrap; }
 dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 dd i { margin: 0 2px; font-style: normal; color: var(--quiet); }
 .str, .fire { color: #ee7b66; }
@@ -457,34 +455,37 @@ dd i { margin: 0 2px; font-style: normal; color: var(--quiet); }
 .int, .cold { color: #78a9f0; }
 .lightning { color: #ecd45a; }
 .chaos { color: #d987d0; }
-.physical { color: #c3cbd8; }
-.dmg { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 6px 0; }
+.physical { color: var(--normal); }
+.dmg { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .dmg img { width: 34px; height: 34px; object-fit: contain; }
 .dmg > div { display: grid; grid-column: 2; min-width: 0; }
-.dmg strong { font-variant-numeric: tabular-nums; }
-.calc { margin-top: 10px; }
+.dmg strong { font-size: 16px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.calc { margin-top: 12px; }
 
-.count { font-size: 12px; font-weight: 400; color: var(--quiet); }
-.passives-body { display: grid; grid-template-columns: minmax(0, 1fr) 310px; height: 560px; }
-.list { overflow-y: auto; padding: 0 16px 14px; border-left: 1px solid var(--line); }
-.list summary { margin: 14px 0 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--quiet); cursor: pointer; }
-.node { display: flex; gap: 10px; padding: 8px 10px; margin-bottom: 6px; border-radius: 6px; background: var(--panel-2); }
-.node img { width: 38px; height: 38px; border-radius: 4px; flex: none; }
-.node p { margin: 2px 0 0; font-size: 12px; color: #a9b9ee; }
+.passives-body { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; height: max(480px, calc(100vh / var(--zoom, 1) - 290px)); }
+.list { overflow-y: auto; padding-right: 8px; }
+.list summary { margin: 16px 0 4px; font-size: 13px; font-weight: 500; color: var(--soft); cursor: pointer; }
+.node { display: flex; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.node strong { font-weight: 500; }
+.node img { width: 36px; height: 36px; border-radius: var(--r-sm); flex: none; }
+.node p { margin: 2px 0 0; font-size: 12px; line-height: 16px; color: var(--support); }
 
-.groups { columns: 3 230px; column-gap: 12px; padding: 14px 18px 4px; }
-.group { break-inside: avoid; margin-bottom: 12px; padding: 8px 12px; border: 1px solid transparent; border-radius: 6px; background: var(--panel-2); }
+.groups { columns: 3 230px; column-gap: 32px; }
+.group { break-inside: avoid; margin-bottom: 16px; padding-top: 8px; border-top: 1px solid var(--line); }
 .group.main { border-color: var(--accent); }
-.gem { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 13px; }
-.gem img { width: 26px; height: 26px; object-fit: contain; }
-.gem.active img { width: 30px; height: 30px; }
+.gem { display: flex; align-items: center; gap: 10px; padding: 3px 0; font-size: 13px; color: var(--support); }
+.gem img { width: 24px; height: 24px; object-fit: contain; }
+.gem.active { color: var(--ink); }
+.gem.active strong { font-weight: 500; }
+.gem.active img { width: 30px; height: 30px; margin-left: -3px; }
 .gem .tag { margin-left: 0; color: var(--accent); }
 .lv { margin-left: auto; color: var(--quiet); font-variant-numeric: tabular-nums; }
 .off { opacity: 0.5; }
 @media (max-width: 1080px) {
-  .char { grid-template-columns: minmax(0, 1fr); }
+  .sheet { grid-template-columns: minmax(0, 1fr); }
+  .stats { margin-top: 28px; padding: 20px 0 0; border-left: none; border-top: 1px solid var(--line); }
   .passives-body { grid-template-columns: minmax(0, 1fr); height: auto; }
   .passives-body > .tree { height: 480px; }
-  .list { border-left: none; border-top: 1px solid var(--line); }
 }
+@media (max-width: 860px) { .gear-body { grid-template-columns: minmax(0, 1fr); } }
 </style>

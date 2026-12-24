@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Icon from "./Icon.vue";
 // Cây passive trên game: vẽ cây theo guide, chỉ điểm kế tiếp cần cộng. Chỉ hiển thị.
 import { computed, onMounted, onUnmounted, ref, shallowRef } from "vue";
 import { invoke } from "@tauri-apps/api/core";
@@ -79,7 +80,7 @@ onUnmounted(() => unlisten.forEach((u) => u()));
         <span v-if="stage" class="stage">{{ stage }}</span>
       </div>
       <span v-if="plan" class="quiet count">{{ t.treeDone(plan.done, plan.total) }}</span>
-      <button class="x" :title="t.hubClose" @click="invoke('tree_show', { show: false })">✕</button>
+      <button class="x" :title="t.hubClose" @click="invoke('tree_show', { show: false })"><Icon name="close" /></button>
     </header>
     <p v-if="failed" class="error small pad">{{ failed }}</p>
     <p v-if="!plan" class="quiet pad">{{ t.treeNoGuide }}</p>
@@ -92,7 +93,7 @@ onUnmounted(() => unlisten.forEach((u) => u()));
         <div v-for="(n, i) in steps" :key="n.h" :class="['step', { first: i === 0 }]">
           <span class="no">{{ i + 1 }}</span>
           <div>
-            <strong>{{ n.name }}</strong><span v-if="/notable|keystone|jewel/.test(n.kind)" class="star"> ★</span>
+            <strong>{{ n.name }}</strong><Icon v-if="/notable|keystone|jewel/.test(n.kind)" name="star" class="star" />
             <div v-if="i === 0 || n.kind !== 'small'" class="quiet stats" :title="statLine(n)">{{ statLine(n) }}</div>
           </div>
         </div>
@@ -110,14 +111,14 @@ onUnmounted(() => unlisten.forEach((u) => u()));
 <style scoped>
 .panel {
   margin: 6px; height: calc(100vh / var(--zoom, 1) - 12px); display: flex; flex-direction: column; overflow: hidden;
-  border: 1px solid var(--line-strong); border-top: 3px solid var(--accent); border-radius: var(--r-lg);
-  background: rgba(20, 26, 36, 0.95); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55); font-size: 13px;
+  border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: rgba(20, 20, 19, 0.96); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); font-size: 13px;
 }
-header { display: flex; align-items: baseline; gap: 10px; padding: 9px 12px 7px; }
-header strong { color: var(--accent); }
+header { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 12px; }
+header strong { font-weight: 500; }
 .stage { margin-left: 8px; font-size: 12px; }
+.count + .x { margin-left: 0; }
 .count { margin-left: auto; font-size: 12px; font-variant-numeric: tabular-nums; }
-.x { border: none; background: transparent; color: var(--quiet); padding: 0 4px; }
+.x { margin-left: auto; border: none; background: transparent; color: var(--quiet); padding: 4px; line-height: 16px; }
 .x:hover { color: var(--bad); }
 .pad { padding: 0 14px; }
 .small { font-size: 12px; }
@@ -128,13 +129,13 @@ header strong { color: var(--accent); }
 .step { display: flex; gap: 8px; padding: 1px 0; opacity: 0.8; }
 .step strong { font-weight: 500; }
 .step.first { opacity: 1; }
-.step.first strong { color: #8dff9a; font-weight: 600; }
+.step.first strong { color: #8dff9a; font-weight: 500; }
 .no { width: 16px; text-align: right; color: var(--quiet); font-variant-numeric: tabular-nums; }
 .step > div { min-width: 0; flex: 1; }
-.stats { font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.star { color: var(--accent); }
+.stats { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.star { width: 13px; height: 13px; margin-left: 6px; color: var(--accent); }
 .good { color: var(--good); }
 .asc { color: #c9a2e6; }
-.drop { color: #ff6b5e; }
-footer { padding: 4px 12px 8px; font-size: 11px; }
+.drop { color: var(--bad); }
+footer { padding: 4px 12px 8px; font-size: 12px; }
 </style>

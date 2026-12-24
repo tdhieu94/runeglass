@@ -13,7 +13,7 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 9. "Giữ nguyên": unique không bao giờ bị đề nghị bỏ, chỉ có ghi chú.
 10. Build dùng Impale: có dòng cảnh báo Path of Building chưa tính Impale.
 11. Tab Build không còn thẻ chấm điểm.
-12. Build PoE1: không có thẻ cố vấn, các thẻ khác vẫn chạy.
+12. Build PoE1: không có màn hình **Cố vấn build**, các màn hình khác vẫn chạy.
 
 ## Hướng build
 

@@ -61,11 +61,10 @@ onMounted(async () => {
 <style scoped>
 .dock {
   margin: 2px; width: 40px; display: grid; gap: 4px; padding: 3px;
-  background: rgba(22, 28, 38, 0.82); border: 1px solid var(--line-strong); border-radius: 10px;
+  background: rgba(20, 20, 19, 0.88); border: 1px solid var(--line-strong); border-radius: var(--r-lg);
 }
-.dock.open { border-color: var(--accent); }
-button { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; border: none; background: transparent; border-radius: 8px; }
-button:hover:not(:disabled) { background: var(--accent-soft); }
-svg { width: 20px; height: 20px; fill: none; stroke: var(--ink); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+button { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; border: none; background: transparent; border-radius: var(--r); }
+button:hover:not(:disabled) { background: var(--hover); }
+svg { width: 20px; height: 20px; fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .logo svg { stroke: var(--accent); }
 </style>

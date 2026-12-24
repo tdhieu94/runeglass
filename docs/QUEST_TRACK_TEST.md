@@ -1,8 +1,8 @@
 # Kiểm tra theo dõi quest khi chạy act
 
-Chuẩn bị: bật đọc Client.txt PoE2 ở tab **Mua bán**, client game tiếng Anh.
+Chuẩn bị: bật đọc Client.txt PoE2 ở Cài đặt → **Đọc Client.txt**, client game tiếng Anh.
 
-1. Mở app khi nhân vật đã chơi dở: tab **Tổng quan**, thẻ "Hướng dẫn leveling" có mục **Quest**. Act đang chơi được chọn sẵn; các quest +2 điểm passive đã nhận hiện ✓.
+1. Mở app khi nhân vật đã chơi dở: tab **Tổng quan**, màn hình **Đang chơi**, phần "Hướng dẫn leveling" có mục **Quest**. Act đang chơi được chọn sẵn; các quest +2 điểm passive đã nhận hiện ✓.
 2. Vào một khu vực có quest: khung leveling (`Ctrl+Alt+G`) hiện việc cần làm và phần thưởng ở đúng khu vực đó. Khu vực không có quest thì hiện bước cốt truyện tiếp theo.
 3. Nhận 2 điểm passive từ quest (ví dụ The Crowbell): trong vài giây quest đó tự chuyển ✓, số "Thưởng vĩnh viễn" tăng 1.
 4. Hạ một boss có thưởng vĩnh viễn: The King in the Mists thành ✓; Beira, Blackjaw, Ignagduk và Blighted Crypt thành dấu ? (log chỉ cho biết đã gặp).

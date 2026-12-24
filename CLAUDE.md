@@ -12,6 +12,8 @@ Chủ dự án yêu cầu (2026-12-24): các phần của app phải đồng b�
 | Dòng đồ thế nào là đủ | `ENOUGH`, `coverage`, `open_tries` trong `crates/trade/src/shopping.rs` | Nút Mở trên trade, tra giá, "Hợp build?" |
 | Thẻ đồ cần tìm | `GearList.vue` | Tab Build, tab Tạo build |
 | Chữ về hướng và thay đổi chỉ số | `apps/desktop/src/buildAim.ts` | `Advisor.vue`, `Overlay.vue` |
+| Màn hình con của từng tab ở cửa sổ chính | `views` trong `App.vue`; mỗi màn hình một việc, giải thích dài để trong `Hint.vue` | Cửa sổ chính |
+| Icon, cách viết giá | `Icon.vue`, `money.ts` | Mọi cửa sổ |
 | Danh mục hướng build | `crates/buildgen/data/poe2_archetypes.json`, sửa xong chạy `tools/archetypes_doc.py` | Cố vấn, tab Tạo build, docs |
 
 Không tạo cách tính hoặc bộ chọn thứ hai cho thứ đã có trong bảng. Có nguồn chung mới thì thêm một dòng.

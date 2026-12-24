@@ -18,7 +18,7 @@ Danh sách chi tiết từng phần vẫn nằm trong các file `*_TEST.md` ghi 
    Ctrl+Alt+C trong game. (MOD_TIERS_TEST)
 4. `Ctrl+Alt+H`: overlay trung tâm với các tab Tỷ giá, Map, Whisper, Build, Ghi chú; game vẫn
    giữ focus. Bấm một dòng ghi chú rồi Ctrl+V vào ô Search stash: dán đúng. (HUB_TEST, CHEATSHEET_TEST)
-5. Bật đọc Client.txt (tab Mua bán): app tự tìm đúng đường dẫn PoE2 trên ổ F, khung leveling
+5. Bật đọc Client.txt (Cài đặt → **Đọc Client.txt**): app tự tìm đúng đường dẫn PoE2 trên ổ F, khung leveling
    (`Ctrl+Alt+G`) hiện level và khu vực hiện tại ngay. (LEVELING_GUIDE_TEST)
 6. Đổi khu vực: khung đổi tên khu vực trong vài giây; tiến độ act tính cả khu vực đã đi trước khi bật.
 7. Chạy 2 map: tab Map ghi 2 lượt, đồng hồ chỉ chạy trong map. (MAP_SESSION_TEST)
@@ -28,7 +28,7 @@ Danh sách chi tiết từng phần vẫn nằm trong các file `*_TEST.md` ghi 
 
 ## C. Build guide (.build của Mobalytics)
 
-8. Tổng quan → **Chọn thư mục guide** → thư mục Perma Eclipse: báo "Đã nhập 7 giai đoạn".
+8. Tổng quan → **Build guide đang theo** → **Chọn thư mục guide** → thư mục Perma Eclipse: báo "Đã nhập 7 giai đoạn".
 9. Trong game, khung leveling tự chọn giai đoạn theo act đang chơi, hiện gem, support, passive và
    đồ cần đổi; ghim "Late Endgame" rồi **Tự theo act** hoạt động. (GUIDEBOOK_TEST)
 

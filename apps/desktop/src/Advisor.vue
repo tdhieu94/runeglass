@@ -5,6 +5,8 @@ import { computed, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { lang, t } from "./i18n";
 import GearList from "./GearList.vue";
+import Hint from "./Hint.vue";
+import Icon from "./Icon.vue";
 import { DAMAGE, FIGHTS, GOALS, STYLE, keptText, statDelta } from "./buildAim";
 import type { AdviceStats, AdviceStep, BuildAdvice, BuildAim, Finding, GearWants, PobBuild } from "./types";
 
@@ -18,6 +20,8 @@ const FIELDS: { key: keyof BuildAim; values: string[]; label: () => string; name
   { key: "fight", values: FIGHTS, label: () => t.adFight, names: () => t.adFights },
 ];
 const advice = ref<BuildAdvice | null>(null);
+// Lời khuyên chia ba phần: đổi ngay không tốn tiền, đồ cần tìm, và vì sao.
+const part = ref<"free" | "gear" | "why">("free");
 const busy = ref(false);
 const error = ref<string | null>(null);
 const msg = ref<string | null>(null);
@@ -207,10 +211,8 @@ const summary = computed(() => {
 </script>
 
 <template>
-  <section class="card wide advisor">
-    <h3>{{ t.ad }}</h3>
-    <p class="quiet small">{{ t.adHint }}</p>
-    <div class="tabs">
+  <section class="advisor">
+    <div class="tabs aim">
       <label v-for="f in FIELDS" :key="f.key">{{ f.label() }}
         <select :value="aim[f.key]" @change="changeAim(f.key, ($event.target as HTMLSelectElement).value)">
           <option v-for="v in f.values" :key="v" :value="v">{{ f.names()[v] }}</option>
@@ -218,33 +220,14 @@ const summary = computed(() => {
       </label>
       <button class="primary" :disabled="!engReady || busy" @click="advise">{{ busy && !advice ? t.adRunning : t.adRun }}</button>
       <button v-if="canUndo" :disabled="busy" @click="undo">{{ t.twUndo }}</button>
+      <Hint :text="`${t.adHint} ${t.adShared}`" />
     </div>
-    <p class="quiet small">{{ t.adShared }}</p>
-    <p v-if="!engReady" class="quiet small">{{ t.engNeed }}</p>
     <p v-if="error" class="error small">{{ error }}</p>
-    <p v-if="msg" class="small up">✓ {{ msg }}</p>
+    <p v-if="msg" class="small up"><Icon name="check" /> {{ msg }}</p>
     <p v-if="stale" class="small warn">{{ t.scStale(stale.built, stale.now) }}</p>
     <template v-if="advice">
-      <p v-if="advice.impale" class="small warn">{{ t.adImpale }}</p>
-      <template v-if="direction">
-        <p class="small">{{ direction.now }} {{ direction.kept }}</p>
-        <p v-for="w in direction.warn" :key="w" class="small warn">{{ w }}</p>
-      </template>
-      <details v-if="archetypes.length" open class="ad-arch small">
-        <summary><strong>{{ t.adArch }}</strong> {{ archetypes.flatMap((g) => g.items.map((i) => i.name)).join(", ") }}</summary>
-        <template v-for="g in archetypes" :key="g.group">
-          <p class="quiet">{{ t.adArchGroups[g.group] }}</p>
-          <ul class="ad-list">
-            <li v-for="a in g.items" :key="a.id">
-              <strong>{{ a.name }}</strong><span v-if="a.nodes" class="quiet"> ({{ t.adArchNodes(a.nodes) }})</span>: {{ t.adWant }} {{ a.want }}.
-              <template v-if="a.avoid">{{ t.adAvoid }} {{ a.avoid }}. </template>
-              <span v-if="a.pob" class="warn">{{ a.pob === "none" ? t.adPobNone : t.adPobPart }}</span>
-            </li>
-          </ul>
-        </template>
-      </details>
       <table class="ad-sum small">
-        <thead><tr><th>{{ advice.skill }}</th><th>DPS</th><th>{{ t.adClearCol }}</th><th>{{ t.adCritCol }}</th><th>EHP</th><th>{{ t.stLife }}</th><th>{{ t.stEs }}</th><th>{{ t.stRes }}</th></tr></thead>
+        <thead><tr><th>{{ advice.skill }}</th><th>DPS</th><th>{{ t.adClearCol }}<Hint :text="t.adClearHint" /></th><th>{{ t.adCritCol }}</th><th>EHP</th><th>{{ t.stLife }}</th><th>{{ t.stEs }}</th><th>{{ t.stRes }}</th></tr></thead>
         <tbody>
           <tr v-for="r in summary" :key="r.label">
             <td>{{ r.label }}</td><td class="accent">{{ fmtN(r.s.dps) }}</td><td>{{ clearText(r.s) }}</td><td>{{ Math.round(r.s.crit) }}%</td><td>{{ fmtN(r.s.ehp) }}</td><td>{{ fmtN(r.s.life) }}</td><td>{{ fmtN(r.s.energy_shield) }}</td>
@@ -252,18 +235,19 @@ const summary = computed(() => {
           </tr>
         </tbody>
       </table>
-      <p class="quiet small">{{ t.adClearHint }}</p>
-      <h4>{{ t.adWeak }}</h4>
-      <ul v-if="findings.length" class="ad-list small"><li v-for="f in findings" :key="f">{{ f }}</li></ul>
-      <p v-else class="quiet small">{{ t.adNoWeak }}</p>
-      <h4>{{ t.adChange }}</h4>
+      <div class="views" role="tablist">
+        <button role="tab" :aria-selected="part === 'free'" :class="{ on: part === 'free' }" @click="part = 'free'">{{ t.adChange }}</button>
+        <button role="tab" :aria-selected="part === 'gear'" :class="{ on: part === 'gear' }" @click="part = 'gear'">{{ t.adGear }}</button>
+        <button role="tab" :aria-selected="part === 'why'" :class="{ on: part === 'why' }" @click="part = 'why'">{{ t.adWeak }}</button>
+      </div>
+      <div v-show="part === 'free'">
       <p v-if="!advice.steps.length" class="quiet small">{{ t.adNoChange }}</p>
       <template v-for="g in groups" :key="g.id">
-        <p class="small"><strong>{{ t.adGroups[g.id] }}</strong></p>
-        <ol class="ad-list small">
+        <h4>{{ t.adGroups[g.id] }}</h4>
+        <ol class="steps">
           <li v-for="(r, i) in g.rows" :key="i">
-            {{ stepText(r.step) }}
-            <span v-for="d in r.delta" :key="d.label" :class="['ad-d', d.good ? 'up' : 'down']">{{ d.label }} {{ d.text }}</span>
+            <span>{{ stepText(r.step) }}</span>
+            <span class="deltas"><span v-for="d in r.delta" :key="d.label" :class="d.good ? 'up' : 'down'">{{ d.label }} {{ d.text }}</span></span>
           </li>
         </ol>
       </template>
@@ -273,29 +257,59 @@ const summary = computed(() => {
         <button :disabled="busy" @click="copy">{{ t.adCode }}</button>
       </div>
       <p v-if="advice.steps.length" class="quiet small">{{ t.twRespec }}</p>
-      <h4>{{ t.adGear }}</h4>
+      </div>
+      <div v-show="part === 'gear'">
+        <p v-if="advice.gear.length" class="quiet small">{{ t.adGearHint }}</p>
       <p v-if="!advice.gear.length" class="quiet small">{{ t.adNoGear }}</p>
       <template v-else>
-        <p class="quiet small">{{ t.adGearHint }}</p>
         <GearList :gear="advice.gear" :level="advice.level" :store-key="null" />
       </template>
       <template v-if="kept.length">
-        <p class="small"><strong>{{ t.adKeep }}</strong></p>
+        <h4>{{ t.adKeep }}</h4>
         <ul class="ad-list small"><li v-for="s in kept" :key="s.slot">{{ slotName(s.slot) }}: {{ s.item }}. <span class="quiet">{{ s.note }}</span></li></ul>
       </template>
+      </div>
+      <div v-show="part === 'why'">
+      <ul v-if="findings.length" class="ad-list"><li v-for="f in findings" :key="f">{{ f }}</li></ul>
+      <p v-else class="quiet small">{{ t.adNoWeak }}</p>
+      <p v-if="advice.impale" class="small warn">{{ t.adImpale }}</p>
+      <template v-if="direction">
+        <p class="small">{{ direction.now }} {{ direction.kept }}</p>
+        <p v-for="w in direction.warn" :key="w" class="small warn">{{ w }}</p>
+      </template>
+      <template v-if="archetypes.length">
+        <h4>{{ t.adArch }}</h4>
+        <template v-for="g in archetypes" :key="g.group">
+          <p class="quiet">{{ t.adArchGroups[g.group] }}</p>
+          <ul class="ad-list small">
+            <li v-for="a in g.items" :key="a.id">
+              <strong>{{ a.name }}</strong><span v-if="a.nodes" class="quiet"> ({{ t.adArchNodes(a.nodes) }})</span>: {{ t.adWant }} {{ a.want }}.
+              <template v-if="a.avoid">{{ t.adAvoid }} {{ a.avoid }}. </template>
+              <span v-if="a.pob" class="warn">{{ a.pob === "none" ? t.adPobNone : t.adPobPart }}</span>
+            </li>
+          </ul>
+        </template>
+      </template>
+      </div>
     </template>
     <template v-else-if="wants && !busy">
-      <h4>{{ t.adWants }}</h4>
-      <p class="quiet small">{{ t.adWantsHint }}</p>
+      <h3>{{ t.adWants }}<Hint :text="t.adWantsHint" /></h3>
       <GearList :gear="wants.gear" :level="wants.level" :store-key="null" />
     </template>
   </section>
 </template>
 
 <style scoped>
-.tabs { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; margin: 8px 0; }
-.up { color: var(--good); }
-.down { color: var(--bad); }
-.warn, .accent { color: var(--accent); }
-.error { color: var(--bad); }
+.advisor { max-width: 1000px; }
+.aim { margin-top: 0; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.ad-sum { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+.ad-sum th, .ad-sum td { padding: 6px 0 6px 12px; text-align: right; font-weight: 400; border-bottom: 1px solid var(--line); }
+.ad-sum th { font-size: 12px; color: var(--quiet); }
+.ad-sum th:first-child, .ad-sum td:first-child { padding-left: 0; text-align: left; }
+.ad-sum tbody tr:last-child td { font-weight: 500; }
+.ad-list, .steps { list-style: none; margin: 4px 0 8px; padding: 0; }
+.ad-list li { padding: 4px 0; }
+.ad-list strong { font-weight: 500; }
+.steps li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 24px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.deltas { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 12px; font-size: 12px; font-variant-numeric: tabular-nums; }
 </style>

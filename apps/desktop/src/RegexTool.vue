@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Hint from "./Hint.vue";
 // Tạo chuỗi tìm kiếm cho ô Search của stash và vendor. Người chơi tự copy rồi dán vào game.
 import { computed, ref } from "vue";
 import { invoke } from "@tauri-apps/api/core";
@@ -83,14 +84,26 @@ const tooLong = computed(() => text.value.length > 50 && (kind.value === "map" |
 </script>
 
 <template>
-  <section class="card wide">
+  <section class="regex">
     <div class="row">
-      <h3>{{ t.regex }}</h3>
+      <h3>{{ t.regex }}<Hint :text="t.regexHint" /></h3>
       <span class="seg">
         <button v-for="k in KINDS" :key="k" :class="{ on: kind === k }" @click="pickKind(k)">{{ t.regexKind[k] }}</button>
       </span>
     </div>
-    <p class="quiet small">{{ t.regexHint }}</p>
+    <div class="out">
+    <p v-if="failed" class="error small">{{ failed }}</p>
+    <p v-if="!text" class="quiet">{{ kind === "map" ? t.regexEmpty : t.regexPick }}</p>
+    <template v-else>
+      <div class="pathrow">
+        <input :value="text" readonly class="mono" />
+        <button class="primary" @click="copy">{{ copied ? t.copied : t.copy }}</button>
+      </div>
+      <p :class="['small', tooLong ? 'error' : 'quiet']">
+        {{ t.regexLen(text.length) }}<template v-if="tooLong"> · {{ t.regexTooLong }}</template>
+      </p>
+    </template>
+    </div>
     <template v-if="kind === 'map'">
       <div class="two">
         <label>
@@ -125,33 +138,20 @@ const tooLong = computed(() => text.value.length > 50 && (kind.value === "map" |
         <p v-if="!list.length" class="quiet small">{{ t.regexNoMatch }}</p>
       </div>
     </template>
-    <p v-if="failed" class="error small">{{ failed }}</p>
-    <p v-if="!text" class="quiet">{{ kind === "map" ? t.regexEmpty : t.regexPick }}</p>
-    <template v-else>
-      <div class="pathrow">
-        <input :value="text" readonly class="mono" />
-        <button class="primary" @click="copy">{{ copied ? t.copied : t.copy }}</button>
-      </div>
-      <p :class="['small', tooLong ? 'error' : 'quiet']">
-        {{ t.regexLen(text.length) }}<template v-if="tooLong"> · {{ t.regexTooLong }}</template>
-      </p>
-    </template>
   </section>
 </template>
 
 <style scoped>
 .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
-.seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line-strong); border-radius: var(--r); padding: 2px; background: #121822; }
-.seg button { border: none; background: transparent; padding: 4px 12px; border-radius: 6px; color: var(--quiet); }
-.seg button.on { background: var(--accent-soft); color: var(--accent); }
+.regex { max-width: 1000px; }
+.out { margin: 12px 0 20px; padding: 12px 16px; border-radius: var(--r); background: var(--panel); }
+.out p:last-child { margin-bottom: 0; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 10px; }
-.tabs { display: flex; gap: 12px; flex-wrap: wrap; margin: 8px 0; }
 .nums { display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-end; margin: 8px 0; }
 .nums input { width: 90px; }
 .bar { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
 .bar input[type="text"] { flex: 1; min-width: 180px; }
-.check { display: flex; align-items: center; gap: 6px; }
-.mods { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; max-height: 300px; overflow-y: auto; margin-bottom: 10px; border-block: 1px solid var(--line); padding: 6px 0; }
+.mods { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; margin-bottom: 10px; border-block: 1px solid var(--line); padding: 6px 0; }
 .mods label { display: flex; gap: 8px; align-items: flex-start; padding: 3px 4px; font-size: 13px; color: var(--ink); cursor: pointer; }
 .mods label.on { color: var(--accent); }
 .mods input { width: auto; margin-top: 3px; }

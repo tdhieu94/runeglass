@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Danh sách quest theo act, bấm để đánh dấu. Dùng ở overlay trung tâm và tab Tổng quan.
 import { computed, ref } from "vue";
+import Icon from "./Icon.vue";
 import { invoke } from "@tauri-apps/api/core";
 import { lang, t } from "./i18n";
 import { QUEST_ACTS, questView, type QuestRow } from "./quests";
@@ -35,6 +36,7 @@ async function toggle(r: QuestRow) {
       </div>
       <span class="quiet small">{{ t.questBonus(view.bonusDone, view.bonusTotal) }}</span>
     </div>
+    <div class="list">
     <button
       v-for="r in rows"
       :key="r.q.id"
@@ -43,44 +45,41 @@ async function toggle(r: QuestRow) {
       :aria-checked="r.state === 'done'"
       @click="toggle(r)"
     >
-      <span class="box">{{ r.state === "done" ? "✓" : r.state === "likely" ? "?" : r.state === "left" ? "!" : "" }}</span>
+      <span class="box"><Icon v-if="r.state === 'done'" name="check" />{{ r.state === "likely" ? "?" : r.state === "left" ? "!" : "" }}</span>
       <span class="body">
         <span class="name">{{ r.q.name }}<span v-if="r.here" class="tag">{{ t.questHere }}</span></span>
         <span class="task">{{ r.q.task[lang] }}</span>
         <span v-if="r.q.reward" class="reward">{{ r.q.reward[lang] }}</span>
       </span>
     </button>
+    </div>
     <p v-if="error" class="error small">{{ error }}</p>
     <p class="quiet small">{{ t.questHint }}</p>
   </div>
 </template>
 
 <style scoped>
-.head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 8px; }
-.acts { display: flex; flex-wrap: wrap; gap: 4px; }
-.acts button { font-size: 12px; padding: 2px 8px; }
-.acts button.on { border-color: var(--accent); color: var(--accent); }
-.dot { margin-left: 5px; font-size: 10px; padding: 0 5px; border-radius: 8px; background: var(--bad); color: #1a0f0b; }
-.quest {
-  display: flex; gap: 8px; width: 100%; text-align: left; padding: 5px 6px; font-size: 12.5px; line-height: 1.35;
-  background: none; border: 1px solid transparent; border-bottom-color: var(--line); border-radius: 4px;
-}
-.quest:hover:not(:disabled) { background: var(--accent-soft); }
-.quest.here { border-color: var(--accent); }
-.box {
-  flex: none; width: 17px; height: 17px; margin-top: 1px; border: 1px solid var(--line-strong); border-radius: 4px;
-  font-size: 12px; line-height: 15px; text-align: center;
-}
-.done .box { border-color: var(--good); color: var(--good); }
+.head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+.acts { display: flex; flex-wrap: wrap; gap: 2px; margin-left: -10px; }
+.acts button { font-size: 13px; padding: 3px 10px; border: none; background: transparent; color: var(--quiet); }
+.acts button:hover { color: var(--ink); background: var(--panel); }
+.acts button.on { background: var(--panel-2); color: var(--ink); }
+.dot { margin-left: 6px; font-size: 12px; font-weight: 500; color: var(--bad); }
+.list { columns: 2 340px; column-gap: 32px; }
+.quest { break-inside: avoid; display: flex; gap: 12px; width: 100%; text-align: left; padding: 8px 0; font-size: 13px; line-height: 18px; background: none; border: none; border-bottom: 1px solid var(--line); border-radius: 0; }
+.quest:hover:not(:disabled) { background: none; }
+.quest:hover .box { border-color: var(--ink); }
+.box { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); font-size: 12px; font-weight: 500; }
+.done .box { border-color: transparent; color: var(--good); }
 .likely .box { border-color: var(--accent); color: var(--accent); }
 .left .box { border-color: var(--bad); color: var(--bad); }
-.body { display: grid; min-width: 0; }
-.name { font-weight: 600; }
+.body { display: grid; min-width: 0; font-size: 12px; }
+.name { font-size: 13px; font-weight: 500; }
 .task { color: var(--quiet); }
 .reward { color: var(--support); }
 .bonus .reward { color: var(--good); }
 .done .body { opacity: 0.5; }
-.tag { margin-left: 6px; font-size: 10px; font-weight: 400; padding: 0 6px; border: 1px solid var(--accent); border-radius: 8px; color: var(--accent); }
-.small { font-size: 11px; }
+.tag { margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--accent); }
+.small { font-size: 12px; }
 .error { color: var(--bad); }
 </style>

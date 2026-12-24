@@ -1,29 +1,38 @@
-/* Bộ màu chung (slate) cho mọi cửa sổ, cùng tông với overlay kiểm giá. */
+@import "./fonts.css";
+
+/* Bộ màu và cỡ chung cho mọi cửa sổ. Nền xám sắt trung tính; màu dành cho món đồ, giá và trạng thái. */
 :root {
-  --bg: #10151d;
-  --side: #0d1118;
-  --panel: #1d2430;
-  --panel-2: #262f3d;
-  --line: #344055;
-  --line-strong: #46536b;
-  --ink: #dfe6f1;
-  --quiet: #8e9bb0;
-  --accent: #d4a24e;
+  --bg: #141413;
+  --side: #0f0f0e;
+  --panel: #1b1b19;
+  --panel-2: #252522;
+  --field: #11110f;
+  --hover: #2d2d29;
+  --line: rgba(236, 234, 228, 0.08);
+  --line-strong: rgba(236, 234, 228, 0.16);
+  --ink: #eceae4;
+  --soft: #b3b0a7;
+  --quiet: #918e85;
+  /* Đồng thau: chỉ dùng cho giá, số chính và mục đang chọn. */
+  --accent: #dba94f;
   --accent-ink: #1a1206;
-  --accent-soft: rgba(212, 162, 78, 0.14);
-  --good: #74c27a;
-  --bad: #e5806a;
-  --support: #8fb3d9;
+  --accent-soft: rgba(219, 169, 79, 0.12);
+  --good: #7dbb7a;
+  --bad: #e07a63;
+  --support: #9db8cf;
   --normal: #c8c8c8;
-  --magic: #8888ff;
-  --rare: #ffff77;
-  --unique: #af6025;
-  --r: 8px;
-  --r-lg: 12px;
-  --ring: 0 0 0 2px rgba(212, 162, 78, 0.35);
-  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --magic: #8f8fff;
+  --rare: #f2ec6b;
+  --unique: #cf7a3c;
+  --r-sm: 4px;
+  --r: 6px;
+  --r-lg: 10px;
+  --ring: 0 0 0 2px rgba(219, 169, 79, 0.45);
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --item-font: "Alegreya Sans SC", "IBM Plex Sans", sans-serif;
+  font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
   font-size: 14px;
-  line-height: 1.45;
+  line-height: 20px;
   color: var(--ink);
   color-scheme: dark;
 }
@@ -34,33 +43,41 @@ body.overlay-body { background: transparent; overflow: hidden; }
 .grab { cursor: move; user-select: none; }
 a { color: var(--accent); }
 button {
-  font: inherit; font-size: 13px; color: var(--ink); background: var(--panel-2);
-  border: 1px solid var(--line-strong); border-radius: var(--r); padding: 6px 14px; cursor: pointer;
-  transition: background 0.12s, border-color 0.12s;
+  font: inherit; font-size: 13px; line-height: 20px; color: var(--ink); background: var(--panel-2);
+  border: 1px solid var(--line); border-radius: var(--r); padding: 5px 12px; cursor: pointer;
+  transition: background-color 0.14s var(--ease), border-color 0.14s var(--ease), color 0.14s var(--ease);
 }
-button:hover:not(:disabled) { border-color: var(--accent); background: #2d3747; }
+button:hover:not(:disabled) { border-color: var(--line-strong); background: var(--hover); }
 button:focus-visible { outline: none; box-shadow: var(--ring); }
 button:disabled { opacity: 0.45; cursor: default; }
-button.primary { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); font-weight: 600; }
-button.primary:hover:not(:disabled) { background: #e2b462; }
-button.small { padding: 3px 10px; font-size: 12px; }
+button.primary { border-color: transparent; background: var(--ink); color: #161614; font-weight: 500; }
+button.primary:hover:not(:disabled) { border-color: transparent; background: #ffffff; }
+button.small { padding: 1px 8px; font-size: 12px; }
 input[type="text"], input[type="number"], input[type="url"], input:not([type]), select, textarea {
-  font: inherit; font-size: 14px; color: var(--ink); background: #121822;
-  border: 1px solid var(--line-strong); border-radius: var(--r); padding: 6px 10px;
-  transition: border-color 0.12s;
+  font: inherit; font-size: 13px; line-height: 20px; color: var(--ink); background: var(--field);
+  border: 1px solid var(--line-strong); border-radius: var(--r); padding: 5px 8px;
+  transition: border-color 0.14s var(--ease);
 }
-input:hover, select:hover, textarea:hover { border-color: #5a6882; }
+input:hover, select:hover, textarea:hover { border-color: rgba(236, 234, 228, 0.28); }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: var(--ring); }
 input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px; }
-select option { background: #161c26; }
+select option { background: var(--panel-2); }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-thumb { background: #3a4659; border-radius: 6px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb { background: #3a3a36; border-radius: 5px; border: 2px solid transparent; background-clip: padding-box; }
 ::-webkit-scrollbar-track { background: transparent; }
 .quiet { color: var(--quiet); }
 .rarity-normal { color: var(--normal); }
 .rarity-magic { color: var(--magic); }
 .rarity-rare { color: var(--rare); }
 .rarity-unique { color: var(--unique); }
+
+/* Bảng tên món đồ như trong game: nền nhuốm nhẹ màu độ hiếm, hai đường kẻ cùng màu. Chi tiết riêng của Runeglass. */
+.plate { --q: var(--normal); padding: 8px 12px; text-align: center; background: color-mix(in srgb, var(--q) 9%, var(--panel)); border: solid color-mix(in srgb, var(--q) 45%, transparent); border-width: 1px 0; }
+.plate.q-magic { --q: var(--magic); }
+.plate.q-rare { --q: var(--rare); }
+.plate.q-unique { --q: var(--unique); }
+.plate .item-name { font-family: var(--item-font); font-weight: 500; font-size: 22px; line-height: 24px; color: var(--q); overflow-wrap: anywhere; }
+.plate .item-base { font-family: var(--item-font); font-weight: 500; font-size: 16px; line-height: 20px; color: color-mix(in srgb, var(--q) 75%, var(--quiet)); }
 
 /* Thông báo bản app / dữ liệu game mới, dưới tiêu đề trang. */
 .notice {
@@ -69,40 +86,30 @@ select option { background: #161c26; }
   justify-content: space-between;
   gap: 12px;
   margin: 0 0 16px;
-  padding: 10px 14px;
-  border: 1px solid var(--accent);
-  border-radius: 8px;
+  padding: 8px 8px 8px 12px;
+  border-radius: var(--r);
   background: var(--accent-soft);
 }
 
-.card .lab-list { list-style: none; margin: 0 0 12px; padding: 0; max-height: none; overflow: visible; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
-.card .lab-card, .card .lab-card:last-child { display: flex; flex-direction: column; gap: 4px; padding: 10px; border: 1px solid var(--line); border-radius: var(--r); }
-.card .lab-extras { list-style: none; margin: 4px 0 0; padding: 0; max-height: none; overflow: visible; }
-.lab-extras li { padding: 6px 0; }
-.lab-gear { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
-.lab-item { padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r); }
-.card .lab-item ol { margin: 4px 0 0; padding-left: 18px; max-height: none; overflow: visible; }
-.card .lab-item li { padding: 1px 0; border-bottom: none; }
-.gear-budget, .gear-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.gear-budget { margin: 8px 0 4px; }
-.gear-budget + .lab-list { margin-top: 10px; }
-.gear-budget input { width: 90px; }
-.gear-budget select { width: auto; }
-.lab-item { display: flex; flex-direction: column; }
-.lab-item p { margin: 4px 0 0; }
-.gear-actions { margin-top: auto; padding-top: 8px; }
-.gear-plan { margin: 8px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r); }
-.card .gear-plan ol { margin: 6px 0; padding-left: 20px; max-height: none; overflow: visible; }
-.card .gear-plan li { padding: 2px 0; border-bottom: none; }
-.gear-plan p { margin: 4px 0 0; }
-.lab-card button { margin-top: auto; align-self: flex-start; }
-.lab-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.ad-sum { border-collapse: collapse; margin: 8px 0; }
-.ad-sum th, .ad-sum td { padding: 4px 14px 4px 0; text-align: left; font-weight: normal; }
-.ad-sum th:first-child, .ad-sum td:first-child { font-weight: 600; }
-.card .ad-list { margin: 4px 0 8px; padding-left: 20px; max-height: none; overflow: visible; }
-.card .ad-list li { padding: 3px 0; border-bottom: none; }
-.ad-d { margin-left: 8px; white-space: nowrap; }
-.ad-arch { margin: 8px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r); }
-.ad-arch summary { cursor: pointer; }
-.ad-arch p { margin: 8px 0 0; }
+/* Dùng chung trong cửa sổ chính. */
+main h2 { margin: 0; font-size: 20px; line-height: 28px; font-weight: 500; }
+main h3 { margin: 0 0 8px; font-size: 16px; line-height: 24px; font-weight: 500; }
+main h4 { margin: 20px 0 8px; font-size: 13px; line-height: 20px; font-weight: 500; color: var(--soft); }
+main p { margin: 8px 0; max-width: 76ch; }
+main .small { font-size: 12px; line-height: 18px; }
+main label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--quiet); }
+main label.check { flex-direction: row; align-items: center; gap: 8px; font-size: 13px; color: var(--ink); margin: 8px 0; }
+main .tabs { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; margin: 12px 0; }
+main .error, main .down { color: var(--bad); }
+main .up { color: var(--good); }
+main .accent, main .warn { color: var(--accent); }
+main .seg { display: inline-flex; flex-wrap: wrap; border-radius: var(--r); padding: 2px; background: var(--panel); }
+main .seg button { border: none; background: transparent; padding: 3px 12px; border-radius: var(--r-sm); color: var(--quiet); }
+main .seg button.on { background: var(--hover); color: var(--ink); }
+/* Dải chọn màn hình con: gạch chân màu đồng ở mục đang xem. */
+main .views { display: flex; flex-wrap: wrap; gap: 0 24px; border-bottom: 1px solid var(--line); }
+main .views button { padding: 8px 0; margin-bottom: -1px; border: none; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--quiet); }
+main .views button:hover:not(:disabled) { color: var(--ink); background: transparent; border-color: transparent; }
+main .views button.on, main .views button.on:hover { color: var(--ink); border-bottom-color: var(--accent); }
+main .empty { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; padding: 24px 0; color: var(--quiet); }
+main .tag { margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--quiet); white-space: nowrap; }

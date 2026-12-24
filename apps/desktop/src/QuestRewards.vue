@@ -73,28 +73,23 @@ async function sync() {
 </template>
 
 <style scoped>
-.rewards > summary { margin: 14px 0 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--quiet); cursor: pointer; }
-.count { margin-left: 8px; padding: 1px 7px; border-radius: 4px; font-size: 11px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--good); background: rgba(255, 255, 255, 0.07); }
+.rewards > summary { margin: 16px 0 8px; font-size: 13px; font-weight: 500; color: var(--soft); cursor: pointer; }
+.count { margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--good); }
 .count.bad { color: var(--bad); }
-.seg { display: inline-flex; margin-bottom: 8px; border: 1px solid var(--line-strong); border-radius: var(--r); padding: 2px; background: #121822; }
-.seg button { border: none; background: transparent; padding: 2px 10px; border-radius: 6px; font-size: 12px; font-weight: 400; color: var(--quiet); }
-.seg button.on { background: var(--accent-soft); color: var(--accent); }
-.act { padding: 8px 10px; margin-bottom: 6px; border-radius: 6px; background: var(--panel-2); }
+.act { padding: 8px 0; border-bottom: 1px solid var(--line); }
 .row { display: grid; gap: 1px; margin-top: 8px; padding-left: 10px; border-left: 2px solid var(--line-strong); font-size: 13px; line-height: 1.4; }
 .row.missing { border-left-color: var(--bad); }
 .row.stale, .row.check { border-left-color: var(--accent); }
 .row.later { opacity: 0.6; }
 .place { font-size: 12px; color: var(--quiet); }
-.stat { color: #a9b9ee; }
-.tag { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 4px; font-size: 11px; background: rgba(255, 255, 255, 0.07); color: var(--quiet); }
+.stat { color: var(--support); }
+.tag { margin: 0 6px 0 0; font-size: 12px; color: var(--quiet); }
 .missing .tag { color: var(--bad); }
 .stale .tag, .check .tag { color: var(--accent); }
 .done .tag { color: var(--good); }
 .how { font-size: 12px; color: var(--quiet); }
 .choices summary { font-size: 12px; cursor: pointer; }
-.choices p { margin: 3px 0; display: grid; font-size: 12px; color: #a9b9ee; }
-.choices b { font-weight: 600; color: var(--ink); }
+.choices p { margin: 3px 0; display: grid; font-size: 12px; color: var(--support); }
+.choices b { font-weight: 500; color: var(--ink); }
 .sync { width: 100%; white-space: normal; }
-.small { font-size: 12px; }
-.error { color: var(--bad); }
 </style>
