@@ -11,7 +11,7 @@ import { dragBar } from "./drag";
 import { setLang, t } from "./i18n";
 import { checkItem } from "./guideItem";
 import { clashText, goalGear, slotName } from "./guideBook";
-import { aimText, itemDelta } from "./buildAim";
+import { aimText, gearSlot, itemDelta } from "./buildAim";
 import type { Game, GuideState, FitSlot, ItemFit, ModLine, ParsedItem, PriceCheckEvent, PriceRef, SearchResult, Settings, StatFilter } from "./types";
 
 const item = ref<ParsedItem | null>(null);
@@ -184,7 +184,6 @@ async function runFit() {
     if (id === fitId) fitBusy.value = false;
   }
 }
-const slotLabel = (s: string) => t.scSlots[s] ?? s;
 const bestSlot = computed<FitSlot | null>(() => {
   const f = fitData.value;
   return f && f.best !== null ? f.slots[f.best] ?? null : null;
@@ -401,7 +400,7 @@ window.addEventListener("keydown", (e) => {
         <template v-if="bestSlot">
           <div class="fit-head">
             <span :class="['verdict', bestSlot.verdict]">{{ t.fitVerdict[bestSlot.verdict] }}</span>
-            <span class="small">{{ t.fitFor(slotLabel(bestSlot.slot)) }}</span>
+            <span class="small">{{ t.fitFor(gearSlot(bestSlot.slot, bestSlot.place)) }}</span>
           </div>
           <div class="small quiet">{{ bestSlot.equipped ? t.cmpReplacing(bestSlot.equipped) : t.cmpEmpty }}</div>
           <div class="deltas">
@@ -426,12 +425,12 @@ window.addEventListener("keydown", (e) => {
           <p v-if="maxAffix && hasAffix && (affixCount.prefix < maxAffix || affixCount.suffix < maxAffix)" class="small quiet">
             {{ t.fitOpen(maxAffix - affixCount.prefix, maxAffix - affixCount.suffix) }}
           </p>
-          <button @click="equip(bestSlot.slot)">{{ t.fitEquip(slotLabel(bestSlot.slot)) }}</button>
+          <button @click="equip(bestSlot.slot)">{{ t.fitEquip(gearSlot(bestSlot.slot, bestSlot.place)) }}</button>
         </template>
         <div v-for="s in otherSlots" :key="s.slot" class="cmp-slot small">
           <span :class="['verdict', 'mini', s.verdict]">{{ t.fitVerdict[s.verdict] }}</span>
-          {{ t.fitFor(slotLabel(s.slot)) }}
-          <a href="#" @click.prevent="equip(s.slot)">{{ t.fitEquip(slotLabel(s.slot)) }}</a>
+          {{ t.fitFor(gearSlot(s.slot, s.place)) }}
+          <a href="#" @click.prevent="equip(s.slot)">{{ t.fitEquip(gearSlot(s.slot, s.place)) }}</a>
         </div>
         <p v-if="equipMsg" class="small up">{{ equipMsg }}</p>
       </template>

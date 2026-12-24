@@ -16,7 +16,7 @@ import QuestList from "./QuestList.vue";
 import CharacterView from "./CharacterView.vue";
 import FollowPick from "./FollowPick.vue";
 import Advisor from "./Advisor.vue";
-import { DEFAULT_AIM } from "./buildAim";
+import { DEFAULT_AIM, gearSlot } from "./buildAim";
 import GearList from "./GearList.vue";
 import type { EngineStatus, Game, GenBuild, GenClass, GenSkill, HistoryEntry, League, PerfStats, PlannerResult, PobBuild, PobStats, LabCard, RateBoard, Settings, UpdateInfo, WatchView, Whisper, GuideState, MapsView, MapRun, DataStatus, FilterAutoBuilt } from "./types";
 
@@ -1457,7 +1457,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
             <div v-if="genResult.gear?.length" v-show="genPart === 'gear'">
               <p class="quiet small">{{ t.labGearHint }}</p>
               <GearList :gear="genResult.gear" :level="genResult.level" :store-key="gearKey" />
-              <p v-if="labOpened?.uniques.length" class="small">{{ t.labUniques }}: {{ labOpened.uniques.map((u) => `${u.name} (${t.labSlot[u.slot] ?? u.slot})`).join(", ") }}. <span class="quiet">{{ t.labUniquesHint }}</span></p>
+              <p v-if="labOpened?.uniques.length" class="small">{{ t.labUniques }}: {{ labOpened.uniques.map((u) => `${u.name} (${gearSlot(u.slot)})`).join(", ") }}. <span class="quiet">{{ t.labUniquesHint }}</span></p>
             </div>
             <div v-show="genPart === 'passives'" class="halves">
               <div>

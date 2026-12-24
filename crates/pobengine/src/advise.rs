@@ -187,6 +187,9 @@ pub struct Step {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Worn {
     pub slot: String,
+    /// Notable gần ổ jewel nhất, để biết là ổ nào.
+    #[serde(default)]
+    pub place: Option<String>,
     #[serde(default)]
     pub item: Option<String>,
     #[serde(default)]
@@ -201,6 +204,35 @@ pub struct Upgrade {
     pub piece: GearPiece,
     #[serde(default)]
     pub replaces: Option<String>,
+    /// Như `Worn::place`.
+    #[serde(default)]
+    pub place: Option<String>,
+}
+
+/// Rune nên gắn vào một món. Các danh sách tính theo từng ô, "None" là ô trống.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Runes {
+    pub slot: String,
+    /// Món đang mặc, hoặc loại đồ của món cố vấn đề nghị (`new_item`).
+    pub item: String,
+    pub new_item: bool,
+    /// Số ô phải mở thêm bằng Artificer's Orb.
+    pub add_sockets: u32,
+    pub now: Vec<String>,
+    pub runes: Vec<String>,
+    /// Dòng món đồ có nhờ các rune này.
+    pub lines: Vec<String>,
+    pub gain: f64,
+    pub dps_gain: f64,
+    pub hit_gain: f64,
+    /// Rune khác cũng tốt, để chọn theo giá.
+    pub others: Vec<OtherRune>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OtherRune {
+    pub name: String,
+    pub gain: f64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -221,7 +253,13 @@ pub struct Advice {
     pub after: Snapshot,
     pub steps: Vec<Step>,
     pub slots: Vec<Worn>,
+    /// Đồ mặc và jewel.
     pub gear: Vec<Upgrade>,
+    #[serde(default)]
+    pub runes: Vec<Runes>,
+    /// Rune đang gắn mà PoB không hiểu, nên giữ nguyên.
+    #[serde(default)]
+    pub runes_kept: Vec<String>,
     /// Có khi đang theo guide hoặc build app dựng.
     #[serde(default)]
     pub toward: Option<Toward>,
@@ -350,8 +388,11 @@ fn ask(
 /// Một món đồ mặc vào một ô của build.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FitSlot {
-    /// Tên ô theo PoB, ví dụ "Ring 1".
+    /// Tên ô theo PoB, ví dụ "Ring 1", hoặc "Jewel 1234" với ổ jewel trên cây.
     pub slot: String,
+    /// Như `Worn::place`.
+    #[serde(default)]
+    pub place: Option<String>,
     /// Món đang mặc ở ô đó (None = ô trống).
     #[serde(default)]
     pub equipped: Option<String>,
@@ -425,5 +466,10 @@ mod tests {
         .unwrap();
         assert_eq!(u.piece.kind, "Belt");
         assert_eq!(u.replaces.as_deref(), Some("Old Belt"));
+        let r: Runes = serde_json::from_str(
+            r#"{"slot":"Boots","item":"Old Boots","new_item":false,"add_sockets":1,"now":["None"],"runes":["Iron Rune"],"lines":["+14% to Fire Resistance"],"gain":0.03,"dps_gain":0,"hit_gain":0.02,"others":[{"name":"Body Rune","gain":0.02}]}"#,
+        )
+        .unwrap();
+        assert_eq!((r.now[0].as_str(), r.others.len()), ("None", 1));
     }
 }

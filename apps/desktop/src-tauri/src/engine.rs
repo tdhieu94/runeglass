@@ -240,6 +240,17 @@ pub fn forget_build(state: &AppState) {
     }
 }
 
+/// Jewel gắn ổ nào cũng được, nên so với mọi jewel đang tìm; đồ mặc thì so đúng ô.
+fn wanted_for<'a>(w: &'a Wants, slot: &str, have: &[String]) -> Option<(&'a Upgrade, Coverage)> {
+    let jewel = |s: &str| s.starts_with("Jewel ");
+    w.gear
+        .iter()
+        .filter(|u| u.piece.slot == slot || jewel(slot) && jewel(&u.piece.slot))
+        .map(|u| (u, coverage(&want_of(u), have)))
+        // Bằng nhau thì lấy đúng ô.
+        .max_by_key(|(u, c)| (c.hits, u.piece.slot == slot))
+}
+
 fn want_of(u: &Upgrade) -> Want {
     Want {
         slot: u.piece.slot.clone(),
@@ -297,8 +308,12 @@ pub async fn equip_last_item(
     // Đã có món cố vấn đề nghị cho ô này thì thôi tìm; món khác thì vẫn tìm tiếp.
     if let Some(mut w) = wants(&state) {
         let have = state.engine.last_lines.lock().unwrap().clone();
-        w.gear
-            .retain(|u| u.piece.slot != slot || !coverage(&want_of(u), &have).wanted);
+        let got = wanted_for(&w, &slot, &have)
+            .filter(|(_, c)| c.wanted)
+            .map(|(u, _)| u.piece.slot.clone());
+        if let Some(got) = got {
+            w.gear.retain(|u| u.piece.slot != got);
+        }
         for u in w.gear.iter_mut().filter(|u| u.piece.slot == slot) {
             u.replaces = None;
         }
@@ -341,10 +356,9 @@ pub async fn item_fit(app: &AppHandle) -> Result<ItemFit, String> {
             verdict: fit::verdict(s.gain, raw.min_gain, &warnings),
             warnings,
             want: wants
-                .iter()
-                .flat_map(|w| &w.gear)
-                .find(|u| u.piece.slot == s.slot)
-                .map(|u| coverage(&want_of(u), &have)),
+                .as_ref()
+                .and_then(|w| wanted_for(w, &s.slot, &have))
+                .map(|(_, c)| c),
             fit: s,
         });
     }
@@ -438,6 +452,8 @@ pub struct BuildAdvice {
     pub dest_name: Option<String>,
     /// Chỗ yếu của build đang dùng.
     pub findings: Vec<runeglass_buildscore::Finding>,
+    /// Giá các rune được nhắc tới; rune chưa có giá thì không có mặt.
+    pub rune_prices: std::collections::BTreeMap<String, runeglass_trade::PriceRef>,
     /// Có bản build trước lần áp dụng gần nhất để hoàn tác.
     pub can_undo: bool,
 }
@@ -497,13 +513,31 @@ pub async fn advise(app: &AppHandle, stage: Option<usize>) -> Result<BuildAdvice
         gear: advice.gear.clone(),
     };
     crate::store::write_json(&wants_file(&state), &list).map_err(|e| e.to_string())?;
+    let rune_prices = rune_prices(&state, &advice.runes).await;
     Ok(BuildAdvice {
+        rune_prices,
         findings: runeglass_buildscore::findings(&report),
         advice,
         level,
         dest_name,
         can_undo: prev.exists(),
     })
+}
+
+/// Giá rune từ bảng tỷ giá app đã dùng cho currency (không gọi trade API). Không có mạng thì chỉ thiếu giá.
+async fn rune_prices(
+    state: &AppState,
+    runes: &[runeglass_pobengine::advise::Runes],
+) -> std::collections::BTreeMap<String, runeglass_trade::PriceRef> {
+    let game = runeglass_parser::Game::Poe2;
+    let Ok(Some(table)) = crate::prices::rates_for(state, game).await else {
+        return Default::default();
+    };
+    runes
+        .iter()
+        .flat_map(|r| r.runes.iter().chain(r.others.iter().map(|o| &o.name)))
+        .filter_map(|n| Some((n.clone(), table.named(n)?)))
+        .collect()
 }
 
 fn pending_tweak(state: &AppState) -> Result<PendingTweak, String> {
@@ -560,4 +594,36 @@ pub fn tweak_code(app: &AppHandle) -> Result<String, String> {
     let p = pending_tweak(&state)?;
     let xml = p.xml_full.or(p.xml).ok_or("không có build để chép")?;
     Ok(runeglass_pob::encode_xml(&xml))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn upgrade(slot: &str, kind: &str, line: &str) -> Upgrade {
+        serde_json::from_value(serde_json::json!({
+            "slot": slot, "base": kind, "kind": kind, "mods": [line]
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn a_wanted_jewel_fits_any_socket() {
+        let w = Wants {
+            aim: Aim::default(),
+            follow: None,
+            level: 90,
+            gear: vec![
+                upgrade("Ring 1", "Ring", "+40% to Fire Resistance"),
+                upgrade("Jewel 1", "Jewel", "15% increased Critical Damage Bonus"),
+                upgrade("Jewel 2", "Jewel", "10% increased Armour"),
+            ],
+        };
+        let have = ["15% increased Critical Damage Bonus".to_string()];
+        let (u, c) = wanted_for(&w, "Jewel 2", &have).unwrap();
+        assert_eq!((u.piece.slot.as_str(), c.wanted), ("Jewel 1", true));
+        // Đồ mặc thì chỉ so đúng ô.
+        assert!(wanted_for(&w, "Ring 2", &have).is_none());
+        assert!(!wanted_for(&w, "Ring 1", &have).unwrap().1.wanted);
+    }
 }

@@ -285,6 +285,8 @@ export interface GearPiece {
   hit_gain: number;
   /** Món đang mặc sẽ thay (chỉ cố vấn). */
   replaces?: string | null;
+  /** Notable gần ổ jewel nhất. */
+  place?: string | null;
 }
 
 /** Giá một món tra trên trade; `price` theo đơn vị chính (`primary`). */
@@ -570,6 +572,8 @@ export type FitWarning =
 
 export interface FitSlot {
   slot: string;
+  /** Notable gần ổ jewel nhất. */
+  place: string | null;
   equipped: string | null;
   /** Cùng thang với `GearPiece.gain` của cố vấn. */
   gain: number;
@@ -654,6 +658,21 @@ export interface Toward {
   items: { slot: string; unique: string | null; base: string; lines: string[] }[];
 }
 
+/** Rune nên gắn vào một món; `now` và `runes` theo từng ô, "None" là ô trống. */
+export interface AdviceRunes {
+  slot: string;
+  item: string;
+  new_item: boolean;
+  add_sockets: number;
+  now: string[];
+  runes: string[];
+  lines: string[];
+  gain: number;
+  dps_gain: number;
+  hit_gain: number;
+  others: { name: string; gain: number }[];
+}
+
 export interface BuildAdvice {
   dest_name: string | null;
   toward: Toward | null;
@@ -670,7 +689,11 @@ export interface BuildAdvice {
   after_free: AdviceStats;
   after: AdviceStats;
   steps: AdviceStep[];
-  slots: { slot: string; item: string | null; rarity: string | null; gain: number }[];
+  runes: AdviceRunes[];
+  /** Rune PoB không hiểu nên giữ nguyên. */
+  runes_kept: string[];
+  rune_prices: Record<string, PriceRef>;
+  slots: { slot: string; place: string | null; item: string | null; rarity: string | null; gain: number }[];
   gear: GearPiece[];
   unmeasured: string[];
   impale: boolean;

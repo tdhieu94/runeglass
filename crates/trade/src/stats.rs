@@ -56,6 +56,10 @@ impl StatIndex {
             candidates.push(format!("+{rest}"));
             candidates.push(rest.to_string());
         }
+        // "Minions have +#% to ..." trên món đồ là "Minions have #% to ..." ở trang trade.
+        if template.contains(" +#") {
+            candidates.push(template.replace(" +#", " #"));
+        }
         let base = candidates.clone();
         candidates.extend(base.iter().map(|c| format!("{c} (Local)")));
         candidates.iter().find_map(|c| self.lookup(kind, c))

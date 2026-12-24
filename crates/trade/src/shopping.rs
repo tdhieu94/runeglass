@@ -47,6 +47,7 @@ pub fn category(kind: &str) -> Option<&'static str> {
         "Wand" => "weapon.wand",
         "Dagger" => "weapon.dagger",
         "Claw" => "weapon.claw",
+        "Jewel" => "jewel",
         _ => return None,
     })
 }
@@ -388,9 +389,22 @@ mod tests {
             {"id":"explicit.speed","text":"#% increased Attack Speed","type":"explicit"},
             {"id":"explicit.speed_local","text":"#% increased Attack Speed (Local)","type":"explicit"},
             {"id":"explicit.phys_local","text":"Adds # to # Physical Damage (Local)","type":"explicit"},
+            {"id":"explicit.minion","text":"Minions have #% to Chaos Resistance","type":"explicit"},
             {"id":"explicit.life","text":"# to maximum Life","type":"explicit"}]}]}"##,
         )
         .unwrap()
+    }
+
+    #[test]
+    fn jewels_are_searched_by_their_lines() {
+        let w = want("Jewel", &[], &["Minions have +8% to Chaos Resistance"]);
+        let l = line_stats(&w, &stats());
+        assert_eq!(l[0].id, "explicit.minion");
+        let q = open_query(&w, &l, 90, 1).unwrap();
+        assert_eq!(
+            q["query"]["filters"]["type_filters"]["filters"]["category"]["option"],
+            "jewel"
+        );
     }
 
     #[test]

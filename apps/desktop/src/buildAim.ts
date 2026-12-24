@@ -9,6 +9,9 @@ export const STYLE = ["auto", "crit", "dot", "any"];
 export const FIGHTS: BuildAim["fight"][] = ["both", "clear", "boss"];
 export const DEFAULT_AIM: BuildAim = { goal: "balanced", damage: "auto", style: "auto", fight: "both" };
 
+/** Tên ô đồ của PoB cho người đọc. Ổ jewel ("Jewel 1234") gọi theo notable gần nhất. */
+export const gearSlot = (slot: string, place: string | null = null) => (slot.startsWith("Jewel ") ? t.jewelSlot(place) : t.scSlots[slot] ?? slot);
+
 export interface Delta {
   label: string;
   text: string;

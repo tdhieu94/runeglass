@@ -5,10 +5,12 @@ import Hint from "./Hint.vue";
 import { computed, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { gearSlot } from "./buildAim";
 import { t } from "./i18n";
 import type { GearPiece, GearPlan, GearPrice, GearTrade } from "./types";
 
 const props = defineProps<{ gear: GearPiece[]; level: number; storeKey: string | null; notes?: Record<string, string> }>();
+const slotOf = (s: string) => gearSlot(s, props.gear.find((g) => g.slot === s)?.place);
 const fmtN = (n: number) => Math.round(n).toLocaleString();
 
 // Giá và thứ tự nên mua. Chỉ gọi trang trade khi người dùng bấm.
@@ -125,15 +127,15 @@ watch([gearPrices, gearOwned, gearBudget, gearUnit], async () => {
   <div v-if="gearPlan" class="gear-plan">
     <strong>{{ t.gpPlan }}</strong>
     <ol v-if="gearPlan.buy.length">
-      <li v-for="s in gearPlan.buy" :key="s">{{ t.labSlot[s] ?? s }} <span class="accent">{{ gearMoney(gearPrices[s]?.price ?? 0) }}</span></li>
+      <li v-for="s in gearPlan.buy" :key="s">{{ slotOf(s) }} <span class="accent">{{ gearMoney(gearPrices[s]?.price ?? 0) }}</span></li>
     </ol>
     <p class="small">{{ gearPlan.buy.length ? t.gpPlanSum(gearMoney(gearPlan.total), gearMoney(gearPlan.left)) : t.gpPlanNone }}</p>
-    <p v-if="gearPlan.later.length" class="quiet small">{{ t.gpLater }}: {{ gearPlan.later.map((s) => `${t.labSlot[s] ?? s} (${gearMoney(gearPrices[s]?.price ?? 0)})`).join(", ") }}</p>
+    <p v-if="gearPlan.later.length" class="quiet small">{{ t.gpLater }}: {{ gearPlan.later.map((s) => `${slotOf(s)} (${gearMoney(gearPrices[s]?.price ?? 0)})`).join(", ") }}</p>
     <p v-if="gearUnpriced && !gearStep" class="quiet small">{{ t.gpUnpriced(gearUnpriced) }}</p>
   </div>
   <div v-for="g in gear" :key="g.slot" :class="['gear-row', { owned: gearOwned.includes(g.slot) }]">
     <div>
-      <span class="quiet small">{{ t.labSlot[g.slot] ?? g.slot }}</span>
+      <span class="quiet small">{{ gearSlot(g.slot, g.place) }}</span>
       <div class="base">{{ g.base }}</div>
       <div v-if="g.replaces" class="quiet small">{{ t.adReplaces(g.replaces) }}</div>
       <label class="check small"><input v-model="gearOwned" type="checkbox" :value="g.slot" @change="saveOwned" /> {{ t.gpOwned }}</label>
