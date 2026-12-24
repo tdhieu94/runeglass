@@ -54,6 +54,27 @@ fn main() {
             t.elapsed(),
             if same { "khớp" } else { "LỆCH" }
         );
+        // Đếm affix từ các dòng phải ra đúng số affix cố vấn đã ghép.
+        let max = if g.piece.slot.starts_with("Jewel") {
+            4
+        } else {
+            6
+        };
+        match &f.craft {
+            Some(c) if c.known => {
+                let count = max - c.prefix - c.suffix;
+                let right = count as usize == g.piece.mods.len();
+                off += usize::from(!right);
+                println!(
+                    "    craft: {count}/{} affix {}, {} dòng, {} essence",
+                    g.piece.mods.len(),
+                    if right { "đúng" } else { "LỆCH" },
+                    c.lines.len(),
+                    c.essences.len()
+                );
+            }
+            _ => println!("    craft: không đoán được số affix"),
+        }
         for l in &f.lines {
             println!("    {:+.3} {}", l.gain, l.text);
         }

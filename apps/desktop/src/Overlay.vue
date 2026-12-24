@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { fmtPrice } from "./money";
+import Hint from "./Hint.vue";
 import Icon from "./Icon.vue";
 import { applyZoom } from "./zoom";
 import { iconFor, loadIcons } from "./icons";
@@ -205,6 +206,11 @@ function openFit() {
   pane.value = "fit";
   if (hasBuild.value && !fitData.value && !fitBusy.value) runFit();
 }
+// Craft tiếp: chỉ nói khi có gì để làm.
+const craft = computed(() => {
+  const c = fitData.value?.craft;
+  return c && (!c.known || c.prefix + c.suffix || c.essences.length) ? c : null;
+});
 const otherSlots = computed(() => (fitData.value?.slots ?? []).filter((s) => s !== bestSlot.value));
 // Nhãn từng dòng theo ô lợi nhất: thiếu dòng đó thì build mất bao nhiêu (PoB đo).
 const modTags = computed(() => {
@@ -424,9 +430,17 @@ window.addEventListener("keydown", (e) => {
             </ol>
           </template>
           <p v-else-if="!bestSlot.rule" class="small quiet">{{ fitData.advised ? t.fitSlotFine : t.fitNoAdvice }}</p>
-          <p v-if="maxAffix && hasAffix && (affixCount.prefix < maxAffix || affixCount.suffix < maxAffix)" class="small quiet">
-            {{ t.fitOpen(maxAffix - affixCount.prefix, maxAffix - affixCount.suffix) }}
-          </p>
+          <div v-if="craft" class="fit-mods">
+            <p class="small">{{ t.crTitle }}<Hint :text="t.crHint" /></p>
+            <p v-if="!craft.known" class="small quiet">{{ t.crUnknown }}</p>
+            <template v-else>
+              <p class="small quiet">{{ craft.prefix + craft.suffix ? t.crOpen(craft.prefix, craft.suffix, craft.magic) : t.crFull }} <template v-if="craft.lines.length">{{ t.crBest }}</template></p>
+              <div v-for="l in craft.lines" :key="l.text" class="fit-mod"><span class="chip useful">{{ l.kind }}</span><span class="small">{{ l.text }}</span></div>
+              <p v-if="craft.lines.length" class="small quiet">{{ craft.magic ? t.crMagic : t.crRare }}</p>
+              <p v-else-if="craft.prefix + craft.suffix" class="small quiet">{{ t.crNothing }}</p>
+              <p v-for="e in craft.essences" :key="e.name" class="small">{{ e.worst === null ? t.crEssence(e.name, e.text) : t.crPerfect(e.name, e.text, e.worst < 0) }}</p>
+            </template>
+          </div>
           <button @click="equip(bestSlot.slot)">{{ t.fitEquip(gearSlot(bestSlot.slot, bestSlot.place)) }}</button>
         </template>
         <div v-for="s in otherSlots" :key="s.slot" class="cmp-slot small">

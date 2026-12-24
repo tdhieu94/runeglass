@@ -19,7 +19,7 @@ Danh sách do người dùng đặt ra ngày 23/12/2026. "Có" nghĩa là Cố v
 | 7 | Sát thương | Một phần | PoB, `buildmind::impale` | Ambush, Darkness; tự bật đúng điều kiện của build |
 | 8 | Phòng thủ | Một phần | PoB: EHP, kháng, hồi phục | Phòng thử build giữ kháng nguyên tố 75%; chưa xét từng loại đòn của boss |
 | 9 | Đồ và affix | Có | `Engine::items`: 1609 loại đồ, 3199 affix, 507 unique | |
-| 10 | Currency, craft | Thiếu | Chỉ có giá | Luật từng orb, tỉ lệ ra affix (dữ liệu PoB không có) |
+| 10 | Currency, craft | Một phần | Giá; dòng đáng thêm và essence cho món Ctrl+D | Omen, desecration; tỉ lệ ra affix (dữ liệu PoB không có) |
 | 11 | Spirit, Mana | Một phần | Giá Spirit của gem, kiểm tra mana | Đường tăng Spirit từ đồ |
 | 12 | Quái, boss, endgame | Thiếu | Mod map nguy hiểm, theo dõi map | `Bosses.lua` và `ModMap.lua` của PoB 0.27.0 còn là dữ liệu PoE1, không dùng được |
 
@@ -229,6 +229,15 @@ Flask và charm chấm bằng quy tắc (`FLASK` trong `runeglass_pob.lua`), vì
 - Chấm trên build đang có, trước khi giả định đồ mới, nên cùng kết quả với "Hợp build?". Mức tăng không cùng thang với trang bị nên không vào thứ tự nên mua.
 
 Chưa có: chọn cộng thêm ổ jewel nào trên cây, anoint. Build ở tab Tạo build chưa có jewel, rune, flask và charm.
+
+### Craft tiếp một món (Ctrl+D)
+
+`CRAFT` trong `runeglass_pob.lua`, chỉ với đồ magic và rare chưa corrupt, không phải flask hay charm:
+
+- Game chỉ ghi các dòng, nên app thử mọi cách ghép dòng thành affix ra được trên base đó. Ra nhiều đáp án khác nhau về số prefix, suffix, hoặc không ghép được (dòng do cơ chế khác thêm vào) thì nói là không đoán được.
+- Thử thêm từng affix còn ra được ở item level của món (bậc tầm trung), nêu tối đa 4 dòng tăng từ 1%.
+- Essence Lesser, thường, Greater: nâng đồ magic lên rare kèm một dòng chắc chắn. Perfect Essence: dùng cho đồ rare, bỏ ngẫu nhiên một dòng (cùng loại nếu loại đó đã đầy) rồi thêm dòng của nó, nên mức tăng là trung bình của mọi khả năng, coi các dòng có khả năng bị bỏ như nhau. Luật lấy từ hướng dẫn cộng đồng (Mobalytics, tháng 9/2025), chưa kiểm trong game ở bản 1.0.
+- Không xét essence Corrupted, essence tăng phòng thủ hoặc thuộc tính (PoB ghi chung chung), omen, desecration.
 
 Trước bước trang bị, DPS và mức chịu đòn không được tụt quá 5% trong mỗi nhóm thay đổi, và thiếu kháng gần như không tính, vì đồ bù kháng rẻ hơn passive.
 Chỗ yếu lấy từ `runeglass_buildscore::findings`. App không cho điểm build.
