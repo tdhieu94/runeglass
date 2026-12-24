@@ -1,0 +1,1361 @@
+{
+ "archetypes": [
+  {
+   "id": "strike",
+   "group": "delivery",
+   "rule": {
+    "tags": [
+     [
+      "attack",
+      "melee",
+      "strike"
+     ]
+    ]
+   },
+   "vi": {
+    "name": "Cận chiến: đòn strike",
+    "want": "sát thương vũ khí, tốc độ đánh, tầm đánh cận chiến",
+    "avoid": "thiếu phòng thủ, vì phải đứng sát quái"
+   },
+   "en": {
+    "name": "Melee: strikes",
+    "want": "weapon damage, attack speed, melee strike range",
+    "avoid": "skimping on defence, since you stand next to enemies"
+   },
+   "skills": [
+    "Boneshatter",
+    "Ice Strike",
+    "Viper Strike"
+   ]
+  },
+  {
+   "id": "slam",
+   "group": "delivery",
+   "rule": {
+    "tags": [
+     [
+      "attack",
+      "slam"
+     ]
+    ]
+   },
+   "vi": {
+    "name": "Cận chiến: đòn slam",
+    "want": "sát thương vũ khí mỗi đòn, vùng ảnh hưởng, aftershock, choáng",
+    "avoid": "chỉ lấy tốc độ đánh mà vũ khí yếu"
+   },
+   "en": {
+    "name": "Melee: slams",
+    "want": "weapon damage per hit, area of effect, aftershocks, stun",
+    "avoid": "attack speed on a weak weapon"
+   },
+   "skills": [
+    "Earthquake",
+    "Falling Thunder",
+    "Shockwave Totem"
+   ]
+  },
+  {
+   "id": "bow",
+   "group": "delivery",
+   "rule": {
+    "tags": [
+     [
+      "attack",
+      "projectile"
+     ]
+    ],
+    "weapon": [
+     "Bow"
+    ]
+   },
+   "vi": {
+    "name": "Cung",
+    "want": "sát thương cung, số mũi tên, tốc độ đánh, quiver đúng hệ"
+   },
+   "en": {
+    "name": "Bow",
+    "want": "bow damage, extra arrows, attack speed, a matching quiver"
+   },
+   "skills": [
+    "Lightning Arrow",
+    "Ice Shot",
+    "Gas Arrow",
+    "Poisonburst Arrow",
+    "Tornado Shot"
+   ]
+  },
+  {
+   "id": "crossbow",
+   "group": "delivery",
+   "rule": {
+    "weapon": [
+     "Crossbow"
+    ]
+   },
+   "vi": {
+    "name": "Nỏ",
+    "want": "sát thương nỏ, tốc độ nạp, số đạn mỗi lần nạp"
+   },
+   "en": {
+    "name": "Crossbow",
+    "want": "crossbow damage, reload speed, bolts per reload"
+   },
+   "skills": [
+    "Permafrost Bolts",
+    "Galvanic Rounds",
+    "Fragmentation Rounds",
+    "Armour Piercing Rounds"
+   ]
+  },
+  {
+   "id": "grenade",
+   "group": "delivery",
+   "rule": {
+    "tags": [
+     [
+      "grenade"
+     ]
+    ]
+   },
+   "vi": {
+    "name": "Lựu đạn",
+    "want": "hồi chiêu, vùng ảnh hưởng, số lựu đạn, skill kích nổ"
+   },
+   "en": {
+    "name": "Grenades",
+    "want": "cooldown recovery, area of effect, extra grenades, a detonator skill"
+   },
+   "skills": [
+    "Explosive Grenade",
+    "Gas Grenade",
+    "Oil Grenade",
+    "Cluster Grenade"
+   ]
+  },
+  {
+   "id": "spear",
+   "group": "delivery",
+   "rule": {
+    "tags": [
+     [
+      "attack"
+     ]
+    ],
+    "weapon": [
+     "Spear"
+    ]
+   },
+   "vi": {
+    "name": "Giáo",
+    "want": "sát thương giáo, tốc độ đánh, frenzy charge nếu skill dùng charge"
+   },
+   "en": {
+    "name": "Spear",
+    "want": "spear damage, attack speed, frenzy charges if the skill spends them"
+   },
+   "skills": [
+    "Lightning Spear",
+    "Rake",
+    "Whirlwind Lance"
+   ]
+  },
+  {
+   "id": "spell_projectile",
+   "group": "delivery",
+   "rule": {
+    "tags": [
+     [
+      "spell",
+      "projectile"
+     ]
+    ]
+   },
+   "vi": {
+    "name": "Phép bắn đạn",
+    "want": "level gem phép, tốc độ niệm, số đạn, nảy hoặc xuyên"
+   },
+   "en": {
+    "name": "Projectile spells",
+    "want": "spell levels, cast speed, extra projectiles, chain or pierce"
+   },
+   "skills": [
+    "Spark",
+    "Fireball",
+    "Essence Drain",
+    "Ember Fusillade"
+   ]
+  },
+  {
+   "id": "spell_area",
+   "group": "delivery",
+   "rule": {
+    "tags": [
+     [
+      "spell",
+      "area"
+     ]
+    ]
+   },
+   "vi": {
+    "name": "Phép diện rộng",
+    "want": "level gem phép, vùng ảnh hưởng, tốc độ niệm hoặc hồi chiêu"
+   },
+   "en": {
+    "name": "Area spells",
+    "want": "spell levels, area of effect, cast speed or cooldown recovery"
+   },
+   "skills": [
+    "Ice Nova",
+    "Comet",
+    "Living Bomb",
+    "Detonate Dead"
+   ]
+  },
+  {
+   "id": "minion",
+   "group": "delivery",
+   "rule": {
+    "tags": [
+     [
+      "minion"
+     ]
+    ]
+   },
+   "vi": {
+    "name": "Triệu hồi đệ",
+    "want": "Spirit, level gem đệ, sát thương và máu của đệ, rồi phòng thủ cho bản thân",
+    "avoid": "sát thương ghi cho bản thân, vì đệ không hưởng"
+   },
+   "en": {
+    "name": "Minions",
+    "want": "Spirit, minion gem levels, minion damage and life, then your own defence",
+    "avoid": "damage stats for yourself, which minions do not use"
+   },
+   "keep": [
+    "Minion"
+   ],
+   "skills": [
+    "Skeletal Sniper",
+    "Skeletal Arsonist",
+    "Raging Spirits"
+   ]
+  },
+  {
+   "id": "companion",
+   "group": "delivery",
+   "rule": {
+    "tags": [
+     [
+      "companion"
+     ]
+    ],
+    "nodes": [
+     "Companion"
+    ]
+   },
+   "vi": {
+    "name": "Thú đồng hành",
+    "want": "Spirit, sát thương và máu của companion, chỉ số khi companion ở gần"
+   },
+   "en": {
+    "name": "Companions",
+    "want": "Spirit, companion damage and life, bonuses while a companion is near"
+   },
+   "keep": [
+    "Companion"
+   ],
+   "skills": [
+    "Tame Beast",
+    "Wolf Pack"
+   ]
+  },
+  {
+   "id": "totem",
+   "group": "delivery",
+   "rule": {
+    "tags": [
+     [
+      "totem"
+     ]
+    ],
+    "nodes": [
+     "Totem"
+    ]
+   },
+   "vi": {
+    "name": "Totem và ballista",
+    "want": "số totem tối đa, máu totem, tốc độ đặt, sát thương của skill trong totem"
+   },
+   "en": {
+    "name": "Totems and ballistas",
+    "want": "totem limit, totem life, placement speed, damage of the totem's skill"
+   },
+   "keep": [
+    "Totem"
+   ],
+   "skills": [
+    "Shockwave Totem",
+    "Artillery Ballista",
+    "Siege Ballista"
+   ]
+  },
+  {
+   "id": "trap",
+   "group": "delivery",
+   "rule": {
+    "tags": [
+     [
+      "trap"
+     ],
+     [
+      "hazard"
+     ]
+    ],
+    "nodes": [
+     "Trap",
+     "Hazard"
+    ]
+   },
+   "vi": {
+    "name": "Bẫy và hazard",
+    "want": "hồi chiêu, số bẫy, vùng ảnh hưởng, tốc độ ném"
+   },
+   "en": {
+    "name": "Traps and hazards",
+    "want": "cooldown recovery, extra traps, area of effect, throwing speed"
+   },
+   "keep": [
+    "Trap",
+    "Hazard"
+   ],
+   "skills": [
+    "Cluster Trap",
+    "Concussive Trap",
+    "Freezing Trap",
+    "Poison Trap"
+   ]
+  },
+  {
+   "id": "shapeshift",
+   "group": "delivery",
+   "rule": {
+    "tags": [
+     [
+      "shapeshift"
+     ]
+    ],
+    "nodes": [
+     "Shapeshift"
+    ]
+   },
+   "vi": {
+    "name": "Biến hình (gấu, sói, wyvern)",
+    "want": "sát thương talisman, chỉ số khi đang biến hình, rage với gấu",
+    "avoid": "chỉ số chỉ chạy ở dạng người"
+   },
+   "en": {
+    "name": "Shapeshift (bear, wolf, wyvern)",
+    "want": "talisman damage, bonuses while shapeshifted, rage for bear",
+    "avoid": "bonuses that only work in human form"
+   },
+   "keep": [
+    "Shapeshift"
+   ],
+   "skills": [
+    "Rampage",
+    "Maul",
+    "Shred",
+    "Rolling Magma"
+   ]
+  },
+  {
+   "id": "plant",
+   "group": "delivery",
+   "rule": {
+    "tags": [
+     [
+      "plant"
+     ]
+    ],
+    "nodes": [
+     "Plant"
+    ]
+   },
+   "vi": {
+    "name": "Phép cây cỏ",
+    "want": "level gem phép, thời gian hiệu ứng, vùng ảnh hưởng"
+   },
+   "en": {
+    "name": "Plant spells",
+    "want": "spell levels, skill duration, area of effect"
+   },
+   "keep": [
+    "Plant"
+   ],
+   "skills": [
+    "Entangle",
+    "Thrashing Vines",
+    "Toxic Growth"
+   ]
+  },
+  {
+   "id": "channel",
+   "group": "delivery",
+   "rule": {
+    "tags": [
+     [
+      "channelling"
+     ]
+    ]
+   },
+   "vi": {
+    "name": "Vận liên tục",
+    "want": "mana hoặc máu đủ dùng lâu, chống choáng, phòng thủ khi đứng yên"
+   },
+   "en": {
+    "name": "Channelling",
+    "want": "sustained mana or life, stun protection, defence while standing still"
+   },
+   "skills": [
+    "Cyclone",
+    "Bonestorm"
+   ]
+  },
+  {
+   "id": "trigger",
+   "group": "delivery",
+   "rule": {
+    "nodes": [
+     "Triggered",
+     "Invocation"
+    ],
+    "gems": [
+     "Cast on"
+    ]
+   },
+   "vi": {
+    "name": "Kích hoạt tự động",
+    "want": "tốc độ tích energy của gem như Cast on Critical: chí mạng, ailment hoặc số đòn đúng với điều kiện kích hoạt, rồi level phép được kích hoạt"
+   },
+   "en": {
+    "name": "Triggered skills",
+    "want": "energy gain of gems such as Cast on Critical: crits, ailments or hit rate matching the trigger, then levels of the triggered spell"
+   },
+   "keep": [
+    "Trigger",
+    "Invocation",
+    "Energy"
+   ],
+   "pob": "part",
+   "skills": []
+  },
+  {
+   "id": "warcry",
+   "group": "delivery",
+   "rule": {
+    "tags": [
+     [
+      "warcry"
+     ]
+    ],
+    "nodes": [
+     "Warcr"
+    ]
+   },
+   "vi": {
+    "name": "Tiếng hét",
+    "want": "hồi chiêu và tốc độ hét, sát thương đòn được cường hoá"
+   },
+   "en": {
+    "name": "Warcries",
+    "want": "warcry cooldown and speed, empowered attack damage"
+   },
+   "keep": [
+    "Warcr"
+   ],
+   "pob": "part",
+   "skills": [
+    "Infernal Cry",
+    "Seismic Cry"
+   ]
+  },
+  {
+   "id": "banner",
+   "group": "delivery",
+   "rule": {
+    "nodes": [
+     "Banner",
+     "Glory"
+    ]
+   },
+   "vi": {
+    "name": "Banner và Glory",
+    "want": "tốc độ tích Glory, hiệu quả banner, sức mạnh của đồng đội và đệ"
+   },
+   "en": {
+    "name": "Banners and Glory",
+    "want": "Glory generation, banner effect, strength of allies and minions"
+   },
+   "keep": [
+    "Banner",
+    "Glory"
+   ],
+   "pob": "part",
+   "skills": [
+    "War Banner",
+    "Dread Banner"
+   ]
+  },
+  {
+   "id": "stance",
+   "group": "delivery",
+   "rule": {
+    "nodes": [
+     "Stance"
+    ],
+    "weapon": [
+     "One Hand Sword",
+     "Two Hand Sword"
+    ],
+    "tags": [
+     [
+      "sword"
+     ]
+    ]
+   },
+   "vi": {
+    "name": "Kiếm và thế đánh",
+    "want": "sát thương kiếm, chỉ số của thế đang dùng, chảy máu với Blood Stance"
+   },
+   "en": {
+    "name": "Swords and stances",
+    "want": "sword damage, bonuses of the stance you use, bleeding with Blood Stance"
+   },
+   "keep": [
+    "Stance"
+   ],
+   "pob": "part",
+   "skills": [
+    "Eviscerate",
+    "Charged Slash",
+    "Cyclone"
+   ]
+  },
+  {
+   "id": "dagger",
+   "group": "delivery",
+   "rule": {
+    "weapon": [
+     "Dagger",
+     "Claw"
+    ],
+    "nodes": [
+     "Ambush",
+     "Stealth"
+    ]
+   },
+   "vi": {
+    "name": "Dao găm, claw và ẩn thân",
+    "want": "chí mạng, đòn Ambush, tốc độ đánh, rồi độc hoặc chaos",
+    "avoid": "đứng đánh lâu mà không có né hoặc deflect"
+   },
+   "en": {
+    "name": "Daggers, claws and stealth",
+    "want": "critical hits, Ambush hits, attack speed, then poison or chaos",
+    "avoid": "long fights without evasion or deflection"
+   },
+   "keep": [
+    "Ambush",
+    "Stealth"
+   ],
+   "pob": "part",
+   "skills": [
+    "Viper Strike",
+    "Whirling Blades",
+    "Blade of Night"
+   ]
+  },
+  {
+   "id": "shield",
+   "group": "delivery",
+   "rule": {
+    "nodes": [
+     "Block",
+     "Parry"
+    ],
+    "min": 6,
+    "tags": [
+     [
+      "active_blocking"
+     ]
+    ]
+   },
+   "vi": {
+    "name": "Khiên, đỡ và parry",
+    "want": "tỉ lệ đỡ, giáp hoặc né trên khiên, sát thương sau khi đỡ hoặc parry"
+   },
+   "en": {
+    "name": "Shield, block and parry",
+    "want": "block chance, armour or evasion on shield, damage after a block or parry"
+   },
+   "keep": [
+    "Block",
+    "Parr"
+   ],
+   "skills": [
+    "Shield Wall",
+    "Parry"
+   ]
+  },
+  {
+   "id": "combo",
+   "group": "delivery",
+   "rule": {
+    "nodes": [
+     "Combo"
+    ]
+   },
+   "vi": {
+    "name": "Chuỗi combo",
+    "want": "tốc độ đánh để tích combo, sát thương của skill xả combo"
+   },
+   "en": {
+    "name": "Combo",
+    "want": "attack speed to build combo, damage of the finisher"
+   },
+   "keep": [
+    "Combo"
+   ],
+   "pob": "part",
+   "skills": [
+    "Tempest Bell",
+    "Shattering Palm"
+   ]
+  },
+  {
+   "id": "thorns",
+   "group": "delivery",
+   "rule": {
+    "nodes": [
+     "Thorns"
+    ],
+    "supports": [
+     "Barbs",
+     "Thornskin"
+    ]
+   },
+   "vi": {
+    "name": "Phản sát thương (Thorns)",
+    "want": "sát thương Thorns trên đồ, giáp, đỡ, máu và hồi máu lớn",
+    "avoid": "tốc độ đánh và chỉ số vũ khí khi Thorns là nguồn chính"
+   },
+   "en": {
+    "name": "Thorns",
+    "want": "flat Thorns damage, armour, block, large life and recovery",
+    "avoid": "attack speed and weapon stats when Thorns is the main source"
+   },
+   "keep": [
+    "Thorns"
+   ],
+   "pob": "part",
+   "skills": []
+  },
+  {
+   "id": "crit",
+   "group": "mechanic",
+   "rule": {
+    "style": "crit",
+    "nodes": [
+     "Critical"
+    ],
+    "min": 8
+   },
+   "vi": {
+    "name": "Chí mạng",
+    "want": "tỉ lệ chí mạng gốc của vũ khí hoặc phép, tăng tỉ lệ chí mạng, rồi mới tới sát thương chí mạng",
+    "avoid": "sát thương chí mạng khi tỉ lệ còn dưới 30%; Resolute Technique"
+   },
+   "en": {
+    "name": "Critical hits",
+    "want": "base crit from weapon or spell, increased crit chance, then crit damage",
+    "avoid": "crit damage while crit chance is under 30%; Resolute Technique"
+   },
+   "keep": [
+    "Critical"
+   ],
+   "skills": []
+  },
+  {
+   "id": "poison",
+   "group": "mechanic",
+   "rule": {
+    "share": [
+     "Poison"
+    ],
+    "nodes": [
+     "Poison"
+    ],
+    "supports": [
+     "Poison"
+    ]
+   },
+   "vi": {
+    "name": "Độc",
+    "want": "sát thương vật lý hoặc chaos mỗi đòn, tỉ lệ gây độc, độ mạnh của độc, số độc cộng dồn",
+    "avoid": "chuyển vật lý sang nguyên tố, vì độc chỉ tính từ vật lý và chaos"
+   },
+   "en": {
+    "name": "Poison",
+    "want": "physical or chaos damage per hit, poison chance, poison magnitude, extra poison stacks",
+    "avoid": "converting physical to elemental: poison uses only physical and chaos"
+   },
+   "keep": [
+    "Poison"
+   ],
+   "skills": [
+    "Poisonburst Arrow",
+    "Viper Strike"
+   ]
+  },
+  {
+   "id": "bleed",
+   "group": "mechanic",
+   "rule": {
+    "share": [
+     "Bleed"
+    ],
+    "nodes": [
+     "Bleed"
+    ],
+    "supports": [
+     "Bleed",
+     "Deep Cuts"
+    ]
+   },
+   "vi": {
+    "name": "Chảy máu",
+    "want": "sát thương vật lý một đòn thật lớn, tỉ lệ gây chảy máu, độ mạnh của chảy máu, aggravate",
+    "avoid": "nhiều đòn nhỏ, chuyển vật lý sang hệ khác"
+   },
+   "en": {
+    "name": "Bleeding",
+    "want": "one big physical hit, bleed chance, bleed magnitude, aggravate",
+    "avoid": "many small hits, converting physical damage"
+   },
+   "keep": [
+    "Bleed"
+   ],
+   "skills": []
+  },
+  {
+   "id": "ignite",
+   "group": "mechanic",
+   "rule": {
+    "share": [
+     "Ignite"
+    ],
+    "nodes": [
+     "Ignite",
+     "Flammability"
+    ],
+    "supports": [
+     "Ignite",
+     "Eternal Flame"
+    ]
+   },
+   "vi": {
+    "name": "Thiêu đốt",
+    "want": "sát thương lửa một đòn thật lớn, flammability, độ mạnh của ignite",
+    "avoid": "tốc độ đánh thay cho sát thương mỗi đòn"
+   },
+   "en": {
+    "name": "Ignite",
+    "want": "one big fire hit, flammability, ignite magnitude",
+    "avoid": "attack speed instead of damage per hit"
+   },
+   "keep": [
+    "Ignite",
+    "Flammability"
+   ],
+   "skills": []
+  },
+  {
+   "id": "chaos_dot",
+   "group": "mechanic",
+   "rule": {
+    "tags": [
+     [
+      "spell",
+      "chaos",
+      "duration"
+     ]
+    ],
+    "nodes": [
+     "Decay",
+     "Withered"
+    ]
+   },
+   "vi": {
+    "name": "Chaos theo thời gian",
+    "want": "level gem phép, sát thương chaos, Withered, thời gian hiệu ứng, nguyền Despair",
+    "avoid": "chỉ số chỉ tăng đòn đánh trúng nếu phần lớn sát thương là theo thời gian"
+   },
+   "en": {
+    "name": "Chaos damage over time",
+    "want": "spell levels, chaos damage, Withered, skill duration, the Despair curse",
+    "avoid": "hit-only stats if most damage is over time"
+   },
+   "keep": [
+    "Decay",
+    "Wither"
+   ],
+   "skills": [
+    "Essence Drain",
+    "Contagion"
+   ]
+  },
+  {
+   "id": "freeze",
+   "group": "mechanic",
+   "rule": {
+    "nodes": [
+     "Freeze",
+     "Chill"
+    ],
+    "min": 5
+   },
+   "vi": {
+    "name": "Đóng băng",
+    "want": "sát thương lạnh mỗi đòn, tích đóng băng, sát thương lên quái bị đóng băng"
+   },
+   "en": {
+    "name": "Freeze",
+    "want": "cold damage per hit, freeze buildup, damage against frozen enemies"
+   },
+   "keep": [
+    "Freeze"
+   ],
+   "pob": "part",
+   "skills": [
+    "Ice Nova",
+    "Permafrost Bolts",
+    "Ice Strike"
+   ]
+  },
+  {
+   "id": "shock",
+   "group": "mechanic",
+   "rule": {
+    "nodes": [
+     "Shock"
+    ],
+    "min": 5
+   },
+   "vi": {
+    "name": "Sốc điện",
+    "want": "sát thương sét, tỉ lệ và độ mạnh của shock"
+   },
+   "en": {
+    "name": "Shock",
+    "want": "lightning damage, shock chance and magnitude"
+   },
+   "keep": [
+    "Shock"
+   ],
+   "skills": [
+    "Spark",
+    "Arc",
+    "Lightning Spear"
+   ]
+  },
+  {
+   "id": "stun",
+   "group": "mechanic",
+   "rule": {
+    "nodes": [
+     "Stun Buildup",
+     "Broken Armour",
+     "Break Armour",
+     "Armour Break"
+    ],
+    "supports": [
+     "Armour Break",
+     "Armour Demolisher"
+    ]
+   },
+   "vi": {
+    "name": "Choáng và phá giáp",
+    "want": "sát thương vật lý một đòn, tích choáng, phá giáp, đòn tận dụng quái đã choáng"
+   },
+   "en": {
+    "name": "Stun and armour break",
+    "want": "physical damage per hit, stun buildup, armour break, a payoff for stunned enemies"
+   },
+   "keep": [
+    "Stun Buildup",
+    "Armour"
+   ],
+   "pob": "part",
+   "skills": [
+    "Boneshatter",
+    "Shield Wall",
+    "Armour Breaker"
+   ]
+  },
+  {
+   "id": "impale",
+   "group": "mechanic",
+   "rule": {
+    "nodes": [
+     "Impale"
+    ],
+    "supports": [
+     "Impale",
+     "Excision"
+    ],
+    "min": 2
+   },
+   "vi": {
+    "name": "Impale",
+    "want": "sát thương vật lý mỗi đòn, số Impale cộng dồn, skill rút Impale"
+   },
+   "en": {
+    "name": "Impale",
+    "want": "physical damage per hit, Impale stacks, a skill that extracts them"
+   },
+   "keep": [
+    "Impale"
+   ],
+   "pob": "none",
+   "skills": []
+  },
+  {
+   "id": "darkness",
+   "group": "mechanic",
+   "rule": {
+    "nodes": [
+     "Darkness"
+    ],
+    "supports": [
+     "Dark Torture",
+     "Conceal"
+    ],
+    "min": 2
+   },
+   "vi": {
+    "name": "Darkness",
+    "want": "Darkness tối đa, cách hồi Darkness, sát thương chaos"
+   },
+   "en": {
+    "name": "Darkness",
+    "want": "maximum Darkness, ways to regain it, chaos damage"
+   },
+   "keep": [
+    "Darkness"
+   ],
+   "pob": "none",
+   "skills": []
+  },
+  {
+   "id": "blackflame",
+   "group": "mechanic",
+   "rule": {
+    "keystones": [
+     "Blackflame Covenant"
+    ]
+   },
+   "vi": {
+    "name": "Lửa thành chaos (Blackflame)",
+    "want": "level phép lửa, sát thương chaos, flammability, độ mạnh của ignite",
+    "avoid": "xuyên kháng lửa, vì sát thương đã thành chaos"
+   },
+   "en": {
+    "name": "Fire to chaos (Blackflame)",
+    "want": "fire spell levels, chaos damage, flammability, ignite magnitude",
+    "avoid": "fire penetration, since the damage is chaos"
+   },
+   "skills": []
+  },
+  {
+   "id": "no_crit",
+   "group": "mechanic",
+   "rule": {
+    "keystones": [
+     "Resolute Technique"
+    ]
+   },
+   "vi": {
+    "name": "Không chí mạng (Resolute Technique)",
+    "want": "sát thương mỗi đòn, tốc độ đánh, ailment hoặc choáng",
+    "avoid": "mọi chỉ số chí mạng"
+   },
+   "en": {
+    "name": "No crits (Resolute Technique)",
+    "want": "damage per hit, attack speed, ailments or stun",
+    "avoid": "all crit stats"
+   },
+   "skills": []
+  },
+  {
+   "id": "curse",
+   "group": "mechanic",
+   "rule": {
+    "nodes": [
+     "Curse",
+     "Mark"
+    ],
+    "min": 5
+   },
+   "vi": {
+    "name": "Nguyền và mark",
+    "want": "độ mạnh của nguyền, thêm một nguyền, nguyền đúng hệ sát thương"
+   },
+   "en": {
+    "name": "Curses and marks",
+    "want": "curse magnitude, an extra curse, a curse matching your damage type"
+   },
+   "keep": [
+    "Curse",
+    "Mark"
+   ],
+   "skills": [
+    "Despair",
+    "Vulnerability",
+    "Assassin's Mark"
+   ]
+  },
+  {
+   "id": "infusion",
+   "group": "mechanic",
+   "rule": {
+    "nodes": [
+     "Infusion",
+     "Remnant",
+     "Archon"
+    ]
+   },
+   "vi": {
+    "name": "Infusion và remnant",
+    "want": "cách tạo infusion hoặc remnant đều đặn, tầm nhặt, skill xả đúng hệ"
+   },
+   "en": {
+    "name": "Infusions and remnants",
+    "want": "steady infusion or remnant generation, pickup range, a spender of the same element"
+   },
+   "keep": [
+    "Infusion",
+    "Remnant",
+    "Archon"
+   ],
+   "pob": "part",
+   "skills": [
+    "Snap",
+    "Comet"
+   ]
+  },
+  {
+   "id": "life",
+   "group": "defence",
+   "rule": {
+    "ratio": [
+     "Life",
+     "EnergyShield",
+     2
+    ]
+   },
+   "vi": {
+    "name": "Máu",
+    "want": "máu trên mọi món, kháng 75%, một lớp giảm đòn như giáp, né hoặc đỡ"
+   },
+   "en": {
+    "name": "Life",
+    "want": "life on every item, 75% resistances, a mitigation layer such as armour, evasion or block"
+   },
+   "skills": []
+  },
+  {
+   "id": "energy_shield",
+   "group": "defence",
+   "rule": {
+    "ratio": [
+     "EnergyShield",
+     "Life",
+     1
+    ]
+   },
+   "vi": {
+    "name": "Energy Shield",
+    "want": "energy shield trên đồ, tăng % energy shield, sạc lại nhanh, cách chống choáng và chaos",
+    "avoid": "máu trên đồ nếu đã lấy Chaos Inoculation"
+   },
+   "en": {
+    "name": "Energy Shield",
+    "want": "energy shield on gear, increased energy shield, faster recharge, stun and chaos protection",
+    "avoid": "life on gear once you take Chaos Inoculation"
+   },
+   "skills": []
+  },
+  {
+   "id": "ci",
+   "group": "defence",
+   "rule": {
+    "keystones": [
+     "Chaos Inoculation"
+    ]
+   },
+   "vi": {
+    "name": "Chaos Inoculation",
+    "want": "energy shield, vì máu luôn bằng 1; không cần kháng chaos",
+    "avoid": "máu và hồi máu"
+   },
+   "en": {
+    "name": "Chaos Inoculation",
+    "want": "energy shield, since life is always 1; chaos resistance is not needed",
+    "avoid": "life and life recovery"
+   },
+   "skills": []
+  },
+  {
+   "id": "mana_shield",
+   "group": "defence",
+   "rule": {
+    "keystones": [
+     "Mind Over Matter"
+    ]
+   },
+   "vi": {
+    "name": "Mana đỡ đòn (Mind Over Matter)",
+    "want": "mana tối đa, hồi mana, mana còn trống nhiều",
+    "avoid": "skill tốn nhiều mana"
+   },
+   "en": {
+    "name": "Mana as defence (Mind Over Matter)",
+    "want": "maximum mana, mana recovery, plenty of unreserved mana",
+    "avoid": "mana-hungry skills"
+   },
+   "keep": [
+    "Mana"
+   ],
+   "skills": []
+  },
+  {
+   "id": "nightguard",
+   "group": "defence",
+   "rule": {
+    "keystones": [
+     "Embrace the Night"
+    ]
+   },
+   "vi": {
+    "name": "Nightguard",
+    "want": "Nightguard tối đa, thời gian không trúng đòn",
+    "avoid": "aura và skill cần Spirit, vì Spirit bằng 0"
+   },
+   "en": {
+    "name": "Nightguard",
+    "want": "maximum Nightguard, time without being hit",
+    "avoid": "auras and skills that need Spirit, which is zero"
+   },
+   "keep": [
+    "Nightguard"
+   ],
+   "skills": []
+  },
+  {
+   "id": "armour",
+   "group": "defence",
+   "rule": {
+    "ratio": [
+     "Armour",
+     "Evasion",
+     1.5
+    ],
+    "floor": [
+     "Armour",
+     3000
+    ]
+   },
+   "vi": {
+    "name": "Giáp",
+    "want": "giáp trên đồ, giáp áp dụng cho sát thương nguyên tố, máu lớn cho đòn nặng",
+    "avoid": "chỉ dựa vào giáp trước đòn rất lớn"
+   },
+   "en": {
+    "name": "Armour",
+    "want": "armour on gear, armour applied to elemental damage, a large life pool for big hits",
+    "avoid": "relying on armour alone against very large hits"
+   },
+   "skills": []
+  },
+  {
+   "id": "evasion",
+   "group": "defence",
+   "rule": {
+    "ratio": [
+     "Evasion",
+     "Armour",
+     1.5
+    ],
+    "floor": [
+     "Evasion",
+     3000
+    ]
+   },
+   "vi": {
+    "name": "Né và deflect",
+    "want": "né trên đồ, deflection, thêm máu hoặc energy shield cho đòn lọt",
+    "avoid": "bỏ trống lớp máu, vì vẫn có đòn không né được"
+   },
+   "en": {
+    "name": "Evasion and deflection",
+    "want": "evasion on gear, deflection, life or energy shield for hits that land",
+    "avoid": "a thin pool: some hits cannot be evaded"
+   },
+   "skills": []
+  },
+  {
+   "id": "ward",
+   "group": "defence",
+   "rule": {
+    "nodes": [
+     "Runic Ward"
+    ],
+    "min": 2
+   },
+   "vi": {
+    "name": "Runic Ward",
+    "want": "Runic Ward từ giáp áo và rune, cách hồi Ward"
+   },
+   "en": {
+    "name": "Runic Ward",
+    "want": "Runic Ward from body armour and runes, ways to restore it"
+   },
+   "keep": [
+    "Runic Ward"
+   ],
+   "pob": "part",
+   "skills": []
+  },
+  {
+   "id": "attribute_stack",
+   "group": "stacking",
+   "rule": {
+    "floor": [
+     "TotalAttr",
+     800
+    ]
+   },
+   "vi": {
+    "name": "Dồn thuộc tính",
+    "want": "Str, Dex, Int trên mọi món và chỉ số ăn theo thuộc tính"
+   },
+   "en": {
+    "name": "Attribute stacking",
+    "want": "Strength, Dexterity, Intelligence everywhere and bonuses that scale with them"
+   },
+   "skills": []
+  },
+  {
+   "id": "mana_stack",
+   "group": "stacking",
+   "rule": {
+    "gems": [
+     "Archmage"
+    ],
+    "ratio": [
+     "Mana",
+     "Life",
+     1
+    ]
+   },
+   "vi": {
+    "name": "Dồn mana (Archmage)",
+    "want": "mana tối đa, hồi mana, tốc độ niệm",
+    "avoid": "giữ quá nhiều mana cho aura"
+   },
+   "en": {
+    "name": "Mana stacking (Archmage)",
+    "want": "maximum mana, mana recovery, cast speed",
+    "avoid": "reserving too much mana"
+   },
+   "keep": [
+    "Mana"
+   ],
+   "skills": []
+  },
+  {
+   "id": "rage",
+   "group": "stacking",
+   "rule": {
+    "nodes": [
+     "Rage"
+    ],
+    "supports": [
+     "Rage"
+    ]
+   },
+   "vi": {
+    "name": "Rage",
+    "want": "cách tích rage đều, rage tối đa, tốc độ đánh"
+   },
+   "en": {
+    "name": "Rage",
+    "want": "steady rage generation, maximum rage, attack speed"
+   },
+   "keep": [
+    "Rage"
+   ],
+   "skills": []
+  },
+  {
+   "id": "charge",
+   "group": "stacking",
+   "rule": {
+    "nodes": [
+     "Charge"
+    ],
+    "min": 6
+   },
+   "vi": {
+    "name": "Charge",
+    "want": "cách tạo charge đều, charge tối đa, skill tiêu charge"
+   },
+   "en": {
+    "name": "Charges",
+    "want": "steady charge generation, maximum charges, a skill that spends them"
+   },
+   "keep": [
+    "Charge"
+   ],
+   "skills": []
+  },
+  {
+   "id": "low_life",
+   "group": "stacking",
+   "rule": {
+    "nodes": [
+     "Low Life"
+    ],
+    "min": 3,
+    "keystones": [
+     "Pain Attunement"
+    ]
+   },
+   "vi": {
+    "name": "Máu thấp (Low Life)",
+    "want": "energy shield hoặc lớp chịu đòn khác, vì máu luôn thấp",
+    "avoid": "máu tối đa"
+   },
+   "en": {
+    "name": "Low Life",
+    "want": "energy shield or another pool, since life stays low",
+    "avoid": "maximum life"
+   },
+   "keep": [
+    "Low Life"
+   ],
+   "skills": []
+  }
+ ]
+}

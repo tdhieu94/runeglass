@@ -412,6 +412,8 @@ end
 local attributeSlack = 30
 -- Mỗi điểm kháng nguyên tố thiếu so với 75% trừ bao nhiêu điểm.
 local resistPenalty = 0.01
+-- Cố vấn, trước bước trang bị: đồ sẽ bù thuộc tính rẻ hơn gem và passive, nên thiếu thì phạt nhẹ.
+local gearLater = false
 -- Cố vấn: DPS và mức chịu đòn không được tụt quá 5% so với lúc bắt đầu một nhóm thay đổi.
 local FLOOR = math.log(0.95)
 
@@ -519,7 +521,69 @@ function AIM.keeps(node)
 			for _, l in ipairs(node.sd or {}) do if l:find(word, 1, true) then return true end end
 		end
 	end
+	for _, word in ipairs(aim.keep or {}) do
+		for _, l in ipairs(node.sd or {}) do if l:find(word, 1, true) then return true end end
+	end
 	return false
+end
+
+-- Các hướng trong danh mục (crates/buildgen/data/poe2_archetypes.json) mà build đang theo, rõ nhất đứng đầu.
+-- Điểm: skill chính khớp tag 6 (đòi vũ khí thì phải đúng loại), vũ khí 3, support 3, node thường 1, notable 2, keystone 10.
+function AIM.archetypes(list, o, mainInst, group)
+	local m, found = AIM.source(o), setmetatable({}, { __jsontype = "array" })
+	local tags = mainInst.gemData.tags or {}
+	local weapon = build.itemsTab.items[build.itemsTab.slots["Weapon 1"].selItemId]
+	weapon = weapon and weapon.base.type
+	local dps = out_dps(o)
+	local _, style = AIM.detect(o)
+	local function has(text, words)
+		for _, w in ipairs(words or {}) do if text:find(w, 1, true) then return true end end
+		return false
+	end
+	local function value(k)
+		if k == "TotalAttr" then return num(o.Str) + num(o.Dex) + num(o.Int) end
+		return num(o[k])
+	end
+	for _, a in ipairs(list or {}) do
+		local r, points, nodes, sure = a.rule, 0, 0, false
+		local armed = false
+		for _, w in ipairs(r.weapon or {}) do armed = armed or w == weapon end
+		for _, set in ipairs(r.tags or {}) do
+			local all = #set > 0
+			for _, t in ipairs(set) do all = all and tags[t] or false end
+			if all and (not r.weapon or armed) then sure = true end
+		end
+		if r.weapon and not r.tags and armed then sure = true end
+		if armed then points = points + 3 end
+		for _, node in pairs(build.spec.allocNodes) do
+			if node.type == "Keystone" then
+				for _, k in ipairs(r.keystones or {}) do if node.dn == k then sure, points = true, points + 10 end end
+			end
+			if r.nodes and has(table.concat(node.sd or {}, "\n"), r.nodes) then
+				nodes = nodes + 1
+				points = points + (node.type == "Notable" and 2 or 1)
+			end
+		end
+		for _, g in ipairs(group.gemList) do
+			local e = g.gemData and g.gemData.grantedEffect
+			if e and e.support and g.enabled ~= false and has(g.gemData.name, r.supports) then points = points + 3 end
+		end
+		for _, sg in ipairs(r.gems and build.skillsTab.socketGroupList or {}) do
+			for _, g in ipairs(sg.gemList) do if sg.enabled and g.gemData and has(g.gemData.name, r.gems) then sure = true end end
+		end
+		for _, k in ipairs(r.share or {}) do
+			if dps > 0 and num(m["Total" .. k .. "DPS"] or m[k .. "DPS"]) / dps >= 0.2 then sure = true end
+		end
+		if r.style and r.style == style then sure = true end
+		if r.ratio or r.floor then
+			sure = (not r.ratio or value(r.ratio[1]) >= r.ratio[3] * math.max(1, value(r.ratio[2])))
+				and (not r.floor or value(r.floor[1]) >= r.floor[2]) or sure
+		end
+		if sure then points = points + 6 end
+		if sure or points >= (r.min or 5) then found[#found + 1] = { id = a.id, nodes = nodes, points = points } end
+	end
+	table.sort(found, function(x, y) return x.points > y.points or (x.points == y.points and x.id < y.id) end)
+	return found
 end
 
 -- Sát thương tính theo hướng.
@@ -533,14 +597,14 @@ function AIM.damage(o)
 	return dps
 end
 
--- Bỏ hướng đang theo: hệ chính hoặc chí mạng tụt rõ so với build gốc.
-function AIM.lost(o)
-	if not aim then return false end
+-- Lệch hướng bao nhiêu so với build gốc: hệ chính, chí mạng hoặc sát thương theo thời gian tụt quá mức cho phép.
+function AIM.drift(o)
+	if not aim then return 0 end
 	local share, dot, crit = AIM.split(o)
-	return aim.type and share[aim.type] < aim.floor.share - 0.05
-		or aim.style == "crit" and crit < 0.95 * aim.floor.crit
-		or aim.style == "dot" and dot < aim.floor.dot - 0.1
-		or false
+	local off = aim.type and math.max(0, aim.floor.share - 0.05 - share[aim.type]) or 0
+	if aim.style == "crit" then off = off + math.max(0, 0.95 - crit / math.max(1, aim.floor.crit))
+	elseif aim.style == "dot" then off = off + math.max(0, aim.floor.dot - 0.1 - dot) end
+	return off
 end
 
 -- Điểm tấn công (log): sát thương theo hướng, pha với tốc độ dọn quái.
@@ -556,19 +620,28 @@ function AIM.dps_floor()
 	return aim and aim.clear >= 0.5 and math.log(0.75) or FLOOR
 end
 
+-- Tổng số điểm thuộc tính còn thiếu so với yêu cầu của gem và đồ.
+local function attribute_lack(o)
+	local n = 0
+	for _, a in ipairs({ "Str", "Dex", "Int" }) do n = n + math.max(0, num(o["Req" .. a]) - num(o[a])) end
+	return n
+end
+
 local function objective(o, w)
-	if breaks(o) or AIM.lost(o) then return -math.huge end
+	local drift = AIM.drift(o)
+	-- Gem và passive: lệch hướng là loại. Trang bị thì chỉ trừ điểm nặng, vì món đồ được dựng dần từ base trắng.
+	if breaks(o) or guard and drift > 0 then return -math.huge end
 	if guard and guard.dps and (math.log((out_dps(o) + 1) / guard.dps) < AIM.dps_floor() or defence_score(o) - guard.defence < FLOOR) then return -math.huge end
 	local uptime, lack = 1, 0
 	if planGear then
 		uptime = mana_uptime(o)
 		-- Mỗi 5 điểm thuộc tính thiếu quá mức bỏ qua mất 2%; khi đồ đã chọn thì thiếu là không mặc được, nên phạt nặng hơn.
-		for _, a in ipairs({ "Str", "Dex", "Int" }) do lack = lack + math.max(0, num(o["Req" .. a]) - num(o[a])) end
-		lack = (attributeSlack > 0 and 0.004 or 0.02) * math.max(0, lack - attributeSlack)
+		lack = attribute_lack(o)
+		lack = ((attributeSlack > 0 or gearLater) and 0.004 or 0.02) * math.max(0, lack - attributeSlack)
 		-- Endgame cần đủ 75% kháng nguyên tố: mỗi điểm thiếu mất 1%.
 		for _, k in ipairs({ "FireResist", "ColdResist", "LightningResist" }) do lack = lack + resistPenalty * math.max(0, 75 - num(o[k])) end
 	end
-	return -lack + w * AIM.offence(o, uptime) + (1 - w) * defence_score(o)
+	return -lack - 3 * drift + w * AIM.offence(o, uptime) + (1 - w) * defence_score(o)
 end
 
 local function movable(node)
@@ -687,11 +760,12 @@ local function optimize_tree(w, deadline, log, steps, maxSteps)
 				local v = eval({ addNodes = set_of(c.path), removeNodes = removed })
 				if v > b + (guard and 0.005 or 1e-4) then
 					local undo, before = guard and spec:CreateUndoState(), spec:CountAllocNodes()
+					local real = objective(build.calcsTab.mainOutput, w)
 					for _, l in ipairs(rlist) do spec:DeallocNode(l) end
 					spec:AllocNode(c.node)
 					rebuild()
 					-- Tính thử có khi khác tính thật: build của người chơi thì phải đo lại, không hơn thì trả về như cũ.
-					if guard and (objective(build.calcsTab.mainOutput, w) < b + 0.005 or spec:CountAllocNodes() > before) then
+					if guard and (objective(build.calcsTab.mainOutput, w) < math.max(b, real) + 0.005 or spec:CountAllocNodes() > before) then
 						spec:RestoreUndoState(undo)
 						rebuild()
 						goto next
@@ -2483,12 +2557,26 @@ function runeglass_advise(json)
 		aim = {
 			type = pick(req.damage, seenType), style = pick(req.style, seenStyle), clear = math.min(1, math.max(0, tonumber(req.clear) or 0)),
 		}
+		-- Từ khoá của các hướng nhận ra trong danh mục: node nói về chúng thì giữ.
+		local archetypes = AIM.archetypes(req.archetypes, o, mainInst, group)
+		aim.keep = {}
+		for _, f in ipairs(archetypes) do
+			-- Cộng nhiều node chí mạng là chủ ý, kể cả khi tỉ lệ chí mạng còn thấp.
+			if f.id == "crit" and not seenStyle then
+				seenStyle = "crit"
+				aim.style = pick(req.style, seenStyle)
+			end
+			for _, a in ipairs(req.archetypes) do
+				if a.id == f.id then for _, k in ipairs(a.keep or {}) do aim.keep[#aim.keep + 1] = k end end
+			end
+		end
 		aim.floor = { share = aim.type and share[aim.type] or 0, crit = crit, dot = dot }
 		local function snapshot()
 			local s = stats()
 			s.hit = math.exp(defence_score(build.calcsTab.mainOutput))
 			s.uptime = mana_uptime(build.calcsTab.mainOutput)
 			s.dps = out_dps(build.calcsTab.mainOutput)
+			s.attribute_lack = attribute_lack(build.calcsTab.mainOutput)
 			local now = build.calcsTab.mainOutput
 			local part, dots, chance, effect = AIM.split(now)
 			s.shares, s.dot, s.crit, s.crit_effect = part, dots, chance, effect
@@ -2497,7 +2585,7 @@ function runeglass_advise(json)
 		end
 		step_stats = snapshot
 		-- Đồ sẽ bù kháng rẻ hơn, nên trước bước trang bị không đổi gem hay passive chỉ để lấy kháng.
-		resistPenalty = 0.002
+		resistPenalty, gearLater = 0.002, true
 		local function hold()
 			local now = build.calcsTab.mainOutput
 			guard.dps, guard.defence = out_dps(now) + 1, defence_score(now)
@@ -2664,7 +2752,7 @@ function runeglass_advise(json)
 		local afterFree = snapshot()
 		local xml = build:SaveDB("runeglass")
 
-		resistPenalty = 0.01
+		resistPenalty, gearLater = 0.01, false
 		-- 5. Trang bị: đo từng ô, rồi thay dần từ ô có ích nhất, tính lại sau mỗi món.
 		guard = nil
 		local names, twoHanded = {}, false
@@ -2713,6 +2801,7 @@ function runeglass_advise(json)
 			end
 		end
 		out = {
+			archetypes = archetypes,
 			direction = { type = aim.type, style = aim.style, seen_type = seenType, seen_style = seenStyle, clear = aim.clear },
 			report = report, before = before, after_free = afterFree, after = snapshot(), steps = steps, slots = slots, gear = gear,
 			unmeasured = unmeasured, impale = uses_impale(),
@@ -2720,7 +2809,7 @@ function runeglass_advise(json)
 			xml = #steps > 0 and xml or nil, xml_full = build:SaveDB("runeglass"),
 		}
 	end)
-	guard, aim, knownNodes, step_stats, resistPenalty = nil, nil, nil, stats, 0.01
+	guard, aim, knownNodes, step_stats, resistPenalty, gearLater = nil, nil, nil, stats, 0.01, false
 	planGear, keepAttributes, attributeSlack, maxShortage = false, false, 30, 60
 	minionCount, slowdown = 1, 1
 	if not ok then error(err, 0) end

@@ -208,6 +208,10 @@ Chỗ yếu lấy từ `runeglass_buildscore::findings`. App không cho điểm 
 
 ### Hướng build
 
+Danh mục 50 hướng (cách đánh, cơ chế sát thương, phòng thủ, dồn chỉ số) nằm ở [BUILD_ARCHETYPES.md](BUILD_ARCHETYPES.md), dựa trên tài liệu của người chơi, đối chiếu và bổ sung bằng dữ liệu game. Cố vấn nhận ra hướng từ skill chính, vũ khí, support, node passive, keystone và chỉ số, rồi giữ các node nói về hướng đó.
+
+Thiếu kháng hoặc thuộc tính thì trước bước trang bị chỉ bị trừ nhẹ, vì đồ bù rẻ hơn gem và passive.
+
 Hai build cùng DPS có thể theo hướng khác hẳn, nên cố vấn không chỉ nhìn DPS tổng (bảng `AIM` trong `runeglass_pob.lua`):
 
 - **Hệ sát thương**: hệ chiếm từ nửa DPS (tính cả poison, bleed, ignite) là hướng chính. Sát thương hệ khác chỉ tính 40%, và phần của hệ chính không được tụt quá 5 điểm phần trăm.

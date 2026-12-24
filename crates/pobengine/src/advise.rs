@@ -2,7 +2,7 @@
 
 use crate::{Engine, EngineError, Stats};
 use runeglass_buildgen::{
-    ascendancy_points, data,
+    archetype, ascendancy_points, data,
     lab::{extra_pool, GearPiece},
     support_pool,
 };
@@ -17,6 +17,9 @@ pub struct Snapshot {
     pub hit: f64,
     #[serde(default)]
     pub uptime: f64,
+    /// Tổng số điểm thuộc tính còn thiếu so với yêu cầu của gem và đồ.
+    #[serde(default)]
+    pub attribute_lack: f64,
     /// Phần của từng hệ trong DPS ("Chaos" -> 0.8) và phần của sát thương theo thời gian.
     #[serde(default)]
     pub shares: std::collections::BTreeMap<String, f64>,
@@ -56,6 +59,18 @@ impl Default for Aim {
             clear: 0.3,
         }
     }
+}
+
+/// Một hướng trong danh mục mà build đang theo.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Archetype {
+    pub id: String,
+    /// Số node passive nói về hướng này.
+    pub nodes: u32,
+    pub points: u32,
+    /// Nội dung lấy từ danh mục.
+    #[serde(default)]
+    pub info: Option<archetype::Archetype>,
 }
 
 /// Hướng đã dùng khi xem, và hướng nhận ra từ build.
@@ -136,6 +151,9 @@ pub struct Advice {
     pub skill: String,
     #[serde(default)]
     pub direction: Direction,
+    /// Hướng build nhận ra trong danh mục (`buildgen::archetype`), rõ nhất đứng đầu.
+    #[serde(default)]
+    pub archetypes: Vec<Archetype>,
     /// Level gem chính sau các bước, và level cao nhất nhân vật dùng được khi đủ thuộc tính.
     pub gem_level: u32,
     pub gem_level_max: u32,
@@ -184,9 +202,13 @@ pub fn advise(
         "support_pool": support_pool(level),
         "extra_pool": extra_pool(level),
         "known_nodes": known,
+        "archetypes": archetype::all(),
     });
     let out = engine.call("advise", &req.to_string())?;
     let mut a: Advice = crate::parse(&out)?;
+    for f in &mut a.archetypes {
+        f.info = archetype::all().iter().find(|x| x.id == f.id).cloned();
+    }
     a.ascendancy_expected = ascendancy_points(level) as u32;
     Ok(a)
 }

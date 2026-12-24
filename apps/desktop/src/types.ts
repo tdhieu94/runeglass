@@ -620,6 +620,7 @@ export interface ItemFit {
 export type AdviceStats = PobStats & {
   hit: number;
   uptime: number;
+  attribute_lack: number;
   shares: Record<string, number>;
   dot: number;
   crit: number;
@@ -637,12 +638,25 @@ export type AdviceStep = { after: AdviceStats } & (
   | { kind: "skill"; to: string; role: string }
 );
 
+export interface ArchetypeText {
+  name: string;
+  want: string;
+  avoid?: string | null;
+}
+/** Hướng build trong danh mục (crates/buildgen/data/poe2_archetypes.json). */
+export interface AdviceArchetype {
+  id: string;
+  nodes: number;
+  info: { group: "delivery" | "mechanic" | "defence" | "stacking"; vi: ArchetypeText; en: ArchetypeText; pob?: "part" | "none" | null } | null;
+}
+
 export interface BuildAdvice {
   skill: string;
   direction: { type: string | null; style: string | null; seen_type: string | null; seen_style: string | null; clear: number };
   level: number;
   gem_level: number;
   gem_level_max: number;
+  archetypes: AdviceArchetype[];
   before: AdviceStats;
   after_free: AdviceStats;
   after: AdviceStats;

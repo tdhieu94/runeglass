@@ -3,7 +3,7 @@
 // Path of Building thử trên bản sao; build đã lưu chỉ đổi khi bấm áp dụng.
 import { computed, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
-import { t } from "./i18n";
+import { lang, t } from "./i18n";
 import GearList from "./GearList.vue";
 import type { AdviceStats, AdviceStep, BuildAdvice, PobBuild, ScoreSuggestion } from "./types";
 
@@ -130,6 +130,13 @@ const direction = computed(() => {
   if (style === "dot" && a.before.dot < 0.3) warn.push(t.adLowDot(pct(a.before.dot)));
   return { now: t.adSeen(shareText(a.before), Math.round(a.before.crit), pct(a.before.dot)), kept: kept ? t.adKept(kept) : t.adNoKept, warn };
 });
+// Hướng trong danh mục mà build đang theo, gom theo nhóm.
+const archetypes = computed(() => {
+  const list = (advice.value?.archetypes ?? []).filter((a) => a.info);
+  return (["delivery", "mechanic", "defence", "stacking"] as const)
+    .map((group) => ({ group, items: list.filter((a) => a.info!.group === group).map((a) => ({ ...a.info![lang.value], id: a.id, nodes: a.nodes, pob: a.info!.pob })) }))
+    .filter((g) => g.items.length);
+});
 const clearText = (s: AdviceStats) => {
   const b = advice.value!.before.clear;
   const p = b > 0 ? Math.round((100 * (s.clear - b)) / b) : 0;
@@ -178,6 +185,8 @@ function delta(a: AdviceStats, b: AdviceStats) {
     const p = x > 0 ? (100 * (y - x)) / x : 0;
     if (Math.abs(p) >= 0.5) out.push({ label, text: `${p > 0 ? "+" : ""}${p.toFixed(0)}%`, good: p > 0 });
   }
+  const lack = Math.round(a.attribute_lack - b.attribute_lack);
+  if (lack) out.push({ label: t.adLack, text: `${lack > 0 ? "-" : "+"}${Math.abs(lack)}`, good: lack > 0 });
   return out;
 }
 // Vì sao một ô được giữ nguyên.
@@ -227,6 +236,19 @@ const summary = computed(() => {
         <p class="small">{{ direction.now }} {{ direction.kept }}</p>
         <p v-for="w in direction.warn" :key="w" class="small warn">{{ w }}</p>
       </template>
+      <details v-if="archetypes.length" open class="ad-arch small">
+        <summary><strong>{{ t.adArch }}</strong> {{ archetypes.flatMap((g) => g.items.map((i) => i.name)).join(", ") }}</summary>
+        <template v-for="g in archetypes" :key="g.group">
+          <p class="quiet">{{ t.adArchGroups[g.group] }}</p>
+          <ul class="ad-list">
+            <li v-for="a in g.items" :key="a.id">
+              <strong>{{ a.name }}</strong><span v-if="a.nodes" class="quiet"> ({{ t.adArchNodes(a.nodes) }})</span>: {{ t.adWant }} {{ a.want }}.
+              <template v-if="a.avoid">{{ t.adAvoid }} {{ a.avoid }}. </template>
+              <span v-if="a.pob" class="warn">{{ a.pob === "none" ? t.adPobNone : t.adPobPart }}</span>
+            </li>
+          </ul>
+        </template>
+      </details>
       <table class="ad-sum small">
         <thead><tr><th>{{ advice.skill }}</th><th>DPS</th><th>{{ t.adClearCol }}</th><th>{{ t.adCritCol }}</th><th>EHP</th><th>{{ t.stLife }}</th><th>{{ t.stEs }}</th><th>{{ t.stRes }}</th></tr></thead>
         <tbody>
