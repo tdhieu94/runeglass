@@ -71,6 +71,7 @@ const COMMANDS: &[&str] = &[
     "slot_weights",
     "slot_trade",
     "gear_price",
+    "gear_trade",
     "gear_plan",
     "compare_item",
     "buildgen_calc",

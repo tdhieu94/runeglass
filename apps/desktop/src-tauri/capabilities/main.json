@@ -73,6 +73,7 @@
     "allow-slot-weights",
     "allow-slot-trade",
     "allow-gear-price",
+    "allow-gear-trade",
     "allow-gear-plan",
     "allow-compare-item",
     "allow-buildgen-calc",
