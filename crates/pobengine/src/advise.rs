@@ -285,6 +285,20 @@ pub struct FlaskPick {
     pub rule: Rule,
 }
 
+/// Unique đáng thử: hơn cả món rare cố vấn đề nghị cho ô đó.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UniquePick {
+    #[serde(flatten)]
+    pub piece: GearPiece,
+    pub name: String,
+    /// Dòng PoB không hiểu: món có thể hơn hoặc kém con số đo được.
+    #[serde(default)]
+    pub unmeasured: Vec<String>,
+    /// Món có nhiều phiên bản; `piece.mods` là phiên bản đã đo.
+    #[serde(default)]
+    pub variants: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FlaskKept {
     pub slot: String,
@@ -327,6 +341,8 @@ pub struct Advice {
     pub runes_kept: Vec<String>,
     #[serde(default)]
     pub flasks: Option<Flasks>,
+    #[serde(default)]
+    pub uniques: Vec<UniquePick>,
     /// Có khi đang theo guide hoặc build app dựng.
     #[serde(default)]
     pub toward: Option<Toward>,

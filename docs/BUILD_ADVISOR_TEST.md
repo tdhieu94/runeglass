@@ -47,3 +47,9 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 31. Số thẻ charm không vượt quá số ô charm của nhân vật; không đề nghị hai charm cùng loại; charm và flask unique không bị đề nghị thay.
 32. Bấm **Mở trên trade** ở thẻ flask và thẻ charm: trang trade mở đúng base, dòng "reduced Charges per use" được lọc đúng chiều.
 33. Ctrl+D vào flask hoặc charm: "Hợp build?" có một kết luận kèm lý do, và ghi rõ kết luận theo quy tắc. Bấm **Đã mặc vào** món đang tìm thì thẻ đó rời mục đồ đang tìm.
+
+## Unique
+
+34. "Trang bị nên thay" có mục **Unique đáng thử** khi có unique hơn món rare đề nghị: ghi tên, base, các dòng, mức tăng, và dòng Path of Building không đo được (nếu có).
+35. Bấm **Xem giá** và **Mở trên trade** ở thẻ unique: ra đúng unique đó theo tên.
+36. Ctrl+D vào đúng unique đó trong game: "Hợp build?" thường ghi **Nâng cấp**; chỉ số thật của món thấp hơn mức giữa thì có thể khác.

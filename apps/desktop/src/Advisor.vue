@@ -252,6 +252,9 @@ const runeRows = computed(() => (advice.value?.runes ?? []).map((r) => ({
   other: r.others.map((o) => o.name + runePrice(o.name)).join(", "),
 })));
 
+const uniqueNotes = computed(() => Object.fromEntries(
+  (advice.value?.uniques ?? []).map((u) => [u.slot, [u.variants && t.adUniqueVariants, u.unmeasured.length && t.adUniqueUnknown(u.unmeasured.join("; "))].filter(Boolean).join(" ")]),
+));
 // Flask và charm: chấm theo quy tắc, nên lý do ghi ngay trên thẻ.
 const flaskNotes = (l: FlaskPick[]) => Object.fromEntries(l.map((p) => [p.slot, flaskWhy(p)]));
 const flaskKept = computed(() => (advice.value?.flasks?.kept ?? []).map((k) => ({ ...k, note: flaskWhy({ why: k.why, value: null, now: null, new: null }) })));
@@ -345,6 +348,10 @@ const summary = computed(() => {
       <p v-if="!advice.gear.length" class="quiet small">{{ t.adNoGear }}</p>
       <template v-else>
         <GearList :gear="advice.gear" :level="advice.level" :store-key="null" :notes="goalNotes" />
+      </template>
+      <template v-if="advice.uniques.length">
+        <h4>{{ t.labUniques }}<Hint :text="t.adUniquesHint" /></h4>
+        <GearList :gear="advice.uniques" :level="advice.level" :store-key="null" :notes="uniqueNotes" simple />
       </template>
       <template v-if="runeRows.length">
         <h4>{{ t.adRunes }}<Hint :text="t.adRunesHint" /></h4>

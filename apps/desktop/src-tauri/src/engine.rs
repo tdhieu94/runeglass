@@ -265,6 +265,7 @@ fn want_of(u: &Upgrade) -> Want {
         slot: u.piece.slot.clone(),
         kind: u.piece.kind.clone(),
         base: u.piece.base.clone(),
+        name: None,
         implicit: u.piece.implicit.clone(),
         mods: u.piece.mods.clone(),
     }

@@ -1874,7 +1874,10 @@ end
 -- Unique làm build mạnh hơn món rare đang mặc, tính cả kháng và máu bị mất. Chỉ gợi ý, không tính vào số của build.
 local MAX_UNIQUES = 3
 local uniqueItems
-local function unique_tips(w, req)
+-- Unique hơn món đang ở ô đó trên build đang mở, mỗi ô một món. `player` {weapon, offhand}: build của người chơi,
+-- chỉ xét vũ khí và tay trái đúng loại đang cầm; không có thì bỏ qua vũ khí chính (phòng thử build).
+local function unique_tips(w, req, player)
+	local min, most = player and player.min or 0.03, player and player.max or MAX_UNIQUES
 	if not uniqueItems then
 		uniqueItems = {}
 		for _, typ in ipairs(sorted_keys(data.uniques)) do
@@ -1891,10 +1894,19 @@ local function unique_tips(w, req)
 		if (item.requirements and item.requirements.level or 0) <= req.level then
 			for _, slot in ipairs(GEAR_SLOTS) do
 				-- Thay vũ khí hai tay làm rơi món tay trái: phép so một ô không còn đúng.
-				if slot ~= "Ring 2" and slot ~= "Weapon 1" and build.itemsTab:IsItemValidForSlot(item, slot) then
+				local allowed = slot ~= "Ring 2" and slot ~= "Weapon 1"
+				if player then
+					local cur = build.itemsTab.items[build.itemsTab.slots[slot].selItemId]
+					local hand = slot == "Weapon 1" or slot == "Weapon 2"
+					allowed = not (cur and cur.title == item.title and cur.rarity == "UNIQUE")
+						and (not hand or cur ~= nil and cur.base.type == item.base.type)
+				end
+				if allowed and build.itemsTab:IsItemValidForSlot(item, slot) then
 					local ok, o = pcall(calcFunc, { repSlotName = slot, repItem = item })
 					local gain = ok and objective(o, w) - now or 0
-					if gain > 0.03 then list[#list + 1] = { slot = slot, name = item.title or item.name, base = item.baseName, gain = gain } end
+					if gain > min and gain < math.huge then
+						list[#list + 1] = { slot = slot, name = item.title or item.name, base = item.baseName, gain = gain, item = player and item or nil }
+					end
 				end
 			end
 		end
@@ -1902,8 +1914,9 @@ local function unique_tips(w, req)
 	table.sort(list, function(x, y) return x.gain > y.gain or (x.gain == y.gain and x.name < y.name) end)
 	local out, seen = {}, {}
 	for _, u in ipairs(list) do
-		if not seen[u.slot] and #out < MAX_UNIQUES then
-			seen[u.slot] = true
+		-- Một unique hợp cả hai ô nhẫn thì chỉ nêu ở ô lợi hơn.
+		if not seen[u.slot] and not seen[u.name] and #out < most then
+			seen[u.slot], seen[u.name] = true, player ~= nil
 			out[#out + 1] = u
 		end
 	end
@@ -3380,7 +3393,31 @@ function runeglass_advise(json)
 			}
 		end
 
-		-- 7. Rune cho đồ sẽ mặc: món giữ lại và món mới.
+		-- 7. Unique đáng thử: hơn cả món đang mặc lẫn món rare vừa đề nghị cho ô đó. Chỉ nêu, không tự thay.
+		local uniques = array({})
+		for _, u in ipairs(req.free_only and {} or unique_tips(w, { level = level }, { min = GEAR_GAIN, max = 5 })) do
+			if not uniqueSlots[u.slot] then
+				local old = snapshot()
+				local now = player_snapshot(build.calcsTab:GetMiscCalculator()({ repSlotName = u.slot, repItem = u.item }))
+				local mods, implicit, unknown = array({}), array({}), array({})
+				for _, l in ipairs(u.item.implicitModLines) do
+					if u.item:CheckModLineVariant(l) then implicit[#implicit + 1] = itemLib.applyRange(l.line, l.range or 0.5, l.valueScalar or 1) end
+				end
+				for _, l in ipairs(u.item.explicitModLines) do
+					if u.item:CheckModLineVariant(l) then
+						local text = itemLib.applyRange(l.line, l.range or 0.5, l.valueScalar or 1)
+						mods[#mods + 1] = text
+						if not understood(l.line) then unknown[#unknown + 1] = text end
+					end
+				end
+				uniques[#uniques + 1] = {
+					slot = u.slot, name = u.name, base = u.base, implicit = implicit, mods = mods, unmeasured = unknown, variants = #(u.item.variantList or {}) > 1, kind = u.item.base.type,
+					gain = u.gain, dps_gain = now.dps / math.max(1, old.dps) - 1, hit_gain = now.hit / math.max(1, old.hit) - 1,
+				}
+			end
+		end
+
+		-- 8. Rune cho đồ sẽ mặc: món giữ lại và món mới.
 		local runes, runesKept, used, fresh = array({}), array({}), {}, {}
 		for _, g in ipairs(gear) do fresh[g.slot] = true end
 		for _, name in ipairs(req.free_only and {} or SOCKET.SLOTS) do
@@ -3409,7 +3446,7 @@ function runeglass_advise(json)
 			archetypes = archetypes,
 			direction = direction,
 			report = report, before = before, after_free = afterFree, after = snapshot(), steps = steps, slots = slots, gear = gear,
-			runes = runes, runes_kept = runesKept, flasks = flasks,
+			runes = runes, runes_kept = runesKept, flasks = flasks, uniques = uniques,
 			toward = toward, unmeasured = unmeasured, impale = uses_impale(),
 			unspent = unspent, ascendancy_spent = ascendancySpent, skill = mainInst.gemData.name, gem_level = mainInst.level, gem_level_max = best,
 			xml = #steps > 0 and xml or nil, xml_full = build:SaveDB("runeglass"),

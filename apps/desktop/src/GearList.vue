@@ -2,7 +2,7 @@
 import Hint from "./Hint.vue";
 // Danh sách món rare cần tìm: dòng cần có, món đó giúp gì, giá trên trade và thứ tự nên mua.
 // Dùng ở build đề xuất (tab Tạo build) và cố vấn (tab Build).
-// `simple`: chỉ các thẻ, không xếp thứ tự mua; dùng cho flask và charm vì mức tăng của chúng không cùng thang với trang bị.
+// `simple`: chỉ các thẻ, không xếp thứ tự mua; dùng cho unique (đổi món trên) và flask, charm (mức tăng khác thang).
 import { computed, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -42,11 +42,11 @@ function gearMoney(v: number) {
   if (r?.secondary && r.rate && v < 1) return `${fmtN(Math.round(v * r.rate))} ${r.secondary}`;
   return `${Number(v.toFixed(v < 10 ? 1 : 0))} ${r?.primary ?? "divine"}`;
 }
-const gainText = (v: number) => `+${(v * 100).toFixed(0)}%`;
+const gainText = (v: number) => `${v < 0 ? "" : "+"}${(v * 100).toFixed(0)}%`;
 function gearWhy(g: GearPiece) {
   const out: string[] = [];
-  if (g.dps_gain >= 0.01) out.push(t.gpDps(gainText(g.dps_gain)));
-  if (g.hit_gain >= 0.01) out.push(t.gpHit(gainText(g.hit_gain)));
+  if (Math.abs(g.dps_gain) >= 0.01) out.push(t.gpDps(gainText(g.dps_gain)));
+  if (Math.abs(g.hit_gain) >= 0.01) out.push(t.gpHit(gainText(g.hit_gain)));
   // Phần điểm không đến từ DPS và chịu đòn là phần bù chỗ thiếu.
   if (g.gain - 0.6 * Math.log(1 + Math.max(0, g.dps_gain)) - 0.4 * Math.log(1 + Math.max(0, g.hit_gain)) > 0.15) out.push(t.gpNeeds);
   return out.join(", ");
@@ -137,7 +137,8 @@ watch([gearPrices, gearOwned, gearBudget, gearUnit], async () => {
   <div v-for="g in gear" :key="g.slot" :class="['gear-row', { owned: gearOwned.includes(g.slot) }]">
     <div>
       <span class="quiet small">{{ gearSlot(g.slot, g.place) }}</span>
-      <div class="base">{{ g.base }}</div>
+      <div v-if="g.name" class="base rarity-unique">{{ g.name }}</div>
+      <div :class="g.name ? 'quiet small' : 'base'">{{ g.base }}</div>
       <div v-if="g.replaces" class="quiet small">{{ t.adReplaces(g.replaces) }}</div>
       <label v-if="!simple" class="check small"><input v-model="gearOwned" type="checkbox" :value="g.slot" @change="saveOwned" /> {{ t.gpOwned }}</label>
     </div>
@@ -145,8 +146,8 @@ watch([gearPrices, gearOwned, gearBudget, gearUnit], async () => {
       <div v-for="l in g.implicit" :key="l" class="quiet">{{ l }}</div>
       <div v-for="m in g.mods" :key="m">{{ m.replaceAll("\n", " · ") }}</div>
       <p v-if="notes?.[g.slot]" class="quiet">{{ notes[g.slot] }}</p>
-      <p v-if="!simple && gearWhy(g)" class="quiet">{{ t.gpNow }}: {{ gearWhy(g) }}</p>
-      <p v-if="gearTrades[g.slot]" class="quiet">{{ t.gpOpened(gearTrades[g.slot].need, gearTrades[g.slot].lines, gearTrades[g.slot].total) }}</p>
+      <p v-if="(!simple || g.name) && gearWhy(g)" class="quiet">{{ t.gpNow }}: {{ gearWhy(g) }}</p>
+      <p v-if="gearTrades[g.slot]?.lines" class="quiet">{{ t.gpOpened(gearTrades[g.slot].need, gearTrades[g.slot].lines, gearTrades[g.slot].total) }}</p>
       <p v-if="gearErrors[g.slot]" class="error">{{ gearErrors[g.slot] }}</p>
     </div>
     <div class="buy">
@@ -172,6 +173,7 @@ watch([gearPrices, gearOwned, gearBudget, gearUnit], async () => {
 .gear-row.owned > div:not(:first-child), .gear-row.owned .base { opacity: 0.5; }
 .gear-row p { margin: 4px 0 0; }
 .base { font-family: var(--item-font); font-size: 18px; line-height: 22px; font-weight: 500; color: var(--rare); }
+.base.rarity-unique { color: var(--unique); }
 .buy { display: grid; gap: 4px; align-content: start; justify-items: end; text-align: right; font-size: 13px; }
 .acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 @media (max-width: 1100px) {

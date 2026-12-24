@@ -287,6 +287,8 @@ export interface GearPiece {
   replaces?: string | null;
   /** Notable gần ổ jewel nhất. */
   place?: string | null;
+  /** Tên, nếu là unique. */
+  name?: string;
 }
 
 /** Giá một món tra trên trade; `price` theo đơn vị chính (`primary`). */
@@ -717,6 +719,8 @@ export interface BuildAdvice {
   /** Rune PoB không hiểu nên giữ nguyên. */
   runes_kept: string[];
   flasks: Flasks | null;
+  /** Unique hơn cả món rare đề nghị cho ô đó; `unmeasured` là dòng PoB không hiểu. */
+  uniques: (GearPiece & { name: string; unmeasured: string[]; variants: boolean })[];
   rune_prices: Record<string, PriceRef>;
   slots: { slot: string; place: string | null; item: string | null; rarity: string | null; gain: number }[];
   gear: GearPiece[];
