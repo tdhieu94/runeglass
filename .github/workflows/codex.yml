@@ -66,7 +66,7 @@ jobs:
       - name: Summary
         run: |
           mkdir -p out
-          PYTHONUTF8=1 python -I tools/datapack/codex_summary.py > out/summary.md
+          python -I -X utf8 tools/datapack/codex_summary.py > out/summary.md
           cat out/summary.md >> "$GITHUB_STEP_SUMMARY"
           cp -r crates/buildgen/data/codex out/codex
       - name: Test with the new data
