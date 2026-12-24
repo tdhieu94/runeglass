@@ -265,15 +265,6 @@ impl Stage {
             Stage::Endgame => 100,
         }
     }
-
-    /// Trọng số sát thương khi chấm điểm (phần còn lại là phòng thủ).
-    pub fn weight(self) -> f64 {
-        match self {
-            Stage::Leveling => 0.7,
-            Stage::EarlyMaps => 0.5,
-            Stage::Endgame => 0.4,
-        }
-    }
 }
 
 /// Số điểm passive ước tính ở level `l`: (level - 1) cộng điểm thưởng quest (tối đa 24, đủ khi ~level 65).

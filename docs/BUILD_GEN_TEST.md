@@ -7,7 +7,7 @@ Cần: bản cài từ artifact `runeglass-nsis` của PR, PoE2 1.0.
 | 1 | Mở tab **Tạo build** | Có ô Class, Ascendancy, Level mục tiêu (mặc định 90), Phòng thủ, danh sách kỹ năng |
 | 2 | Đổi Class | Danh sách ascendancy và kỹ năng đổi theo class (Sorceress: spell int như Spark; Warrior: kỹ năng str như Boneshatter) |
 | 3 | Gõ vào ô tìm kỹ năng | Danh sách lọc theo tên |
-| 4 | Sorceress · Stormweaver · Spark · 90 → Tạo build | Hiện số điểm passive, phòng thủ Energy Shield, support gợi ý, 8 node ascendancy, notable theo level (đa số về spell/lightning/energy shield) |
+| 4 | Sorceress · Stormweaver · Spark · 90 → Dựng build (chưa cài PoB) | Hiện số điểm passive, phòng thủ Energy Shield, support gợi ý, 8 node ascendancy, notable theo level (đa số về spell/lightning/energy shield) |
 | 5 | Đổi Phòng thủ sang Armour + Energy Shield rồi tạo lại | Notable về armour xuất hiện thêm |
 | 6 | Bấm Gửi vào Build Planner | Báo đã ghi `...\BuildPlanner\Runeglass - Stormweaver Spark.build` |
 | 7 | Trong game: mở cây passive → Build Planner → chọn build | Node hiện thành một đường liền từ điểm xuất phát, đúng ascendancy, có Spark + support |

@@ -72,21 +72,6 @@ pub struct Stats {
     pub xml: Option<String>,
 }
 
-/// Kết quả tối ưu build tự tạo bằng PoB.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Optimized {
-    /// Hash node passive sau tối ưu (gồm node ascendancy, không gồm điểm xuất phát).
-    pub nodes: Vec<u32>,
-    /// Gem chính rồi các support (id game).
-    pub gems: Vec<String>,
-    pub before: Stats,
-    pub after: Stats,
-    pub rounds: u32,
-    pub evals: u32,
-    #[serde(default)]
-    pub log: Vec<String>,
-}
-
 /// Chỉ số trong phòng thử build: thêm Spirit, thuộc tính và mana.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct LabStats {
@@ -198,26 +183,6 @@ pub struct LabBuild {
 
 fn parse<T: serde::de::DeserializeOwned>(out: &str) -> Result<T, EngineError> {
     serde_json::from_str(out).map_err(|e| EngineError::Io(format!("kết quả PoB lạ: {e}")))
-}
-
-/// Chỉ số khi thay món đồ vào một ô trang bị.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SlotCompare {
-    /// Tên ô theo PoB, ví dụ "Ring 1", "Body Armour".
-    pub slot: String,
-    /// Món đang mặc ở ô đó (None = ô trống).
-    #[serde(default)]
-    pub equipped: Option<String>,
-    pub stats: Stats,
-}
-
-/// So sánh một món đồ với đồ đang mặc trong build đã import.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ItemCompare {
-    pub item: String,
-    pub base: Stats,
-    #[serde(default)]
-    pub slots: Vec<SlotCompare>,
 }
 
 /// DPS của một nhóm kỹ năng khi chọn nó làm kỹ năng chính.
@@ -367,13 +332,6 @@ impl Engine {
 }
 
 impl Engine {
-    /// So sánh món đồ (text Ctrl+C của game) với đồ đang mặc trong build XML.
-    pub fn compare_item(&mut self, xml: &str, item_text: &str) -> Result<ItemCompare, EngineError> {
-        let arg = serde_json::json!({ "xml": xml, "item": item_text }).to_string();
-        let out = self.call("compare_item", &arg)?;
-        serde_json::from_str(&out).map_err(|e| EngineError::Io(format!("kết quả PoB lạ: {e}")))
-    }
-
     /// DPS từng kỹ năng, chỉ số và tên các node `nodes` cho trang nhân vật.
     pub fn character(&mut self, xml: &str, nodes: &[u32]) -> Result<CharacterCalc, EngineError> {
         let arg = serde_json::json!({ "xml": xml, "nodes": nodes }).to_string();
@@ -381,24 +339,9 @@ impl Engine {
         serde_json::from_str(&out).map_err(|e| EngineError::Io(format!("kết quả PoB lạ: {e}")))
     }
 
-    /// Số liệu để chấm điểm build XML (JSON, xem `runeglass_buildscore::Report`).
+    /// Số liệu để tìm chỗ yếu của build XML (JSON, xem `runeglass_buildscore::Report`).
     pub fn report(&mut self, xml: &str) -> Result<String, EngineError> {
         self.call("report", xml)
-    }
-
-    /// Trọng số dòng mod cho từng ô đồ (JSON, xem `runeglass_buildscore::weights::Weights`).
-    /// `dps`, `ehp`: hệ số của Full DPS và EHP trong phép đo (PoB mặc định 1 và 0,5).
-    pub fn slot_weights(&mut self, xml: &str, dps: f64, ehp: f64) -> Result<String, EngineError> {
-        let arg =
-            serde_json::json!({ "xml": xml, "dps": dps, "ehp": ehp, "limit": 16 }).to_string();
-        self.call("slot_weights", &arg)
-    }
-
-    /// So sánh món đồ, trả JSON thô với chỉ số mở rộng (`runeglass_buildscore::Report`) cho
-    /// build hiện tại (`base`) và cho từng ô mặc được (`slots[].stats`).
-    pub fn compare_item_raw(&mut self, xml: &str, item_text: &str) -> Result<String, EngineError> {
-        let arg = serde_json::json!({ "xml": xml, "item": item_text }).to_string();
-        self.call("compare_item", &arg)
     }
 
     /// Thay món đồ (text Ctrl+C) vào ô `slot` của build XML; trả XML mới do PoB ghi.
@@ -452,12 +395,6 @@ impl Engine {
     /// Số liệu hit gốc để tính vòng Impale (PoB chưa tính): JSON `{xml, ablate}`.
     pub fn impale(&mut self, req_json: &str) -> Result<String, EngineError> {
         self.call("impale", req_json)
-    }
-
-    /// Tối ưu build tự tạo: JSON PobRequest + {weight, seconds, support_pool}.
-    pub fn optimize(&mut self, req_json: &str) -> Result<Optimized, EngineError> {
-        let out = self.call("optimize", req_json)?;
-        serde_json::from_str(&out).map_err(|e| EngineError::Io(format!("kết quả PoB lạ: {e}")))
     }
 }
 

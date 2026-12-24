@@ -5,21 +5,18 @@ import { computed, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { lang, t } from "./i18n";
 import GearList from "./GearList.vue";
-import type { AdviceStats, AdviceStep, BuildAdvice, PobBuild, ScoreSuggestion } from "./types";
+import { DAMAGE, FIGHTS, GOALS, STYLE, keptText, statDelta } from "./buildAim";
+import type { AdviceStats, AdviceStep, BuildAdvice, BuildAim, Finding, GearWants, PobBuild } from "./types";
 
-const props = defineProps<{ build: PobBuild; engReady: boolean; nowLevel: number | null }>();
-const goal = ref("balanced");
-// Hướng build người chơi chọn, nhớ cho lần sau.
-const DAMAGE = ["auto", "Physical", "Fire", "Cold", "Lightning", "Chaos", "any"];
-const STYLE = ["auto", "crit", "dot", "any"];
-const CLEAR = { both: 0.3, clear: 0.7, boss: 0 };
-const aim = ref<{ damage: string; style: string; fight: keyof typeof CLEAR }>({
-  damage: "auto",
-  style: "auto",
-  fight: "both",
-  ...JSON.parse(localStorage.getItem("advisor-aim") ?? "{}"),
-});
-watch(aim, (v) => localStorage.setItem("advisor-aim", JSON.stringify(v)), { deep: true });
+const props = defineProps<{ build: PobBuild; engReady: boolean; nowLevel: number | null; save: () => Promise<void> }>();
+// Hướng build nằm trong cài đặt: "Hợp build?" khi Ctrl+D cũng đọc từ đó.
+const aim = defineModel<BuildAim>("aim", { required: true });
+const FIELDS: { key: keyof BuildAim; values: string[]; label: () => string; names: () => Record<string, string> }[] = [
+  { key: "goal", values: GOALS, label: () => t.adGoal, names: () => t.adGoals },
+  { key: "damage", values: DAMAGE, label: () => t.adDamage, names: () => t.adTypes },
+  { key: "style", values: STYLE, label: () => t.adStyle, names: () => t.adStyles },
+  { key: "fight", values: FIGHTS, label: () => t.adFight, names: () => t.adFights },
+];
 const advice = ref<BuildAdvice | null>(null);
 const busy = ref(false);
 const error = ref<string | null>(null);
@@ -35,7 +32,24 @@ let applying = false;
 watch(() => props.build, () => {
   if (applying) applying = false;
   else advice.value = null;
+  loadWants();
 });
+// Đồ đang tìm từ lần xem trước: còn lại sau khi mở lại app hoặc đã mặc bớt vài món.
+const wants = ref<GearWants | null>(null);
+async function loadWants() {
+  wants.value = await invoke<GearWants | null>("build_wants").catch(() => null);
+}
+loadWants();
+// Đổi hướng thì lời khuyên cũ không còn đúng.
+// Phần tính đọc hướng từ cài đặt đã lưu, nên phải lưu xong mới xem tiếp.
+let saving = Promise.resolve();
+async function changeAim(key: keyof BuildAim, value: string) {
+  aim.value = { ...aim.value, [key]: value };
+  advice.value = null;
+  saving = props.save();
+  await saving;
+  await loadWants();
+}
 
 async function run<T>(f: () => Promise<T>, done: string | null = null): Promise<T | undefined> {
   busy.value = true;
@@ -54,10 +68,10 @@ async function run<T>(f: () => Promise<T>, done: string | null = null): Promise<
 async function advise() {
   advice.value = null;
   applied.value = false;
-  const r = await run(() => invoke<BuildAdvice>("build_advise", {
-      goal: goal.value,
-      aim: { damage: aim.value.damage, style: aim.value.style, clear: CLEAR[aim.value.fight] },
-    }));
+  const r = await run(async () => {
+    await saving;
+    return invoke<BuildAdvice>("build_advise");
+  });
   if (r) {
     advice.value = r;
     canUndo.value = r.can_undo;
@@ -78,7 +92,7 @@ const copy = () => run(async () => navigator.clipboard.writeText(await invoke<st
 // Nhân vật trong Client.txt đã lên level cao hơn build đã nhập từ 5 trở lên: nhắc nhập lại.
 const stale = computed(() => (props.nowLevel && props.nowLevel >= props.build.level + 5 ? { built: props.build.level, now: props.nowLevel } : null));
 
-function findingText(x: ScoreSuggestion): string | null {
+function findingText(x: Finding): string {
   switch (x.kind) {
     case "resist":
       return t.scResist(t.scEl[x.element], Math.round(x.value), Math.round(x.missing));
@@ -96,14 +110,12 @@ function findingText(x: ScoreSuggestion): string | null {
       return t.scRecovery;
     case "empty_slot":
       return t.scEmpty(slotName(x.slot));
-    default:
-      return null;
   }
 }
 const findings = computed(() => {
   const a = advice.value;
   if (!a) return [];
-  const out = a.findings.map(findingText).filter((x): x is string => !!x);
+  const out = a.findings.map(findingText);
   if (a.unspent > 0) out.push(t.adUnspent(a.unspent));
   if (a.ascendancy_spent < a.ascendancy_expected) out.push(t.adAscendancy(a.ascendancy_spent, a.ascendancy_expected));
   if (a.gem_level < a.gem_level_max) out.push(t.adGemCap(a.skill, a.gem_level_max));
@@ -123,7 +135,7 @@ const direction = computed(() => {
   const a = advice.value;
   if (!a) return null;
   const { type, style } = a.direction;
-  const kept = [type && t.adTypes[type], style && t.adStyles[style]].filter(Boolean).join(", ");
+  const kept = keptText(a.direction);
   const warn: string[] = [];
   if (type && (a.before.shares[type] ?? 0) < 0.4) warn.push(t.adOffType(t.adTypes[type], pct(a.before.shares[type] ?? 0)));
   if (style === "crit" && a.before.crit < 30) warn.push(t.adLowCrit(Math.round(a.before.crit)));
@@ -151,7 +163,7 @@ const GROUPS: { id: string; kinds: AdviceStep["kind"][] }[] = [
 const groups = computed(() => {
   const a = advice.value;
   if (!a) return [];
-  const rows = a.steps.map((step, i) => ({ step, delta: delta(i ? a.steps[i - 1].after : a.before, step.after) }));
+  const rows = a.steps.map((step, i) => ({ step, delta: statDelta(i ? a.steps[i - 1].after : a.before, step.after) }));
   return GROUPS.map((g) => ({ id: g.id, rows: rows.filter((r) => g.kinds.includes(r.step.kind)) })).filter((g) => g.rows.length);
 });
 /** Node trùng tên thì gộp: "Attack Damage ×2". */
@@ -179,16 +191,6 @@ function stepText(x: AdviceStep): string {
       return t.adSkill(x.to, t.labRole[x.role] ?? x.role);
   }
 }
-function delta(a: AdviceStats, b: AdviceStats) {
-  const out: { label: string; text: string; good: boolean }[] = [];
-  for (const [label, x, y] of [["DPS", a.dps, b.dps], [t.adHit, a.hit, b.hit], [t.adMana, a.uptime, b.uptime], [t.adClear, a.clear, b.clear], [t.adCrit, a.crit, b.crit]] as [string, number, number][]) {
-    const p = x > 0 ? (100 * (y - x)) / x : 0;
-    if (Math.abs(p) >= 0.5) out.push({ label, text: `${p > 0 ? "+" : ""}${p.toFixed(0)}%`, good: p > 0 });
-  }
-  const lack = Math.round(a.attribute_lack - b.attribute_lack);
-  if (lack) out.push({ label: t.adLack, text: `${lack > 0 ? "-" : "+"}${Math.abs(lack)}`, good: lack > 0 });
-  return out;
-}
 // Vì sao một ô được giữ nguyên.
 const kept = computed(() => {
   const a = advice.value;
@@ -209,23 +211,15 @@ const summary = computed(() => {
     <h3>{{ t.ad }}</h3>
     <p class="quiet small">{{ t.adHint }}</p>
     <div class="tabs">
-      <label>{{ t.swGoal }}
-        <select v-model="goal">
-          <option v-for="g in ['balanced', 'offence', 'defence']" :key="g" :value="g">{{ t.swGoals[g] }}</option>
+      <label v-for="f in FIELDS" :key="f.key">{{ f.label() }}
+        <select :value="aim[f.key]" @change="changeAim(f.key, ($event.target as HTMLSelectElement).value)">
+          <option v-for="v in f.values" :key="v" :value="v">{{ f.names()[v] }}</option>
         </select>
-      </label>
-      <label>{{ t.adDamage }}
-        <select v-model="aim.damage"><option v-for="d in DAMAGE" :key="d" :value="d">{{ t.adTypes[d] }}</option></select>
-      </label>
-      <label>{{ t.adStyle }}
-        <select v-model="aim.style"><option v-for="d in STYLE" :key="d" :value="d">{{ t.adStyles[d] }}</option></select>
-      </label>
-      <label>{{ t.adFight }}
-        <select v-model="aim.fight"><option v-for="d in Object.keys(CLEAR)" :key="d" :value="d">{{ t.adFights[d] }}</option></select>
       </label>
       <button class="primary" :disabled="!engReady || busy" @click="advise">{{ busy && !advice ? t.adRunning : t.adRun }}</button>
       <button v-if="canUndo" :disabled="busy" @click="undo">{{ t.twUndo }}</button>
     </div>
+    <p class="quiet small">{{ t.adShared }}</p>
     <p v-if="!engReady" class="quiet small">{{ t.engNeed }}</p>
     <p v-if="error" class="error small">{{ error }}</p>
     <p v-if="msg" class="small up">✓ {{ msg }}</p>
@@ -289,6 +283,11 @@ const summary = computed(() => {
         <p class="small"><strong>{{ t.adKeep }}</strong></p>
         <ul class="ad-list small"><li v-for="s in kept" :key="s.slot">{{ slotName(s.slot) }}: {{ s.item }}. <span class="quiet">{{ s.note }}</span></li></ul>
       </template>
+    </template>
+    <template v-else-if="wants && !busy">
+      <h4>{{ t.adWants }}</h4>
+      <p class="quiet small">{{ t.adWantsHint }}</p>
+      <GearList :gear="wants.gear" :level="wants.level" :store-key="null" />
     </template>
   </section>
 </template>

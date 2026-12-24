@@ -8,7 +8,7 @@ Mở tab **Tạo build**. Mục 1 đến 5 không cần cài Path of Building.
 4. Bấm **Theo build này**: khung leveling và cây passive trên game đi theo build.
 5. Build có dòng "DPS cao bất thường" hoặc "Cần thêm ... thuộc tính": ghi lại nếu chơi thử thấy khác nhiều.
 6. Đã cài PoB: bấm tính chỉ số, DPS và EHP gần bằng số trên thẻ (lệch dưới 5% khi PoB cùng phiên bản).
-7. Bấm **Tối ưu bằng PoB** rồi chép mã PoB và dán vào Path of Building: build mở được, có đồ rare giả định và các điều kiện đã bật.
+7. Chép mã PoB và dán vào Path of Building: build mở được, có đồ rare giả định và các điều kiện đã bật.
 8. Trong **Xem build**, mục "Skill phụ" ghi vai trò từng skill (curse, mark, buff, mở đường, di chuyển). Thử trong game: skill phụ dùng được với vũ khí của build.
 9. Mục "Trang bị cần tìm" có đủ vũ khí, mũ, áo, găng, giày, dây chuyền, 2 nhẫn, đai. Mở build trong Build Planner của game: mỗi ô có tên base và các dòng cần tìm.
 10. So "Unique đáng thử" với hiểu biết của bạn: ghi lại món nào vô lý với build.
@@ -21,7 +21,7 @@ Mở tab **Tạo build**. Mục 1 đến 5 không cần cài Path of Building.
 
 ## Dựng build từ skill bạn chọn (cần cài Path of Building)
 
-11. Chọn class, Ascendancy, level và một skill không có trong danh sách đề xuất, bấm **Dựng build đầy đủ**. Sau khoảng một phút hiện build có support, aura, skill phụ, trang bị và passive như build có sẵn. Ghi lại thời gian thật trên máy bạn.
+11. Chọn class, Ascendancy, level và một skill không có trong danh sách đề xuất, bấm **Dựng build**. Sau khoảng một phút hiện build có support, aura, skill phụ, trang bị và passive như build có sẵn. Ghi lại thời gian thật trên máy bạn.
 12. Build vừa dựng nằm trong "Build bạn đã dựng"; tắt mở lại app vẫn còn; nút **Bỏ** xoá được.
 13. Thử level 40: số điểm passive và Ascendancy đúng với level đó, đồ không đòi level cao hơn.
 14. Skill không gây sát thương (ví dụ Despair): thẻ ghi rõ Path of Building không tính được sát thương.

@@ -191,6 +191,57 @@ fn collect(want: &Want, stats: &StatIndex, total_resist: bool) -> Vec<WantStat> 
     out
 }
 
+/// Một dòng cần tìm và món đang cầm có đủ chưa.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Covered {
+    pub text: String,
+    pub ok: bool,
+}
+
+/// Món đang cầm so với món cần tìm.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Coverage {
+    pub lines: Vec<Covered>,
+    pub hits: usize,
+    /// Đủ số dòng để tính là món đang tìm: đúng mức thấp nhất mà nút mở trang trade chấp nhận.
+    pub wanted: bool,
+}
+
+/// `have`: các dòng explicit của món đang cầm.
+pub fn coverage(want: &Want, have: &[String]) -> Coverage {
+    let value = |m: &ModLine| m.values.iter().sum::<f64>() / m.values.len().max(1) as f64;
+    let have: Vec<ModLine> = have
+        .iter()
+        .flat_map(|l| l.lines())
+        .map(ModLine::parse)
+        .collect();
+    let lines: Vec<Covered> = want
+        .mods
+        .iter()
+        .flat_map(|m| m.lines())
+        .map(|line| {
+            let w = ModLine::parse(line);
+            // Món có thể có hai affix cho cùng một dòng: cộng lại.
+            let sum: Option<f64> = have
+                .iter()
+                .filter(|h| h.template == w.template)
+                .map(value)
+                .reduce(|a, b| a + b);
+            Covered {
+                text: line.to_string(),
+                ok: sum.is_some_and(|v| v >= value(&w) * ENOUGH),
+            }
+        })
+        .collect();
+    let hits = lines.iter().filter(|l| l.ok).count();
+    let least = open_tries(lines.len()).pop().unwrap_or(1);
+    Coverage {
+        wanted: hits >= least.max(1),
+        hits,
+        lines,
+    }
+}
+
 /// Truy vấn tìm món gần giống: bắt buộc có stat quan trọng nhất, các stat còn lại được thiếu
 /// `missing` dòng, mỗi dòng đạt ít nhất 70% giá trị mục tiêu. Rẻ nhất đứng đầu.
 pub fn query(want: &Want, stats: &[WantStat], level: u32, missing: usize) -> Option<Value> {
@@ -229,9 +280,11 @@ pub fn open_query(want: &Want, stats: &[WantStat], level: u32, need: usize) -> O
     search(want, vec![group], level)
 }
 
-/// Mỗi dòng đạt ít nhất 70% giá trị mục tiêu.
+/// Một dòng coi như đủ khi đạt từ mức này của giá trị mục tiêu, cả khi tìm trên trade lẫn khi so món đang cầm.
+const ENOUGH: f64 = 0.7;
+
 fn filter(s: &WantStat) -> Value {
-    json!({ "id": s.id, "value": { "min": (s.value * 0.7 * 10.0).round() / 10.0 } })
+    json!({ "id": s.id, "value": { "min": (s.value * ENOUGH * 10.0).round() / 10.0 } })
 }
 
 fn search(want: &Want, groups: Vec<Value>, level: u32) -> Option<Value> {
@@ -338,6 +391,39 @@ mod tests {
             {"id":"explicit.life","text":"# to maximum Life","type":"explicit"}]}]}"##,
         )
         .unwrap()
+    }
+
+    #[test]
+    fn coverage_uses_the_same_bar_as_the_trade_search() {
+        let w = want(
+            "Ring",
+            &[],
+            &[
+                "+100 to maximum Life",
+                "+40% to Chaos Resistance",
+                "Adds 10 to 20 Cold Damage",
+                "10% increased Rarity of Items found",
+            ],
+        );
+        let have = |l: &[&str]| coverage(&w, &l.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        // 70 đủ (70%), 27 chưa đủ 28.
+        let c = have(&[
+            "+70 to maximum Life",
+            "+27% to Chaos Resistance",
+            "Adds 8 to 15 Cold Damage",
+        ]);
+        assert_eq!(
+            c.lines.iter().map(|l| l.ok).collect::<Vec<_>>(),
+            [true, false, true, false]
+        );
+        assert_eq!((c.hits, c.wanted), (2, true));
+        assert!(!have(&["+70 to maximum Life"]).wanted);
+        // Hai affix cùng một dòng thì cộng lại.
+        assert_eq!(
+            have(&["+40 to maximum Life", "+35 to maximum Life"]).hits,
+            1
+        );
+        assert!(!have(&[]).wanted);
     }
 
     fn want(kind: &str, implicit: &[&str], mods: &[&str]) -> Want {

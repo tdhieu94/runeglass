@@ -87,14 +87,8 @@ pub fn run(dir: &Path) -> i32 {
                 "calc_xml" => lua
                     .call(c"runeglass_calc_xml", &req.arg)
                     .map_err(|e| e.to_string()),
-                "optimize" => lua
-                    .call(c"runeglass_optimize", &req.arg)
-                    .map_err(|e| e.to_string()),
-                "compare_item" => lua
-                    .call(c"runeglass_compare_item", &req.arg)
-                    .map_err(|e| e.to_string()),
-                "slot_weights" => lua
-                    .call(c"runeglass_slot_weights", &req.arg)
+                "item_fit" => lua
+                    .call(c"runeglass_item_fit", &req.arg)
                     .map_err(|e| e.to_string()),
                 "equip_item" => lua
                     .call(c"runeglass_equip_item", &req.arg)
@@ -140,4 +134,43 @@ pub fn run(dir: &Path) -> i32 {
         reply(&mut out, r);
     }
     0
+}
+
+#[cfg(test)]
+mod tests {
+    /// Lệnh của worker, hàm Lua và nơi gọi phải đi cùng nhau: thiếu một nơi là lỗi lúc chạy, thừa là mã chết.
+    #[test]
+    fn every_op_has_a_lua_function_and_a_caller() {
+        let lua = include_str!("../lua/runeglass_pob.lua");
+        let worker = include_str!("worker.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap();
+        let callers = [include_str!("lib.rs"), include_str!("advise.rs")].concat();
+        let in_worker: Vec<&str> = worker
+            .split("c\"runeglass_")
+            .skip(1)
+            .map(|s| &s[..s.find('"').unwrap()])
+            .filter(|n| !["init", "pob"].contains(n))
+            .collect();
+        assert!(in_worker.len() > 10, "{in_worker:?}");
+        for op in &in_worker {
+            assert!(
+                lua.contains(&format!("function runeglass_{op}(")),
+                "Lua thiếu {op}"
+            );
+            assert!(
+                callers.contains(&format!("(\"{op}\",")),
+                "không nơi nào gọi {op}"
+            );
+        }
+        for f in lua.split("\nfunction runeglass_").skip(1) {
+            let name = &f[..f.find('(').unwrap()];
+            let uses = lua.matches(&format!("runeglass_{name}(")).count();
+            assert!(
+                name == "init" || in_worker.contains(&name) || uses > 1,
+                "hàm Lua không ai dùng: runeglass_{name}"
+            );
+        }
+    }
 }

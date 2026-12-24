@@ -4,8 +4,11 @@
 //! không đọc/ghi file game, không tương tác với game. Tự tắt sau 5 phút không dùng.
 
 use crate::AppState;
+use runeglass_buildscore::fit::{self, Verdict, Warning};
+use runeglass_pobengine::advise::{Aim, Upgrade};
 use runeglass_pobengine::install::{self, Installed};
 use runeglass_pobengine::{Engine, EngineError, Stats};
+use runeglass_trade::shopping::{coverage, Coverage, Want};
 use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -18,6 +21,8 @@ const IDLE: Duration = Duration::from_secs(5 * 60);
 pub struct EngineSlot {
     inner: Mutex<Option<(Engine, Instant)>>,
     installing: Mutex<bool>,
+    /// Các dòng của món đồ xem gần nhất (`item_fit`), để biết món vừa mặc có phải món cố vấn tìm không.
+    last_lines: Mutex<Vec<String>>,
 }
 
 #[derive(Serialize)]
@@ -192,168 +197,77 @@ pub async fn character(app: &AppHandle) -> Result<runeglass_pobengine::Character
     with_engine(app, move |e| e.character(&xml, &nodes)).await
 }
 
-/// Hệ số DPS/EHP khi đo giá trị dòng mod: "balanced" như PoB mặc định, hoặc nghiêng một phía.
-fn weight_goal(goal: &str) -> (f64, f64) {
-    match goal {
-        "offence" => (1.0, 0.2),
-        "defence" => (0.3, 1.0),
-        _ => (1.0, 0.5),
-    }
-}
-
-#[derive(serde::Serialize, serde::Deserialize)]
-struct WeightsCache {
-    key: String,
-    weights: runeglass_buildscore::weights::Weights,
-}
-
-fn weights_key(xml: &str, goal: &str) -> String {
+/// Băm build đã lưu: biết build có đổi từ lúc xem không.
+fn source_key(xml: &str) -> String {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     xml.hash(&mut h);
-    format!("{goal}-{:016x}-{}", h.finish(), env!("CARGO_PKG_VERSION"))
+    format!("{:016x}-{}", h.finish(), env!("CARGO_PKG_VERSION"))
 }
 
-/// Trọng số dòng mod cho từng ô của build đã import. Lưu theo build + mục tiêu, nên lần sau có ngay;
-/// `refresh` = tính lại (ví dụ sau khi PoB cập nhật).
-pub async fn slot_weights(
-    app: &AppHandle,
-    goal: String,
-    refresh: bool,
-) -> Result<runeglass_buildscore::weights::Weights, String> {
-    let state = app.state::<AppState>();
-    let xml = std::fs::read_to_string(&state.paths.build_xml_file)
-        .map_err(|_| "chưa import build PoB (tab Build)".to_string())?;
-    let file = state
-        .paths
-        .build_xml_file
-        .with_file_name("slot_weights.json");
-    let key = weights_key(&xml, &goal);
-    if !refresh {
-        if let Some(c) = crate::store::read_json::<WeightsCache>(&file).filter(|c| c.key == key) {
-            return Ok(c.weights);
-        }
+/// Hướng build người chơi chọn. Nguồn duy nhất cho cố vấn, "Hợp build?" và danh sách đồ cần tìm.
+fn aim(state: &AppState) -> Aim {
+    state.settings.lock().unwrap().build_aim.clone()
+}
+
+/// Đồ cố vấn đề nghị cho build đã lưu. Còn dùng được sau khi áp dụng gem, passive hoặc thay từng món;
+/// nhập build khác hay đổi hướng thì hết hiệu lực.
+#[derive(Clone, Serialize, serde::Deserialize)]
+pub struct Wants {
+    aim: Aim,
+    pub level: u32,
+    pub gear: Vec<Upgrade>,
+}
+
+fn wants_file(state: &AppState) -> PathBuf {
+    state.paths.build_xml_file.with_file_name("gear_wants.json")
+}
+
+pub fn wants(state: &AppState) -> Option<Wants> {
+    crate::store::read_json::<Wants>(&wants_file(state))
+        .filter(|w| w.aim == aim(state) && !w.gear.is_empty())
+}
+
+/// Build khác được nhập hoặc xoá: mọi thứ tính từ build cũ bỏ theo.
+pub fn forget_build(state: &AppState) {
+    let (pending, prev) = tweak_files(state);
+    for f in [wants_file(state), pending, prev] {
+        let _ = std::fs::remove_file(f);
     }
-    let (dps, ehp) = weight_goal(&goal);
-    let t = Instant::now();
-    let json = with_engine(app, move |e| e.slot_weights(&xml, dps, ehp)).await?;
-    let weights: runeglass_buildscore::weights::Weights =
-        serde_json::from_str(&json).map_err(|e| format!("kết quả PoB lạ: {e}"))?;
-    log::info!(
-        "tính dòng cần tìm cho {} ô trong {:?}",
-        weights.slots.len(),
-        t.elapsed()
-    );
-    if let Err(e) = crate::store::write_json(
-        &file,
-        &WeightsCache {
-            key,
-            weights: weights.clone(),
-        },
-    ) {
-        log::warn!("không lưu được dòng cần tìm: {e}");
+}
+
+fn want_of(u: &Upgrade) -> Want {
+    Want {
+        slot: u.piece.slot.clone(),
+        kind: u.piece.kind.clone(),
+        implicit: u.piece.implicit.clone(),
+        mods: u.piece.mods.clone(),
     }
-    Ok(weights)
-}
-
-#[derive(serde::Deserialize)]
-struct RawSlot {
-    slot: String,
-    #[serde(default)]
-    equipped: Option<String>,
-    stats: runeglass_buildscore::Report,
-}
-
-#[derive(serde::Deserialize)]
-struct RawCompare {
-    item: String,
-    base: runeglass_buildscore::Report,
-    #[serde(default)]
-    slots: Vec<RawSlot>,
 }
 
 #[derive(Serialize)]
 pub struct FitSlot {
-    pub slot: String,
-    pub equipped: Option<String>,
-    pub stats: runeglass_buildscore::Report,
-    pub fit: runeglass_buildscore::fit::Fit,
-    /// Dòng mod cần tìm cho ô này (để gắn nhãn Cần / Có ích / Thừa).
-    pub weights: Option<runeglass_buildscore::weights::SlotWeights>,
+    #[serde(flatten)]
+    pub fit: runeglass_pobengine::advise::FitSlot,
+    pub verdict: Verdict,
+    pub warnings: Vec<Warning>,
+    /// So với món cố vấn đề nghị cho ô này, nếu có.
+    pub want: Option<Coverage>,
 }
 
 #[derive(Serialize)]
 pub struct ItemFit {
     pub item: String,
-    pub base: runeglass_buildscore::Report,
+    /// Hướng đã dùng: lựa chọn của người chơi và hướng PoB nhận ra.
+    pub aim: Aim,
+    pub direction: runeglass_pobengine::advise::Direction,
+    pub base: runeglass_pobengine::advise::Snapshot,
     pub slots: Vec<FitSlot>,
-    /// Ô lợi nhất khi mặc món này.
+    /// Ô lợi nhất khi mặc món này; `lines` tính cho ô đó.
     pub best: Option<usize>,
-}
-
-/// Món đồ vừa Ctrl+D có hợp build đã import không: PoB tính build khi thay món vào từng ô
-/// mặc được, chấm thay đổi, kèm dòng cần tìm của ô (tính một lần rồi lưu theo build).
-/// Chỉ dùng chữ đã đọc từ clipboard lúc bấm phím; không đọc thêm gì từ game.
-pub async fn item_fit(app: &AppHandle) -> Result<ItemFit, String> {
-    let state = app.state::<AppState>();
-    let (game, text) = state
-        .last_item
-        .lock()
-        .unwrap()
-        .clone()
-        .ok_or_else(|| "chưa có món đồ nào (bấm Ctrl+D trên món đồ trước)".to_string())?;
-    if game != runeglass_parser::Game::Poe2 {
-        return Err("kiểm tra đồ hiện chỉ hỗ trợ PoE2".into());
-    }
-    let xml = std::fs::read_to_string(&state.paths.build_xml_file)
-        .map_err(|_| "chưa import build PoB (tab Build)".to_string())?;
-    let json = with_engine(app, move |e| e.compare_item_raw(&xml, &text)).await?;
-    let raw: RawCompare =
-        serde_json::from_str(&json).map_err(|e| format!("kết quả PoB lạ: {e}"))?;
-    let weights = match cached_weights(app) {
-        Some(w) => Some(w),
-        None if raw.slots.is_empty() => None,
-        None => slot_weights(app, "balanced".into(), false).await.ok(),
-    };
-    let slots: Vec<FitSlot> = raw
-        .slots
-        .into_iter()
-        .map(|s| FitSlot {
-            fit: runeglass_buildscore::fit::fit(&raw.base, &s.stats, 1.0),
-            weights: weights
-                .as_ref()
-                .and_then(|w| w.slots.iter().find(|x| x.slot == s.slot).cloned()),
-            slot: s.slot,
-            equipped: s.equipped,
-            stats: s.stats,
-        })
-        .collect();
-    let best = slots
-        .iter()
-        .enumerate()
-        .max_by(|a, b| a.1.fit.delta.total_cmp(&b.1.fit.delta))
-        .map(|(i, _)| i);
-    Ok(ItemFit {
-        item: raw.item,
-        base: raw.base,
-        slots,
-        best,
-    })
-}
-
-/// Dòng cần tìm đã lưu cho đúng build đang import (mục tiêu nào cũng được).
-fn cached_weights(app: &AppHandle) -> Option<runeglass_buildscore::weights::Weights> {
-    let state = app.state::<AppState>();
-    let xml = std::fs::read_to_string(&state.paths.build_xml_file).ok()?;
-    let file = state
-        .paths
-        .build_xml_file
-        .with_file_name("slot_weights.json");
-    let c: WeightsCache = crate::store::read_json(&file)?;
-    let want = weights_key(&xml, "");
-    // Khoá = "<mục tiêu>-<băm build>-<phiên bản>": bỏ phần mục tiêu khi so.
-    let tail = |k: &str| k.split_once('-').map(|x| x.1.to_string());
-    (tail(&c.key) == tail(&want)).then_some(c.weights)
+    pub lines: Vec<runeglass_pobengine::advise::FitLine>,
+    /// Cố vấn đã xem build này theo hướng đang chọn.
+    pub advised: bool,
 }
 
 /// "Đã mặc món này": thay món vừa Ctrl+D vào ô `slot` của build đã lưu (PoB ghi lại XML).
@@ -376,14 +290,24 @@ pub async fn equip_last_item(
     let s = slot.clone();
     let new_xml = with_engine(app, move |e| e.equip_item(&xml, &text, &s)).await?;
     let build = replace_build(app, &new_xml)?;
+    // Đã có món cố vấn đề nghị cho ô này thì thôi tìm; món khác thì vẫn tìm tiếp.
+    if let Some(mut w) = wants(&state) {
+        let have = state.engine.last_lines.lock().unwrap().clone();
+        w.gear
+            .retain(|u| u.piece.slot != slot || !coverage(&want_of(u), &have).wanted);
+        for u in w.gear.iter_mut().filter(|u| u.piece.slot == slot) {
+            u.replaces = None;
+        }
+        let _ = crate::store::write_json(&wants_file(&state), &w);
+    }
     log::info!("đã thay món vào ô {slot} của build đã lưu");
     Ok(build)
 }
 
-/// So sánh món đồ kiểm giá gần nhất với đồ đang mặc trong build đã import.
-pub async fn compare_last_item(
-    app: &AppHandle,
-) -> Result<runeglass_pobengine::ItemCompare, String> {
+/// Món đồ vừa Ctrl+D có hợp build đã import không: PoB tính build khi thay món vào từng ô mặc được,
+/// chấm theo đúng hướng và cách đo của cố vấn, rồi so với món cố vấn đang tìm.
+/// Chỉ dùng chữ đã đọc từ clipboard lúc bấm phím; không đọc thêm gì từ game.
+pub async fn item_fit(app: &AppHandle) -> Result<ItemFit, String> {
     let state = app.state::<AppState>();
     let (game, text) = state
         .last_item
@@ -392,11 +316,49 @@ pub async fn compare_last_item(
         .clone()
         .ok_or_else(|| "chưa có món đồ nào (bấm Ctrl+D trên món đồ trước)".to_string())?;
     if game != runeglass_parser::Game::Poe2 {
-        return Err("so sánh đồ hiện chỉ hỗ trợ PoE2".into());
+        return Err("kiểm tra đồ hiện chỉ hỗ trợ PoE2".into());
     }
     let xml = std::fs::read_to_string(&state.paths.build_xml_file)
         .map_err(|_| "chưa import build PoB (tab Build)".to_string())?;
-    with_engine(app, move |e| e.compare_item(&xml, &text)).await
+    let aim = aim(&state);
+    let used = aim.clone();
+    let raw = with_engine(app, move |e| {
+        runeglass_pobengine::advise::item_fit(e, &xml, &text, &used)
+    })
+    .await?;
+    let have: Vec<String> = raw.lines.iter().map(|l| l.text.clone()).collect();
+    let wants = wants(&state);
+    let base = report(raw.report)?;
+    let mut slots = Vec::new();
+    for mut s in raw.slots {
+        let after = report(s.report.take())?;
+        let warnings = fit::warnings(&base, &after);
+        slots.push(FitSlot {
+            verdict: fit::verdict(s.gain, raw.min_gain, &warnings),
+            warnings,
+            want: wants
+                .iter()
+                .flat_map(|w| &w.gear)
+                .find(|u| u.piece.slot == s.slot)
+                .map(|u| coverage(&want_of(u), &have)),
+            fit: s,
+        });
+    }
+    *state.engine.last_lines.lock().unwrap() = have;
+    Ok(ItemFit {
+        item: raw.item,
+        aim,
+        direction: raw.direction,
+        base: raw.base,
+        slots,
+        best: raw.best,
+        lines: raw.lines,
+        advised: wants.is_some(),
+    })
+}
+
+fn report(v: serde_json::Value) -> Result<runeglass_buildscore::Report, String> {
+    serde_json::from_value(v).map_err(|e| format!("kết quả PoB lạ: {e}"))
 }
 
 /// Chỉ số của build tự tạo (đã tối ưu hoặc chưa).
@@ -409,71 +371,6 @@ pub async fn calc_generated(
     let mut s = with_engine(app, move |e| e.calc_gen(&json)).await?;
     s.xml = None;
     Ok(s)
-}
-
-/// Mục tiêu tối ưu: trọng số giữa sát thương và phòng thủ.
-#[derive(Debug, Clone, Copy, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Goal {
-    Balanced,
-    Offence,
-    Defence,
-}
-
-impl Goal {
-    fn weight(self) -> f64 {
-        match self {
-            Goal::Balanced => 0.5,
-            Goal::Offence => 0.8,
-            Goal::Defence => 0.2,
-        }
-    }
-}
-
-/// Thời gian tối ưu tối đa (giây CPU của PoB).
-const OPTIMIZE_SECONDS: u32 = 20;
-
-#[derive(Serialize)]
-pub struct OptimizeResult {
-    pub build: runeglass_buildgen::Generated,
-    pub before: Stats,
-    pub after: Stats,
-    pub log: Vec<String>,
-}
-
-/// Tối ưu cây passive và support của build tự tạo bằng phép tính của PoB.
-pub async fn optimize_generated(
-    app: &AppHandle,
-    b: runeglass_buildgen::Generated,
-    goal: Goal,
-) -> Result<OptimizeResult, String> {
-    let mut req =
-        serde_json::to_value(runeglass_buildgen::pob_request(&b)).map_err(|e| e.to_string())?;
-    req["weight"] = goal.weight().into();
-    req["seconds"] = OPTIMIZE_SECONDS.into();
-    req["support_pool"] = runeglass_buildgen::support_pool(b.level).into();
-    let json = req.to_string();
-    let t = Instant::now();
-    let mut o = with_engine(app, move |e| e.optimize(&json)).await?;
-    log::info!(
-        "tối ưu build {:?}: {} vòng, {} lần tính, {:?}; DPS {:.0} -> {:.0}, EHP {:.0} -> {:.0}",
-        goal,
-        o.rounds,
-        o.evals,
-        t.elapsed(),
-        o.before.dps,
-        o.after.dps,
-        o.before.ehp,
-        o.after.ehp
-    );
-    o.before.xml = None;
-    o.after.xml = None;
-    Ok(OptimizeResult {
-        build: runeglass_buildgen::apply_optimized(&b, &o.nodes, &o.gems),
-        before: o.before,
-        after: o.after,
-        log: o.log,
-    })
 }
 
 /// Thời gian tối ưu support, aura, skill phụ và cây; phần chọn trang bị chạy tới khi xong.
@@ -498,96 +395,6 @@ pub async fn full_build(
     entry.doubtful = lab::suspicious(&entry.class, entry.dps);
     log::info!("dựng build đầy đủ trong {:?}", t.elapsed());
     lab::card(0, &entry).ok_or_else(|| "build không có skill chính".to_string())
-}
-
-/// Số kỹ năng tối đa thử khi gợi ý (mỗi kỹ năng PoB tính khoảng 0,5 giây).
-const SUGGEST_MAX: usize = 120;
-/// Kỹ năng nổ xác: PoB giả định luôn có xác to nên DPS bị thổi phồng, không đưa vào gợi ý.
-const SUGGEST_SKIP_TAGS: &[&str] = &["detonator"];
-const SUGGEST_TOP: usize = 5;
-
-#[derive(Serialize)]
-pub struct Suggestion {
-    pub skill: runeglass_buildgen::SkillInfo,
-    pub stats: Stats,
-    pub score: f64,
-}
-
-#[derive(Clone, Serialize)]
-struct SuggestProgress {
-    done: usize,
-    total: usize,
-}
-
-fn score(s: &Stats, w: f64) -> f64 {
-    w * (s.dps.max(0.0) + 1.0).ln() + (1.0 - w) * (s.ehp.max(0.0) + 1.0).ln()
-}
-
-pub async fn suggest(
-    app: &AppHandle,
-    class: &str,
-    ascendancy: &str,
-    stage: runeglass_buildgen::Stage,
-) -> Result<Vec<Suggestion>, String> {
-    use runeglass_buildgen::{generate, pob_request, skills_for, Request};
-    let skills: Vec<_> = skills_for(class, Some(stage))
-        .map_err(|e| e.to_string())?
-        .into_iter()
-        .filter(|s| s.fits_class)
-        .filter(|s| {
-            !s.tags
-                .iter()
-                .any(|t| SUGGEST_SKIP_TAGS.contains(&t.as_str()))
-        })
-        .take(SUGGEST_MAX)
-        .collect();
-    let total = skills.len();
-    let w = stage.weight();
-    let t = Instant::now();
-    let mut out = Vec::new();
-    for (i, skill) in skills.into_iter().enumerate() {
-        let req = Request {
-            class: class.into(),
-            ascendancy: ascendancy.into(),
-            main_skill: skill.id.clone(),
-            level: stage.level(),
-            defence: None,
-        };
-        let r = match generate(&req) {
-            Ok(b) => {
-                let json = serde_json::to_string(&pob_request(&b)).map_err(|e| e.to_string())?;
-                with_engine(app, move |e| e.calc_gen(&json)).await
-            }
-            Err(e) => Err(e.to_string()),
-        };
-        let _ = app.emit_to(
-            "main",
-            "buildgen-suggest-progress",
-            SuggestProgress { done: i + 1, total },
-        );
-        match r {
-            Ok(stats) if stats.dps <= 0.0 => log::info!("gợi ý: bỏ {} (DPS 0)", skill.name),
-            Ok(mut stats) => {
-                stats.xml = None;
-                let score = score(&stats, w);
-                out.push(Suggestion {
-                    skill,
-                    stats,
-                    score,
-                });
-            }
-            // Một kỹ năng lỗi không làm hỏng cả danh sách; lỗi engine thì dừng.
-            Err(e) if e.contains("chưa cài") || e.contains("đang cài") => return Err(e),
-            Err(e) => log::warn!("gợi ý: bỏ {} ({e})", skill.name),
-        }
-    }
-    out.sort_by(|a, b| b.score.total_cmp(&a.score));
-    out.truncate(SUGGEST_TOP);
-    log::info!(
-        "gợi ý build {class}/{ascendancy} {stage:?}: {total} kỹ năng trong {:?}",
-        t.elapsed()
-    );
-    Ok(out)
 }
 
 /// Mã chia sẻ Path of Building của build tự tạo, để dán vào PoB trên máy (Import from code)
@@ -624,7 +431,7 @@ pub struct BuildAdvice {
     pub advice: runeglass_pobengine::advise::Advice,
     pub level: u32,
     /// Chỗ yếu của build đang dùng.
-    pub findings: Vec<runeglass_buildscore::Suggestion>,
+    pub findings: Vec<runeglass_buildscore::Finding>,
     /// Có bản build trước lần áp dụng gần nhất để hoàn tác.
     pub can_undo: bool,
 }
@@ -637,17 +444,9 @@ fn tweak_files(state: &AppState) -> (PathBuf, PathBuf) {
     )
 }
 
-fn source_key(xml: &str) -> String {
-    weights_key(xml, "tweak")
-}
-
 /// Xem build đã import, thử từng thay đổi rồi xếp thứ tự nên làm. Không ghi đè build:
 /// bản sau khi đổi được giữ riêng cho tới khi người dùng bấm áp dụng.
-pub async fn advise(
-    app: &AppHandle,
-    goal: Goal,
-    aim: runeglass_pobengine::advise::Aim,
-) -> Result<BuildAdvice, String> {
+pub async fn advise(app: &AppHandle) -> Result<BuildAdvice, String> {
     let state = app.state::<AppState>();
     let xml = std::fs::read_to_string(&state.paths.build_xml_file)
         .map_err(|_| "chưa import build PoB (tab Build)".to_string())?;
@@ -659,21 +458,21 @@ pub async fn advise(
         .map(|b| b.level)
         .unwrap_or(100);
     let source = source_key(&xml);
-    let weight = goal.weight();
+    let aim = aim(&state);
+    let used = aim.clone();
     let t = Instant::now();
     let mut advice = with_engine(app, move |e| {
-        runeglass_pobengine::advise::advise(e, &xml, level, weight, &aim, ADVISE_SECONDS)
+        runeglass_pobengine::advise::advise(e, &xml, level, &used, ADVISE_SECONDS)
     })
     .await?;
     log::info!(
         "cố vấn build {:?}: {} bước, {} món, {:?}",
-        goal,
+        aim,
         advice.steps.len(),
         advice.gear.len(),
         t.elapsed(),
     );
-    let report: runeglass_buildscore::Report =
-        serde_json::from_value(advice.report.take()).map_err(|e| format!("kết quả PoB lạ: {e}"))?;
+    let report = report(advice.report.take())?;
     let (pending, prev) = tweak_files(&state);
     let tweak = PendingTweak {
         source,
@@ -681,6 +480,12 @@ pub async fn advise(
         xml_full: Some(std::mem::take(&mut advice.xml_full)),
     };
     crate::store::write_json(&pending, &tweak).map_err(|e| e.to_string())?;
+    let list = Wants {
+        aim,
+        level,
+        gear: advice.gear.clone(),
+    };
+    crate::store::write_json(&wants_file(&state), &list).map_err(|e| e.to_string())?;
     Ok(BuildAdvice {
         findings: runeglass_buildscore::findings(&report),
         advice,
