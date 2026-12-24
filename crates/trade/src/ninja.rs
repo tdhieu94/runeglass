@@ -168,6 +168,15 @@ impl PriceTable {
                 .filter(|e| e.name == item.base_type || e.name == item.name)
                 .collect(),
         };
+        self.best(matches)
+    }
+
+    /// Giá theo tên của thứ không có phẩm chất (currency, rune...).
+    pub fn named(&self, name: &str) -> Option<PriceRef> {
+        self.best(self.entries.iter().filter(|e| e.name == name).collect())
+    }
+
+    fn best(&self, matches: Vec<&PriceEntry>) -> Option<PriceRef> {
         // Nhiều biến thể cùng tên: ưu tiên bản không có variant, rồi bản nhiều dữ liệu nhất.
         let entry = matches.into_iter().max_by(|a, b| {
             (a.variant.is_none(), a.confidence)

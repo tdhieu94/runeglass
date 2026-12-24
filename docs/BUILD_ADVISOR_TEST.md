@@ -33,3 +33,10 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 23. "Trang bị nên thay": unique guide dùng được nêu riêng, ô đó không bị đề nghị thay bằng rare; các ô khác ghi thêm dòng guide cần.
 24. Theo build khác class: có cảnh báo, Cố vấn làm như khi không theo build nào.
 25. Có guide đã nhập, sang tab Tạo build bấm **Theo build này**: khung leveling và cây passive chuyển sang build đó ngay. Guide vẫn còn để chọn lại.
+
+## Jewel và rune
+
+26. Nhập build có cộng ổ jewel, bấm xem rồi mở "Trang bị nên thay": cuối danh sách có thẻ jewel, ghi ổ jewel gần notable nào và 4 dòng cần tìm. Ổ jewel ghi trên app đúng với cây trong game.
+27. Bấm **Mở trên trade** ở thẻ jewel: trang trade mở loại Jewel với các dòng đã lọc sẵn.
+28. Ctrl+D vào một jewel trong game: "Hợp build?" có kết luận cho từng ổ jewel đã cộng.
+29. "Rune nên gắn": mỗi món ghi rune, dòng nhận được, rune khác và giá. Rune gắn được thật vào món đó trong game, dòng nhận được giống app ghi.

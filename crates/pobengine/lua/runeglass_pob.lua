@@ -372,7 +372,11 @@ local function defence_score(o)
 		weight = weight + k
 	end
 	local taken = (1 - num(o.ConfiguredNotHitChance) / 100) * (o.ConfiguredDamageChance and num(o.ConfiguredDamageChance) / 100 or 1)
-	return 0.25 * ehp + 0.75 * (sum / weight - math.log(math.max(0.01, taken)))
+	local hold = sum / weight - math.log(math.max(0.01, taken))
+	-- Có Runic Ward thì PoB đếm số đòn chịu được nhảy vọt (25 Ward làm EHP gấp đôi, một rune khác làm gấp 14 lần),
+	-- nên chỉ tin EHP tới mức thường thấy so với đòn lớn nhất. Ward vẫn được tính trong đòn lớn nhất.
+	if num(o.Ward) > 0 then ehp = math.min(ehp, hold + math.log(1.2)) end
+	return 0.25 * ehp + 0.75 * hold
 end
 
 -- Thiếu bao nhiêu thuộc tính thì còn bỏ qua: 30 khi đồ chưa chọn (đồ sẽ bù), 0 khi đang chọn đồ.
@@ -1640,7 +1644,7 @@ end
 -- Mọi nhóm affix ra được trên base, mỗi nhóm lấy bậc cao nhất ở item level tầm trung.
 local function affix_pool(base, level)
 	local found = {}
-	for id, m in pairs(data.itemMods.Item) do
+	for id, m in pairs(base.type == "Jewel" and data.itemMods.Jewel or data.itemMods.Item) do
 		if (m.type == "Prefix" or m.type == "Suffix") and m.level <= level * GEAR_AFFIX_LEVEL then
 			local cur = found[m.group]
 			if not cur or m.level > cur.level or (m.level == cur.level and id < cur.id) then
@@ -1687,6 +1691,9 @@ end
 
 -- Thêm dần affix có ích nhất cho cả build, tôn trọng giới hạn prefix/suffix.
 local function fit_affixes(slot, key, w, level, deadline)
+	-- Jewel rare có tối đa 2 prefix và 2 suffix.
+	local jewel = data.itemBases[key].type == "Jewel"
+	local maxAll, maxKind = jewel and 4 or MAX_AFFIXES, jewel and 2 or MAX_PER_KIND
 	local score = piece_scorer(slot, w, level)
 	local pool = affix_pool(data.itemBases[key], level)
 	local chosen, used = {}, { Prefix = 0, Suffix = 0 }
@@ -1706,12 +1713,12 @@ local function fit_affixes(slot, key, w, level, deadline)
 		a.gain = a.used and 0 or (os.clock() < deadline and score(with(a)) - current or 0)
 	end
 	local first = true
-	while #chosen < MAX_AFFIXES and os.clock() < deadline do
+	while #chosen < maxAll and os.clock() < deadline do
 		table.sort(pool, function(x, y) return x.gain > y.gain or (x.gain == y.gain and x.group < y.group) end)
 		local best, tried = nil, 0
 		for _, a in ipairs(pool) do
 			if tried == 10 then break end
-			if not a.used and used[a.kind] < MAX_PER_KIND then
+			if not a.used and used[a.kind] < maxKind then
 				tried = tried + 1
 				if not first then a.gain = score(with(a)) - current end
 				if a.gain > 0.0005 and (not best or a.gain > best.gain) then best = a end
@@ -1743,6 +1750,14 @@ local function slot_bases(slot, req)
 	local typ = slot:gsub(" %d$", "")
 	local out = {}
 	if slot == "Weapon 1" then return weapon_bases(req.weapon, req.level, weapon_kind(req.gems[1])) end
+	if slot:match("^Jewel ") then
+		-- Diamond không rơi thường, Time-Lost phụ thuộc node quanh ổ: không đề nghị.
+		for _, key in ipairs(sorted_keys(data.itemBases)) do
+			local tags = data.itemBases[key].tags
+			if data.itemBases[key].type == "Jewel" and not tags.not_for_sale and (tags.strjewel or tags.dexjewel or tags.intjewel) then out[#out + 1] = key end
+		end
+		return out
+	end
 	local best = {}
 	for _, key in ipairs(sorted_keys(data.itemBases)) do
 		local b = data.itemBases[key]
@@ -1778,7 +1793,8 @@ end
 local function best_piece(slot, req, w, deadline)
 	local bases = slot_bases(slot, req)
 	if #bases == 0 then return nil end
-	if slot ~= "Weapon 2" and #bases > 1 then
+	-- Jewel trắng không có gì để so, nên phải dựng thử từng loại.
+	if slot ~= "Weapon 2" and not slot:match("^Jewel ") and #bases > 1 then
 		local score = piece_scorer(slot, w, req.level)
 		local top, topV
 		for _, key in ipairs(bases) do
@@ -1835,9 +1851,9 @@ local function choose_hands(w, req, gear, deadline)
 end
 
 -- Đồ của build xong, theo thứ tự ô; dòng trên món xếp theo mức mất đi khi thiếu nó.
-local function gear_list(w, req, gear)
+local function gear_list(w, req, gear, order)
 	local out = {}
-	for _, slot in ipairs(GEAR_SLOTS) do
+	for _, slot in ipairs(order or GEAR_SLOTS) do
 		local p = gear[slot]
 		if p then
 			local score = piece_scorer(slot, w, req.level)
@@ -2384,6 +2400,179 @@ end
 local GEAR_GAIN = 0.04
 local TREE_STEPS = 8
 
+-- Jewel và rune của người chơi (cố vấn và "Hợp build?").
+local SOCKET = {
+	JEWEL_GAIN = 0.02, RUNE_GAIN = 0.01, OTHERS = 3,
+	SLOTS = { "Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boots" },
+}
+
+-- Món tăng build từ mức này mới đáng đổi.
+function SOCKET.min_gain(item)
+	return item.base.type == "Jewel" and SOCKET.JEWEL_GAIN or GEAR_GAIN
+end
+
+-- Ổ jewel đã cộng trên cây, theo tên ô của PoB ("Jewel 1234").
+function SOCKET.jewels()
+	local out = {}
+	for _, slot in ipairs(build.itemsTab.orderedSlots) do
+		if slot.nodeId and build.spec.allocNodes[slot.nodeId] and not slot.inactive then out[#out + 1] = slot.slotName end
+	end
+	return out
+end
+
+-- Notable gần ổ jewel nhất, để người chơi biết là ổ nào.
+function SOCKET.place(name)
+	local slot = build.itemsTab.slots[name]
+	local at = slot and slot.nodeId and build.spec.nodes[slot.nodeId]
+	if not at or not at.x then return nil end
+	local best, dist
+	for _, n in pairs(build.spec.nodes) do
+		if n.type == "Notable" and not n.ascendancyName and n.x then
+			local d = (n.x - at.x) ^ 2 + (n.y - at.y) ^ 2
+			if not dist or d < dist or (d == dist and n.dn < best) then best, dist = n.dn, d end
+		end
+	end
+	return best
+end
+
+-- Bản sao của món đồ với các rune này; ô không có rune là "None".
+function SOCKET.with(raw, runes)
+	local item = new("Item"):Item(raw)
+	item.itemSocketCount, item.sockets, item.runes = #runes, {}, {}
+	for i, name in ipairs(runes) do item.sockets[i], item.runes[i] = { group = i }, name end
+	item:UpdateRunes()
+	item:BuildAndParseRaw()
+	return item
+end
+
+-- Phần của rune có tác dụng trên món này (một rune cho mỗi loại đồ một dòng riêng).
+function SOCKET.effects(item, rune)
+	local broad, specific = item:GetSocketedAugmentTypes()
+	local out = {}
+	for typ, mod in pairs(data.itemMods.Runes[rune] or {}) do
+		if typ == broad or typ == specific or (mod.type == "SoulCore" and item.socketedSoulCoreTypes[typ]) then out[#out + 1] = mod end
+	end
+	return out
+end
+
+-- Tên dùng để đếm giới hạn: vài nhóm rune chung một giới hạn.
+function SOCKET.id(rune)
+	for _, mod in pairs(data.itemMods.Runes[rune] or {}) do if mod.limitId then return mod.limitId end end
+	return rune
+end
+
+-- Chọn rune cho món đang ở ô `name`. `used`: số rune có giới hạn đang dùng trên cả build.
+-- nil khi rune đang gắn đã tốt, hoặc món không có ô rune.
+function SOCKET.runes(name, w, used)
+	local itemsTab = build.itemsTab
+	local item = itemsTab.items[itemsTab.slots[name].selItemId]
+	if not item or not item.base.socketLimit then return nil end
+	local fixed = item.corrupted or item.sanctified or item.mirrored
+	local have = item.itemSocketCount
+	-- Artificer's Orb mở tới mức thường; hai ô cuối của giới hạn chỉ có khi corrupt hoặc món đặc biệt.
+	local count = fixed and have or math.max(have, item.base.socketLimit - 2)
+	if count == 0 then return nil end
+	local raw = item:BuildRaw()
+	local now, locked, unknown = {}, {}, setmetatable({}, { __jsontype = "array" })
+	for i = 1, count do
+		now[i] = item.runes[i] or "None"
+		for _, mod in ipairs(SOCKET.effects(item, now[i])) do
+			-- Rune gắn chết (socket-bound) không thay được.
+			if mod.isSocketBound then locked[i] = true end
+			for _, l in ipairs(mod) do
+				-- PoB không hiểu rune này thì không biết mất gì khi thay: giữ nguyên.
+				if not understood(l) and not locked[i] then
+					locked[i] = true
+					unknown[#unknown + 1] = now[i]
+				end
+			end
+		end
+	end
+	local pool, limit = {}, {}
+	for _, rune in ipairs(sorted_keys(data.itemMods.Runes)) do
+		local ok, any = true, false
+		for _, mod in ipairs(SOCKET.effects(item, rune)) do
+			any = true
+			limit[SOCKET.id(rune)] = mod.limit
+			-- Rune gắn chết đi kèm món đồ hoặc phải phá unique mới có, không phải thứ mua về gắn.
+			if mod.isSocketBound or num(mod.levelReq) > build.characterLevel or (fixed and not mod.canSocketInCorruptedSanctified)
+				or (item.rarity == "UNIQUE" and not mod.canSocketInUniqueItems) then ok = false end
+		end
+		if ok and any then pool[#pool + 1] = rune end
+	end
+	local calcFunc, base = build.calcsTab:GetMiscCalculator()
+	local was = objective(base, w)
+	local function score(list)
+		local ok, o = pcall(function() return calcFunc({ repSlotName = name, repItem = SOCKET.with(raw, list) }) end)
+		local v = ok and objective(o, w) or -math.huge
+		return v == v and v < math.huge and v or -math.huge
+	end
+	local function copy(l) return { unpack(l) } end
+	local function room(list, i, rune)
+		local id = SOCKET.id(rune)
+		if not limit[id] then return true end
+		local n = used[id] or 0
+		for j = 1, count do
+			if j ~= i and SOCKET.id(list[j]) == id then n = n + 1 end
+			if SOCKET.id(now[j]) == id then n = n - 1 end
+		end
+		return n < limit[id]
+	end
+	local best, bestV, first = copy(now), was, {}
+	local short = pool
+	for round = 1, 2 do
+		local moved = false
+		for i = 1, count do
+			if not locked[i] then
+				local tried = {}
+				for _, rune in ipairs(short) do
+					if rune ~= best[i] and room(best, i, rune) then
+						local list = copy(best)
+						list[i] = rune
+						local v = score(list)
+						tried[#tried + 1] = { rune = rune, v = v, list = list }
+					end
+				end
+				table.sort(tried, function(x, y) return x.v > y.v or (x.v == y.v and x.rune < y.rune) end)
+				if short == pool then
+					-- Các vòng sau chỉ thử lại những rune đứng đầu.
+					first, short = tried, {}
+					for k = 1, math.min(12, #tried) do short[k] = tried[k].rune end
+				end
+				if tried[1] and tried[1].v > bestV + 0.0005 then best, bestV, moved = tried[1].list, tried[1].v, true end
+			end
+		end
+		if not moved then break end
+	end
+	if bestV - was < SOCKET.RUNE_GAIN then return nil, unknown end
+	-- Rune khác gần bằng, để chọn theo giá: gắn cùng một loại vào mọi ô được đổi.
+	local others = setmetatable({}, { __jsontype = "array" })
+	for _, t in ipairs(first) do
+		if #others == SOCKET.OTHERS then break end
+		local taken, list, fits = false, copy(best), true
+		for i = 1, count do
+			if best[i] == t.rune then taken = true end
+			if best[i] ~= now[i] then
+				if not room(list, i, t.rune) then fits = false end
+				list[i] = t.rune
+			end
+		end
+		if not taken and fits then
+			local gain = score(list) - was
+			if gain >= SOCKET.RUNE_GAIN then others[#others + 1] = { name = t.rune, gain = gain } end
+		end
+	end
+	table.sort(others, function(x, y) return x.gain > y.gain or (x.gain == y.gain and x.name < y.name) end)
+	local lines = setmetatable({}, { __jsontype = "array" })
+	local fresh = SOCKET.with(raw, best)
+	for _, l in ipairs(fresh.runeModLines) do if not l.bonded then lines[#lines + 1] = l.line end end
+	local function array(t) return setmetatable(t, { __jsontype = "array" }) end
+	return {
+		slot = name, item = item.name, add_sockets = count - have, now = array(now), runes = array(best), lines = lines,
+		gain = bestV - was, others = others,
+	}, unknown, fresh
+end
+
 -- PoB 0.27 chưa tính Impale: build dựa vào nó thì DPS báo thấp hơn thật.
 local function uses_impale()
 	for _, g in ipairs(build.skillsTab.socketGroupList) do
@@ -2891,28 +3080,76 @@ function runeglass_advise(json)
 		end
 		table.sort(order, function(x, y) return x.gain > y.gain or (x.gain == y.gain and x.slot < y.slot) end)
 		local gear = array({})
-		for _, x in ipairs(order) do
-			local piece, gain = search(x.slot)
-			if piece and gain > GEAR_GAIN then
-				local cur = itemsTab.items[itemsTab.slots[x.slot].selItemId]
+		local function replace(name, least)
+			local piece, gain = search(name)
+			local cur = itemsTab.items[itemsTab.slots[name].selItemId]
+			if piece and gain > least then
 				local old = snapshot()
 				-- Dòng quan trọng đứng đầu.
-				piece = gear_list(w, { level = level }, { [x.slot] = piece })[1]
+				piece = gear_list(w, { level = level }, { [name] = piece }, { name })[1]
 				local base = piece_item(piece, level).base
-				wear(x.slot, piece, level)
+				wear(name, piece, level)
 				local now = snapshot()
 				gear[#gear + 1] = {
-					slot = x.slot, base = piece.base, implicit = piece.implicit, mods = piece.mods,
+					slot = name, place = SOCKET.place(name), base = piece.base, implicit = piece.implicit, mods = piece.mods,
 					kind = base.subType == "Warstaff" and "Warstaff" or base.type,
 					gain = gain, dps_gain = now.dps / math.max(1, old.dps) - 1, hit_gain = now.hit / math.max(1, old.hit) - 1,
 					replaces = cur and cur.name or nil,
 				}
+			end
+			return gain
+		end
+		for _, x in ipairs(order) do replace(x.slot, GEAR_GAIN) end
+
+		-- 6. Jewel, sau khi đã thay đồ; ổ trống trước, vì chỉ thêm chứ không mất gì.
+		local sockets = {}
+		for _, name in ipairs(req.free_only and {} or SOCKET.jewels()) do
+			local cur = itemsTab.items[itemsTab.slots[name].selItemId]
+			sockets[#sockets + 1] = { name = name, item = cur }
+		end
+		table.sort(sockets, function(x, y)
+			if not x.item ~= not y.item then return not x.item end
+			return x.name < y.name
+		end)
+		for _, x in ipairs(sockets) do
+			-- Jewel unique và Time-Lost ăn theo node quanh ổ nên không tự thay.
+			local special = x.item and (x.item.rarity == "UNIQUE" or x.item.base.subType == "Radius")
+			slots[#slots + 1] = {
+				slot = x.name, place = SOCKET.place(x.name), item = x.item and x.item.name or nil, rarity = x.item and x.item.rarity or nil,
+				gain = special and 0 or math.max(0, replace(x.name, SOCKET.JEWEL_GAIN)),
+			}
+		end
+
+		-- 7. Rune cho đồ sẽ mặc: món giữ lại và món mới.
+		local runes, runesKept, used, fresh = array({}), array({}), {}, {}
+		for _, g in ipairs(gear) do fresh[g.slot] = true end
+		for _, name in ipairs(req.free_only and {} or SOCKET.SLOTS) do
+			local item = itemsTab.items[itemsTab.slots[name].selItemId]
+			for _, rune in ipairs(item and item.runes or {}) do used[SOCKET.id(rune)] = (used[SOCKET.id(rune)] or 0) + 1 end
+		end
+		for _, name in ipairs(req.free_only and {} or SOCKET.SLOTS) do
+			local old = snapshot()
+			local r, unknown, item = SOCKET.runes(name, w, used)
+			for _, rune in ipairs(unknown or {}) do runesKept[#runesKept + 1] = rune end
+			if r then
+				for _, rune in ipairs(r.now) do used[SOCKET.id(rune)] = (used[SOCKET.id(rune)] or 0) - 1 end
+				for _, rune in ipairs(r.runes) do used[SOCKET.id(rune)] = (used[SOCKET.id(rune)] or 0) + 1 end
+				itemsTab:AddItem(item, true)
+				itemsTab.slots[name]:SetSelItemId(item.id)
+				itemsTab:PopulateSlots()
+				rebuild()
+				local now = snapshot()
+				r.new_item = fresh[name] or false
+				if r.new_item then r.item = item.baseName end
+				r.dps_gain, r.hit_gain = now.dps / math.max(1, old.dps) - 1, now.hit / math.max(1, old.hit) - 1
+				runes[#runes + 1] = r
 			end
 		end
 		return {
 			archetypes = archetypes,
 			direction = direction,
 			report = report, before = before, after_free = afterFree, after = snapshot(), steps = steps, slots = slots, gear = gear,
+			runes = runes, runes_kept = runesKept,
 			toward = toward, unmeasured = unmeasured, impale = uses_impale(),
 			unspent = unspent, ascendancy_spent = ascendancySpent, skill = mainInst.gemData.name, gem_level = mainInst.level, gem_level_max = best,
 			xml = #steps > 0 and xml or nil, xml_full = build:SaveDB("runeglass"),
@@ -2943,12 +3180,14 @@ function runeglass_item_fit(json)
 		local slots, best = setmetatable({}, { __jsontype = "array" }), nil
 		for _, slot in ipairs(itemsTab.orderedSlots) do
 			local name = slot.slotName
-			if not name:match("^Jewel") and not slot.inactive and itemsTab:IsItemValidForSlot(item, name)
-				and (not slot.weaponSet or slot.weaponSet == weaponSet) and (slot.weaponSet or slot.shown()) then
+			local usable
+			if slot.nodeId then usable = build.spec.allocNodes[slot.nodeId]
+			else usable = not name:match("Jewel") and (not slot.weaponSet or slot.weaponSet == weaponSet) and (slot.weaponSet or slot.shown()) end
+			if usable and not slot.inactive and itemsTab:IsItemValidForSlot(item, name) then
 				local cur = itemsTab.items[slot.selItemId]
 				local o = calcFunc({ repSlotName = name, repItem = item })
 				slots[#slots + 1] = {
-					slot = name, equipped = cur and cur.name or nil, gain = objective(o, w) - was,
+					slot = name, place = SOCKET.place(name), equipped = cur and cur.name or nil, gain = objective(o, w) - was,
 					off_aim = AIM.drift(o) > 0, after = player_snapshot(o), report = extended(o),
 				}
 				if not best or slots[#slots].gain > slots[best].gain then best = #slots end
@@ -2968,7 +3207,7 @@ function runeglass_item_fit(json)
 		end
 		return {
 			item = item.name, direction = direction, report = extended(base), base = player_snapshot(base),
-			min_gain = GEAR_GAIN, best = best and best - 1, slots = slots, lines = lines,
+			min_gain = SOCKET.min_gain(item), best = best and best - 1, slots = slots, lines = lines,
 		}
 	end)
 end

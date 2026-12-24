@@ -10,6 +10,8 @@ Chủ dự án yêu cầu (2026-12-24): các phần của app phải đồng b�
 | Hướng build đang chơi (mục tiêu, hệ, kiểu, đánh) | `Settings.build_aim` (`Aim` trong `crates/pobengine/src/advise.rs`), chọn ở thẻ Cố vấn | Cố vấn, "Hợp build?" (Ctrl+D), đồ đang tìm |
 | Cách chấm build và món đồ | `objective` và `AIM` trong `crates/pobengine/lua/runeglass_pob.lua`; build của người chơi mở qua `with_player_build` | Cố vấn, "Hợp build?", dựng build |
 | Đồ nên tìm cho build đang chơi | `gear_wants.json` (`engine::wants`) | Cố vấn, "Hợp build?" |
+| Jewel và rune: ngưỡng, ổ jewel, luật gắn rune | `SOCKET` trong `runeglass_pob.lua` | Cố vấn, "Hợp build?" |
+| Tên ô đồ | `scSlots` trong `i18n.ts`, đọc qua `gearSlot` trong `buildAim.ts` | Cố vấn, thẻ đồ, Ctrl+D, trang nhân vật |
 | Dòng đồ thế nào là đủ | `ENOUGH`, `coverage`, `open_tries` trong `crates/trade/src/shopping.rs` | Nút Mở trên trade, tra giá, "Hợp build?" |
 | Thẻ đồ cần tìm | `GearList.vue` | Tab Build, tab Tạo build |
 | Chữ về hướng và thay đổi chỉ số | `apps/desktop/src/buildAim.ts` | `Advisor.vue`, `Overlay.vue` |

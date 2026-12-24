@@ -9,8 +9,9 @@ import GearList from "./GearList.vue";
 import { cleanLine } from "./guideItem";
 import Hint from "./Hint.vue";
 import Icon from "./Icon.vue";
+import { fmtPrice } from "./money";
 import { currentStage } from "./guideBook";
-import { DAMAGE, FIGHTS, GOALS, STYLE, keptText, statDelta } from "./buildAim";
+import { DAMAGE, FIGHTS, GOALS, STYLE, gearSlot, keptText, statDelta } from "./buildAim";
 import type { AdviceStats, AdviceStep, BuildAdvice, BuildAim, Finding, GearWants, GuideState, PobBuild } from "./types";
 
 const props = defineProps<{ build: PobBuild; engReady: boolean; guide: GuideState | null; save: () => Promise<void> }>();
@@ -30,7 +31,6 @@ const error = ref<string | null>(null);
 const msg = ref<string | null>(null);
 const canUndo = ref(false);
 const fmtN = (n: number) => Math.round(n).toLocaleString();
-const slotName = (s: string) => t.scSlots[s] ?? s;
 
 // Build khác được nhập: lời khuyên cũ không còn đúng.
 // Riêng lần đổi do bấm áp dụng thì giữ lại, để còn xem phần trang bị.
@@ -124,7 +124,7 @@ function findingText(x: Finding): string {
     case "recovery":
       return t.scRecovery;
     case "empty_slot":
-      return t.scEmpty(slotName(x.slot));
+      return t.scEmpty(gearSlot(x.slot));
   }
 }
 const findings = computed(() => {
@@ -232,6 +232,25 @@ const goalNotes = computed(() => Object.fromEntries(
   (advice.value?.toward?.items ?? []).filter((i) => !i.unique).map((i) => [i.slot, `${t.gcTitle(advice.value!.dest_name!)}: ${[i.base, ...i.lines.map(cleanLine)].filter(Boolean).join("; ")}`]),
 ));
 
+// Rune nên gắn: ô nào đổi, giá, và rune khác để chọn theo giá.
+function runePrice(name: string) {
+  const p = advice.value?.rune_prices[name];
+  if (!p) return "";
+  return p.value < 1 && p.secondary_value !== null ? ` (${fmtPrice(p.secondary_value)} ${p.secondary})` : ` (${fmtPrice(p.value)} ${p.primary})`;
+}
+const gainPct = (v: number) => `${v > 0 ? "+" : ""}${Math.round(100 * v)}%`;
+const runeRows = computed(() => (advice.value?.runes ?? []).map((r) => ({
+  ...r,
+  picks: r.runes.flatMap((to, i) => {
+    const from = r.now[i];
+    if (to === from) return [];
+    const name = to + runePrice(to);
+    return [from === "None" ? name : t.adRuneSwap(from, name)];
+  }),
+  deltas: ([["DPS", r.dps_gain], [t.adHit, r.hit_gain]] as [string, number][]).filter(([, v]) => Math.abs(v) >= 0.005).map(([label, v]) => ({ label, text: gainPct(v), good: v > 0 })),
+  other: r.others.map((o) => o.name + runePrice(o.name)).join(", "),
+})));
+
 // Vì sao một ô được giữ nguyên.
 const kept = computed(() => {
   const a = advice.value;
@@ -243,7 +262,7 @@ const kept = computed(() => {
 });
 const summary = computed(() => {
   const a = advice.value;
-  return a ? [{ label: t.adNow, s: a.before }, ...(a.steps.length ? [{ label: t.adAfterFree, s: a.after_free }] : []), ...(a.gear.length ? [{ label: t.adAfterGear, s: a.after }] : [])] : [];
+  return a ? [{ label: t.adNow, s: a.before }, ...(a.steps.length ? [{ label: t.adAfterFree, s: a.after_free }] : []), ...(a.gear.length || a.runes.length ? [{ label: t.adAfterGear, s: a.after }] : [])] : [];
 });
 </script>
 
@@ -314,16 +333,32 @@ const summary = computed(() => {
       <div v-show="part === 'gear'">
         <template v-if="goalUniques.length">
           <h4>{{ t.twdUniques }}</h4>
-          <ul class="ad-list small"><li v-for="u in goalUniques" :key="u.slot">{{ slotName(u.slot) }}: <span class="rarity-unique">{{ u.name }}</span> <span :class="u.worn ? 'up' : 'quiet'">{{ u.worn ? t.twdWorn : t.twdNotWorn }}</span></li></ul>
+          <ul class="ad-list small"><li v-for="u in goalUniques" :key="u.slot">{{ gearSlot(u.slot) }}: <span class="rarity-unique">{{ u.name }}</span> <span :class="u.worn ? 'up' : 'quiet'">{{ u.worn ? t.twdWorn : t.twdNotWorn }}</span></li></ul>
         </template>
         <p v-if="advice.gear.length" class="quiet small">{{ t.adGearHint }}</p>
       <p v-if="!advice.gear.length" class="quiet small">{{ t.adNoGear }}</p>
       <template v-else>
         <GearList :gear="advice.gear" :level="advice.level" :store-key="null" :notes="goalNotes" />
       </template>
+      <template v-if="runeRows.length">
+        <h4>{{ t.adRunes }}<Hint :text="t.adRunesHint" /></h4>
+        <ol class="steps">
+          <li v-for="r in runeRows" :key="r.slot">
+            <div>
+              <div><span class="quiet small">{{ gearSlot(r.slot) }}: {{ t.adRuneFor(r.item, r.new_item) }}</span></div>
+              <div v-for="(p, i) in r.picks" :key="i">{{ p }}</div>
+              <div class="small">{{ t.adRuneLines }}: {{ r.lines.join("; ") }}</div>
+              <div v-if="r.add_sockets" class="quiet small">{{ r.new_item ? t.adRuneNew(r.runes.length) : t.adRuneAdd(r.add_sockets) }}</div>
+              <div v-if="r.other" class="quiet small">{{ t.adRuneOther }}: {{ r.other }}</div>
+            </div>
+            <span class="deltas"><span v-for="d in r.deltas" :key="d.label" :class="d.good ? 'up' : 'down'">{{ d.label }} {{ d.text }}</span></span>
+          </li>
+        </ol>
+      </template>
+      <p v-if="advice.runes_kept.length" class="quiet small">{{ t.adRunesKept(advice.runes_kept.join(", ")) }}</p>
       <template v-if="kept.length">
         <h4>{{ t.adKeep }}</h4>
-        <ul class="ad-list small"><li v-for="s in kept" :key="s.slot">{{ slotName(s.slot) }}: {{ s.item }}. <span class="quiet">{{ s.note }}</span></li></ul>
+        <ul class="ad-list small"><li v-for="s in kept" :key="s.slot">{{ gearSlot(s.slot, s.place) }}: {{ s.item }}. <span class="quiet">{{ s.note }}</span></li></ul>
       </template>
       </div>
       <div v-show="part === 'why'">
