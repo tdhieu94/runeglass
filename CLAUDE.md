@@ -14,6 +14,7 @@ Chủ dự án yêu cầu (2026-12-24): các phần của app phải đồng b�
 | Vùng ảnh hưởng, số quái trúng mỗi đòn | `AIM.area`, `AIM.targets` trong `runeglass_pob.lua` | Cố vấn, "Hợp build?" |
 | Đánh đổi và thứ build đang dựa vào | `TRADE` trong `runeglass_pob.lua` | Cố vấn |
 | Thứ không chạy hoặc chống nhau trong build, ổ rune trống; notable PoB không đọc được thì giữ | `CHECK`, `unmeasured_node`, `without_dormant` trong `runeglass_pob.lua` | Cố vấn |
+| Đòn Ambush, Darkness (PoB không tính): cách đọc dòng, sát thương, bao lâu một lần | `AMBUSH` trong `runeglass_pob.lua` | Cố vấn, "Hợp build?" |
 | Unique đáng thử cho một ô | `unique_tips` trong `runeglass_pob.lua` | Cố vấn, dựng build |
 | Flask và charm: quy tắc chấm, mức cần của từng charm (PoB không đo được) | `FLASK` trong `runeglass_pob.lua`; lý do viết ra chữ bằng `flaskWhy` trong `buildAim.ts` | Cố vấn, "Hợp build?" |
 | Mọi yếu tố của game và nghĩa từng dòng chỉ số (tra ở đây, không dựa vào trí nhớ) | `crates/buildgen/data/codex/`, đọc dòng bằng `crates/buildgen/src/codex.rs`; cách dùng và cập nhật: `docs/GAME_CODEX.md` | Cố vấn |

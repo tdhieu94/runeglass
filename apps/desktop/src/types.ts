@@ -628,6 +628,8 @@ export type AdviceStats = PobStats & {
   targets: number;
   /** Vùng ảnh hưởng của skill, 0 khi không có. */
   area: number;
+  /** Sát thương đòn Ambush, 0 khi build không mở đầu bằng Ambush. */
+  ambush: number;
   move: number;
 };
 export type AdviceStep = { after: AdviceStats } & (
@@ -775,6 +777,8 @@ export interface BuildAdvice {
   notices: BuildNotice[];
   /** Level cao nhất gem chính dùng được mà cố vấn không tự đổi: được gì, mất gì. */
   gem_next: { dps_gain: number; cost_from: number; cost_to: number; lack: number } | null;
+  /** Đòn Ambush mở đầu, khi skill chính là đòn đánh và build có skill vào Stealth. */
+  ambush: { skill: string; cooldown: number; resets: boolean; hit: number; normal: number; darkness: number } | null;
   /** Notable có dòng PoB không đọc được, nên không đề nghị bỏ. */
   kept_nodes: string[];
   /** Rune PoB không hiểu nên giữ nguyên. */

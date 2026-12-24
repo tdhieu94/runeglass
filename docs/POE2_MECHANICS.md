@@ -247,10 +247,11 @@ DPS của skill chính không nói hết giá trị một build, nên các bư�
 
 ### Thứ Path of Building không đo được trong build đang chơi
 
-PoB không tính Ambush, Darkness, Shade và Impale, nên điểm 0 của chúng không có nghĩa là vô ích. Luật trong game (nguồn: từ điển game, trang từ khoá trên poe2db):
+PoB không tính Ambush, Darkness, Shade và Impale, nên điểm 0 của chúng không có nghĩa là vô ích. Ambush và Darkness do app tính thêm, xem mục dưới. Luật trong game (nguồn: từ điển game, trang từ khoá trên poe2db):
 
 - **Darkness**: tối đa 30, tồn tại 30 giây. Đòn Ambush dùng hết Darkness, mỗi điểm thêm 2% sát thương. Darkness và Rage tranh chỗ nhau.
-- **Shade**: lặp lại đòn cận chiến Ambush, tối đa 3 bóng, 6 giây.
+- **Shade**: lặp lại đòn cận chiến Ambush, mỗi bóng gây 50% sát thương, tối đa 3 bóng, 6 giây.
+- **Shroud, Bloodstalker**: vào Stealth. Giết quái thì hồi ngay, nếu đã hết lượt dùng và không đang trong Stealth.
 - **Stealth**: không có Presence, cooldown không hồi.
 
 Vì vậy, với build người chơi nhập vào:
@@ -260,7 +261,14 @@ Vì vậy, với build người chơi nhập vào:
 - `CHECK` trong `runeglass_pob.lua` báo thứ không chạy hoặc chống nhau: skill giữ Spirit cần Impale mà build không gây Impale; dòng cho Rage trong build dùng Darkness; ổ rune đang trống.
 - Món mới làm mất ô charm đang dùng (mỗi ô 0,1) hoặc làm thiếu Spirit (mỗi điểm 0,02) bị trừ trong `objective`. Hai mức này do app tự đặt.
 - Gem chính lên được level cao hơn mà app không tự đổi thì nêu DPS tăng, mana mỗi đòn, và thuộc tính còn thiếu nếu có.
-- Chưa có: đo sát thương Ambush kèm Darkness và Shade.
+
+**Đòn Ambush** (`AMBUSH` trong `runeglass_pob.lua`) được tính khi skill chính là đòn đánh và build có skill tự bấm để vào Stealth:
+
+- App dạy PoB đọc ba loại dòng: "with Ambushing Skills", "to Maximum Darkness", "count as consuming X% increased amount of Darkness" (cả Grim Bargain). PoB đo thêm một lần với điều kiện Ambushing; DPS của PoB không đổi.
+- Skill có cách đánh riêng khi Ambush (Blade of Night) được nhân theo tỉ lệ đo một lần trên build gốc.
+- Đòn Ambush nhân thêm 2% cho mỗi điểm Darkness, coi như Darkness đang đầy.
+- Dọn quái: mỗi bầy mở đầu bằng một đòn Ambush nếu giết quái làm hồi skill vào Stealth. Đánh boss: mỗi lần hồi được một đòn, trừ đi 0,5 giây vào Stealth (ước lượng) và một nhịp đánh.
+- Chưa tính: Shade lặp lại đòn, Corrupted Blood, Poison và Bleed từ đòn Ambush, dòng chỉ của một vũ khí (sát thương Lucky, phá giáp).
 
 ### Craft tiếp một món (Ctrl+D)
 

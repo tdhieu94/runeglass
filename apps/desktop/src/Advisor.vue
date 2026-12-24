@@ -341,6 +341,7 @@ const summary = computed(() => {
           </tr>
         </tbody>
       </table>
+      <p v-if="advice.ambush" class="small">{{ t.adAmbushInfo(advice.ambush.skill, fmtN(advice.ambush.hit), fmtN(advice.ambush.normal), advice.ambush.cooldown.toFixed(1), advice.ambush.resets) }}<Hint :text="t.adAmbushHint(Math.round(advice.ambush.darkness))" /></p>
       <div class="views" role="tablist">
         <button role="tab" :aria-selected="part === 'free'" :class="{ on: part === 'free' }" @click="part = 'free'">{{ t.adChange }}</button>
         <button role="tab" :aria-selected="part === 'gear'" :class="{ on: part === 'gear' }" @click="part = 'gear'">{{ t.adGear }}</button>

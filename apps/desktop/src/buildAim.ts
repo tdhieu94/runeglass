@@ -39,7 +39,7 @@ export const aimText = (a: BuildAim, d: BuildDirection) =>
 /** Thay đổi đáng kể từ `a` sang `b`. */
 export function statDelta(a: AdviceStats, b: AdviceStats): Delta[] {
   const out: Delta[] = [];
-  for (const [label, x, y] of [["DPS", a.dps, b.dps], [t.adHit, a.hit, b.hit], [t.adMana, a.uptime, b.uptime], [t.adClear, a.clear, b.clear], [t.adArea, a.area, b.area], [t.adTargets, a.targets, b.targets], [t.adCrit, a.crit, b.crit]] as [string, number, number][]) {
+  for (const [label, x, y] of [["DPS", a.dps, b.dps], [t.adAmbush, a.ambush, b.ambush], [t.adHit, a.hit, b.hit], [t.adMana, a.uptime, b.uptime], [t.adClear, a.clear, b.clear], [t.adArea, a.area, b.area], [t.adTargets, a.targets, b.targets], [t.adCrit, a.crit, b.crit]] as [string, number, number][]) {
     const p = x > 0 ? (100 * (y - x)) / x : 0;
     if (Math.abs(p) >= 0.5) out.push({ label, text: `${p > 0 ? "+" : ""}${p.toFixed(0)}%`, good: p > 0 });
   }
