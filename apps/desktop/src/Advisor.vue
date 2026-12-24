@@ -12,7 +12,7 @@ import Icon from "./Icon.vue";
 import { fmtPrice } from "./money";
 import { currentStage } from "./guideBook";
 import { DAMAGE, FIGHTS, GOALS, STYLE, flaskWhy, gearSlot, itemDelta, keptText, purposeNames, statDelta } from "./buildAim";
-import type { AdviceStats, AdviceStep, BuildAdvice, BuildAim, BuildAxis, Finding, FlaskPick, GearWants, GuideState, PobBuild, Trade } from "./types";
+import type { AdviceRunes, AdviceStats, AdviceStep, BuildAdvice, BuildAim, BuildAxis, Finding, FlaskPick, GearWants, GuideState, PobBuild, Trade } from "./types";
 
 const props = defineProps<{ build: PobBuild; engReady: boolean; guide: GuideState | null; save: () => Promise<void> }>();
 // Hướng build nằm trong cài đặt: "Hợp build?" khi Ctrl+D cũng đọc từ đó.
@@ -133,7 +133,8 @@ const findings = computed(() => {
   const out = a.findings.map(findingText);
   if (a.unspent > 0) out.push(t.adUnspent(a.unspent));
   if (a.ascendancy_spent < a.ascendancy_expected) out.push(t.adAscendancy(a.ascendancy_spent, a.ascendancy_expected));
-  if (a.gem_level < a.gem_level_max) out.push(t.adGemCap(a.skill, a.gem_level_max));
+  const g = a.gem_next;
+  if (g) out.push(t.adGemCap(a.skill, a.gem_level_max, gainPct(g.dps_gain), Math.round(g.cost_from), Math.round(g.cost_to), Math.round(g.lack)));
   return out;
 });
 
@@ -200,7 +201,7 @@ function stepText(x: AdviceStep): string {
     case "support":
       return t.adSupport(x.from, x.to);
     case "support_add":
-      return t.adSupportAdd(x.to);
+      return t.adSupportAdd(x.to, x.socket);
     case "passive":
       return x.remove.length ? t.adPassive(names(x.add), names(x.remove)) : t.adPassiveAdd(names(x.add));
     case "aura":
@@ -240,7 +241,7 @@ function runePrice(name: string) {
   return p.value < 1 && p.secondary_value !== null ? ` (${fmtPrice(p.secondary_value)} ${p.secondary})` : ` (${fmtPrice(p.value)} ${p.primary})`;
 }
 const gainPct = (v: number) => `${v > 0 ? "+" : ""}${Math.round(100 * v)}%`;
-const runeRows = computed(() => (advice.value?.runes ?? []).map((r) => ({
+const runeView = (list: AdviceRunes[]) => list.map((r) => ({
   ...r,
   picks: r.runes.flatMap((to, i) => {
     const from = r.now[i];
@@ -250,7 +251,10 @@ const runeRows = computed(() => (advice.value?.runes ?? []).map((r) => ({
   }),
   deltas: ([["DPS", r.dps_gain], [t.adHit, r.hit_gain]] as [string, number][]).filter(([, v]) => Math.abs(v) >= 0.005).map(([label, v]) => ({ label, text: gainPct(v), good: v > 0 })),
   other: r.others.map((o) => o.name + runePrice(o.name)).join(", "),
-})));
+}));
+const runeRows = computed(() => runeView(advice.value?.runes ?? []));
+const runeNow = computed(() => runeView(advice.value?.runes_now ?? []));
+const notices = computed(() => (advice.value?.notices ?? []).map((n) => n.kind === "idle" ? t.adIdle(n.name, n.need, Math.round(n.spirit)) : t.adRage(`${gearSlot(n.slot, n.place)}: ${n.name}`, n.line)));
 
 const uniqueNotes = computed(() => Object.fromEntries(
   (advice.value?.uniques ?? []).map((u) => [u.slot, [u.variants && t.adUniqueVariants, u.unmeasured.length && t.adUniqueUnknown(u.unmeasured.join("; "))].filter(Boolean).join(" ")]),
@@ -345,6 +349,20 @@ const summary = computed(() => {
       </div>
       <div v-show="part === 'free'">
       <p v-if="advice.toward && advice.steps.length" class="small">{{ t.twdTitle(advice.dest_name!) }}<Hint :text="t.twdHint" /></p>
+      <ul v-if="notices.length" class="ad-list"><li v-for="n in notices" :key="n" class="warn">{{ n }}</li></ul>
+      <template v-if="runeNow.length">
+        <h4>{{ t.adRunesNow }}</h4>
+        <ol class="steps">
+          <li v-for="r in runeNow" :key="r.slot">
+            <div>
+              <div>{{ gearSlot(r.slot) }}: {{ r.picks.join(", ") }}</div>
+              <div class="quiet small">{{ t.adRuneLines }}: {{ r.lines.join("; ") }}</div>
+              <div v-if="r.other" class="quiet small">{{ t.adRuneOther }}: {{ r.other }}</div>
+            </div>
+            <span class="deltas"><span v-for="d in r.deltas" :key="d.label" :class="d.good ? 'up' : 'down'">{{ d.label }} {{ d.text }}</span></span>
+          </li>
+        </ol>
+      </template>
       <p v-if="!advice.steps.length && !advice.toward" class="quiet small">{{ t.adNoChange }}</p>
       <p v-else-if="!advice.steps.length && advice.toward?.same_skill && !advice.toward.nodes_left" class="quiet small">{{ t.twdDone }}</p>
       <template v-for="g in groups" :key="g.id">
@@ -361,6 +379,7 @@ const summary = computed(() => {
         <ul class="ad-list small"><li v-for="l in left" :key="l">{{ l }}</li></ul>
       </template>
       <p v-if="advice.unmeasured.length" class="quiet small">{{ t.adUnmeasured(advice.unmeasured.join(", ")) }}</p>
+      <p v-if="advice.kept_nodes.length" class="quiet small">{{ t.adKeptNodes(advice.kept_nodes.join(", ")) }}</p>
       <div v-if="!applied" class="tabs">
         <button v-if="advice.steps.length" class="primary" :disabled="busy" @click="apply">{{ t.adApply }}</button>
         <button :disabled="busy" @click="copy">{{ t.adCode }}</button>

@@ -229,6 +229,7 @@
   "Morrigan's Insight": {"gain": ["damage", "trigger"], "lose": ["control"]},
   "Murderous Intent": {"gain": ["cull"], "lose": []},
   "Olroth's Hubris": {"gain": ["control", "damage"], "lose": ["ward"]},
+  "Overextend": {"gain": ["crit_damage"], "lose": ["stun_defence"]},
   "Payload": {"gain": ["hits"], "lose": ["cooldown"]},
   "Phasing": {"gain": ["projectile_speed"], "lose": ["condition"]},
   "Punch Through": {"gain": ["expose"], "lose": []},

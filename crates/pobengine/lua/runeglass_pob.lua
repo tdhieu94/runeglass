@@ -349,6 +349,8 @@ end
 
 -- Phòng thử build bật cờ này: đồ ở đó là giả định nên mục tiêu phải tự lo mana và thuộc tính.
 local planGear = false
+-- Đang xem build của người chơi (`with_player_build`): không tự bán thứ họ chọn mà PoB không đo được.
+local playing = false
 -- Phần thời gian đủ mana để đánh = hồi / tốn.
 -- Mana bình mana hồi mỗi giây khi dùng đều (ước lượng cho bình tầm trung).
 local MANA_FLASK = 40
@@ -610,6 +612,14 @@ local function attribute_lack(o)
 	return n
 end
 
+-- Món mới làm build của người chơi mất chỗ cho thứ đang dùng mà PoB không trừ vào số đo:
+-- đai ít ô charm hơn thì mất hẳn một charm mỗi ô, áo hết dòng Spirit thì phải tắt bớt aura (tính theo mỗi điểm thiếu).
+local CHARM_LOSS, SPIRIT_LOSS = 0.1, 0.02
+local function room_lost(o)
+	if not playing then return 0 end
+	return CHARM_LOSS * math.max(0, playing.charms - num(o.CharmLimit)) + SPIRIT_LOSS * math.max(0, playing.spirit - num(o.SpiritUnreserved))
+end
+
 local function objective(o, w)
 	local drift = AIM.drift(o)
 	-- Gem và passive: lệch hướng là loại. Trang bị thì chỉ trừ điểm nặng, vì món đồ được dựng dần từ base trắng.
@@ -626,7 +636,7 @@ local function objective(o, w)
 		-- Endgame cần đủ 75% kháng nguyên tố: mỗi điểm thiếu mất 1%.
 		for _, k in ipairs({ "FireResist", "ColdResist", "LightningResist" }) do lack = lack + resistPenalty * math.max(0, 75 - num(o[k])) end
 	end
-	return -lack - 3 * drift + w * AIM.offence(o, uptime) + (1 - w) * defence_score(o)
+	return -lack - room_lost(o) - 3 * drift + w * AIM.offence(o, uptime) + (1 - w) * defence_score(o)
 end
 
 local function movable(node)
@@ -641,7 +651,9 @@ end
 
 -- Node lá (bỏ đi không làm đứt cây) đang được cộng.
 -- Build của người chơi: node lo việc PoB không đo (đệ sống lâu, chạy nhanh, Impale) thì không đề nghị bỏ.
+-- PoB đọc không hết một dòng nào đó của node (Shade, Darkness, Ambush...) cũng vậy: đo ra 0 không có nghĩa là vô ích.
 local function unmeasured_node(node)
+	if node.extra or node.unknown then return true end
 	for _, l in ipairs(node.sd or {}) do
 		if l:find("Movement Speed") or l:find("Impale") or l:find("^Minions") and (l:find("Life") or l:find("Resist")) then return true end
 	end
@@ -651,11 +663,29 @@ end
 local function leaves(spec)
 	local list = {}
 	for _, node in pairs(spec.allocNodes) do
-		if movable(node) and node.depends and #node.depends == 1 and not (guard and (unmeasured_node(node) or AIM.keeps(node))) then
+		if movable(node) and node.depends and #node.depends == 1 and not (playing and (unmeasured_node(node) or AIM.keeps(node))) then
 			list[#list + 1] = node
 		end
 	end
 	return list
+end
+
+-- Dòng chỉ chạy trong một tình huống. PoB đo ra 0 khi tình huống đó chưa bật, nên không phải là vô ích.
+local SITUATION = { " while ", " if you", " when ", " against ", "Recently", " during " }
+-- Bỏ khỏi `list` (lá đã có `rg_loss`) những node như vậy, khi đang xem build của người chơi.
+local function without_dormant(list)
+	if not playing then return list end
+	local out = {}
+	for _, n in ipairs(list) do
+		local dormant = false
+		if math.abs(n.rg_loss) < 1e-4 then
+			for _, l in ipairs(n.sd or {}) do
+				for _, word in ipairs(SITUATION) do dormant = dormant or l:find(word, 1, true) ~= nil end
+			end
+		end
+		if not dormant then out[#out + 1] = n end
+	end
+	return out
 end
 
 -- Node chưa cộng, nối được vào cây bằng tối đa `maxDist` điểm.
@@ -717,6 +747,7 @@ local function optimize_tree(w, deadline, log, steps, maxSteps)
 		for _, n in ipairs(ls) do
 			n.rg_loss = b - eval({ removeNodes = { [n] = true } })
 		end
+		ls = without_dormant(ls)
 		table.sort(ls, function(x, y) return x.rg_loss < y.rg_loss end)
 		-- Được bao nhiêu mỗi điểm khi thêm từng đường ngắn.
 		local cands = {}
@@ -892,7 +923,10 @@ local function optimize_supports(w, pool, deadline, log, group, steps)
 				inst.gemData = f.gem
 				inst.level = 1
 				evals = evals + 1
-				local v = objective(calcFunc(nil, false, nil, false), w)
+				local o = calcFunc(nil, false, nil, false)
+				local v = objective(o, w)
+				-- Tự đổi thì đòn không được yếu đi: bớt sát thương lấy mana là đánh đổi, xem `TRADE`.
+				if guard and not inst.rgFree and out_dps(o) < 0.999 * out_dps(base) then v = -math.huge end
 				if guard and v > bestV + 0.005 then better[#better + 1] = { f = f, v = v }
 				elseif not guard and v > bestV + 1e-4 then best, bestV = f, v end
 			end
@@ -2841,20 +2875,21 @@ function SOCKET.id(rune)
 end
 
 -- Chọn rune cho món đang ở ô `name`. `used`: số rune có giới hạn đang dùng trên cả build.
--- nil khi rune đang gắn đã tốt, hoặc món không có ô rune.
-function SOCKET.runes(name, w, used)
+-- nil khi rune đang gắn đã tốt, hoặc món không có ô rune. `empty_only`: chỉ gắn vào ổ đang trống, không mở thêm ổ.
+function SOCKET.runes(name, w, used, empty_only)
 	local itemsTab = build.itemsTab
 	local item = itemsTab.items[itemsTab.slots[name].selItemId]
 	if not item or not item.base.socketLimit then return nil end
 	local fixed = item.corrupted or item.sanctified or item.mirrored
 	local have = item.itemSocketCount
 	-- Artificer's Orb mở tới mức thường; hai ô cuối của giới hạn chỉ có khi corrupt hoặc món đặc biệt.
-	local count = fixed and have or math.max(have, item.base.socketLimit - 2)
+	local count = (fixed or empty_only) and have or math.max(have, item.base.socketLimit - 2)
 	if count == 0 then return nil end
 	local raw = item:BuildRaw()
 	local now, locked, unknown = {}, {}, setmetatable({}, { __jsontype = "array" })
 	for i = 1, count do
 		now[i] = item.runes[i] or "None"
+		if empty_only and now[i] ~= "None" then locked[i] = true end
 		for _, mod in ipairs(SOCKET.effects(item, now[i])) do
 			-- Rune gắn chết (socket-bound) không thay được.
 			if mod.isSocketBound then locked[i] = true end
@@ -3207,18 +3242,125 @@ function FLASK.fit(item)
 	return slots
 end
 
--- PoB 0.27 chưa tính Impale: build dựa vào nó thì DPS báo thấp hơn thật.
-local function uses_impale()
+-- ===== Thứ trong build không chạy, hoặc chống lại nhau =====
+-- PoB không báo những chỗ này: nó chỉ cho ra 0. Nghĩa của từng cơ chế lấy từ chữ trong game (docs/POE2_MECHANICS.md).
+local CHECK = {}
+local player_snapshot
+
+-- Gọi `see(gem, group)` với mọi gem đang bật.
+local function each_gem(see)
 	for _, g in ipairs(build.skillsTab.socketGroupList) do
-		for _, inst in ipairs(g.gemList) do
-			local e = g.enabled and inst.gemData and inst.gemData.grantedEffect
-			if e and ((e.description or "") .. (e.name or "")):find("Impale") then return true end
+		for _, inst in ipairs(g.enabled and g.gemList or {}) do
+			if inst.enabled ~= false and inst.gemData and inst.gemData.grantedEffect then see(inst.gemData, g) end
 		end
 	end
-	for _, node in pairs(build.spec.allocNodes) do
-		for _, line in ipairs(node.sd or {}) do if line:find("Impale") then return true end end
+end
+
+-- Gọi `see(dòng, tên)` với mọi dòng của node đã cộng và đồ đang mặc. `tên` chỉ có với đồ.
+local function each_line(see)
+	for _, node in pairs(build.spec.allocNodes) do for _, l in ipairs(node.sd or {}) do see(l) end end
+	for _, slot in ipairs(build.itemsTab.orderedSlots) do
+		local item = build.itemsTab.items[slot.selItemId]
+		if item and not slot.inactive and (not slot.nodeId or build.spec.allocNodes[slot.nodeId]) then
+			for _, list in ipairs({ item.enchantModLines or {}, item.runeModLines or {}, item.implicitModLines or {}, item.explicitModLines or {} }) do
+				for _, l in ipairs(list) do if item:CheckModLineVariant(l) then see(l.line, item.name, slot.slotName) end end
+			end
+		end
 	end
-	return false
+end
+
+-- Dòng nói đòn đánh gây Impale (khác với dòng chỉ làm Impale mạnh thêm).
+function CHECK.inflicts_impale(line)
+	return line:find("Impales? on Hit") or line:find("Impales? %d+ times? on Hit") or line:find("chance to Impale")
+		or line:find("inflicts? %d* ?Impale") or line:find("Impales? enem") or false
+end
+
+-- Skill nào đó, support, node hay món đồ của build có gây Impale không.
+local function uses_impale()
+	local found = false
+	each_gem(function(gem)
+		for _, e in ipairs({ gem.grantedEffect, unpack(gem.additionalGrantedEffects or {}) }) do
+			for _, set in ipairs(e.statSets or {}) do
+				local ids = {}
+				for _, st in ipairs(set.constantStats or {}) do ids[#ids + 1] = st[1] end
+				for _, st in ipairs(set.stats or {}) do ids[#ids + 1] = st end
+				for _, id in ipairs(ids) do
+					-- "inflict_impale_X_times_on_hit", "ice_crystal_explosion_impales_X_times_on_hit", ...
+					if type(id) == "string" and id:find("impale") and (id:find("inflict") or id:find("on_hit")) and not id:find("extract") and not id:find("cannot") then found = true end
+				end
+			end
+			if (e.description or ""):find("[Ii]mpaling") or (e.description or ""):find("to Impale") then found = true end
+		end
+	end)
+	each_line(function(l) if CHECK.inflicts_impale(l) then found = true end end)
+	return found
+end
+
+-- Những chỗ nên xem lại, không đổi được bằng số đo:
+-- {kind = "idle", name, need, spirit}: skill giữ Spirit mà build không có thứ để nó chạy;
+-- {kind = "rage", name, slot, line}: dòng cho Rage trong build dùng Darkness (hai thứ tranh chỗ nhau).
+function CHECK.notices()
+	local out, darkness = setmetatable({}, { __jsontype = "array" }), false
+	local impale = uses_impale()
+	each_gem(function(gem)
+		local text = gem.grantedEffect.description or ""
+		if text:find("Darkness") and not gem.grantedEffect.support then darkness = true end
+		if text:find("extracting Impales") and gem.grantedEffect.skillTypes and gem.grantedEffect.skillTypes[SkillType.HasReservation] and not impale then
+			out[#out + 1] = { kind = "idle", name = gem.name, need = "Impale" }
+		end
+	end)
+	if darkness then
+		each_line(function(l, name, slot)
+			if name and l:find("^Gain %d+ Rage") then out[#out + 1] = { kind = "rage", name = name, slot = slot, place = SOCKET.place(slot), line = l } end
+		end)
+	end
+	-- Bỏ skill không chạy thì được lại bao nhiêu Spirit.
+	for _, n in ipairs(out) do
+		if n.kind == "idle" then
+			local was = num(build.calcsTab.mainOutput.SpiritUnreserved)
+			for _, g in ipairs(build.skillsTab.socketGroupList) do
+				local first = g.enabled and g.gemList[1]
+				if first and first.gemData and first.gemData.name == n.name then
+					g.enabled = false
+					rebuild()
+					n.spirit = num(build.calcsTab.mainOutput.SpiritUnreserved) - was
+					g.enabled = true
+					rebuild()
+				end
+			end
+		end
+	end
+	return out
+end
+
+-- Rune cho các ổ còn trống của đồ đang mặc: gắn được ngay, không đợi thay đồ.
+function CHECK.empty_runes(w)
+	local out, used, undo = setmetatable({}, { __jsontype = "array" }), {}, {}
+	local itemsTab = build.itemsTab
+	for _, name in ipairs(SOCKET.SLOTS) do
+		local item = itemsTab.items[itemsTab.slots[name].selItemId]
+		for _, rune in ipairs(item and item.runes or {}) do used[SOCKET.id(rune)] = (used[SOCKET.id(rune)] or 0) + 1 end
+	end
+	for _, name in ipairs(SOCKET.SLOTS) do
+		local old = player_snapshot(build.calcsTab.mainOutput)
+		local r, _, item = SOCKET.runes(name, w, used, true)
+		if r then
+			for _, rune in ipairs(r.runes) do used[SOCKET.id(rune)] = (used[SOCKET.id(rune)] or 0) + 1 end
+			undo[name] = itemsTab.slots[name].selItemId
+			itemsTab:AddItem(item, true)
+			itemsTab.slots[name]:SetSelItemId(item.id)
+			itemsTab:PopulateSlots()
+			rebuild()
+			local now = player_snapshot(build.calcsTab.mainOutput)
+			r.new_item = false
+			r.dps_gain, r.hit_gain = now.dps / math.max(1, old.dps) - 1, now.hit / math.max(1, old.hit) - 1
+			out[#out + 1] = r
+		end
+	end
+	for name, id in pairs(undo) do itemsTab.slots[name]:SetSelItemId(id) end
+	itemsTab:PopulateSlots()
+	rebuild()
+	return out
 end
 
 -- Mở build của người chơi (đã nạp) theo hướng trong `req` {damage, style, clear, archetypes}, chạy `body`, rồi trả mọi
@@ -3232,6 +3374,12 @@ local function with_player_build(req, body)
 	if not mainInst then error("build chưa chọn skill chính trong Path of Building", 0) end
 	local ok, r = pcall(function()
 		planGear, keepAttributes, attributeSlack = true, true, 0
+		local worn = 0
+		for i = 1, 3 do
+			local slot = build.itemsTab.slots["Charm " .. i]
+			if slot and build.itemsTab.items[slot.selItemId] then worn = worn + 1 end
+		end
+		playing = { charms = math.min(worn, num(build.calcsTab.mainOutput.CharmLimit)), spirit = math.min(0, num(build.calcsTab.mainOutput.SpiritUnreserved)) }
 		minionCount, slowdown = 1, attack_slowdown(mainInst.gemData.gameId)
 		knownNodes = req.known_nodes and set_ids(req.known_nodes)
 		maxShortage = select(2, attribute_shortage(build.calcsTab.mainOutput))
@@ -3265,14 +3413,14 @@ local function with_player_build(req, body)
 		return body(group, mainInst, direction, archetypes)
 	end)
 	guard, aim, knownNodes, step_stats, resistPenalty, gearLater = nil, nil, nil, stats, 0.01, false
-	planGear, keepAttributes, attributeSlack, maxShortage = false, false, 30, 60
+	planGear, keepAttributes, attributeSlack, maxShortage, playing = false, false, 30, 60, false
 	minionCount, slowdown = 1, 1
 	if not ok then error(r, 0) end
 	return dkjson.encode(r)
 end
 
 -- Chỉ số để so trước và sau (`pobengine::advise::Snapshot`).
-local function player_snapshot(o)
+function player_snapshot(o)
 	local s = stats(o)
 	s.hit = math.exp(defence_score(o))
 	s.uptime = mana_uptime(o)
@@ -3394,6 +3542,7 @@ function TRADE.nodes(w, out)
 	local b = objective(base, w)
 	local ls = leaves(spec)
 	for _, n in ipairs(ls) do n.rg_loss = b - objective(calc({ removeNodes = { [n] = true } }, false, nil, false), w) end
+	ls = without_dormant(ls)
 	table.sort(ls, function(x, y) return x.rg_loss < y.rg_loss end)
 	for _, n in ipairs(frontier(spec, TRADE.PATH)) do
 		if (n.type == "Notable" or n.type == "Keystone") and known_path(n.path) then
@@ -3716,7 +3865,7 @@ function DEST.supports(dest, group, mainInst, w, step)
 		local gem = table.remove(missing, best)
 		local old = put(at, gem)
 		if old then step({ kind = "support", from = old.gemData and old.gemData.name or tostring(old.nameSpec), to = gem.name })
-		else step({ kind = "support_add", to = gem.name }) end
+		else step({ kind = "support_add", to = gem.name, socket = n + 1 }) end
 	end
 	for _, gem in ipairs(missing) do later[#later + 1] = gem.name end
 	return later
@@ -3872,6 +4021,13 @@ function runeglass_advise(json)
 			guard.targets, guard.area = AIM.targets(now), AIM.area(now)
 		end
 		local before = snapshot()
+		local notices = CHECK.notices()
+		resistPenalty, gearLater = 0.01, false
+		guard = nil
+		local runesNow = not req.free_only and CHECK.empty_runes(w) or array({})
+		guard = {}
+		for _, k in ipairs(GUARD_KEYS) do guard[k] = num(build.calcsTab.mainOutput[k]) end
+		resistPenalty, gearLater = 0.002, true
 		local steps = array({})
 		local function step(s)
 			s.after = snapshot()
@@ -3882,6 +4038,8 @@ function runeglass_advise(json)
 		local itemsTab = build.itemsTab
 
 		-- 1. Level và chất lượng gem chính.
+		local gemNext
+		local dpsBefore, costBefore = out_dps(build.calcsTab.mainOutput), num(build.calcsTab.mainOutput.ManaCost)
 		local levels = mainInst.gemData.grantedEffect.levels or {}
 		local best = mainInst.level
 		for l = mainInst.level + 1, 20 do
@@ -3902,8 +4060,14 @@ function runeglass_advise(json)
 					step({ kind = x.kind, gem = mainInst.gemData.name, from = from, to = to })
 					break
 				end
+				-- Level cao nhất không được chọn: nói rõ được gì và mất gì, thay vì im lặng.
+				if x.key == "level" and to == x.to then
+					local now = build.calcsTab.mainOutput
+					gemNext = { dps_gain = out_dps(now) / math.max(1, dpsBefore) - 1, cost_from = costBefore, cost_to = num(now.ManaCost), lack = attribute_lack(now) }
+				end
 				set(from)
 			end
+			if x.key == "level" and mainInst.level == x.to then gemNext = nil end
 		end
 
 		-- Điểm passive còn dư trước khi đổi gì.
@@ -3915,7 +4079,7 @@ function runeglass_advise(json)
 		end
 		-- Chắc chắn có ít nhất level - 1 điểm; điểm thưởng từ quest thì app không biết đã nhận chưa.
 		local unspent = math.max(0, level - 1 - spent)
-		local toward, unmeasured = nil, array({})
+		local toward, unmeasured, keptNodes = nil, array({}), array({})
 		local uniqueSlots = {}
 		for _, u in ipairs(req.dest and req.dest.uniques or {}) do uniqueSlots[u.slot] = true end
 		if req.dest then
@@ -3955,6 +4119,11 @@ function runeglass_advise(json)
 			end
 			rebuild()
 		end
+		-- Notable PoB đọc không hết: giữ, và nói cho người chơi biết.
+		for _, node in pairs(build.spec.allocNodes) do
+			if node.type == "Notable" and not node.isQuestReward and not node.ascendancyName and (node.extra or node.unknown) then keptNodes[#keptNodes + 1] = node.dn end
+		end
+		table.sort(keptNodes)
 		local found = {}
 		optimize_supports(w, req.support_pool, within(0.2), quiet, group, found)
 		adopt(found)
@@ -3989,7 +4158,7 @@ function runeglass_advise(json)
 				rebuild()
 				break
 			end
-			step({ kind = "support_add", to = group.gemList[#group.gemList].gemData.name })
+			step({ kind = "support_add", to = group.gemList[#group.gemList].gemData.name, socket = supports() })
 		end
 
 		-- 3. Điểm passive còn dư, rồi đổi node yếu.
@@ -4179,7 +4348,7 @@ function runeglass_advise(json)
 			direction = direction,
 			report = report, before = before, after_free = afterFree, after = snapshot(), steps = steps, slots = slots, gear = gear,
 			runes = runes, runes_kept = runesKept, flasks = flasks, uniques = uniques, trades = trades,
-			toward = toward, unmeasured = unmeasured, impale = uses_impale(),
+			toward = toward, unmeasured = unmeasured, notices = notices, runes_now = runesNow, gem_next = gemNext, kept_nodes = keptNodes, impale = uses_impale(),
 			unspent = unspent, ascendancy_spent = ascendancySpent, skill = mainInst.gemData.name, gem_level = mainInst.level, gem_level_max = best,
 			xml = #steps > 0 and xml or nil, xml_full = build:SaveDB("runeglass"),
 		}
