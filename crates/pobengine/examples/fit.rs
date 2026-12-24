@@ -26,7 +26,7 @@ fn main() {
         return;
     }
     let level = runeglass_pob::parse_xml(&xml).unwrap().level;
-    let r = advise(&mut e, &xml, level, &aim, 15).unwrap();
+    let r = advise(&mut e, &xml, level, &aim, None, 15).unwrap();
     // Món đầu tiên cố vấn đo trên build sau các bước không cần mua đồ; các món sau đo khi đã thay món trước.
     let mut now = r.xml.clone().unwrap_or(xml);
     let mut off = 0;

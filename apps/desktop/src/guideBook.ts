@@ -1,7 +1,7 @@
 // Chọn giai đoạn của build guide theo act đang chơi, và so với giai đoạn trước để biết cần đổi gì.
 import { routeView } from "./actRoute";
 import { t } from "./i18n";
-import type { GuideBook, GuideBookItem, GuideBookNode, GuideBookSkill, GuideBookStage, GuideState } from "./types";
+import type { Clash, GuideBook, GuideBookItem, GuideBookNode, GuideBookSkill, GuideBookStage, GuideState } from "./types";
 
 /** Khu vực endgame (map, hideout sau cốt truyện...): không thuộc act nào của cốt truyện. */
 export function isEndgameArea(areaId: string | null, level: number): boolean {
@@ -46,6 +46,16 @@ export function currentStage(st: GuideState | null): number | null {
   const i = pickStage(st.book, act, level, isEndgameArea(areaId, level), st.pinned);
   return i < 0 ? null : i;
 }
+
+/** Đồ của build đang theo ở giai đoạn này; null khi không theo gì hoặc build đó khác class. */
+export function goalGear(st: GuideState | null): { title: string; items: GuideBookItem[] } | null {
+  if (!st || st.clash?.kind === "class") return null;
+  const i = currentStage(st);
+  if (st.book && i !== null) return { title: st.book.stages[i].title, items: st.book.stages[i].items };
+  return st.plan ? { title: st.plan.main_skill.name, items: st.plan_items } : null;
+}
+
+export const clashText = (c: Clash) => (c.kind === "class" ? t.clashClass(c.goal, c.yours) : t.clashAsc(c.goal, c.yours));
 
 export interface SkillView extends GuideBookSkill {
   isNew: boolean;

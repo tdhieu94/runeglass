@@ -3,7 +3,7 @@
 Cửa sổ chính: cột trái chọn tab, dải chữ dưới tiêu đề chọn màn hình con. Giải thích dài nằm sau dấu ?.
 
 1. Cột trái có Tổng quan, Build, Tạo build, Giá, Mua bán, Map và Cài đặt ở dưới cùng. Góc dưới ghi game đang chạy, league và phiên bản.
-2. **Tổng quan**: *Đang chơi* có lộ trình, quest bên trái; whisper, giá theo dõi, lần kiểm giá gần đây bên phải. *Build guide đang theo* và *Cheat sheet* là màn hình riêng.
+2. **Tổng quan**: *Đang chơi* có lộ trình, quest bên trái; whisper, giá theo dõi, lần kiểm giá gần đây bên phải. *Build guide* và *Cheat sheet* là màn hình riêng.
 3. **Build**: chưa có build thì chỉ hiện ô dán mã. Có build thì có Đồ và chỉ số, Cây passive, Nhóm kỹ năng, Cố vấn build, Xuất ra ngoài. Build PoE1 không có Cố vấn build.
 4. **Tạo build**: bấm một build ở danh sách trái, chi tiết hiện bên phải và chia thành kỹ năng, trang bị, passive, xuất.
 5. **Giá**: bảng tỷ giá bên trái, quy đổi và theo dõi giá bên phải; loot filter ở màn hình riêng.

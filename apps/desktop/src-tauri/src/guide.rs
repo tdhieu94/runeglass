@@ -9,11 +9,12 @@ use crate::actclock::{self, ActTimes, Clock};
 use crate::clientlog::{Area, LevelUp};
 use crate::quests::{self, Mark, Marks};
 use crate::{store, AppState};
+use runeglass_buildgen::dest::{self, Clash, Dest};
 use runeglass_buildgen::guidebook::{self, BuildFile, GuideBook};
 use runeglass_buildgen::guidetree::{self, Target, TreePlan};
 use runeglass_buildgen::Generated;
 use runeglass_parser::Game;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -27,17 +28,133 @@ static MOVING: AtomicBool = AtomicBool::new(false);
 
 #[derive(Default)]
 pub struct GuideSlot {
+    /// Build app dựng mà người dùng bấm theo.
     pub plan: Mutex<Option<Generated>>,
+    pub follow: Mutex<Follow>,
     pub area: Mutex<Option<Area>>,
     /// id khu vực đang tạo, chờ dòng tên khu vực.
     pub pending: Mutex<Option<(String, u32)>>,
     /// Khu vực cốt truyện đã vào, theo tên nhân vật (lưu guide_progress.json).
     pub visited: Mutex<Visited>,
-    /// Build guide nhiều giai đoạn người dùng đang theo (ưu tiên hơn `plan`).
+    /// Build guide nhiều giai đoạn người dùng đã nhập.
     pub book: Mutex<SavedBook>,
     pub clock: Mutex<Clock>,
     /// Lúc gửi đồng hồ act cho giao diện lần gần nhất.
     pub clock_sent: Mutex<Option<std::time::Instant>>,
+}
+
+/// "Build đang theo": nguồn duy nhất cho khung leveling, cây passive, hub, cố vấn và "Hợp build?".
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Follow {
+    #[default]
+    None,
+    Book,
+    Plan,
+}
+
+impl Follow {
+    /// Bản cũ không lưu lựa chọn: guide đã nhập được ưu tiên hơn build app dựng.
+    pub fn from_saved(book: bool, plan: bool) -> Follow {
+        match (book, plan) {
+            (true, _) => Follow::Book,
+            (_, true) => Follow::Plan,
+            _ => Follow::None,
+        }
+    }
+
+    /// Thứ đang theo không còn nữa thì là không theo gì.
+    fn valid(self, book: bool, plan: bool) -> Follow {
+        match self {
+            Follow::Book if book => self,
+            Follow::Plan if plan => self,
+            _ => Follow::None,
+        }
+    }
+}
+
+fn follow_file(state: &AppState) -> std::path::PathBuf {
+    state.paths.guide_file.with_file_name("guide_follow.json")
+}
+
+pub fn read_follow(guide_file: &std::path::Path) -> Option<Follow> {
+    store::read_json(&guide_file.with_file_name("guide_follow.json"))
+}
+
+fn set_follow(state: &AppState, f: Follow) -> Result<(), String> {
+    store::write_json(&follow_file(state), &f).map_err(|e| e.to_string())?;
+    *state.guide.follow.lock().unwrap() = f;
+    Ok(())
+}
+
+fn following(state: &AppState) -> Follow {
+    let book = state.guide.book.lock().unwrap().book.is_some();
+    let plan = state.guide.plan.lock().unwrap().is_some();
+    state.guide.follow.lock().unwrap().valid(book, plan)
+}
+
+fn followed_book(state: &AppState) -> Option<GuideBook> {
+    (following(state) == Follow::Book)
+        .then(|| state.guide.book.lock().unwrap().book.clone())
+        .flatten()
+}
+
+fn followed_plan(state: &AppState) -> Option<Generated> {
+    (following(state) == Follow::Plan)
+        .then(|| state.guide.plan.lock().unwrap().clone())
+        .flatten()
+}
+
+/// Build đang theo khác với nhân vật.
+#[derive(Clone, Serialize)]
+pub struct ClashView {
+    pub kind: Clash,
+    pub goal: String,
+    pub yours: String,
+}
+
+fn clash(state: &AppState) -> Option<ClashView> {
+    let goal = match (followed_book(state), followed_plan(state)) {
+        (Some(b), _) => dest::book_class(&b),
+        (_, Some(p)) => (p.class, p.ascendancy),
+        _ => return None,
+    };
+    // Build đã nhập là thứ cố vấn dùng, nên so với nó trước.
+    let build = state.build.lock().unwrap().clone();
+    let yours = match build.filter(|b| b.game == runeglass_pob::PobGame::Poe2) {
+        Some(b) => (b.class_name, b.ascendancy.unwrap_or_default()),
+        None => dest::who(&state.levels.lock().unwrap().get(&Game::Poe2)?.class),
+    };
+    let kind = dest::clash((&goal.0, &goal.1), &yours.0, &yours.1)?;
+    let name = |(class, asc): (String, String)| match kind {
+        Clash::Class => class,
+        Clash::Ascendancy => asc,
+    };
+    Some(ClashView {
+        kind,
+        goal: name(goal),
+        yours: name(yours),
+    })
+}
+
+/// Đích cho cố vấn. `stage`: giai đoạn của guide do giao diện chọn theo act. Khác class thì không có đích.
+pub fn destination(state: &AppState, stage: Option<usize>, level: u32) -> Option<Dest> {
+    if clash(state).is_some_and(|c| c.kind == Clash::Class) {
+        return None;
+    }
+    match followed_book(state) {
+        Some(b) => Dest::from_book(&b, stage?),
+        None => followed_plan(state).map(|p| Dest::from_plan(&p, level)),
+    }
+}
+
+/// Phân biệt build đang theo này với build khác, để biết danh sách đồ đang tìm còn đúng không.
+pub fn follow_key(state: &AppState) -> Option<String> {
+    match followed_book(state) {
+        Some(b) => Some(format!("book|{}|{}", b.title, b.ascendancy)),
+        None => followed_plan(state)
+            .map(|p| format!("plan|{}|{}|{}", p.ascendancy_id, p.main_skill.id, p.level)),
+    }
 }
 
 /// Guide đã nhập và giai đoạn người dùng ghim (None = tự chọn theo act).
@@ -103,7 +220,15 @@ pub fn on_level(app: &AppHandle, character: &str) {
 
 #[derive(Clone, Serialize)]
 pub struct GuideState {
+    /// Build đang theo: đúng một trong `book` và `plan` có giá trị, hoặc không theo gì.
+    pub follow: Follow,
     pub plan: Option<Generated>,
+    /// Đồ của `plan`, cùng dạng với đồ trong guide.
+    pub plan_items: Vec<guidebook::GuideItem>,
+    /// Tên guide đã nhập và build app dựng đã lưu, để chọn theo cái nào.
+    pub saved_book: Option<String>,
+    pub saved_plan: Option<String>,
+    pub clash: Option<ClashView>,
     pub character: Option<LevelUp>,
     pub area: Option<Area>,
     /// Khu vực cốt truyện nhân vật hiện tại đã vào.
@@ -190,8 +315,7 @@ pub async fn guide_tree(app: AppHandle, stage: Option<usize>) -> Option<TreePlan
         let v = state.guide.visited.lock().unwrap();
         v.passives.get(&who).cloned().unwrap_or_default()
     };
-    let saved = state.guide.book.lock().unwrap().book.clone();
-    if let Some(book) = saved {
+    if let Some(book) = followed_book(&state) {
         let i = stage?;
         let now = book.stages.get(i)?;
         let later: Vec<String> = book.stages[i + 1..]
@@ -209,7 +333,7 @@ pub async fn guide_tree(app: AppHandle, stage: Option<usize>) -> Option<TreePlan
         };
         return Some(guidetree::plan(target, &taken));
     }
-    let plan = state.guide.plan.lock().unwrap().clone()?;
+    let plan = followed_plan(&state)?;
     let level = {
         let levels = state.levels.lock().unwrap();
         levels.get(&Game::Poe2).map(|l| l.level).unwrap_or(1)
@@ -232,7 +356,14 @@ pub async fn guide_tree(app: AppHandle, stage: Option<usize>) -> Option<TreePlan
 pub fn snapshot(app: &AppHandle) -> GuideState {
     let state = app.state::<AppState>();
     let character = state.levels.lock().unwrap().get(&Game::Poe2).cloned();
-    let plan = state.guide.plan.lock().unwrap().clone();
+    let plan = followed_plan(&state);
+    let saved_plan = state
+        .guide
+        .plan
+        .lock()
+        .unwrap()
+        .as_ref()
+        .map(|p| format!("{} · {} · {}", p.ascendancy, p.main_skill.name, p.level));
     let area = state.guide.area.lock().unwrap().clone();
     let (visited, quests) = {
         let v = state.guide.visited.lock().unwrap();
@@ -247,7 +378,12 @@ pub fn snapshot(app: &AppHandle) -> GuideState {
     };
     let saved = state.guide.book.lock().unwrap().clone();
     GuideState {
-        book: saved.book,
+        follow: following(&state),
+        plan_items: plan.as_ref().map(dest::plan_items).unwrap_or_default(),
+        saved_book: saved.book.map(|b| b.title),
+        saved_plan,
+        clash: clash(&state),
+        book: followed_book(&state),
         pinned: saved.pinned,
         clock: clock_view(app),
         plan,
@@ -504,15 +640,21 @@ pub fn guide_set(
 ) -> Result<(), String> {
     store::write_json(&state.paths.guide_file, &plan).map_err(|e| e.to_string())?;
     *state.guide.plan.lock().unwrap() = Some(plan);
+    set_follow(&state, Follow::Plan)?;
     broadcast(&app);
     Ok(())
 }
 
+/// Chọn "Build đang theo". Guide và build đã lưu vẫn còn để chọn lại.
 #[tauri::command]
-pub fn guide_clear(app: AppHandle, state: State<'_, AppState>) {
-    let _ = std::fs::remove_file(&state.paths.guide_file);
-    *state.guide.plan.lock().unwrap() = None;
+pub fn guide_follow(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    follow: Follow,
+) -> Result<(), String> {
+    set_follow(&state, follow)?;
     broadcast(&app);
+    Ok(())
 }
 
 #[tauri::command]
@@ -580,6 +722,7 @@ pub fn guidebook_import(
     };
     store::write_json(&state.paths.guidebook_file, &saved).map_err(|e| e.to_string())?;
     *state.guide.book.lock().unwrap() = saved;
+    set_follow(&state, Follow::Book)?;
     broadcast(&app);
     Ok(book)
 }
@@ -605,7 +748,18 @@ pub fn guidebook_pin(app: AppHandle, state: State<'_, AppState>, stage: Option<u
 
 #[cfg(test)]
 mod tests {
-    use super::is_campaign;
+    use super::{is_campaign, Follow};
+
+    #[test]
+    fn follows_one_thing_and_keeps_the_old_choice() {
+        // Cài đặt của bản cũ: có guide thì guide đang được theo.
+        assert_eq!(Follow::from_saved(true, true), Follow::Book);
+        assert_eq!(Follow::from_saved(false, true), Follow::Plan);
+        // Có guide mà bấm theo build app dựng thì theo build đó.
+        assert_eq!(Follow::Plan.valid(true, true), Follow::Plan);
+        // Xoá guide đang theo: không tự nhảy sang build khác.
+        assert_eq!(Follow::Book.valid(false, true), Follow::None);
+    }
 
     #[test]
     fn campaign_ids() {

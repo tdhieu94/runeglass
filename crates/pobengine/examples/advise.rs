@@ -14,10 +14,20 @@ fn main() {
         .map(|s| serde_json::from_str(s).unwrap())
         .unwrap_or_default();
     let level = runeglass_pob::parse_xml(&xml).unwrap().level;
+    // DEST=<file .build>: đi theo giai đoạn đó như khi app đang theo guide.
+    let dest = std::env::var("DEST").ok().map(|path| {
+        let file = runeglass_buildgen::guidebook::BuildFile {
+            text: std::fs::read_to_string(&path).unwrap(),
+            name: path,
+        };
+        let book = runeglass_buildgen::guidebook::import(&[file], "").unwrap();
+        runeglass_buildgen::dest::Dest::from_book(&book, 0).unwrap()
+    });
     let exe = std::env::current_exe().unwrap();
     let mut e = runeglass_pobengine::Engine::spawn(&exe, std::path::Path::new(&a[1])).unwrap();
     let t = std::time::Instant::now();
-    let r = runeglass_pobengine::advise::advise(&mut e, &xml, level, &aim, 15).unwrap();
+    let r =
+        runeglass_pobengine::advise::advise(&mut e, &xml, level, &aim, dest.as_ref(), 15).unwrap();
     eprintln!("{:?}", t.elapsed());
     // Tính lại hai bản đã lưu: phải ra đúng chỉ số đã báo.
     for (name, x, want) in [

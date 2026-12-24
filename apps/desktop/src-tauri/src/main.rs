@@ -847,12 +847,16 @@ fn build_stash_regex(spec: runeglass_parser::stashregex::RegexSpec) -> String {
 /// Import build từ mã chia sẻ hoặc link Path of Building.
 #[tauri::command]
 async fn pob_import(
+    app: AppHandle,
     state: State<'_, AppState>,
     input: String,
 ) -> Result<runeglass_pob::Build, String> {
-    pob::import(&state, &input).await.inspect_err(|e| {
+    let build = pob::import(&state, &input).await.inspect_err(|e| {
         log::warn!("import PoB lỗi: {e}");
-    })
+    })?;
+    // Build đang theo có thể khác class với build mới.
+    guide::broadcast(&app);
+    Ok(build)
 }
 
 #[tauri::command]
@@ -861,11 +865,12 @@ fn pob_get(state: State<'_, AppState>) -> Option<runeglass_pob::Build> {
 }
 
 #[tauri::command]
-fn pob_clear(state: State<'_, AppState>) {
+fn pob_clear(app: AppHandle, state: State<'_, AppState>) {
     *state.build.lock().unwrap() = None;
     let _ = std::fs::remove_file(&state.paths.build_file);
     let _ = std::fs::remove_file(&state.paths.build_xml_file);
     engine::forget_build(&state);
+    guide::broadcast(&app);
 }
 
 #[tauri::command]
@@ -924,8 +929,8 @@ async fn equip_item(app: AppHandle, slot: String) -> Result<runeglass_pob::Build
 
 /// Cố vấn cho build đã import: chỗ yếu, thứ nên đổi, món nên mua (PoB trên máy).
 #[tauri::command]
-async fn build_advise(app: AppHandle) -> Result<engine::BuildAdvice, String> {
-    engine::advise(&app).await
+async fn build_advise(app: AppHandle, stage: Option<usize>) -> Result<engine::BuildAdvice, String> {
+    engine::advise(&app, stage).await
 }
 
 /// Đồ cố vấn đang đề nghị tìm cho build đã lưu (từ lần xem gần nhất, cùng hướng build).
@@ -1403,6 +1408,9 @@ fn main() {
                 store::read_json(&paths.guide_progress_file).unwrap_or_default();
             let guidebook: guide::SavedBook =
                 store::read_json(&paths.guidebook_file).unwrap_or_default();
+            let guide_follow = guide::read_follow(&paths.guide_file).unwrap_or_else(|| {
+                guide::Follow::from_saved(guidebook.book.is_some(), guide_plan.is_some())
+            });
             let map_runs: maps::Trackers = store::read_json(&paths.maps_file).unwrap_or_default();
             let layout: winpos::Layout = store::read_json(&paths.layout_file).unwrap_or_default();
             log::info!("settings: {:?}; lịch sử: {} mục", settings, history.len());
@@ -1424,6 +1432,7 @@ fn main() {
                 levels: Mutex::new(HashMap::new()),
                 engine: engine::EngineSlot::default(),
                 guide: guide::GuideSlot {
+                    follow: Mutex::new(guide_follow),
                     plan: Mutex::new(guide_plan),
                     visited: Mutex::new(guide_visited),
                     book: Mutex::new(guidebook),
@@ -1474,7 +1483,7 @@ fn main() {
             trade_wait,
             guide::guide_get,
             guide::guide_set,
-            guide::guide_clear,
+            guide::guide_follow,
             guide::guide_show,
             guide::guide_move,
             winpos::window_drag,

@@ -8,7 +8,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { t } from "./i18n";
 import type { GearPiece, GearPlan, GearPrice, GearTrade } from "./types";
 
-const props = defineProps<{ gear: GearPiece[]; level: number; storeKey: string | null }>();
+const props = defineProps<{ gear: GearPiece[]; level: number; storeKey: string | null; notes?: Record<string, string> }>();
 const fmtN = (n: number) => Math.round(n).toLocaleString();
 
 // Giá và thứ tự nên mua. Chỉ gọi trang trade khi người dùng bấm.
@@ -141,6 +141,7 @@ watch([gearPrices, gearOwned, gearBudget, gearUnit], async () => {
     <div class="small">
       <div v-for="l in g.implicit" :key="l" class="quiet">{{ l }}</div>
       <div v-for="m in g.mods" :key="m">{{ m.replaceAll("\n", " · ") }}</div>
+      <p v-if="notes?.[g.slot]" class="quiet">{{ notes[g.slot] }}</p>
       <p v-if="gearWhy(g)" class="quiet">{{ t.gpNow }}: {{ gearWhy(g) }}</p>
       <p v-if="gearTrades[g.slot]" class="quiet">{{ t.gpOpened(gearTrades[g.slot].need, gearTrades[g.slot].lines, gearTrades[g.slot].total) }}</p>
       <p v-if="gearErrors[g.slot]" class="error">{{ gearErrors[g.slot] }}</p>

@@ -1,6 +1,6 @@
-// Kiểm đồ theo build guide: so dòng mod của món vừa Ctrl+D với chỉ số ưu tiên tác giả guide ghi
-// cho ô đó (file .build). Không cần PoB hay dữ liệu nhân vật.
-import type { GuideBookItem, GuideBookStage, ParsedItem } from "./types";
+// Món vừa Ctrl+D có những dòng nào build đang theo cần ở ô đó (guide hoặc build app dựng).
+// Chỉ đánh dấu dòng; món có đáng mặc hay không là do "Hợp build?" đo bằng PoB.
+import type { GuideBookItem, ParsedItem } from "./types";
 
 /** Ô trong file .build mà một loại đồ PoE2 mặc được. */
 export function guideSlots(itemClass: string): string[] {
@@ -104,7 +104,7 @@ export interface GuideItemCheck {
 export const cleanLine = (l: string) => l.replace(/^\s*\d+\s*[.)-]\s*/, "").trim();
 
 /** So món đồ với từng ô guide (của giai đoạn đang theo) mà nó mặc được; ô hợp nhất đứng đầu. */
-export function checkItem(stage: GuideBookStage, item: ParsedItem): GuideItemCheck[] {
+export function checkItem(stage: { items: GuideBookItem[] }, item: ParsedItem): GuideItemCheck[] {
   const mods = item.mods.filter((m) => m.kind !== "enchant").map((m) => m.text);
   const out: GuideItemCheck[] = [];
   for (const slot of guideSlots(item.item_class)) {

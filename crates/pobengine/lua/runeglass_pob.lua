@@ -2460,6 +2460,201 @@ local function player_snapshot(o)
 	return s
 end
 
+-- ===== Đi tới "Build đang theo" (guide hoặc build app dựng) =====
+
+-- `dest` {skills: [{id, name, supports: [{id, name}]}], nodes[], later[]}, xem crates/buildgen/src/dest.rs.
+local DEST = { MAX_SUPPORTS = 5, MAX_PATH = 8 }
+
+local function is_support(g)
+	return g.gemData and g.gemData.grantedEffect and g.gemData.grantedEffect.support
+end
+
+-- Đổi support của skill chính sang support của đích, món nào PoB đo lợi nhất làm trước.
+-- Trả về nil nếu đích không dùng skill chính của người chơi.
+function DEST.supports(dest, group, mainInst, w, step)
+	local want
+	for _, s in ipairs(dest.skills) do
+		if gem_family(s.id) == gem_family(mainInst.gemData.gameId or "") then want = s break end
+	end
+	if not want then return nil end
+	local wanted, missing, later = {}, {}, {}
+	for _, s in ipairs(want.supports) do wanted[gem_family(s.id)] = true end
+	local function has(family)
+		for _, g in ipairs(group.gemList) do
+			if g.gemData and gem_family(g.gemData.gameId or "") == family then return true end
+		end
+	end
+	for _, s in ipairs(want.supports) do
+		local gem = gem_of(s.id)
+		if gem and not has(gem_family(s.id)) then
+			local first = (gem.grantedEffect.levels or {})[1]
+			if first and num(first.levelRequirement) > build.characterLevel then later[#later + 1] = s.name
+			else missing[#missing + 1] = gem end
+		end
+	end
+	local function score() return objective(build.calcsTab.mainOutput, w) end
+	local function put(at, gem)
+		local old = group.gemList[at]
+		group.gemList[at] = new_gem(gem, 1)
+		build.skillsTab:ProcessSocketGroup(group)
+		rebuild()
+		return old
+	end
+	while #missing > 0 do
+		-- Chỗ trống, hoặc support ngoài đích mà bỏ đi mất ít nhất.
+		local n, spare, loss = 0, nil, nil
+		local b = score()
+		for i, g in ipairs(group.gemList) do
+			if is_support(g) then
+				n = n + 1
+				if not wanted[gem_family(g.gemData.gameId or "")] then
+					g.enabled = false
+					rebuild()
+					local l = b - score()
+					g.enabled = true
+					if not loss or l < loss then spare, loss = i, l end
+				end
+			end
+		end
+		rebuild()
+		local at = n < DEST.MAX_SUPPORTS and #group.gemList + 1 or spare
+		if not at then break end
+		local best, bestV
+		for i, gem in ipairs(missing) do
+			local old = put(at, gem)
+			local v = score()
+			group.gemList[at] = old
+			if not best or v > bestV then best, bestV = i, v end
+		end
+		local gem = table.remove(missing, best)
+		local old = put(at, gem)
+		if old then step({ kind = "support", from = old.gemData and old.gemData.name or tostring(old.nameSpec), to = gem.name })
+		else step({ kind = "support_add", to = gem.name }) end
+	end
+	for _, gem in ipairs(missing) do later[#later + 1] = gem.name end
+	return later
+end
+
+-- Cộng dần các node của đích: đường nào PoB đo lợi nhất mỗi điểm thì làm trước. Hết điểm dư thì hoàn node ngoài đích.
+-- Trả về số node của đích còn chưa cộng.
+function DEST.passives(dest, w, left, deadline, step)
+	local spec = build.spec
+	local want, keep, bad = {}, {}, {}
+	for _, id in ipairs(dest.nodes) do
+		local n = spec.nodes[id]
+		if n and not n.ascendancyName and n.type ~= "ClassStart" then want[n], keep[n] = true, true end
+	end
+	for _, id in ipairs(dest.later or {}) do if spec.nodes[id] then keep[spec.nodes[id]] = true end end
+	local function count()
+		local n = 0
+		for node in pairs(want) do if not node.alloc then n = n + 1 end end
+		return n
+	end
+	-- Đường từ cây hiện tại tới từng node của đích, chỉ đi qua node của đích.
+	local function paths()
+		local from, queue, out = {}, {}, {}
+		for _, n in pairs(spec.allocNodes) do
+			if not n.ascendancyName then queue[#queue + 1] = n from[n] = false end
+		end
+		table.sort(queue, function(a, b) return a.id < b.id end)
+		local i = 1
+		while queue[i] do
+			for _, nb in ipairs(queue[i].linked) do
+				if want[nb] and not nb.alloc and from[nb] == nil then
+					from[nb] = queue[i]
+					queue[#queue + 1] = nb
+					local path, at = {}, nb
+					while from[at] do table.insert(path, 1, at) at = from[at] end
+					if #path <= DEST.MAX_PATH and not bad[nb] then out[#out + 1] = path end
+				end
+			end
+			i = i + 1
+		end
+		return out
+	end
+	local steps = 0
+	while steps < TREE_STEPS and os.clock() < deadline do
+		local calcFunc = build.calcsTab:GetMiscCalculator()
+		local b = objective(build.calcsTab.mainOutput, w)
+		local list, big = paths(), {}
+		for _, p in ipairs(list) do
+			local t = p[#p].type
+			if t == "Notable" or t == "Keystone" or t == "Socket" then big[#big + 1] = p end
+		end
+		-- Mỗi bước tới một notable, keystone hoặc ổ jewel; không còn thì lấy đoạn dài nhất.
+		if #big == 0 and #list > 0 then
+			table.sort(list, function(x, y) return #x > #y or #x == #y and x[#x].id < y[#y].id end)
+			big = { list[1] }
+		end
+		local pick, per
+		for _, p in ipairs(big) do
+			local g = (objective(calcFunc({ addNodes = set_of(p) }, false, nil, false), w) - b) / #p
+			if not pick or g > per then pick, per = p, g end
+		end
+		if not pick then break end
+		local undo, removed, ok = spec:CreateUndoState(), {}, true
+		-- Hoàn node lá ngoài đích, lá rẻ nhất trước; node cha thành lá thì xét tiếp.
+		while #removed < #pick - left and ok do
+			local weakest, loss
+			local try = build.calcsTab:GetMiscCalculator()
+			for _, n in pairs(spec.allocNodes) do
+				if not keep[n] and not n.ascendancyName and n.type ~= "ClassStart" and not n.isQuestReward and n.depends and #n.depends == 1 then
+					local l = -objective(try({ removeNodes = { [n] = true } }, false, nil, false), w)
+					if not weakest or l < loss or l == loss and n.id < weakest.id then weakest, loss = n, l end
+				end
+			end
+			if weakest then
+				removed[#removed + 1] = weakest.dn
+				spec:DeallocNode(weakest)
+				rebuild()
+			else ok = false end
+		end
+		local linked = false
+		for _, nb in ipairs(pick[1].linked) do if nb.alloc then linked = true end end
+		if ok and linked then
+			-- Node thuộc tính trên đường lấy thuộc tính đang thiếu nhiều nhất.
+			local o, most = build.calcsTab.mainOutput, 0
+			for i, a in ipairs(ATTRIBUTES) do
+				local lack = num(o["Req" .. a]) - num(o[a])
+				if lack > most then spec.attributeIndex, most = i, lack end
+			end
+			for _, n in ipairs(pick) do if not n.alloc then spec:AllocNode(n) end end
+			rebuild()
+			left = math.max(0, left - #pick)
+			local add = setmetatable({}, { __jsontype = "array" })
+			for i, n in ipairs(pick) do add[i] = n.dn end
+			step({ kind = "passive", add = add, remove = setmetatable(removed, { __jsontype = "array" }) })
+			steps = steps + 1
+		else
+			spec:RestoreUndoState(undo)
+			rebuild()
+			-- Không đủ điểm hoặc bị đứt đường: thử đích khác.
+			bad[pick[#pick]] = true
+		end
+	end
+	return count()
+end
+
+-- Skill và node Ascendancy của đích mà build chưa có. Chỉ nêu tên, PoB không thử thêm.
+function DEST.missing(dest)
+	local have, skills, ascendancy = {}, setmetatable({}, { __jsontype = "array" }), setmetatable({}, { __jsontype = "array" })
+	for _, g in ipairs(build.skillsTab.socketGroupList) do
+		for _, inst in ipairs(g.enabled and g.gemList or {}) do
+			if inst.gemData then have[gem_family(inst.gemData.gameId or "")] = true end
+		end
+	end
+	for _, s in ipairs(dest.skills) do
+		if not have[gem_family(s.id)] then skills[#skills + 1] = s.name end
+	end
+	for _, id in ipairs(dest.nodes) do
+		local n = build.spec.nodes[id]
+		if n and n.ascendancyName and not n.alloc and n.type == "Notable" then ascendancy[#ascendancy + 1] = n.dn end
+	end
+	return skills, ascendancy
+end
+
+-- `dest` (tuỳ chọn): build đang theo. Có nó thì gem và passive đi theo đích, không tự tìm phương án khác.
+-- `free_only`: chỉ tìm thay đổi gem và passive trên build không có điểm dư (dùng để tìm chỗ PoB thấy hơn đích).
 -- {xml, weight, seconds, support_pool[], extra_pool[], known_nodes[]} -> {
 --   report: chỉ số mở rộng, before, after_free, after: chỉ số trước, sau phần không cần mua đồ, sau tất cả,
 --   steps[]: thay đổi gem, passive, aura, skill phụ theo thứ tự làm, mỗi bước có chỉ số sau đó,
@@ -2522,6 +2717,30 @@ function runeglass_advise(json)
 			end
 		end
 
+		-- Điểm passive còn dư trước khi đổi gì.
+		local spent, ascendancySpent = 0, 0
+		for _, node in pairs(build.spec.allocNodes) do
+			if node.type ~= "ClassStart" and node.type ~= "AscendClassStart" and not node.isQuestReward then
+				if node.ascendancyName then ascendancySpent = ascendancySpent + 1 else spent = spent + 1 end
+			end
+		end
+		-- Chắc chắn có ít nhất level - 1 điểm; điểm thưởng từ quest thì app không biết đã nhận chưa.
+		local unspent = math.max(0, level - 1 - spent)
+		local toward, unmeasured = nil, array({})
+		local uniqueSlots = {}
+		for _, u in ipairs(req.dest and req.dest.uniques or {}) do uniqueSlots[u.slot] = true end
+		if req.dest then
+			-- Đi theo đích: PoB chỉ xếp thứ tự, không bỏ bước nào vì đo thấy thấp hơn.
+			guard = nil
+			local later = DEST.supports(req.dest, group, mainInst, w, step)
+			local nodes = DEST.passives(req.dest, w, unspent, within(0.9), step)
+			local skills, ascendancy = DEST.missing(req.dest)
+			toward = { same_skill = later ~= nil, later = array(later or {}), nodes_left = nodes, skills = skills, ascendancy = ascendancy }
+			-- Đích có thể đổi hệ hoặc cách đánh: phần trang bị chấm theo build mới.
+			local share, dot, crit = AIM.split(build.calcsTab.mainOutput)
+			aim.floor = { share = aim.type and share[aim.type] or 0, crit = crit, dot = dot }
+		end
+		if not req.dest then
 		hold()
 		-- 2. Support: đổi cái yếu, rồi thêm vào ô trống.
 		local function adopt(list)
@@ -2530,7 +2749,6 @@ function runeglass_advise(json)
 		local function quiet() end
 		-- Support hợp với skill mà bỏ đi PoB thấy như không: nó lo việc PoB không đo (bắn lan, cơ động, Impale...).
 		-- Giữ nguyên và báo cho người chơi, vì thay nó là làm hỏng lối chơi mà không biết.
-		local unmeasured = array({})
 		do
 			local active, b = build.calcsTab.mainEnv.player.mainSkill, score()
 			local calcFunc = build.calcsTab:GetMiscCalculator()
@@ -2584,15 +2802,7 @@ function runeglass_advise(json)
 		end
 
 		-- 3. Điểm passive còn dư, rồi đổi node yếu.
-		local spent, ascendancySpent = 0, 0
-		for _, node in pairs(build.spec.allocNodes) do
-			if node.type ~= "ClassStart" and node.type ~= "AscendClassStart" and not node.isQuestReward then
-				if node.ascendancyName then ascendancySpent = ascendancySpent + 1 else spent = spent + 1 end
-			end
-		end
-		-- Chắc chắn có ít nhất level - 1 điểm; điểm thưởng từ quest thì app không biết đã nhận chưa.
-		local unspent = math.max(0, level - 1 - spent)
-		local left, treeUntil = unspent, within(0.15)
+		local left, treeUntil = req.free_only and 0 or unspent, within(0.15)
 		while left > 0 and os.clock() < treeUntil do
 			local calcFunc, base = build.calcsTab:GetMiscCalculator()
 			local b = objective(base, w)
@@ -2613,6 +2823,7 @@ function runeglass_advise(json)
 		local swaps = {}
 		optimize_tree(w, within(0.4), quiet, swaps, TREE_STEPS)
 		adopt(swaps)
+		end
 
 		-- 4. Aura và skill phụ còn thiếu.
 		local used, has, minion = {}, {}, false
@@ -2630,7 +2841,7 @@ function runeglass_advise(json)
 			end
 		end
 		local gemLevel = math.min(20, math.max(1, math.floor(level / 5)))
-		for _, a in ipairs(add_auras(w, gemLevel, used, within(0.1))) do step({ kind = "aura", to = a.name, spirit = a.spirit }) end
+		for _, a in ipairs(req.dest and {} or add_auras(w, gemLevel, used, within(0.1))) do step({ kind = "aura", to = a.name, spirit = a.spirit }) end
 		local weaponSlot = itemsTab.slots["Weapon 1"]
 		local weapon = itemsTab.items[weaponSlot.selItemId]
 		local mini = {
@@ -2645,7 +2856,7 @@ function runeglass_advise(json)
 				or (t[SkillType.Buff] or t[SkillType.Warcry]) and "buff")
 			if role and not has[role] then pool[#pool + 1] = id end
 		end
-		for _, c in ipairs(add_combo(w, mini, pool, within(0.15))) do step({ kind = "skill", to = c.name, role = c.role }) end
+		for _, c in ipairs(req.dest and {} or add_combo(w, mini, pool, within(0.15))) do step({ kind = "skill", to = c.name, role = c.role }) end
 		local afterFree = snapshot()
 		local xml = build:SaveDB("runeglass")
 
@@ -2670,12 +2881,13 @@ function runeglass_advise(json)
 			return nil, 0
 		end
 		local slots, order = array({}), {}
-		for _, slot in ipairs(names) do
+		for _, slot in ipairs(req.free_only and {} or names) do
 			local cur = itemsTab.items[itemsTab.slots[slot].selItemId]
 			local _, gain = search(slot)
 			slots[#slots + 1] = { slot = slot, item = cur and cur.name or nil, rarity = cur and cur.rarity or nil, gain = math.max(0, gain) }
 			-- Unique hay đồ có chỉ số PoB không hiểu hết, nên chỉ báo, không tự thay.
-			if not cur or cur.rarity ~= "UNIQUE" then order[#order + 1] = { slot = slot, gain = gain } end
+			-- Ô mà đích dùng unique cũng vậy: tìm đúng unique đó, không thay bằng rare.
+			if not uniqueSlots[slot] and (not cur or cur.rarity ~= "UNIQUE") then order[#order + 1] = { slot = slot, gain = gain } end
 		end
 		table.sort(order, function(x, y) return x.gain > y.gain or (x.gain == y.gain and x.slot < y.slot) end)
 		local gear = array({})
@@ -2701,7 +2913,7 @@ function runeglass_advise(json)
 			archetypes = archetypes,
 			direction = direction,
 			report = report, before = before, after_free = afterFree, after = snapshot(), steps = steps, slots = slots, gear = gear,
-			unmeasured = unmeasured, impale = uses_impale(),
+			toward = toward, unmeasured = unmeasured, impale = uses_impale(),
 			unspent = unspent, ascendancy_spent = ascendancySpent, skill = mainInst.gemData.name, gem_level = mainInst.level, gem_level_max = best,
 			xml = #steps > 0 and xml or nil, xml_full = build:SaveDB("runeglass"),
 		}

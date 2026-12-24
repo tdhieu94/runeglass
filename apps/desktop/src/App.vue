@@ -6,7 +6,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { lang, setLang, t } from "./i18n";
-import { isEndgameArea, pickStage, slotName, stageView } from "./guideBook";
+import { currentStage, slotName, stageView } from "./guideBook";
 import { routeView } from "./actRoute";
 import Icon, { type IconName } from "./Icon.vue";
 import Hint from "./Hint.vue";
@@ -14,6 +14,7 @@ import { fmtPrice } from "./money";
 import RegexTool from "./RegexTool.vue";
 import QuestList from "./QuestList.vue";
 import CharacterView from "./CharacterView.vue";
+import FollowPick from "./FollowPick.vue";
 import Advisor from "./Advisor.vue";
 import { DEFAULT_AIM } from "./buildAim";
 import GearList from "./GearList.vue";
@@ -312,12 +313,7 @@ const route = computed(() => routeView(guide.value?.visited ?? [], guide.value?.
 const bookMsg = ref("");
 const bookFolderInput = ref<HTMLInputElement | null>(null);
 const bookFilesInput = ref<HTMLInputElement | null>(null);
-const bookStageIdx = computed(() => {
-  const b = guide.value?.book;
-  if (!b) return -1;
-  const lv = guide.value?.character?.level ?? 1;
-  return pickStage(b, route.value.act.act, lv, isEndgameArea(guide.value?.area?.id ?? null, lv), guide.value?.pinned ?? null);
-});
+const bookStageIdx = computed(() => currentStage(guide.value) ?? -1);
 const bookView = computed(() => (guide.value?.book ? stageView(guide.value.book, bookStageIdx.value) : null));
 async function onBookFiles(e: Event) {
   const input = e.target as HTMLInputElement;
@@ -362,9 +358,6 @@ async function showTree() {
 }
 async function showGuide(show: boolean) {
   await step("guide_show", () => invoke("guide_show", { show }));
-}
-async function clearGuide() {
-  await step("guide_clear", () => invoke("guide_clear"));
 }
 const genError = ref<string | null>(null);
 const genSent = ref<string | null>(null);
@@ -923,21 +916,21 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
             <button v-if="guide" :class="{ primary: !guide.visible }" @click="showGuide(!guide.visible)">{{ guide.visible ? t.guideHide : t.guideShow }}</button>
             <button v-if="guide" @click="showTree">{{ t.treeTitle }}</button>
             <button v-if="guide?.visited.length" @click="resetRoute">{{ t.routeReset }}</button>
-            <button v-if="guide?.plan" @click="clearGuide">{{ t.guideClear }}</button>
-            <button v-else-if="!guide?.book" @click="openTab('gen')">{{ t.tabGen }}</button>
           </span>
         </div>
-        <div v-if="guide?.plan" class="guide-sum">
-          <img v-if="guide.plan.main_skill.icon" :src="guide.plan.main_skill.icon" class="gem-icon big" alt="" />
+        <FollowPick v-if="guide" :guide="guide" />
+        <div v-if="guide && guide.follow !== 'none'" class="guide-sum">
+          <img v-if="guide.plan?.main_skill.icon" :src="guide.plan.main_skill.icon" class="gem-icon big" alt="" />
           <div>
-            <strong>{{ guide.plan.ascendancy }} · {{ guide.plan.main_skill.name }}</strong>
+            <strong v-if="guide.plan">{{ guide.plan.ascendancy }} · {{ guide.plan.main_skill.name }}</strong>
+            <strong v-else-if="bookView">{{ bookView.stage.title }}</strong>
             <div class="quiet small">
               {{ guide.character ? `${guide.character.character} · ${t.guideLevel(guide.character.level)}` : t.guideNoLevel }}
               <template v-if="guide.area"> · {{ guide.area.name }}</template>
             </div>
           </div>
         </div>
-        <p v-else-if="!guide?.book" class="quiet">{{ t.guideNoPlan }}</p>
+        <p v-else class="quiet">{{ t.guideNoPlan }}</p>
         <div class="route-sum">
           <div class="row">
             <h4>{{ t.routeAct(route.act.act, route.done, route.total) }}<Hint :text="t.routeHint" /></h4>
@@ -988,14 +981,15 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
         <div class="row">
           <h3>{{ t.bookTitle }}<Hint :text="t.bookHint" /></h3>
           <span class="tools">
-            <button :class="{ primary: !guide?.book }" @click="bookFolderInput?.click()">{{ t.bookPickFolder }}</button>
+            <button :class="{ primary: !guide?.saved_book }" @click="bookFolderInput?.click()">{{ t.bookPickFolder }}</button>
             <button @click="bookFilesInput?.click()">{{ t.bookPickFiles }}</button>
-            <button v-if="guide?.book" @click="clearBook">{{ t.bookClear }}</button>
+            <button v-if="guide && guide.saved_book !== null" @click="clearBook">{{ t.bookClear }}</button>
           </span>
         </div>
         <input ref="bookFolderInput" type="file" webkitdirectory multiple hidden @change="onBookFiles" />
         <input ref="bookFilesInput" type="file" accept=".build" multiple hidden @change="onBookFiles" />
         <p v-if="bookMsg" class="small">{{ bookMsg }}</p>
+        <FollowPick v-if="guide && guide.saved_book !== null" :guide="guide" />
         <template v-if="guide?.book && bookView">
           <div class="guide-sum">
             <div>
@@ -1052,7 +1046,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
             </div>
           </div>
         </template>
-        <p v-else-if="!bookMsg" class="quiet">{{ t.bookNone }}</p>
+        <p v-else-if="!bookMsg" class="quiet">{{ guide && guide.saved_book !== null ? t.bookNotFollowed : t.bookNone }}</p>
         </section>
       </div>
       <div v-show="at('overview', 'sheets')" class="solo">
@@ -1285,7 +1279,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
             <button @click="clearPob">{{ t.pobClear }}</button>
           </template>
         </CharacterView>
-        <Advisor v-if="pobBuild.game === 'poe2'" v-show="at('build', 'advisor')" v-model:aim="settings.build_aim" :save="saveSettings" :build="pobBuild" :eng-ready="engReady" :now-level="guide?.character?.level ?? null" />
+        <Advisor v-if="pobBuild.game === 'poe2'" v-show="at('build', 'advisor')" v-model:aim="settings.build_aim" :save="saveSettings" :build="pobBuild" :eng-ready="engReady" :guide="guide" />
       <div v-show="at('build', 'export')" class="solo">
         <section>
           <h3>{{ t.bp }}</h3>
