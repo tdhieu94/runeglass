@@ -11,6 +11,7 @@ Chủ dự án yêu cầu (2026-12-24): các phần của app phải đồng b�
 | Cách chấm build và món đồ | `objective` và `AIM` trong `crates/pobengine/lua/runeglass_pob.lua`; build của người chơi mở qua `with_player_build` | Cố vấn, "Hợp build?", dựng build |
 | Đồ nên tìm cho build đang chơi | `gear_wants.json` (`engine::wants`) | Cố vấn, "Hợp build?" |
 | Jewel và rune: ngưỡng, ổ jewel, luật gắn rune | `SOCKET` trong `runeglass_pob.lua` | Cố vấn, "Hợp build?" |
+| Flask và charm: quy tắc chấm, mức cần của từng charm (PoB không đo được) | `FLASK` trong `runeglass_pob.lua`; lý do viết ra chữ bằng `flaskWhy` trong `buildAim.ts` | Cố vấn, "Hợp build?" |
 | Tên ô đồ | `scSlots` trong `i18n.ts`, đọc qua `gearSlot` trong `buildAim.ts` | Cố vấn, thẻ đồ, Ctrl+D, trang nhân vật |
 | Dòng đồ thế nào là đủ | `ENOUGH`, `coverage`, `open_tries` trong `crates/trade/src/shopping.rs` | Nút Mở trên trade, tra giá, "Hợp build?" |
 | Thẻ đồ cần tìm | `GearList.vue` | Tab Build, tab Tạo build |
@@ -27,6 +28,6 @@ Không tạo cách tính hoặc bộ chọn thứ hai cho thứ đã có trong b
 2. Lệnh Tauri mới: khai báo ở `invoke_handler`, `build.rs` và `capabilities/<cửa sổ>.json`.
 3. Bỏ thứ không còn ai dùng: lệnh, hàm Lua, chữ dịch, kiểu TypeScript, file kiểm tra trong `docs/`. Không xoá dữ liệu người dùng đã lưu.
 4. Cả tiếng Việt lẫn tiếng Anh, cập nhật `docs/` liên quan.
-5. App không cho điểm build. Mỗi món đồ chỉ có một kết luận, lấy từ số đo của PoB; dòng guide cần chỉ là dấu đi kèm.
+5. App không cho điểm build. Mỗi món đồ chỉ có một kết luận, lấy từ số đo của PoB (riêng flask và charm theo quy tắc `FLASK`, và app nói rõ điều đó); dòng guide cần chỉ là dấu đi kèm.
 
 Kiểm tự động: `apps/desktop/src-tauri/tests/commands.rs` (lệnh và chữ dịch không thiếu, không thừa), test trong `crates/pobengine/src/worker.rs` (lệnh PoB, hàm Lua và nơi gọi khớp nhau). Cần PoB trên máy: `cargo run --release -p runeglass-pobengine --example fit -- <thư mục engine> <build.xml>` đưa từng món Cố vấn đề nghị qua "Hợp build?" và báo nếu hai bên lệch.

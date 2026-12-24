@@ -11,7 +11,7 @@ import { dragBar } from "./drag";
 import { setLang, t } from "./i18n";
 import { checkItem } from "./guideItem";
 import { clashText, goalGear, slotName } from "./guideBook";
-import { aimText, gearSlot, itemDelta } from "./buildAim";
+import { aimText, flaskWhy, gearSlot, itemDelta } from "./buildAim";
 import type { Game, GuideState, FitSlot, ItemFit, ModLine, ParsedItem, PriceCheckEvent, PriceRef, SearchResult, Settings, StatFilter } from "./types";
 
 const item = ref<ParsedItem | null>(null);
@@ -395,7 +395,8 @@ window.addEventListener("keydown", (e) => {
       <p v-if="fitBusy" class="quiet small">{{ t.fitRunning }}</p>
       <p v-if="fitError" class="error small">{{ fitError }}</p>
       <template v-if="fitData">
-        <p class="quiet small">{{ t.fitAim }} {{ aimText(fitData.aim, fitData.direction) }}</p>
+        <p v-if="bestSlot?.rule" class="quiet small">{{ t.flRule }}</p>
+        <p v-else class="quiet small">{{ t.fitAim }} {{ aimText(fitData.aim, fitData.direction) }}</p>
         <p v-if="!fitData.slots.length" class="quiet small">{{ t.cmpNoSlot }}</p>
         <template v-if="bestSlot">
           <div class="fit-head">
@@ -403,7 +404,8 @@ window.addEventListener("keydown", (e) => {
             <span class="small">{{ t.fitFor(gearSlot(bestSlot.slot, bestSlot.place)) }}</span>
           </div>
           <div class="small quiet">{{ bestSlot.equipped ? t.cmpReplacing(bestSlot.equipped) : t.cmpEmpty }}</div>
-          <div class="deltas">
+          <p v-if="bestSlot.rule" class="small">{{ flaskWhy(bestSlot.rule) }}</p>
+          <div v-else class="deltas">
             <span v-for="d in itemDelta(fitData.base, bestSlot.after)" :key="d.label" :class="d.good ? 'up' : 'down'">{{ d.label }} {{ d.text }}</span>
             <span v-if="!itemDelta(fitData.base, bestSlot.after).length" class="quiet small">{{ t.cmpSame }}</span>
           </div>
@@ -421,7 +423,7 @@ window.addEventListener("keydown", (e) => {
               <li v-for="(l, i) in bestSlot.want.lines" :key="i" :class="l.ok ? 'hit' : 'miss'"><span class="gc-mark"><Icon :name="l.ok ? 'check' : 'close'" /></span><span>{{ l.text }}</span></li>
             </ol>
           </template>
-          <p v-else class="small quiet">{{ fitData.advised ? t.fitSlotFine : t.fitNoAdvice }}</p>
+          <p v-else-if="!bestSlot.rule" class="small quiet">{{ fitData.advised ? t.fitSlotFine : t.fitNoAdvice }}</p>
           <p v-if="maxAffix && hasAffix && (affixCount.prefix < maxAffix || affixCount.suffix < maxAffix)" class="small quiet">
             {{ t.fitOpen(maxAffix - affixCount.prefix, maxAffix - affixCount.suffix) }}
           </p>

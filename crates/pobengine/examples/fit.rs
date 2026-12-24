@@ -28,6 +28,7 @@ fn main() {
     let level = runeglass_pob::parse_xml(&xml).unwrap().level;
     let r = advise(&mut e, &xml, level, &aim, None, 15).unwrap();
     // Món đầu tiên cố vấn đo trên build sau các bước không cần mua đồ; các món sau đo khi đã thay món trước.
+    let original = xml.clone();
     let mut now = r.xml.clone().unwrap_or(xml);
     let mut off = 0;
     for (i, g) in r.gear.iter().enumerate() {
@@ -58,6 +59,33 @@ fn main() {
         }
         now = e.equip_item(&now, &text, &g.piece.slot).unwrap();
     }
-    println!("{} món, {off} lệch", r.gear.len());
+    // Flask và charm: đo trên build sau các bước không cần mua đồ, thay dần từng món.
+    let mut now = r.xml.clone().unwrap_or(original);
+    let picks = r.flasks.map(|f| f.picks).unwrap_or_default();
+    for p in &picks {
+        let g = &p.item.piece;
+        let text = format!(
+            "Rarity: MAGIC\n{}\nItem Level: {level}\nImplicits: {}\n{}",
+            g.base,
+            g.implicit.len(),
+            [g.implicit.clone(), g.mods.clone()].concat().join("\n")
+        );
+        let f = item_fit(&mut e, &now, &text, &aim).unwrap();
+        let s = f.slots.iter().find(|s| s.slot == g.slot).unwrap();
+        let same = (s.gain - g.gain).abs() < 0.005;
+        off += usize::from(!same);
+        println!(
+            "{} {}: cố vấn {:.3}, Hợp build {:.3} {} | {} | {:?}",
+            g.slot,
+            g.base,
+            g.gain,
+            s.gain,
+            if same { "khớp" } else { "LỆCH" },
+            g.mods.join("; "),
+            p.rule
+        );
+        now = e.equip_item(&now, &text, &g.slot).unwrap();
+    }
+    println!("{} món, {off} lệch", r.gear.len() + picks.len());
     std::process::exit(i32::from(off > 0));
 }

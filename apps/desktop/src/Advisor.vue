@@ -11,8 +11,8 @@ import Hint from "./Hint.vue";
 import Icon from "./Icon.vue";
 import { fmtPrice } from "./money";
 import { currentStage } from "./guideBook";
-import { DAMAGE, FIGHTS, GOALS, STYLE, gearSlot, keptText, statDelta } from "./buildAim";
-import type { AdviceStats, AdviceStep, BuildAdvice, BuildAim, Finding, GearWants, GuideState, PobBuild } from "./types";
+import { DAMAGE, FIGHTS, GOALS, STYLE, flaskWhy, gearSlot, keptText, statDelta } from "./buildAim";
+import type { AdviceStats, AdviceStep, BuildAdvice, BuildAim, Finding, FlaskPick, GearWants, GuideState, PobBuild } from "./types";
 
 const props = defineProps<{ build: PobBuild; engReady: boolean; guide: GuideState | null; save: () => Promise<void> }>();
 // Hướng build nằm trong cài đặt: "Hợp build?" khi Ctrl+D cũng đọc từ đó.
@@ -223,13 +223,14 @@ const left = computed(() => {
   return out;
 });
 // Đồ đích dùng: unique thì nêu riêng, ô còn lại ghi kèm dòng đích cần vào thẻ đồ nên tìm.
-const goalUniques = computed(() => (advice.value?.toward?.items ?? []).filter((i) => i.unique).map((i) => ({
+const pouch = (slot: string) => slot === "Flask" || slot === "Charm";
+const goalUniques = computed(() => (advice.value?.toward?.items ?? []).filter((i) => i.unique && !pouch(i.slot)).map((i) => ({
   slot: i.slot,
   name: i.unique!,
   worn: !!advice.value!.slots.find((s) => s.slot === i.slot)?.item?.toLowerCase().startsWith(i.unique!.toLowerCase()),
 })));
 const goalNotes = computed(() => Object.fromEntries(
-  (advice.value?.toward?.items ?? []).filter((i) => !i.unique).map((i) => [i.slot, `${t.gcTitle(advice.value!.dest_name!)}: ${[i.base, ...i.lines.map(cleanLine)].filter(Boolean).join("; ")}`]),
+  (advice.value?.toward?.items ?? []).filter((i) => !i.unique && !pouch(i.slot)).map((i) => [i.slot, `${t.gcTitle(advice.value!.dest_name!)}: ${[i.base, ...i.lines.map(cleanLine)].filter(Boolean).join("; ")}`]),
 ));
 
 // Rune nên gắn: ô nào đổi, giá, và rune khác để chọn theo giá.
@@ -250,6 +251,11 @@ const runeRows = computed(() => (advice.value?.runes ?? []).map((r) => ({
   deltas: ([["DPS", r.dps_gain], [t.adHit, r.hit_gain]] as [string, number][]).filter(([, v]) => Math.abs(v) >= 0.005).map(([label, v]) => ({ label, text: gainPct(v), good: v > 0 })),
   other: r.others.map((o) => o.name + runePrice(o.name)).join(", "),
 })));
+
+// Flask và charm: chấm theo quy tắc, nên lý do ghi ngay trên thẻ.
+const flaskNotes = (l: FlaskPick[]) => Object.fromEntries(l.map((p) => [p.slot, flaskWhy(p)]));
+const flaskKept = computed(() => (advice.value?.flasks?.kept ?? []).map((k) => ({ ...k, note: flaskWhy({ why: k.why, value: null, now: null, new: null }) })));
+const goalPouch = computed(() => (advice.value?.toward?.items ?? []).filter((i) => pouch(i.slot)).map((i) => i.unique ?? i.base).filter(Boolean).join(", "));
 
 // Vì sao một ô được giữ nguyên.
 const kept = computed(() => {
@@ -356,6 +362,14 @@ const summary = computed(() => {
         </ol>
       </template>
       <p v-if="advice.runes_kept.length" class="quiet small">{{ t.adRunesKept(advice.runes_kept.join(", ")) }}</p>
+      <template v-if="advice.flasks">
+        <h4>{{ t.flTitle }}<Hint :text="t.flHint" /></h4>
+        <p v-if="goalPouch" class="small">{{ t.gcTitle(advice.dest_name!) }}: {{ goalPouch }}</p>
+        <GearList v-if="advice.flasks.picks.length" :gear="advice.flasks.picks" :level="advice.level" :store-key="null" :notes="flaskNotes(advice.flasks.picks)" simple />
+        <p v-else class="quiet small">{{ t.flFine }}</p>
+        <p v-if="!advice.flasks.charm_slots" class="quiet small">{{ t.flNoCharm }}</p>
+        <ul v-if="flaskKept.length" class="ad-list small"><li v-for="k in flaskKept" :key="k.slot">{{ gearSlot(k.slot) }}: {{ k.item }}. <span class="quiet">{{ k.note }}</span></li></ul>
+      </template>
       <template v-if="kept.length">
         <h4>{{ t.adKeep }}</h4>
         <ul class="ad-list small"><li v-for="s in kept" :key="s.slot">{{ gearSlot(s.slot, s.place) }}: {{ s.item }}. <span class="quiet">{{ s.note }}</span></li></ul>
@@ -386,7 +400,11 @@ const summary = computed(() => {
     </template>
     <template v-else-if="wants && !busy">
       <h3>{{ t.adWants }}<Hint :text="t.adWantsHint" /></h3>
-      <GearList :gear="wants.gear" :level="wants.level" :store-key="null" />
+      <GearList v-if="wants.gear.length" :gear="wants.gear" :level="wants.level" :store-key="null" />
+      <template v-if="wants.flasks.length">
+        <h4>{{ t.flTitle }}</h4>
+        <GearList :gear="wants.flasks" :level="wants.level" :store-key="null" :notes="flaskNotes(wants.flasks)" simple />
+      </template>
     </template>
   </section>
 </template>

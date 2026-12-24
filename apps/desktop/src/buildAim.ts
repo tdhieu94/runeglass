@@ -1,7 +1,7 @@
 // Hướng build và cách nói về thay đổi chỉ số, dùng chung cho cố vấn (tab Build) và "Hợp build?" (Ctrl+D).
 // Hướng lưu trong cài đặt (`build_aim`); cách chấm theo hướng nằm ở crates/pobengine/src/advise.rs.
 import { t } from "./i18n";
-import type { AdviceStats, BuildAim, BuildDirection } from "./types";
+import type { AdviceStats, BuildAim, BuildDirection, FlaskRule, Heal } from "./types";
 
 export const GOALS: BuildAim["goal"][] = ["balanced", "offence", "defence"];
 export const DAMAGE = ["auto", "Physical", "Fire", "Cold", "Lightning", "Chaos", "any"];
@@ -11,6 +11,13 @@ export const DEFAULT_AIM: BuildAim = { goal: "balanced", damage: "auto", style: 
 
 /** Tên ô đồ của PoB cho người đọc. Ổ jewel ("Jewel 1234") gọi theo notable gần nhất. */
 export const gearSlot = (slot: string, place: string | null = null) => (slot.startsWith("Jewel ") ? t.jewelSlot(place) : t.scSlots[slot] ?? slot);
+
+const healText = (h: Heal) => t.flHeal(Math.round(h.first), Math.round(h.total), Math.round(h.uses));
+/** Vì sao flask hoặc charm được chấm như vậy. */
+export function flaskWhy(r: FlaskRule): string {
+  if (r.why !== "flask") return t.flWhy[r.why](Math.round(r.value ?? 0));
+  return [r.new && healText(r.new), r.now && `${t.flNow}: ${healText(r.now)}`].filter(Boolean).join(" ");
+}
 
 export interface Delta {
   label: string;

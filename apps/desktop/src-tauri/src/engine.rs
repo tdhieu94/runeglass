@@ -4,8 +4,9 @@
 //! không đọc/ghi file game, không tương tác với game. Tự tắt sau 5 phút không dùng.
 
 use crate::AppState;
+use runeglass_buildgen::lab::GearPiece;
 use runeglass_buildscore::fit::{self, Verdict, Warning};
-use runeglass_pobengine::advise::{Aim, Upgrade};
+use runeglass_pobengine::advise::{Aim, FlaskPick, Upgrade};
 use runeglass_pobengine::install::{self, Installed};
 use runeglass_pobengine::{Engine, EngineError, Stats};
 use runeglass_trade::shopping::{coverage, Coverage, Want};
@@ -220,6 +221,9 @@ pub struct Wants {
     follow: Option<String>,
     pub level: u32,
     pub gear: Vec<Upgrade>,
+    /// Flask và charm, chấm theo quy tắc riêng nên để riêng.
+    #[serde(default)]
+    pub flasks: Vec<FlaskPick>,
 }
 
 fn wants_file(state: &AppState) -> PathBuf {
@@ -229,7 +233,7 @@ fn wants_file(state: &AppState) -> PathBuf {
 pub fn wants(state: &AppState) -> Option<Wants> {
     crate::store::read_json::<Wants>(&wants_file(state))
         .filter(|w| w.aim == aim(state) && w.follow == crate::guide::follow_key(state))
-        .filter(|w| !w.gear.is_empty())
+        .filter(|w| !w.gear.is_empty() || !w.flasks.is_empty())
 }
 
 /// Build khác được nhập hoặc xoá: mọi thứ tính từ build cũ bỏ theo.
@@ -251,10 +255,16 @@ fn wanted_for<'a>(w: &'a Wants, slot: &str, have: &[String]) -> Option<(&'a Upgr
         .max_by_key(|(u, c)| (c.hits, u.piece.slot == slot))
 }
 
+/// Vừa mặc `text` vào ô `slot`: flask hoặc charm này coi như đã có. Charm cùng loại ở ô nào cũng được.
+fn settled(want: &GearPiece, slot: &str, text: &str) -> bool {
+    text.contains(&want.base) && (want.slot == slot || want.kind == "Charm")
+}
+
 fn want_of(u: &Upgrade) -> Want {
     Want {
         slot: u.piece.slot.clone(),
         kind: u.piece.kind.clone(),
+        base: u.piece.base.clone(),
         implicit: u.piece.implicit.clone(),
         mods: u.piece.mods.clone(),
     }
@@ -302,7 +312,7 @@ pub async fn equip_last_item(
     }
     let xml = std::fs::read_to_string(&state.paths.build_xml_file)
         .map_err(|_| "chưa import build PoB (tab Build)".to_string())?;
-    let s = slot.clone();
+    let (s, worn) = (slot.clone(), text.clone());
     let new_xml = with_engine(app, move |e| e.equip_item(&xml, &text, &s)).await?;
     let build = replace_build(app, &new_xml)?;
     // Đã có món cố vấn đề nghị cho ô này thì thôi tìm; món khác thì vẫn tìm tiếp.
@@ -314,6 +324,7 @@ pub async fn equip_last_item(
         if let Some(got) = got {
             w.gear.retain(|u| u.piece.slot != got);
         }
+        w.flasks.retain(|f| !settled(&f.item.piece, &slot, &worn));
         for u in w.gear.iter_mut().filter(|u| u.piece.slot == slot) {
             u.replaces = None;
         }
@@ -511,6 +522,11 @@ pub async fn advise(app: &AppHandle, stage: Option<usize>) -> Result<BuildAdvice
         follow,
         level,
         gear: advice.gear.clone(),
+        flasks: advice
+            .flasks
+            .as_ref()
+            .map(|f| f.picks.clone())
+            .unwrap_or_default(),
     };
     crate::store::write_json(&wants_file(&state), &list).map_err(|e| e.to_string())?;
     let rune_prices = rune_prices(&state, &advice.runes).await;
@@ -618,6 +634,7 @@ mod tests {
                 upgrade("Jewel 1", "Jewel", "15% increased Critical Damage Bonus"),
                 upgrade("Jewel 2", "Jewel", "10% increased Armour"),
             ],
+            flasks: vec![],
         };
         let have = ["15% increased Critical Damage Bonus".to_string()];
         let (u, c) = wanted_for(&w, "Jewel 2", &have).unwrap();
@@ -625,5 +642,20 @@ mod tests {
         // Đồ mặc thì chỉ so đúng ô.
         assert!(wanted_for(&w, "Ring 2", &have).is_none());
         assert!(!wanted_for(&w, "Ring 1", &have).unwrap().1.wanted);
+    }
+
+    #[test]
+    fn wearing_the_charm_ends_the_search_for_it() {
+        let charm = upgrade("Charm 1", "Stone Charm", "x").piece;
+        let charm = GearPiece {
+            kind: "Charm".into(),
+            ..charm
+        };
+        assert!(settled(
+            &charm,
+            "Charm 2",
+            "Analyst's Stone Charm of the Brook"
+        ));
+        assert!(!settled(&charm, "Charm 1", "Thawing Charm"));
     }
 }
