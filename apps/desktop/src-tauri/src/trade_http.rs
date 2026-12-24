@@ -144,8 +144,13 @@ pub async fn search(
     state: &AppState,
     item: &ParsedItem,
     filters: &[StatFilter],
+    need: Option<usize>,
 ) -> Result<SearchResult, TradeError> {
-    let body = build_search(item, filters, &SearchOptions::default());
+    let opts = SearchOptions {
+        need,
+        ..Default::default()
+    };
+    let body = build_search(item, filters, &opts);
     search_listings(state, item.game, &body).await
 }
 

@@ -105,6 +105,7 @@ onMounted(async () => {
     isMap.value = e.payload.is_map;
     danger.value = e.payload.danger;
     result.value = null;
+    needPick.value = null;
     error.value = null;
     fitData.value = null;
     fitError.value = null;
@@ -276,10 +277,18 @@ function deltas(base: PobStats, next: PobStats): Delta[] {
   return out;
 }
 
+// Đồ rare: món cần khớp khoảng 2/3 số dòng đang bật, vì khớp hết thì gần như không có món nào.
+const needPick = ref<number | null>(null);
+const enabledCount = computed(() => filters.value.filter((f) => f.enabled).length);
+const need = computed(() => {
+  const n = enabledCount.value;
+  const auto = item.value?.rarity === "rare" ? n - Math.floor(n / 3) : n;
+  return Math.min(needPick.value ?? auto, n);
+});
 // Tìm giá chỉ chạy khi người dùng bấm nút: không có request nền tự động.
 // Bộ lọc của lần tìm gần nhất: đổi bộ lọc sau khi tìm thì nút chuyển thành "Tìm lại".
 const searchedKey = ref("");
-const filtersKey = computed(() => JSON.stringify(filters.value));
+const filtersKey = computed(() => JSON.stringify([filters.value, need.value]));
 const stale = computed(() => !!result.value && searchedKey.value !== filtersKey.value);
 // Số giây đang chờ theo giới hạn của trade API (đọc trạng thái trong app, không gọi mạng).
 const waitSecs = ref(0);
@@ -292,7 +301,7 @@ async function search() {
     waitSecs.value = await invoke<number>("trade_wait").catch(() => 0);
   }, 500);
   try {
-    result.value = await invoke<SearchResult>("search_prices", { item: item.value, filters: filters.value });
+    result.value = await invoke<SearchResult>("search_prices", { item: item.value, filters: filters.value, need: need.value });
     searchedKey.value = key;
   } catch (e) {
     error.value = String(e);
@@ -301,6 +310,11 @@ async function search() {
     waitSecs.value = 0;
     loading.value = false;
   }
+}
+/** Một lần bấm: chưa tìm hoặc bộ lọc đã đổi thì tìm rồi mở luôn trang trade đã lọc sẵn. */
+async function openTrade() {
+  if (!result.value || stale.value) await search();
+  if (result.value && !stale.value) await openUrl(result.value.trade_url);
 }
 
 // Bố cục kiểu bảng kiểm giá: mỗi bộ lọc gắn với dòng mod để hiện tier, roll và loại dòng.
@@ -314,7 +328,6 @@ const otherMods = computed(() => {
   const used = new Set(filters.value.map((f) => f.label));
   return (item.value?.mods ?? []).filter((m) => !used.has(m.text));
 });
-const enabledCount = computed(() => filters.value.filter((f) => f.enabled).length);
 const ago = (iso: string | null) => (iso ? t.ovAgo(Date.now() - new Date(iso).getTime()) : "");
 
 function close() {
@@ -398,10 +411,17 @@ window.addEventListener("keydown", (e) => {
       </div>
       <div v-if="hasAffix && !isMap" class="quiet small hint">{{ item.game === "poe2" ? t.tierHintPoe2 : t.tierHintPoe1 }}</div>
 
+      <label v-if="enabledCount > 1" class="small need">
+        {{ t.ovNeed }}
+        <select :value="need" @change="needPick = Number(($event.target as HTMLSelectElement).value)">
+          <option v-for="n in enabledCount" :key="n" :value="n">{{ n }}</option>
+        </select>
+        {{ t.ovNeedOf(enabledCount) }}
+      </label>
       <div class="toolbar">
         <button class="primary" :class="{ stale }" :disabled="loading" @click="search">{{ loading ? (waitSecs > 0 ? t.ovWaiting(waitSecs) : t.searching) : stale ? t.ovSearchAgain : t.search }}</button>
         <span v-if="result" class="quiet small caps">{{ t.ovMatched(result.total) }} · {{ t.ovOnline }}</span>
-        <button v-if="result" class="mini right" @click="openUrl(result.trade_url)">Trade ↗</button>
+        <button class="mini right" :disabled="loading" :title="t.gpOpenHint" @click="openTrade">Trade ↗</button>
       </div>
       <p v-if="error" class="error small">{{ error }}</p>
       <template v-if="result">
@@ -538,6 +558,7 @@ window.addEventListener("keydown", (e) => {
 .hint { margin-top: 4px; }
 .roll { width: 40px; height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
 .roll span { display: block; height: 100%; background: var(--accent); }
+label.need { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
 .toolbar { display: flex; align-items: center; gap: 10px; margin: 12px 0 6px; }
 .listings { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .listings th { text-align: left; font-variant: small-caps; color: var(--quiet); font-weight: 600; padding: 3px 6px; border-bottom: 1px solid var(--line-strong); }

@@ -28,7 +28,7 @@ Mở tab **Tạo build**. Mục 1 đến 5 không cần cài Path of Building.
 
 ## Giá trang bị (cần mạng, chưa thử được với trang trade thật)
 
-15. Trong "Trang bị cần tìm", bấm **Xem giá** ở một món: hiện giá ước lượng và số món đang bán. **Mở trên trade** ra đúng loại đồ và các dòng cần tìm.
+15. Trong "Trang bị cần tìm", bấm **Xem giá** ở một món: hiện giá ước lượng và số món đang bán. **Mở trên trade** (bấm được ngay, không cần xem giá trước) ra đúng loại đồ và các dòng cần tìm.
 16. Bấm **Tra giá cả bộ**: tra lần lượt, có số thứ tự, bấm **Dừng** thì dừng sau món đang tra.
 17. Đổi "Số tiền bạn có": danh sách "Nên mua theo thứ tự này" đổi theo và tổng không vượt số tiền.
 18. Đánh dấu **Đã có** một món: món đó rời danh sách mua; mở lại build vẫn nhớ.

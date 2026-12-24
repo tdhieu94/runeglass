@@ -60,6 +60,12 @@ async function priceGear(g: GearPiece) {
     gearBusy.value = null;
   }
 }
+/** Một lần bấm: chưa tra thì tra rồi mở luôn trang trade đã lọc sẵn. */
+async function openGear(g: GearPiece) {
+  if (!gearPrices.value[g.slot]) await priceGear(g);
+  const url = gearPrices.value[g.slot]?.trade_url;
+  if (url) await openUrl(url);
+}
 async function priceAllGear() {
   const list = labGear.value.filter((g) => !gearOwned.value.includes(g.slot) && !gearPrices.value[g.slot]);
   gearStop.value = false;
@@ -129,7 +135,7 @@ watch([gearPrices, gearOwned, gearBudget, gearUnit], async () => {
       <div class="gear-actions">
         <label class="check"><input v-model="gearOwned" type="checkbox" :value="g.slot" @change="saveOwned" /> {{ t.gpOwned }}</label>
         <button v-if="g.kind" :disabled="!!gearBusy" @click="priceGear(g)">{{ gearBusy === g.slot ? t.gpBusy : gearPrices[g.slot] ? t.gpAgain : t.gpOne }}</button>
-        <button v-if="gearPrices[g.slot]" @click="openUrl(gearPrices[g.slot].trade_url)">{{ t.gpOpen }}</button>
+        <button v-if="g.kind" :disabled="!!gearBusy" :title="t.gpOpenHint" @click="openGear(g)">{{ t.gpOpen }}</button>
       </div>
     </div>
   </div>

@@ -51,6 +51,42 @@ pub fn category(kind: &str) -> Option<&'static str> {
     })
 }
 
+/// Loại đồ trên trade site theo dòng "Item Class" game ghi khi copy item ("Rings", "Quarterstaves").
+pub fn class_category(item_class: &str) -> Option<&'static str> {
+    category(match item_class {
+        "Helmets" => "Helmet",
+        "Body Armours" => "Body Armour",
+        "Gloves" => "Gloves",
+        "Boots" => "Boots",
+        "Shields" | "Crest Shields" | "Tower Shields" | "Targes" => "Shield",
+        "Bucklers" => "Buckler",
+        "Foci" => "Focus",
+        "Quivers" => "Quiver",
+        "Amulets" => "Amulet",
+        "Rings" => "Ring",
+        "Belts" => "Belt",
+        "Bows" => "Bow",
+        "Crossbows" => "Crossbow",
+        "Talismans" => "Talisman",
+        "Quarterstaves" | "Warstaves" => "Warstaff",
+        "Staves" => "Staff",
+        "Two Hand Swords" => "Two Hand Sword",
+        "Two Hand Axes" => "Two Hand Axe",
+        "Two Hand Maces" => "Two Hand Mace",
+        "One Hand Swords" | "Thrusting One Hand Swords" => "One Hand Sword",
+        "One Hand Axes" => "One Hand Axe",
+        "One Hand Maces" => "One Hand Mace",
+        "Spears" => "Spear",
+        "Flails" => "Flail",
+        "Sceptres" => "Sceptre",
+        "Wands" => "Wand",
+        "Daggers" | "Rune Daggers" => "Dagger",
+        "Claws" => "Claw",
+        "Jewels" | "Abyss Jewels" => return Some("jewel"),
+        _ => return None,
+    })
+}
+
 /// Một stat cần tìm: giá trị gộp của mọi dòng cùng loại trên món.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WantStat {
@@ -83,6 +119,25 @@ fn local(category: &str, template: &str) -> bool {
     }
 }
 
+/// Id stat của một dòng mod. Vũ khí và giáp ưu tiên bản "(Local)": trang trade có cả hai bản và chọn
+/// nhầm bản của nhân vật thì không ra món nào.
+pub(crate) fn stat_id<'a>(
+    category: Option<&str>,
+    stats: &'a StatIndex,
+    kind: &str,
+    template: &str,
+) -> Option<&'a str> {
+    let bare = template.trim_start_matches('+');
+    category
+        .filter(|c| local(c, template))
+        .and_then(|_| {
+            [template, bare]
+                .iter()
+                .find_map(|t| stats.lookup(kind, &format!("{t} (Local)")))
+        })
+        .or_else(|| stats.lookup_fuzzy(kind, template))
+}
+
 /// Đổi các affix của món sang stat của trade. Kháng nguyên tố gộp thành tổng, vì người chơi
 /// xoay được hệ giữa các món. Dòng trade không có thì bỏ qua.
 pub fn want_stats(want: &Want, stats: &StatIndex) -> Vec<WantStat> {
@@ -109,16 +164,7 @@ pub fn want_stats(want: &Want, stats: &StatIndex) -> Vec<WantStat> {
             add(ELEMENTAL, value * n);
             continue;
         }
-        let bare = m.template.trim_start_matches('+');
-        let id = local(category, &m.template)
-            .then(|| {
-                [m.template.as_str(), bare]
-                    .iter()
-                    .find_map(|t| stats.lookup("explicit", &format!("{t} (Local)")))
-            })
-            .flatten()
-            .or_else(|| stats.lookup_fuzzy("explicit", &m.template));
-        if let Some(id) = id {
+        if let Some(id) = stat_id(Some(category), stats, "explicit", &m.template) {
             add(id, value);
         }
     }

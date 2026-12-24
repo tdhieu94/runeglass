@@ -646,8 +646,9 @@ async fn search_prices(
     state: State<'_, AppState>,
     item: ParsedItem,
     filters: Vec<StatFilter>,
+    need: Option<usize>,
 ) -> Result<trade_http::SearchResult, String> {
-    trade_http::search(&state, &item, &filters)
+    trade_http::search(&state, &item, &filters, need)
         .await
         .map_err(|e| {
             log::error!("tìm giá lỗi: {e}");

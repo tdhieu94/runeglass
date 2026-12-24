@@ -15,3 +15,19 @@ Thay đổi:
 3. Bấm **Tìm lại**: kết quả mới, nút về **Tìm giá**.
 4. Bấm tìm liên tục 6 đến 8 lần thật nhanh (đổi một dòng lọc giữa các lần): tới lúc bị giới hạn, nút hiện
    **Chờ trade …s** và đếm ngược, hết giờ thì ra kết quả.
+
+## Trang trade mở ra là đã lọc sẵn
+
+- Đồ rare và magic mặc được: bảng giá chọn sẵn các dòng mod chính. Kháng và máu gộp vào dòng tổng; implicit
+  và rune để tắt. Unique tìm theo tên, waystone tìm như cũ.
+- Truy vấn đồ rare có thêm loại đồ (cung, nhẫn...). Trước đây chỉ gửi các dòng nên ra lẫn loại khác.
+- Vũ khí và giáp dùng đúng bản "(Local)" của dòng mod. Dòng "Adds # to #" lọc theo trung bình hai số.
+- **Món cần khớp ít nhất N trong M dòng**: mặc định khoảng 2/3 với đồ rare.
+- Dòng không chọn vẫn được gửi ở trạng thái tắt, trên trang trade chỉ cần bấm bật.
+
+5. Ctrl+D lên một món rare, bấm ngay **Trade ↗** (không cần bấm Tìm giá trước): trang trade mở ra đúng loại
+   đồ, các dòng đã chọn và giá trị tối thiểu đã điền.
+6. Trên trang trade, các dòng bạn bỏ chọn trong app có mặt nhưng đang tắt.
+7. Đổi số dòng cần khớp rồi bấm **Trade ↗**: trang trade mở theo số mới.
+8. Tab Tạo build hoặc Build, mục "Trang bị cần tìm": bấm **Mở trên trade** ở món chưa tra giá, trang trade mở
+   ra đã lọc theo loại đồ và các dòng của món đó.
