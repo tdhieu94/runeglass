@@ -5,7 +5,10 @@
 use std::path::Path;
 
 fn read(path: &str) -> String {
-    std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(path)).unwrap()
+    // Git trên Windows lấy file về với xuống dòng CRLF.
+    std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(path))
+        .unwrap()
+        .replace("\r\n", "\n")
 }
 
 fn between<'a>(text: &'a str, start: &str, end: &str) -> &'a str {
