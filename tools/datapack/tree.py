@@ -64,6 +64,9 @@ def graph(data: dict, version: str) -> dict:
         # Lựa chọn con của node thuộc tính và node chỉ riêng một ascendancy mở được (Oracle) không cấp được như node thường.
         if node.get("isMultipleChoiceOption") or node.get("isBlighted") or "ascendancy" in (node.get("unlockConstraint") or {}):
             continue
+        # Thưởng quest (Spirit, kháng...) nhận thẳng khi làm quest, không nằm trên cây và không tốn điểm.
+        if node.get("isFree") and not node.get("out") and not node.get("in"):
+            continue
         nodes[int(key)] = node
     edges = set()
     for h, node in nodes.items():

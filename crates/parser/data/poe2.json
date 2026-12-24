@@ -1,4 +1,4 @@
-{"game": "poe2", "gameVersion": "1.0.0.4", "source": "https://github.com/repoe-fork/poe2","baseTypes":[
+{"game": "poe2", "gameVersion": "1.0.1.1.2", "source": "https://github.com/repoe-fork/poe2","baseTypes":[
 {"name": "Aberrant Sledge", "itemClass": "Two Hand Mace"},
 {"name": "Absent Amulet", "itemClass": "Amulet"},
 {"name": "Abyss Tablet", "itemClass": "TowerAugmentation"},
