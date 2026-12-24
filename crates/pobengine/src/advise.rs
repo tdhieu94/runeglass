@@ -17,6 +17,56 @@ pub struct Snapshot {
     pub hit: f64,
     #[serde(default)]
     pub uptime: f64,
+    /// Phần của từng hệ trong DPS ("Chaos" -> 0.8) và phần của sát thương theo thời gian.
+    #[serde(default)]
+    pub shares: std::collections::BTreeMap<String, f64>,
+    #[serde(default)]
+    pub dot: f64,
+    /// Tỉ lệ chí mạng (%), và chí mạng nhân sát thương trung bình lên bao nhiêu lần.
+    #[serde(default)]
+    pub crit: f64,
+    #[serde(default)]
+    pub crit_effect: f64,
+    /// Ước lượng số bầy quái dọn được mỗi phút và số quái trúng mỗi đòn, chỉ để so các phương án.
+    #[serde(default)]
+    pub clear: f64,
+    #[serde(default)]
+    pub targets: f64,
+    /// Tốc độ chạy so với gốc (1.3 = +30%).
+    #[serde(default)]
+    pub r#move: f64,
+}
+
+/// Hướng build cần giữ.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Aim {
+    /// "auto" (theo build), "any" (không ưu tiên), hoặc Physical, Fire, Cold, Lightning, Chaos.
+    pub damage: String,
+    /// "auto", "any", "crit" hoặc "dot".
+    pub style: String,
+    /// Phần của tốc độ dọn quái trong điểm tấn công, 0 (chỉ boss) đến 1.
+    pub clear: f64,
+}
+
+impl Default for Aim {
+    fn default() -> Self {
+        Aim {
+            damage: "auto".into(),
+            style: "auto".into(),
+            clear: 0.3,
+        }
+    }
+}
+
+/// Hướng đã dùng khi xem, và hướng nhận ra từ build.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Direction {
+    pub r#type: Option<String>,
+    pub style: Option<String>,
+    pub seen_type: Option<String>,
+    pub seen_style: Option<String>,
+    pub clear: f64,
 }
 
 /// Một thay đổi không cần mua đồ, theo thứ tự nên làm.
@@ -84,6 +134,8 @@ pub struct Upgrade {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Advice {
     pub skill: String,
+    #[serde(default)]
+    pub direction: Direction,
     /// Level gem chính sau các bước, và level cao nhất nhân vật dùng được khi đủ thuộc tính.
     pub gem_level: u32,
     pub gem_level_max: u32,
@@ -118,12 +170,16 @@ pub fn advise(
     xml: &str,
     level: u32,
     weight: f64,
+    aim: &Aim,
     seconds: usize,
 ) -> Result<Advice, EngineError> {
     let known: Vec<u32> = data::graph().nodes.iter().map(|n| n.h).collect();
     let req = serde_json::json!({
         "xml": xml,
         "weight": weight,
+        "damage": aim.damage,
+        "style": aim.style,
+        "clear": aim.clear,
         "seconds": seconds,
         "support_pool": support_pool(level),
         "extra_pool": extra_pool(level),

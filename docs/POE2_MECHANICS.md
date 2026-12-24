@@ -205,3 +205,12 @@ Giới hạn:
 
 Trước bước trang bị, DPS và mức chịu đòn không được tụt quá 5% trong mỗi nhóm thay đổi, và thiếu kháng gần như không tính, vì đồ bù kháng rẻ hơn passive.
 Chỗ yếu lấy từ `runeglass_buildscore::findings`. App không cho điểm build.
+
+### Hướng build
+
+Hai build cùng DPS có thể theo hướng khác hẳn, nên cố vấn không chỉ nhìn DPS tổng (bảng `AIM` trong `runeglass_pob.lua`):
+
+- **Hệ sát thương**: hệ chiếm từ nửa DPS (tính cả poison, bleed, ignite) là hướng chính. Sát thương hệ khác chỉ tính 40%, và phần của hệ chính không được tụt quá 5 điểm phần trăm.
+- **Kiểu**: chí mạng (tỉ lệ từ 30%, sát thương trung bình tăng từ 1,3 lần) hoặc theo thời gian (từ nửa DPS). Hướng chí mạng không được mất quá 5% tỉ lệ chí mạng đang có.
+- **Đánh boss hay dọn quái**: tốc độ dọn quái là ước lượng riêng của Runeglass, PoB không có số này: thời gian giết một bầy 10 quái thường cùng level (theo DPS, tốc độ đánh, số đạn, nảy, tách, xuyên, bán kính) cộng thời gian chạy sang bầy kế. Các hệ số là giả định chưa đo trong game, chỉ dùng để so các phương án của cùng một build.
+- Người chơi chọn hướng khác thì cố vấn theo lựa chọn đó, và cảnh báo khi PoB gần như không thấy hướng ấy trong build.

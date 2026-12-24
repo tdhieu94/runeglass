@@ -925,8 +925,12 @@ async fn equip_item(app: AppHandle, slot: String) -> Result<runeglass_pob::Build
 
 /// Cố vấn cho build đã import: chỗ yếu, thứ nên đổi, món nên mua (PoB trên máy).
 #[tauri::command]
-async fn build_advise(app: AppHandle, goal: engine::Goal) -> Result<engine::BuildAdvice, String> {
-    engine::advise(&app, goal).await
+async fn build_advise(
+    app: AppHandle,
+    goal: engine::Goal,
+    aim: Option<runeglass_pobengine::advise::Aim>,
+) -> Result<engine::BuildAdvice, String> {
+    engine::advise(&app, goal, aim.unwrap_or_default()).await
 }
 
 #[tauri::command]
