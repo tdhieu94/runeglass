@@ -44,8 +44,11 @@ export const keptText = (d: BuildDirection) => [d.type && t.adTypes[d.type], d.s
 export const aimText = (a: BuildAim, d: BuildDirection) =>
   [keptText(d) || t.adTypes.any, t.adGoals[a.goal], `${t.adFight}: ${t.adFights[a.fight]}`].join(" · ");
 
+/** Cả vòng khác với phần Path of Building tính: nhiều phần, hoặc một phần trúng nhiều nhát. */
+export const cycleJoined = (c: SkillCycle) => c.parts.length > 1 || c.parts.some((p) => (p.hits ?? 1) > 1);
+
 /** Vòng đánh có gì đáng nói: nhiều phần, cần skill khác, hoặc chưa chắc. */
-export const cycleShown = (c: SkillCycle) => !!(c.unsure || c.chosen || c.uses || c.needs.length || c.parts.length > 1);
+export const cycleShown = (c: SkillCycle) => !!(c.unsure || c.chosen || c.uses || c.needs.length || cycleJoined(c));
 
 /** Từng phần của vòng đánh thành chữ. */
 export const cycleParts = (c: SkillCycle) =>

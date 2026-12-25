@@ -92,3 +92,7 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 56. Skill có phần cần điều kiện (Boneshatter, Falling Thunder, Glacial Lance): phần đó nằm ở dòng "Chưa cộng ..." kèm lý do đúng với game.
 57. Skill chưa có trong bảng (Fireball, Ember Fusillade): app ghi chưa rõ cách các phần cộng với nhau.
 58. Nhập lại build sau khi bấm áp dụng: phần skill đã chọn trong Path of Building không bị đổi.
+59. Build Shadow dùng dao, cầm hai vũ khí:
+    - Blade of Night: Grasp of Darkness nằm ở dòng "Chưa cộng ...", và trong game nó chỉ nổ khi quái đang bị Engulfed chết, bị Immobilised, hoặc bị Shadow Extraction tiêu. Đánh boss bằng riêng Blade of Night thì không có vụ nổ nào.
+    - Shadow Assault: ba đòn một vòng, đòn 1 và đòn 3 trúng bằng cả hai dao, đòn 3 tạo Shade lướt qua quái.
+    - Shadow Extraction: ba nhát mỗi lần bấm. Shade đâm lưng chỉ hiện khi quái đang bị Engulfed.

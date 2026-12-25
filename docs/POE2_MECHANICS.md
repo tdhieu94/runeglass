@@ -186,6 +186,8 @@ Phần app tự tìm chỉ dùng dữ liệu game và phép tính của Path of 
 PoB chỉ cho DPS của một phần skill. Nhiều skill gồm nhiều phần: chuỗi đòn (Tempest Flurry), đòn trễ (tia sét của Stormcaller Arrow, aftershock của Earthquake), sát thương kéo dài (Essence Drain), vụ nổ phải có skill khác kích (Gas Arrow). Bảng `CYCLES` (`crates/pobengine/lua/cycles.lua`) ghi cách ghép, lấy từ mô tả và dòng chỉ số trong từ điển game. `CYCLE.measure` (`runeglass_pob.lua`) đo từng phần bằng PoB rồi ghép:
 
 - **Chuỗi đòn**: mỗi đòn đóng góp theo thời gian của nó. PoB chỉ tính một nhát cho đòn trúng nhiều nhát, nên nhân số nhát.
+- **Cầm hai vũ khí**: vài skill trúng thêm nhát khi cầm hai vũ khí (Shadow Assault, Shadow Extraction), cột `dual`.
+- **PoB để sát thương mỗi lần dùng thay cho DPS** (Shade Dash, Perfect Strike): đổi về mỗi giây trước khi ghép.
 - **Đi kèm mỗi lần đánh**: cộng theo số lần đánh, không vượt nhịp PoB đã giới hạn cho phần đó.
 - **Kéo dài**: cộng một lần, không nhân theo số lần đánh.
 - **Ailment** của chuỗi đòn và của phần đi kèm không cộng dồn, chỉ lấy bên mạnh hơn.
