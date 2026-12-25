@@ -210,7 +210,7 @@ Build đánh boss mạnh nhất thường không phải build dọn quái nhanh 
 | Đánh boss | 60% | DPS lên một mục tiêu | rare tầm trung |
 | Dọn quái | 60% | 70% là số bầy dọn được mỗi phút (`AIM.clear`, như Cố vấn), 30% là DPS | rare tầm trung |
 | Trâu | 30% | DPS | rare tầm trung |
-| Đồ rẻ | 60% | DPS | tối đa 3 dòng mỗi món, affix ở item level khoảng 45, rune đòi level từ 30 trở xuống, thêm tối đa 1 ổ jewel, không anoint |
+| Đồ rẻ | 50% | DPS | tối đa 3 dòng mỗi món, affix ở item level khoảng 45, rune đòi level từ 30 trở xuống, thêm tối đa 1 ổ jewel, không anoint |
 
 - Số bầy mỗi phút là ước lượng, chỉ để so các build với nhau. Phần lớn thời gian là chạy giữa các bầy, nên các build mạnh chỉ hơn nhau vài bầy.
 - Nhắm thẳng vào số bầy từ build trắng thì bộ dựng hay dừng sớm ở build yếu. Vì vậy với lối chơi dọn quái, `runeglass_lab_build` dựng sát thương trước rồi mới chỉnh cây, đồ và support.

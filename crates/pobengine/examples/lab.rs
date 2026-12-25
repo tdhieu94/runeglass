@@ -25,6 +25,8 @@ use runeglass_pobengine::{lab, Engine, LabBuild, LabScreen};
 use std::{io::Write, sync::Mutex};
 
 const LEVEL: u32 = 90;
+/// Mỏng hơn mức này thì không phải build chơi được ở endgame.
+const MIN_EHP: f64 = 5000.0;
 
 fn gem_name(id: &str) -> String {
     data::gems().get(id).map_or(id, |g| &g.name).to_string()
@@ -93,6 +95,11 @@ fn candidate(
         style: style(&skill.tags),
         weapon: weapon.into(),
         dps: s.offence(play),
+        mark: play.mark(
+            s.stats.boss_dps() * s.mana_uptime,
+            s.stats.packs.unwrap_or(0.0) * s.mana_uptime,
+            s.stats.ehp,
+        ),
         ehp: s.stats.ehp,
         shortage: s.attribute_shortage,
         fit: skill.fit,
@@ -124,11 +131,22 @@ fn merge(old: Vec<Entry>, new: Vec<Entry>) -> Vec<Entry> {
         if play != Play::Cheap {
             old.extend(
                 boss.iter()
-                    .filter(|e| e.plan.is_none())
+                    .filter(|e| e.plan.is_none() && !e.doubtful)
                     .map(|e| Entry { play, ..e.clone() }),
             );
         }
-        out.extend(merge_play(old, of(&new, play), play));
+        let mut mine = merge_play(old, of(&new, play), play);
+        // Vài build mỗi class không đủ để biết số nào là lạ: so với danh sách đánh boss.
+        for e in &mut mine {
+            let mut dps: Vec<f64> = boss
+                .iter()
+                .filter(|b| b.class == e.class && b.plan.is_none())
+                .map(|b| b.dps)
+                .collect();
+            dps.push(e.dps);
+            e.doubtful = outliers(&dps).last().copied().unwrap_or(false);
+        }
+        out.extend(mine);
     }
     out
 }
@@ -150,7 +168,7 @@ fn merge_play(old: Vec<Entry>, new: Vec<Entry>, play: Play) -> Vec<Entry> {
         .map(|c| {
             let skills = skills_for(&c.name, Some(Stage::Endgame)).unwrap();
             all.iter()
-                .filter(|e| e.class == c.name)
+                .filter(|e| e.class == c.name && e.ehp >= MIN_EHP)
                 .filter_map(|e| {
                     let s = skills.iter().find(|s| s.id == e.gems[0])?;
                     Some((
@@ -160,6 +178,11 @@ fn merge_play(old: Vec<Entry>, new: Vec<Entry>, play: Play) -> Vec<Entry> {
                             ascendancy: e.ascendancy.clone(),
                             style: e.style,
                             weapon: e.weapon.clone(),
+                            mark: play.mark(
+                                e.boss_dps() * e.mana_uptime,
+                                e.packs * e.mana_uptime,
+                                e.ehp,
+                            ),
                             dps: play
                                 .offence(e.boss_dps() * e.mana_uptime, e.packs * e.mana_uptime),
                             ehp: e.ehp,

@@ -109,6 +109,8 @@ pub struct Candidate {
     pub style: Style,
     pub weapon: String,
     pub dps: f64,
+    /// `Play::mark` của lối chơi đang chọn.
+    pub mark: f64,
     pub ehp: f64,
     /// Thuộc tính còn thiếu sau khi đã dùng hết node thuộc tính trên cây.
     pub shortage: f64,
@@ -189,7 +191,27 @@ impl Play {
     pub fn weight(self) -> f64 {
         match self {
             Play::Tank => 0.3,
-            _ => 0.6,
+            // Đồ rẻ cho ít máu và kháng, dồn hết vào sát thương thì chết trước khi kịp đánh.
+            Play::Cheap => 0.5,
+            Play::Boss | Play::Clear => 0.6,
+        }
+    }
+
+    /// Con số nói lên lối chơi: DPS, số bầy mỗi phút, hoặc EHP.
+    pub fn mark(self, dps: f64, packs: f64, ehp: f64) -> f64 {
+        match self {
+            Play::Boss | Play::Cheap => dps,
+            Play::Clear => packs,
+            Play::Tank => ehp,
+        }
+    }
+
+    /// `mark` phải đạt chừng này so với nhóm đầu của class. Đánh boss chỉ cần loại build quá yếu; danh sách dọn quái và
+    /// trâu ngắn, nên build trong đó phải thật sự giỏi việc đó.
+    fn min_share(self) -> f64 {
+        match self {
+            Play::Boss | Play::Cheap => MIN_SHARE,
+            Play::Clear | Play::Tank => 0.75,
         }
     }
 
@@ -249,12 +271,15 @@ pub fn choose_all(classes: &[Vec<Candidate>], n: usize, play: Play) -> Vec<Vec<u
                 .filter(|&i| c[i].dps > 0.0 && c[i].ehp > 0.0 && c[i].shortage <= MAX_SHORTAGE)
                 .collect();
             let top = reference_dps(playable.iter().map(|&i| c[i].dps));
+            let mark = reference_dps(playable.iter().map(|&i| c[i].mark));
             Pool {
                 c,
                 top,
                 left: playable
                     .into_iter()
-                    .filter(|&i| c[i].dps >= MIN_SHARE * top)
+                    .filter(|&i| {
+                        c[i].dps >= MIN_SHARE * top && c[i].mark >= play.min_share() * mark
+                    })
                     .collect(),
                 chosen: Vec::new(),
             }
@@ -771,12 +796,13 @@ fn directions(e: &Entry) -> Vec<Direction> {
         .collect()
 }
 
-/// DPS này có cao bất thường so với các build có sẵn của cùng class và lối chơi không.
-pub fn suspicious(class: &str, play: Play, dps: f64) -> bool {
+/// DPS này có cao bất thường so với các build có sẵn của cùng class không. Luôn so với danh sách đánh boss: danh sách đó dài
+/// nhất và mạnh nhất, vài build của một lối chơi khác không đủ để biết số nào là lạ.
+pub fn suspicious(class: &str, dps: f64) -> bool {
     let mut all: Vec<f64> = catalog()
         .builds
         .iter()
-        .filter(|e| e.class == class && e.play == play && e.plan.is_none())
+        .filter(|e| e.class == class && e.play == Play::Boss && e.plan.is_none())
         .map(|e| e.dps)
         .collect();
     all.push(dps);
@@ -792,10 +818,9 @@ pub fn cards(class: &str) -> Vec<Card> {
         .filter(|(_, e)| e.class == class)
         .filter_map(|(index, e)| card(index, e))
         .collect();
-    let key = |c: &Card| match c.entry.play {
-        Play::Boss | Play::Cheap => c.entry.dps,
-        Play::Clear => c.entry.packs,
-        Play::Tank => c.entry.ehp,
+    let key = |c: &Card| {
+        let e = &c.entry;
+        e.play.mark(e.dps, e.packs, e.ehp)
     };
     out.sort_by(|a, b| {
         (a.entry.doubtful, key(b))
@@ -858,6 +883,7 @@ mod tests {
             style: style(&tags(t)),
             weapon: weapon.into(),
             dps,
+            mark: dps,
             ehp: 8000.0,
             shortage: 0.0,
             fit: 1.0,

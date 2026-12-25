@@ -427,7 +427,7 @@ pub async fn full_build(
         runeglass_pobengine::lab::build(e, &base, &tags, FULL_SECONDS, fixed, play)
     })
     .await?;
-    entry.doubtful = lab::suspicious(&entry.class, entry.play, entry.dps);
+    entry.doubtful = lab::suspicious(&entry.class, entry.dps);
     log::info!("dựng build đầy đủ trong {:?}", t.elapsed());
     lab::card(0, &entry).ok_or_else(|| "build không có skill chính".to_string())
 }
