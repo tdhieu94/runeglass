@@ -7,8 +7,8 @@ Mở tab **Tạo build**. Mục 1 đến 5 không cần cài Path of Building.
 3. Bấm gửi sang Build Planner rồi mở trong game: cây passive liền mạch, node Ascendancy đúng, aura nằm trong danh sách skill.
 4. Bấm **Theo build này**: khung leveling và cây passive trên game đi theo build.
 5. Build có dòng "DPS cao bất thường" hoặc "Cần thêm ... thuộc tính": ghi lại nếu chơi thử thấy khác nhiều.
-6. Đã cài PoB: bấm tính chỉ số, DPS và EHP gần bằng số trên thẻ (lệch dưới 5% khi PoB cùng phiên bản).
-7. Chép mã PoB và dán vào Path of Building: build mở được, có đồ rare giả định và các điều kiện đã bật.
+6. Đã cài PoB: bấm tính chỉ số, DPS và EHP gần bằng số trên thẻ (lệch dưới 5% khi PoB cùng phiên bản). Skill có nhiều phần thì ô đầu ghi "DPS cả vòng đánh", dưới các ô có tỉ lệ từng phần.
+7. Chép mã PoB và dán vào Path of Building: build mở được, có đồ rare giả định và các điều kiện đã bật. DPS trong Path of Building là của phần ghi ở dòng "chỉ là phần ...".
 8. Trong **Xem build**, mục "Skill phụ" ghi vai trò từng skill (curse, mark, buff, mở đường, di chuyển). Thử trong game: skill phụ dùng được với vũ khí của build.
 9. Mục "Trang bị cần tìm" có đủ vũ khí, mũ, áo, găng, giày, dây chuyền, 2 nhẫn, đai. Mở build trong Build Planner của game: mỗi ô có tên base và các dòng cần tìm.
    Dưới danh sách đó có rune cho từng món, notable nên anoint, flask và charm. Jewel nằm chung danh sách đồ, ghi ổ gần notable nào.

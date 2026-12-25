@@ -271,6 +271,19 @@ export interface GenBuild {
   kit?: BuildKit;
 }
 
+/** Sát thương cả vòng đánh của skill chính (`Cycle` trong crates/buildgen/src/lab.rs). `dps` là 0 khi chưa ghép được. */
+export interface SkillCycle {
+  dps: number;
+  part: string;
+  part_dps: number;
+  time: number;
+  parts: { label: string; dps: number; hits?: number; delay?: number }[];
+  uses?: string;
+  needs: { label: string; why: string; dps: number }[];
+  unsure?: boolean;
+  chosen?: string;
+}
+
 /** Phần hoàn thiện của build app dựng (`Kit` trong crates/buildgen/src/lab.rs). */
 export interface BuildKit {
   jewels: GearPiece[];
@@ -381,6 +394,8 @@ export interface PobStats {
   chaos: number;
   skill: string | null;
   ascendancy: string | null;
+  /** Chỉ với build app dựng: khi có, `dps` là của cả vòng đánh. */
+  cycle?: SkillCycle | null;
 }
 
 export interface GemPick {
@@ -628,7 +643,7 @@ export interface ItemFit {
 // Cố vấn cho build đã import (crates/pobengine/src/advise.rs).
 /** `hit`: mức chịu đòn, chỉ để so với nhau. `uptime`: phần thời gian đủ mana, 0 đến 1.
  * `shares`: phần của từng hệ trong DPS. `clear`: ước lượng tốc độ dọn quái, chỉ để so với nhau. */
-export type AdviceStats = PobStats & {
+export type AdviceStats = Omit<PobStats, "cycle"> & {
   hit: number;
   uptime: number;
   attribute_lack: number;
@@ -640,6 +655,8 @@ export type AdviceStats = PobStats & {
   targets: number;
   /** Vùng ảnh hưởng của skill, 0 khi không có. */
   area: number;
+  /** DPS cả vòng đánh, 0 khi skill chỉ có một phần. `dps` là số của Path of Building. */
+  cycle: number;
   /** Sát thương đòn Ambush, 0 khi build không mở đầu bằng Ambush. */
   ambush: number;
   move: number;
@@ -800,6 +817,8 @@ export interface BuildAdvice {
   gem_next: { dps_gain: number; cost_from: number; cost_to: number; lack: number } | null;
   /** Đòn Ambush mở đầu, khi skill chính là đòn đánh và build có skill vào Stealth. */
   ambush: { skill: string; cooldown: number; resets: boolean; hit: number; normal: number; darkness: number } | null;
+  /** Vòng đánh của skill chính trong build gốc. */
+  cycle: SkillCycle | null;
   /** Notable có dòng PoB không đọc được, nên không đề nghị bỏ. */
   kept_nodes: string[];
   /** Rune PoB không hiểu nên giữ nguyên. */

@@ -70,6 +70,9 @@ pub struct Stats {
     /// XML PoB của build (chỉ với build tự tạo), để mở/chia sẻ bằng PoB.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub xml: Option<String>,
+    /// Vòng đánh của skill chính (chỉ với build tự tạo); khi có, `dps` là của cả vòng.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cycle: Option<runeglass_buildgen::lab::Cycle>,
 }
 
 /// Chỉ số trong phòng thử build: thêm Spirit, thuộc tính và mana.

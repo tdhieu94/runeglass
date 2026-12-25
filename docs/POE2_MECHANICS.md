@@ -181,6 +181,22 @@ Phần app tự tìm chỉ dùng dữ liệu game và phép tính của Path of 
    - **Unique** chỉ là gợi ý: món hơn đồ rare ở cùng ô ít nhất 3% theo PoB, không tính vào số của build.
 5. **Ghi số đo lại từ bản lưu**, nên app tính lại ra cùng con số.
 
+### Sát thương cả vòng đánh của skill
+
+PoB chỉ cho DPS của một phần skill. Nhiều skill gồm nhiều phần: chuỗi đòn (Tempest Flurry), đòn trễ (tia sét của Stormcaller Arrow, aftershock của Earthquake), sát thương kéo dài (Essence Drain), vụ nổ phải có skill khác kích (Gas Arrow). Bảng `CYCLES` (`crates/pobengine/lua/cycles.lua`) ghi cách ghép, lấy từ mô tả và dòng chỉ số trong từ điển game. `CYCLE.measure` (`runeglass_pob.lua`) đo từng phần bằng PoB rồi ghép:
+
+- **Chuỗi đòn**: mỗi đòn đóng góp theo thời gian của nó. PoB chỉ tính một nhát cho đòn trúng nhiều nhát, nên nhân số nhát.
+- **Đi kèm mỗi lần đánh**: cộng theo số lần đánh, không vượt nhịp PoB đã giới hạn cho phần đó.
+- **Kéo dài**: cộng một lần, không nhân theo số lần đánh.
+- **Ailment** của chuỗi đòn và của phần đi kèm không cộng dồn, chỉ lấy bên mạnh hơn.
+- **Cần skill kích nổ**: dành một nhịp đánh cho skill đó.
+- **Cần điều kiện** (tiêu charge, Primed for Stun, Parry...): không cộng, chỉ nêu ra cho người chơi.
+- **Chỉ trúng quái khác** (tia sét của Lightning Arrow): tính vào dọn quái, không tính vào DPS. Phần nổ trễ từ 2 giây thì ngược lại.
+
+PoB chuyển sang phần gây nhiều sát thương nhất của vòng, vì đó là phần cần tối ưu. Khi thử từng thay đổi, app giữ tỉ lệ giữa các phần và đo lại cả vòng sau các bước lớn. Build ghi sẵn một phần nằm ngoài vòng (danh mục, hoặc người chơi chọn trong PoB) thì giữ nguyên phần đó và app nói rõ. Skill có nhiều phần mà chưa có trong bảng: dùng số của một phần, app báo là chưa rõ cách ghép.
+
+Đây là ước lượng: boss đứng yên, mọi đòn đều trúng, số giây trễ và thời gian khoan của Perforate là số gần đúng. Chưa thử trong game.
+
 ### Danh mục build soạn sẵn
 
 `crates/buildgen/data/poe2_plans.json` có 72 build cho mọi Ascendancy, mỗi build ghi skill chính, vũ khí, tay trái, hệ sát thương cần dồn, độ khó và hướng build. Phòng thử giữ nguyên các lựa chọn đó và tự chọn phần còn lại như bước 4, rồi lưu chung vào `poe2_lab.json` (mục `plan`).
@@ -190,12 +206,12 @@ Phần app tự tìm chỉ dùng dữ liệu game và phép tính của Path of 
 - Xem DPS từng phần để chọn gem: `lab -- <thư mục engine> parts crates/buildgen/data/poe2_plans.json`.
 - Tính lại: `lab -- <thư mục engine> plans crates/buildgen/data/poe2_lab.json`, thêm `ONLY=<id,...>` để tính vài build.
 
-Chạy lại: `cargo run --release -p runeglass-pobengine --example lab -- <thư mục engine> crates/buildgen/data/poe2_lab.json 4`, kiểm bằng `lab -- <thư mục engine> check <file>`.
+Chạy lại: `cargo run --release -p runeglass-pobengine --example lab -- <thư mục engine> /tmp/moi.json 4`, rồi `lab -- <thư mục engine> merge crates/buildgen/data/poe2_lab.json /tmp/moi.json` để mỗi skill giữ bản mạnh hơn (mỗi lượt tìm chọn khác nhau, lượt sau không chắc hơn lượt trước). Kiểm bằng `lab -- <thư mục engine> check <file>`.
 
 Giới hạn:
 
 - EHP của PoB đếm theo số đòn nguyên nên nhảy bậc, có khi thêm máu lại làm EHP giảm. Bộ tối ưu của phòng thử lấy 75% điểm phòng thủ từ đòn lớn nhất chịu được (5 hệ, chaos nửa trọng số) cùng tỉ lệ né và chặn, 25% từ EHP. Số EHP hiện trên thẻ vẫn là số của PoB.
-- DPS là của skill chính. Sát thương riêng của skill phụ không được cộng vào.
+- DPS là của cả vòng đánh của skill chính, nên có thể khác số trong PoB. Sát thương riêng của skill phụ không được cộng vào.
 - Chưa có jewel, rune, flask, charm và anoint. Chưa tính giá: 5 affix đúng ý trên mọi món là mục tiêu để tìm dần, không phải đồ mua ngay.
 - Kỹ năng có "+X% attack time" riêng (Oil Barrage: +350%) bị PoB 0.27.0 bỏ qua, nên phòng thử chia DPS cho 1 + X/100. Dán mã sang PoB sẽ thấy số cao hơn đúng tỉ lệ đó.
 - Skill có Impale, Ambush, Darkness bị đánh giá thấp vì PoB chưa tính các cơ chế này.

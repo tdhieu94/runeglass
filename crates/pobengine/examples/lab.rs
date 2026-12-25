@@ -7,6 +7,8 @@
 //! `lab -- <thư mục engine> parts <poe2_plans.json>`: DPS từng phần skill của các build trong danh mục.
 //! `lab -- <thư mục engine> plans <file.json>`: dựng lại các build của danh mục (poe2_plans.json), ghi vào file.
 //! `lab -- <thư mục engine> kit <file.json> [số build]`: làm lại phần jewel, rune, anoint, flask, charm; không dựng lại build.
+//! `lab -- <thư mục engine> merge <file cũ> <file mới>`: đo lại build cũ bằng cách tính hiện tại, giữ bản tốt hơn cho mỗi
+//! skill, ghi vào file cũ. Lượt tìm sau không phải lúc nào cũng hơn lượt trước, nên dựng lại kho thì ghi ra file mới rồi gộp.
 //! SECONDS=15 đổi thời gian tối ưu mỗi build; BUILDS=8 đổi số build mỗi class.
 use runeglass_buildgen::{
     classes, data, generate,
@@ -87,6 +89,69 @@ fn candidate(
     }
 }
 
+/// Kết quả của build kèm phần hoàn thiện, đúng như app tính lại.
+fn full(e: &mut Engine, b: &Entry) -> runeglass_pobengine::Stats {
+    let g = open(b).unwrap();
+    e.calc_gen(&serde_json::to_string(&pob_request(&g)).unwrap())
+        .unwrap()
+}
+
+fn off(b: &Entry, s: &runeglass_pobengine::Stats) -> f64 {
+    let (dps, ehp) = b.kit.as_ref().map_or((b.dps, b.ehp), |k| (k.dps, k.ehp));
+    (s.dps / dps - 1.0).abs().max((s.ehp / ehp - 1.0).abs())
+}
+
+/// Gộp hai kho: build trong danh mục lấy bản mạnh hơn, build tự tìm chọn lại từ cả hai bên.
+fn merge(old: Vec<Entry>, new: Vec<Entry>, per_class: usize) -> Vec<Entry> {
+    let strength = |e: &Entry| 0.6 * e.dps.max(1.0).ln() + 0.4 * e.ehp.max(1.0).ln();
+    let (old_plans, old): (Vec<Entry>, Vec<Entry>) =
+        old.into_iter().partition(|e| e.plan.is_some());
+    let (new_plans, new): (Vec<Entry>, Vec<Entry>) =
+        new.into_iter().partition(|e| e.plan.is_some());
+    let all: Vec<Entry> = old.into_iter().chain(new).collect();
+    let mut out = Vec::new();
+    for c in classes() {
+        let skills = skills_for(&c.name, Some(Stage::Endgame)).unwrap();
+        let (mine, cands): (Vec<&Entry>, Vec<Candidate>) = all
+            .iter()
+            .filter(|e| e.class == c.name)
+            .filter_map(|e| {
+                let s = skills.iter().find(|s| s.id == e.gems[0])?;
+                Some((
+                    e,
+                    Candidate {
+                        skill: s.id.clone(),
+                        ascendancy: e.ascendancy.clone(),
+                        style: e.style,
+                        weapon: e.weapon.clone(),
+                        dps: e.dps * e.mana_uptime,
+                        ehp: e.ehp,
+                        shortage: e.shortage,
+                        fit: s.fit,
+                    },
+                ))
+            })
+            .unzip();
+        let mut picked: Vec<Entry> = choose(&cands, per_class)
+            .into_iter()
+            .map(|i| mine[i].clone())
+            .collect();
+        let dps: Vec<f64> = picked.iter().map(|e| e.dps).collect();
+        for (e, odd) in picked.iter_mut().zip(outliers(&dps)) {
+            e.doubtful = odd;
+        }
+        out.extend(picked);
+    }
+    out.extend(old_plans.into_iter().map(|e| {
+        let id = &e.plan.as_ref().unwrap().id;
+        let better = new_plans
+            .iter()
+            .find(|n| &n.plan.as_ref().unwrap().id == id && strength(n) > strength(&e));
+        better.cloned().unwrap_or(e)
+    }));
+    out
+}
+
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     if a.get(1).map(String::as_str) == Some(runeglass_pobengine::worker::FLAG) {
@@ -101,16 +166,18 @@ fn main() {
             .map(|_| Engine::spawn(&exe, std::path::Path::new(&a[1])).unwrap())
             .collect();
         let bad: usize = spread(&mut engines, &c.builds, |e, b| {
-            let g = open(b).unwrap();
-            let s = e
-                .calc_gen(&serde_json::to_string(&pob_request(&g)).unwrap())
-                .unwrap();
-            let (dps, ehp) = b.kit.as_ref().map_or((b.dps, b.ehp), |k| (k.dps, k.ehp));
-            let off = (s.dps / dps - 1.0).abs().max((s.ehp / ehp - 1.0).abs());
+            let s = full(e, b);
+            let off = off(b, &s);
             if off > 0.05 {
+                let (dps, ehp) = b.kit.as_ref().map_or((b.dps, b.ehp), |k| (k.dps, k.ehp));
                 eprintln!(
                     "lệch: {} {} DPS {:.0} -> {:.0}, EHP {:.0} -> {:.0}",
-                    b.class, g.main_skill.name, dps, s.dps, ehp, s.ehp
+                    b.class,
+                    gem_name(&b.gems[0]),
+                    dps,
+                    s.dps,
+                    ehp,
+                    s.ehp
                 );
             }
             usize::from(off > 0.05)
@@ -118,6 +185,31 @@ fn main() {
         .into_iter()
         .sum();
         eprintln!("{} build, {bad} build lệch quá 5%", c.builds.len());
+        return;
+    }
+    if a[2] == "merge" {
+        let read = |p: &str| -> Catalog {
+            serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap()
+        };
+        let (old, new) = (read(&a[3]), read(&a[4]));
+        let mut engines: Vec<Engine> = (0..env("WORKERS", 4))
+            .map(|_| Engine::spawn(&exe, std::path::Path::new(&a[1])).unwrap())
+            .collect();
+        let old = spread(&mut engines, &old.builds, |e, b| {
+            let mut b = b.clone();
+            let s = full(e, &b);
+            // Cách tính đã đổi với build này: đo lại và chọn lại phần hoàn thiện theo số mới.
+            if off(&b, &s) > 0.01 {
+                lab::complete(e, &mut b).unwrap();
+            }
+            b
+        });
+        let builds = merge(old, new.builds, env("BUILDS", 8));
+        std::fs::write(
+            &a[3],
+            serde_json::to_string(&Catalog { builds, ..new }).unwrap() + "\n",
+        )
+        .unwrap();
         return;
     }
     if a[2] == "one" {

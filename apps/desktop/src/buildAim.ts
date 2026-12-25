@@ -2,7 +2,7 @@
 // Hướng lưu trong cài đặt (`build_aim`); cách chấm theo hướng nằm ở crates/pobengine/src/advise.rs.
 import { purposes } from "../../../crates/buildgen/data/codex/purposes.json";
 import { lang, t } from "./i18n";
-import type { AdviceStats, BuildAim, BuildDirection, FlaskPick, FlaskRule, Heal } from "./types";
+import type { AdviceStats, BuildAim, BuildDirection, FlaskPick, FlaskRule, Heal, SkillCycle } from "./types";
 
 /** Tên công dụng của một dòng chỉ số hay support, lấy từ từ điển game. */
 export const purposeNames = (ids: string[]) => ids.map((id) => purposes.find((p) => p.id === id)?.[lang.value] ?? id).join(", ");
@@ -43,6 +43,17 @@ export const keptText = (d: BuildDirection) => [d.type && t.adTypes[d.type], d.s
 /** Hướng đầy đủ kèm mục tiêu, để ghi cạnh kết quả. */
 export const aimText = (a: BuildAim, d: BuildDirection) =>
   [keptText(d) || t.adTypes.any, t.adGoals[a.goal], `${t.adFight}: ${t.adFights[a.fight]}`].join(" · ");
+
+/** Vòng đánh có gì đáng nói: nhiều phần, cần skill khác, hoặc chưa chắc. */
+export const cycleShown = (c: SkillCycle) => !!(c.unsure || c.chosen || c.uses || c.needs.length || c.parts.length > 1);
+
+/** Từng phần của vòng đánh thành chữ. */
+export const cycleParts = (c: SkillCycle) =>
+  c.parts.map((p) => {
+    const share = Math.round((100 * p.dps) / c.dps);
+    const how = p.hits === undefined ? t.cyLasting : p.delay ? t.cyDelay(p.delay) : p.hits > 1 ? t.cyHits(p.hits) : "";
+    return `${p.label}: ${share}%${how && `, ${how}`}`;
+  });
 
 /** Thay đổi đáng kể từ `a` sang `b`. */
 export function statDelta(a: AdviceStats, b: AdviceStats): Delta[] {

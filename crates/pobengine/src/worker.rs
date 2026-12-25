@@ -10,6 +10,8 @@ pub const FLAG: &str = "--pob-worker";
 
 /// Script Lua của Runeglass (tính chỉ số, dựng build tự tạo).
 pub const SCRIPT: &str = include_str!("../lua/runeglass_pob.lua");
+/// Vòng đánh của từng skill (bảng `CYCLES`), nạp trước `SCRIPT`.
+pub const CYCLES: &str = include_str!("../lua/cycles.lua");
 /// Định nghĩa API SimpleGraphic giả (từ PoB, MIT).
 const SIMPLE_GRAPHIC: &str = include_str!("../lua/vendor/SimpleGraphic.def.lua");
 /// HeadlessWrapper của PoB (MIT), không có trong manifest nên mang theo.
@@ -57,6 +59,7 @@ pub fn boot(dir: &Path) -> Result<Lua, String> {
         .map_err(|e| e.to_string())?;
     lua.exec(HEADLESS, c"HeadlessWrapper.lua")
         .map_err(|e| e.to_string())?;
+    lua.exec(CYCLES, c"cycles").map_err(|e| e.to_string())?;
     lua.exec(SCRIPT, c"runeglass_pob")
         .map_err(|e| e.to_string())?;
     lua.call(c"runeglass_init", "").map_err(|e| e.to_string())?;
@@ -175,6 +178,42 @@ mod tests {
                 name == "init" || in_worker.contains(&name) || uses > 1,
                 "hàm Lua không ai dùng: runeglass_{name}"
             );
+        }
+    }
+
+    /// Mỗi mã điều kiện trong `cycles.lua` phải có chữ ở cả hai ngôn ngữ, và ngược lại.
+    #[test]
+    fn every_cycle_condition_is_explained() {
+        let mut why = std::collections::BTreeSet::new();
+        let mut uses = std::collections::BTreeSet::new();
+        for line in super::CYCLES
+            .lines()
+            .filter(|l| l.contains("Player = {") && !l.trim_start().starts_with("--"))
+        {
+            if let Some((_, rest)) = line.split_once("needs = {") {
+                let inner = &rest[..rest.find('}').unwrap()];
+                why.extend(
+                    inner
+                        .split(',')
+                        .map(|x| x.split('"').rev().nth(1).unwrap().to_string()),
+                );
+            }
+            if let Some((_, rest)) = line.split_once("uses = \"") {
+                uses.insert(rest[..rest.find('"').unwrap()].to_string());
+            }
+        }
+        assert!(why.len() > 5 && uses.len() > 1, "{why:?} {uses:?}");
+        let text = include_str!("../../../apps/desktop/src/i18n.ts");
+        for (key, codes) in [("cyWhy: {", &why), ("cyUses: {", &uses)] {
+            let blocks: Vec<&str> = text.split(key).skip(1).collect();
+            assert_eq!(blocks.len(), 2, "{key}");
+            for block in blocks {
+                let block = &block[..block.find("} as Record").unwrap()];
+                for c in codes {
+                    assert!(block.contains(&format!("{c}: \"")), "{key} thiếu {c}");
+                }
+                assert_eq!(block.matches(": \"").count(), codes.len(), "{key} thừa chữ");
+            }
         }
     }
 }

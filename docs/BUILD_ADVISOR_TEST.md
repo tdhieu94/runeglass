@@ -79,3 +79,16 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 51. Dây chuyền đã anoint: Cố vấn chỉ nêu notable hơn cái đang có và ghi tên cái bị thay.
 52. Ctrl+D vào dây chuyền chưa anoint khi đang đeo dây đã anoint: "Hợp build?" ghi đã tính như bạn anoint lại notable cũ lên dây mới.
 53. Còn trống từ 30 Spirit: mục **Còn trống ... Spirit** liệt kê skill gắn được thật trong game với thuộc tính và vũ khí hiện có.
+
+## Sát thương cả vòng đánh của skill
+
+54. Skill chính có nhiều phần (Stormcaller Arrow, Tempest Flurry, Ice Strike, Essence Drain, Earthquake): bảng số có thêm cột **DPS cả vòng đánh**, dưới bảng ghi tỉ lệ từng phần. Cột DPS vẫn là số của Path of Building cho phần được ghi tên.
+55. So với game, đánh boss hoặc quái đứng yên:
+    - Stormcaller Arrow: tia sét rơi sau mỗi mũi tên, khoảng 1,5 giây, và gây nhiều sát thương hơn mũi tên hẳn.
+    - Tempest Flurry: hai đòn thường, đòn ba trúng ba nhát, đòn bốn mạnh nhất.
+    - Ice Strike: hai đòn thường rồi đòn ba mạnh hơn.
+    - Earthquake: aftershock nổ sau khoảng 4 giây, đánh liên tục thì nhiều vết nổ cùng lúc.
+    - Siege Cascade: tên cắm xuống đất rồi nổ thêm một lần nữa lên cùng mục tiêu.
+56. Skill có phần cần điều kiện (Boneshatter, Falling Thunder, Glacial Lance): phần đó nằm ở dòng "Chưa cộng ..." kèm lý do đúng với game.
+57. Skill chưa có trong bảng (Fireball, Ember Fusillade): app ghi chưa rõ cách các phần cộng với nhau.
+58. Nhập lại build sau khi bấm áp dụng: phần skill đã chọn trong Path of Building không bị đổi.
