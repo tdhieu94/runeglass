@@ -860,15 +860,22 @@ function CYCLE.measure(group, inst, keep)
 		rebuild()
 	end
 	for _, p in ipairs(parts) do
-		p.dps = use_part(group, inst, p)
+		p.shown = use_part(group, inst, p)
+		p.dps = p.shown
 		local o = build.calcsTab.mainOutput
 		local m = AIM.source(o)
 		p.rate = (num(m.HitSpeed) > 0 and num(m.HitSpeed) or AIM.read(m, "Speed")) / slowdown
 		p.speed = AIM.read(m, "Speed") / slowdown
+		-- Vài phần (Shade Dash, Rolling Slam...) PoB để sát thương mỗi lần dùng ở chỗ của DPS: đổi về mỗi giây.
+		if p.dps > 0 and build.calcsTab.mainEnv.player.mainSkill.skillData.showAverage and num(m.TotalDPS) < math.huge then
+			p.dps = p.dps + (num(m.TotalDPS) - num(m.AverageDamage)) / slowdown
+		end
 		p.hit = p.dps > 0 and math.min(p.dps, num(m.TotalDPS) / slowdown) or 0
 		p.targets = AIM.targets(o)
+		p.dual = num(m.MainHand and m.MainHand.AverageDamage) > 0 and num(m.OffHand and m.OffHand.AverageDamage) > 0
 		if p.dps > 0 then hurting = hurting + 1 end
 	end
+	local function hits(s) return seen[s[1]].dual and s.dual or s.hits end
 	if not spec then
 		restore()
 		return hurting > 1 and CYCLE.unsure() or nil
@@ -911,14 +918,14 @@ function CYCLE.measure(group, inst, keep)
 	end
 	for _, s in ipairs(spec.seq) do
 		local p = seen[s[1]]
-		add(p, (p.hit * (s.hits or 1) + (from and 0 or p.dps - p.hit)) * s[2] * p.per_use / time, nil, false, s[2] * (s.hits or s.time and math.floor(s.time * p.rate) + 1 or 1))
+		add(p, (p.hit * (hits(s) or 1) + (from and 0 or p.dps - p.hit)) * s[2] * p.per_use / time, nil, false, s[2] * (hits(s) or s.time and math.floor(s.time * p.rate) + 1 or 1))
 	end
 	local function each_use(s, only_others)
 		local p = seen[s[1]]
 		if not p or p.rate <= 0 then return end
 		-- PoB đã giới hạn nhịp của phần có trần (vùng nổ trễ của Earthquake), nên không vượt quá nhịp đó.
 		local n = (s.per == "cycle" and 1 or uses) / time
-		add(p, p.hit / p.rate * (s.hits or 1) * (s.delay and p.rate < n and p.rate or n) + (p == from and not only_others and best_ailment or 0), s.delay, only_others, s.hits or 1)
+		add(p, p.hit / p.rate * (hits(s) or 1) * (s.delay and p.rate < n and p.rate or n) + (p == from and not only_others and best_ailment or 0), s.delay, only_others, hits(s) or 1)
 	end
 	for _, s in ipairs(spec.also or {}) do each_use(s) end
 	for _, s in ipairs(spec.others or {}) do each_use(s, true) end
@@ -932,13 +939,19 @@ function CYCLE.measure(group, inst, keep)
 	local needs = setmetatable({}, { __jsontype = "array" })
 	for _, p in ipairs(parts) do
 		local why = spec.needs and spec.needs[p.label]
-		if why and p.dps > 0 then needs[#needs + 1] = { label = p.label, why = why, dps = p.dps } end
+		-- Đòn Ambush đã được `AMBUSH` tính riêng khi build có skill vào Stealth.
+		if why == "stealth" and AMBUSH.on then why = nil end
+		if why and p.dps > 0 then
+			-- Phần do skill kích hoạt thì theo nhịp ra đòn của vòng, không theo nhịp riêng mà PoB đặt cho nó.
+			local own = p.id == seen[spec.seq[1][1]].id or p.rate <= 0
+			needs[#needs + 1] = { label = p.label, why = why, dps = own and p.dps or p.hit / p.rate * uses / time }
+		end
 	end
 	CYCLE.on = {
-		factor = total / main.dps, clear = pack / (total * main.targets), pace = main.speed > 0 and uses / swing / main.speed or 1,
+		factor = total / main.shown, clear = pack / (total * main.targets), pace = main.speed > 0 and uses / swing / main.speed or 1,
 		label = main.label,
 	}
-	return { dps = total, part = main.label, part_dps = main.dps, time = swing, parts = list, uses = spec.uses, needs = needs }
+	return { dps = total, part = main.label, part_dps = main.shown, time = swing, parts = list, uses = spec.uses, needs = needs }
 end
 
 -- Chọn phần skill để PoB tính: `label` là phần đã định; không có mà phần đang chọn không gây sát thương thì lấy phần mạnh nhất.

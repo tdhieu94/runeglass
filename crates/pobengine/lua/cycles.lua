@@ -6,12 +6,12 @@
 --
 -- Khoá là id skill của PoB. Mỗi mục:
 --   seq    đòn nối nhau, mỗi đòn chiếm thời gian đánh riêng: {nhãn, số lần, hits = số nhát trúng mỗi lần (PoB chỉ tính một),
---          time = giây mỗi lần, khi nhịp của PoB là nhịp nhát trúng chứ không phải nhịp ra đòn}
+--          dual = thay cho hits khi cầm hai vũ khí, time = giây mỗi lần, khi nhịp của PoB là nhịp nhát trúng chứ không phải nhịp ra đòn}
 --   also   đi kèm mỗi lần đánh, không tốn thêm thời gian: {nhãn, hits, delay = giây chờ, per = "cycle" nếu một lần mỗi vòng}
 --   lasting sát thương kéo dài có sẵn trên mục tiêu, không cộng dồn theo số lần đánh: {nhãn}
 --   others chỉ trúng quái khác quanh mục tiêu: {nhãn}. Tính vào dọn quái, không tính vào DPS
 --   wait   số nhịp đánh phải dành cho skill khác trong mỗi vòng (skill kích nổ)
---   uses   skill khác mà vòng này cần, để nói cho người chơi: "detonator", "timing"
+--   uses   skill khác mà vòng này cần, để nói cho người chơi: "detonator", "timing", "shades"
 --   needs  phần chỉ có khi đủ điều kiện, chưa tính: {[nhãn] = mã điều kiện}
 CYCLES = {
 	-- Chuỗi đòn
@@ -19,6 +19,8 @@ CYCLES = {
 	IceStrikePlayer = { seq = { { "Normal Strikes", 2 }, { "Third Strike", 1 } } },
 	RapidAssaultPlayer = { seq = { { "Normal Strikes", 5 }, { "Final Strike", 1 } }, needs = { Explosion = "detonator" } },
 	PerforatePlayer = { seq = { { "Strikes", 2 }, { "Drill", 1, time = 0.8 } }, needs = { ["Blood Waves"] = "ready", ["Sand Disks"] = "ready" } },
+	-- Cầm hai vũ khí thì đòn 1 và đòn 3 trúng bằng cả hai: 5 nhát cho 3 đòn. Đòn 3 tạo một Shade lướt qua quái.
+	ShadowAssaultPlayer = { seq = { { "Strikes", 3, dual = 5 / 3 } }, also = { { "Shade Dash", per = "cycle" } }, uses = "shades" },
 	RollingSlamPlayer = { seq = { { "First Slam", 1 }, { "Second Slam", 1 } } },
 
 	-- Đòn trễ hoặc vụ nổ đi kèm mỗi lần đánh
@@ -62,5 +64,8 @@ CYCLES = {
 	SparkPlayer = { seq = { { "Base", 1 } }, needs = { ["Cold-Infused"] = "infusion" } },
 	IceNovaPlayer = { seq = { { "Ice Nova", 1 } }, needs = { ["Cold-Infused"] = "infusion" } },
 	EarthshatterPlayer = { seq = { { "Slam", 1 } }, needs = { Explosion = "warcry" } },
+	BladeOfNightPlayer = { seq = { { "Normal Strikes", 1 } }, needs = { Ambushing = "stealth", ["Grasp of Darkness"] = "engulfed" } },
+	-- Xoay hai vòng, mỗi vòng một nhát; cầm hai vũ khí thêm một nhát tay chính.
+	ShadowExtractionPlayer = { seq = { { "Shadow Extraction", 1, hits = 2, dual = 3 } }, needs = { Backstab = "consume" } },
 	WolfCrossSlashPlayer = { seq = { { "Cross Slash", 1 } }, needs = { Shockwave = "marked" } },
 }
