@@ -2,8 +2,8 @@
 
 1. Tăng `version` trong `apps/desktop/src-tauri/tauri.conf.json`, `Cargo.toml` (workspace) và
    `apps/desktop/package.json` (ví dụ `0.2.0`), merge vào `main`.
-2. Tạo tag trùng phiên bản và đẩy lên: `git tag v0.2.0 && git push origin v0.2.0`
-   (hoặc tạo Release mới trên GitHub với tag `v0.2.0`).
+2. Tạo tag trùng phiên bản và đẩy lên: `git tag v0.2.0 && git push origin v0.2.0`.
+   Không tự tạo Release trên GitHub: workflow ở bước 3 tạo bản nháp, tạo tay sẽ thành hai Release.
 3. Workflow **Release** build bộ cài NSIS, ký file cập nhật và tạo **bản nháp** Release kèm
    `latest.json`.
 4. Mở Release nháp, kiểm tra, viết ghi chú rồi bấm **Publish**. Từ lúc này app đã cài sẽ thấy
