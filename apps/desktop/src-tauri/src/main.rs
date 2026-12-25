@@ -1171,8 +1171,9 @@ fn buildlab_open(index: usize) -> Result<runeglass_buildgen::Generated, String> 
 async fn buildlab_build(
     app: AppHandle,
     req: runeglass_buildgen::Request,
+    play: runeglass_buildgen::lab::Play,
 ) -> Result<runeglass_buildgen::lab::Card, String> {
-    engine::full_build(&app, req).await
+    engine::full_build(&app, req, play).await
 }
 
 /// Mở một build người chơi đã dựng và lưu trong app.

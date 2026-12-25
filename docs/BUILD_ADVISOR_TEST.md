@@ -98,3 +98,10 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
     - Shadow Extraction: ba nhát mỗi lần bấm. Shade đâm lưng được cộng khi build có skill gây Engulfed in Darkness (như Blade of Night), và chỉ hiện trong game khi quái đang bị Engulfed.
 60. Build mở đầu bằng Ambush (có Shroud): dòng "Đòn Ambush sau Shroud" gồm cả một Shade lặp lại đòn. Đã thử trong game ngày 25/12/2026: Shade để lại có đánh theo khi quái đứng gần.
 61. Mục "Chưa tính đủ ... skill hoặc node Ascendancy": mở ra thì đúng là skill chính và node Ascendancy bạn đang cộng.
+
+## Build cho từng lối chơi (tab Tạo build)
+
+62. Đổi ô **Lối chơi**: danh sách có sẵn đổi theo. Ô lọc Nguồn chỉ hiện ở Đánh boss, vì build trong danh mục đều dựng để đánh boss.
+63. Mở build Dọn quái: có ô số bầy mỗi phút và dấu hỏi nói đây là ước lượng. Mở build Đồ rẻ: mỗi món tối đa ba dòng, không có anoint.
+64. Sang "Tự chọn skill", chọn lối chơi rồi dựng cùng một skill hai lần với hai lối chơi: "Build bạn đã dựng" giữ cả hai, mỗi build nằm ở đúng lối chơi của nó.
+65. Build đã dựng và lưu từ bản cũ vẫn còn, nằm ở Đánh boss, và danh sách đồ đã có không mất.

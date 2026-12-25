@@ -76,6 +76,9 @@ pub struct Stats {
     /// Đòn Ambush mở đầu (chỉ với build tự tạo); không nằm trong `dps`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ambush: Option<advise::Ambush>,
+    /// Ước lượng số bầy quái dọn được mỗi phút (chỉ với build tự tạo), chỉ để so các build với nhau.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub packs: Option<f64>,
 }
 
 impl Stats {
@@ -96,6 +99,17 @@ pub struct LabStats {
     pub attribute_shortage: f64,
     /// Phần thời gian đủ mana để dùng skill chính (0..1), đã tính một bình mana tầm trung.
     pub mana_uptime: f64,
+}
+
+impl LabStats {
+    /// Sức tấn công theo lối chơi, đã trừ lúc hết mana.
+    pub fn offence(&self, play: runeglass_buildgen::lab::Play) -> f64 {
+        let s = &self.stats;
+        play.offence(
+            s.boss_dps() * self.mana_uptime,
+            s.packs.unwrap_or(0.0) * self.mana_uptime,
+        )
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

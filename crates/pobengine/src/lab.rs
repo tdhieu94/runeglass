@@ -4,12 +4,16 @@
 use crate::{Engine, EngineError, LabBuild, LabStats};
 use runeglass_buildgen::{
     ascendancy_points, data, generate,
-    lab::{extra_pool, open, style, Entry, Extra, GearPiece, Plan, UniqueTip},
+    lab::{extra_pool, open, style, Entry, Extra, GearPiece, Plan, Play, UniqueTip},
     pob_request, support_pool, Defence, Generated, Request,
 };
 
-/// Phần của DPS trong điểm mục tiêu; còn lại là phòng thủ.
-pub const WEIGHT: f64 = 0.6;
+/// Cách chấm của lối chơi, gửi kèm mọi yêu cầu cho phòng thử.
+fn aim(r: &mut serde_json::Value, play: Play) {
+    r["weight"] = play.weight().into();
+    r["clear"] = play.clear().into();
+    r["cheap"] = play.cheap().into();
+}
 
 fn bad(e: impl std::fmt::Display) -> EngineError {
     EngineError::Io(format!("build phòng thử lỗi: {e}"))
@@ -17,7 +21,12 @@ fn bad(e: impl std::fmt::Display) -> EngineError {
 
 /// Yêu cầu cho phòng thử: cây chưa có điểm Ascendancy, thứ tự gợi ý gửi riêng.
 /// `quick`: chỉ chọn Ascendancy, để so các Ascendancy với nhau.
-pub fn request(b: &Generated, seconds: usize, quick: bool) -> Result<String, EngineError> {
+pub fn request(
+    b: &Generated,
+    seconds: usize,
+    quick: bool,
+    play: Play,
+) -> Result<String, EngineError> {
     let mut bare = b.clone();
     let order: Vec<u32> = bare.ascendancy_nodes.drain(..).map(|a| a.hash).collect();
     let mut r = serde_json::to_value(pob_request(&bare)).map_err(bad)?;
@@ -28,7 +37,7 @@ pub fn request(b: &Generated, seconds: usize, quick: bool) -> Result<String, Eng
     let known: Vec<u32> = data::graph().nodes.iter().map(|n| n.h).collect();
     r["known_nodes"] = serde_json::json!(known);
     r["extra_pool"] = serde_json::json!(extra_pool(b.level));
-    r["weight"] = WEIGHT.into();
+    aim(&mut r, play);
     r["seconds"] = seconds.into();
     r["quick"] = quick.into();
     Ok(r.to_string())
@@ -39,7 +48,7 @@ fn bare(entry: &Entry) -> Result<serde_json::Value, EngineError> {
     let mut b = open(entry).map_err(bad)?;
     b.kit = None;
     let mut r = serde_json::to_value(pob_request(&b)).map_err(bad)?;
-    r["weight"] = WEIGHT.into();
+    aim(&mut r, entry.play);
     Ok(r)
 }
 
@@ -58,6 +67,7 @@ pub fn complete(engine: &mut Engine, entry: &mut Entry) -> Result<(), EngineErro
     if let Some(k) = &mut entry.kit {
         (k.dps, k.ehp) = (s.dps.round(), s.ehp.round());
         (k.life, k.energy_shield) = (s.life.round(), s.energy_shield.round());
+        k.packs = round_packs(s.packs);
         for j in &mut k.jewels {
             j.piece.gain = (j.piece.gain * 1000.0).round() / 1000.0;
         }
@@ -65,15 +75,31 @@ pub fn complete(engine: &mut Engine, entry: &mut Entry) -> Result<(), EngineErro
     Ok(())
 }
 
+fn round_packs(v: Option<f64>) -> f64 {
+    (v.unwrap_or(0.0) * 10.0).round() / 10.0
+}
+
 /// Số ghi lại là số đo từ chính bản lưu, đúng như app sẽ tính lại.
 fn measure(engine: &mut Engine, entry: &mut Entry) -> Result<(), EngineError> {
     let s = engine.calc_gen(&bare(entry)?.to_string())?;
     entry.dps = s.dps.round();
     entry.opener_dps = s.ambush.as_ref().map_or(0.0, |a| a.dps.round());
+    entry.packs = round_packs(s.packs);
     entry.ehp = s.ehp.round();
     entry.life = s.life.round();
     entry.energy_shield = s.energy_shield.round();
     weigh(engine, entry)
+}
+
+/// Ghi số bầy dọn được cho build đã lưu từ trước khi app đo nó.
+pub fn count_packs(engine: &mut Engine, entry: &mut Entry) -> Result<(), EngineError> {
+    entry.packs = round_packs(engine.calc_gen(&bare(entry)?.to_string())?.packs);
+    let full = pob_request(&open(entry).map_err(bad)?);
+    let s = engine.calc_gen(&serde_json::to_string(&full).map_err(bad)?)?;
+    if let Some(k) = &mut entry.kit {
+        k.packs = round_packs(s.packs);
+    }
+    Ok(())
 }
 
 /// Ghi đóng góp của từng món vào build.
@@ -90,11 +116,6 @@ pub fn weigh(engine: &mut Engine, entry: &mut Entry) -> Result<(), EngineError> 
         }
     }
     Ok(())
-}
-
-/// Điểm của một build trong phòng thử, cùng cách chấm với `choose`.
-pub fn strength(dps: f64, ehp: f64) -> f64 {
-    WEIGHT * dps.max(1.0).ln() + (1.0 - WEIGHT) * ehp.max(1.0).ln()
 }
 
 /// Các kiểu phòng thủ đáng thử làm điểm xuất phát. Bộ dựng build cải thiện từng bước nên nơi bắt đầu quyết định nơi dừng.
@@ -114,13 +135,11 @@ fn best_start(
     engine: &mut Engine,
     b: &Generated,
     fixed: bool,
+    play: Play,
     req: impl Fn(&Generated) -> Result<String, EngineError>,
 ) -> Result<LabBuild, EngineError> {
     let value = |r: &LabBuild| {
-        strength(
-            r.after.stats.boss_dps() * r.after.mana_uptime,
-            r.after.stats.ehp,
-        ) - 0.02 * r.after.attribute_shortage
+        play.strength(r.after.offence(play), r.after.stats.ehp) - 0.02 * r.after.attribute_shortage
     };
     let mut best: Option<(f64, LabBuild, String)> = None;
     let mut failed = None;
@@ -177,9 +196,10 @@ pub fn build(
     tags: &[String],
     seconds: usize,
     fixed: bool,
+    play: Play,
 ) -> Result<Entry, EngineError> {
-    let r = best_start(engine, b, fixed, |g| request(g, seconds, false))?;
-    finish(engine, b, tags, r)
+    let r = best_start(engine, b, fixed, play, |g| request(g, seconds, false, play))?;
+    finish(engine, b, tags, r, play)
 }
 
 /// Yêu cầu cho một build của danh mục: giữ skill, vũ khí, tay trái và hướng sát thương đã định.
@@ -203,7 +223,7 @@ pub fn plan_request(
 
 fn plan_json(plan: &Plan, b: &Generated, seconds: usize) -> Result<serde_json::Value, EngineError> {
     let mut r: serde_json::Value =
-        serde_json::from_str(&request(b, seconds, false)?).map_err(bad)?;
+        serde_json::from_str(&request(b, seconds, false, Play::Boss)?).map_err(bad)?;
     r["keep_weapon"] = plan.weapon.is_some().into();
     for (key, v) in [
         ("offhand", &plan.offhand),
@@ -226,14 +246,14 @@ pub fn build_plan(
     seconds: usize,
 ) -> Result<Entry, EngineError> {
     let (b, _) = plan_request(plan, level, seconds)?;
-    let r = best_start(engine, &b, false, |g| {
+    let r = best_start(engine, &b, false, Play::Boss, |g| {
         Ok(plan_json(plan, g, seconds)?.to_string())
     })?;
     let tags = data::gems()
         .get(&plan.skill)
         .map(|g| g.tags.clone())
         .unwrap_or_default();
-    let mut entry = finish(engine, &b, &tags, r)?;
+    let mut entry = finish(engine, &b, &tags, r, Play::Boss)?;
     entry.plan = Some(plan.info.clone());
     Ok(entry)
 }
@@ -243,6 +263,7 @@ fn finish(
     b: &Generated,
     tags: &[String],
     r: LabBuild,
+    play: Play,
 ) -> Result<Entry, EngineError> {
     let x: &LabStats = &r.after;
     let mut entry = Entry {
@@ -298,6 +319,8 @@ fn finish(
         plan: None,
         part: r.part.clone(),
         kit: None,
+        play,
+        packs: 0.0,
     };
     complete(engine, &mut entry)?;
     Ok(entry)

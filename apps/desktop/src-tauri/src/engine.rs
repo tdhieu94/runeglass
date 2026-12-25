@@ -412,6 +412,7 @@ const FULL_SECONDS: usize = 12;
 pub async fn full_build(
     app: &AppHandle,
     req: runeglass_buildgen::Request,
+    play: runeglass_buildgen::lab::Play,
 ) -> Result<runeglass_buildgen::lab::Card, String> {
     use runeglass_buildgen::{data, generate, lab};
     let base = generate(&req).map_err(|e| e.to_string())?;
@@ -423,10 +424,10 @@ pub async fn full_build(
     let fixed = req.defence.is_some();
     let t = Instant::now();
     let mut entry = with_engine(app, move |e| {
-        runeglass_pobengine::lab::build(e, &base, &tags, FULL_SECONDS, fixed)
+        runeglass_pobengine::lab::build(e, &base, &tags, FULL_SECONDS, fixed, play)
     })
     .await?;
-    entry.doubtful = lab::suspicious(&entry.class, entry.dps);
+    entry.doubtful = lab::suspicious(&entry.class, entry.play, entry.dps);
     log::info!("dựng build đầy đủ trong {:?}", t.elapsed());
     lab::card(0, &entry).ok_or_else(|| "build không có skill chính".to_string())
 }

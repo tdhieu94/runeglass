@@ -1,5 +1,6 @@
 // Bản dịch gọn, không cần thư viện: hai ngôn ngữ, đổi tức thì qua setLang().
 import { reactive, ref } from "vue";
+import type { LabPlay } from "./types";
 
 // Orb đưa gem lên đúng số ổ support này.
 const JEWELLER: Record<number, string> = { 3: "Lesser Jeweller's Orb", 4: "Greater Jeweller's Orb", 5: "Perfect Jeweller's Orb" };
@@ -225,7 +226,20 @@ const vi = {
   labNone: "Không có build nào khớp bộ lọc.",
   labDifficulty: { 1: "Dễ chơi", 2: "Độ khó vừa", 3: "Khó chơi" } as Record<number, string>,
   labTitle: (c: string, n: number) => `${n} build đề xuất cho ${c}`,
-  labHint: "Runeglass tự dựng: đo mọi skill hợp class bằng Path of Building, rồi tối ưu Ascendancy, support, aura, skill phụ, trang bị, jewel, rune, anoint và passive cho các build khác kiểu nhau. Build trong danh mục giữ skill và hướng định sẵn, phần còn lại cũng do PoB chọn. DPS là của cả vòng đánh, nên có thể khác số trong Path of Building. Số tính ở level 90 với đồ rare tầm trung.",
+  labHint: "Runeglass tự dựng: đo mọi skill hợp class bằng Path of Building, rồi tối ưu Ascendancy, support, aura, skill phụ, trang bị, jewel, rune, anoint và passive cho các build khác kiểu nhau. Build trong danh mục giữ skill và hướng định sẵn, phần còn lại cũng do PoB chọn. DPS là của cả vòng đánh, nên có thể khác số trong Path of Building. Số tính ở level 90 với đồ rare tầm trung, riêng lối chơi Đồ rẻ thì tính với đồ rẻ.",
+  labPlay: "Lối chơi",
+  labPlays: { boss: "Đánh boss", clear: "Dọn quái", tank: "Trâu", cheap: "Đồ rẻ" } as Record<LabPlay, string>,
+  labPlayHint: "Mỗi lối chơi có build riêng, vì build đánh boss mạnh nhất thường không phải build dọn quái nhanh nhất hay khó chết nhất. Lựa chọn này lọc danh sách có sẵn, và cũng là mục tiêu khi bạn tự chọn skill để dựng.",
+  labPlayWhy: {
+    boss: "Ưu tiên sát thương lên một mục tiêu.",
+    clear: "Ưu tiên số bầy quái dọn được mỗi phút, tính cả tầm đánh và tốc độ chạy.",
+    tank: "Ưu tiên chịu đòn, sát thương xếp sau.",
+    cheap: "Mạnh nhất có thể với đồ dễ kiếm: ba dòng tốt mỗi món, bậc thấp, rune thường, không anoint.",
+  } as Record<LabPlay, string>,
+  labPacks: (n: number) => `khoảng ${n} bầy/phút`,
+  labPacksHint: "Runeglass ước lượng từ DPS, tốc độ đánh, số quái trúng mỗi đòn và tốc độ chạy, với bầy 10 quái thường. Chỉ dùng để so các build với nhau, không phải số đo trong game.",
+  labGearNoteCheap: "Tính với bộ đồ rare rẻ giả định, chưa phải đồ của bạn.",
+  labGearHintCheap: "Đồ rare dễ kiếm, chỉ cần tối đa ba dòng này ở bậc thấp. Dòng đứng trước quan trọng hơn cho build này. App không biết giá thật, hãy xem giá trên trade.",
   labCustom: "Tự chọn skill",
   labAuras: "Aura",
   labCombo: "Skill phụ",
@@ -988,7 +1002,20 @@ const en: Dict = {
   labNone: "No build matches the filters.",
   labDifficulty: { 1: "Easy to play", 2: "Medium difficulty", 3: "Hard to play" } as Record<number, string>,
   labTitle: (c: string, n: number) => `${n} suggested builds for ${c}`,
-  labHint: "Made by Runeglass: every skill that fits the class is measured with Path of Building, then Ascendancy, supports, auras, secondary skills, gear, jewels, runes, anoints and passives are optimised for builds that play differently. Catalogue builds keep their set skill and direction; PoB picks the rest too. DPS covers the whole attack cycle, so it can differ from Path of Building. Numbers are for level 90 with mid-tier rare gear.",
+  labHint: "Made by Runeglass: every skill that fits the class is measured with Path of Building, then Ascendancy, supports, auras, secondary skills, gear, jewels, runes, anoints and passives are optimised for builds that play differently. Catalogue builds keep their set skill and direction; PoB picks the rest too. DPS covers the whole attack cycle, so it can differ from Path of Building. Numbers are for level 90 with mid-tier rare gear, or cheap gear for the Cheap gear playstyle.",
+  labPlay: "Playstyle",
+  labPlays: { boss: "Bossing", clear: "Clearing", tank: "Tanky", cheap: "Cheap gear" } as Record<LabPlay, string>,
+  labPlayHint: "Each playstyle has its own builds, because the best boss killer is rarely the fastest at clearing or the hardest to kill. This filters the ready-made list and is also the target when you pick a skill yourself.",
+  labPlayWhy: {
+    boss: "Puts single-target damage first.",
+    clear: "Puts packs cleared per minute first, counting reach and movement speed.",
+    tank: "Puts survival first, damage second.",
+    cheap: "As strong as it gets with easy-to-find gear: three good low-tier lines per item, ordinary runes, no anoint.",
+  } as Record<LabPlay, string>,
+  labPacks: (n: number) => `about ${n} packs/min`,
+  labPacksHint: "Runeglass's estimate from DPS, attack speed, enemies hit per use and movement speed, for packs of 10 normal monsters. Use it only to compare builds with each other; it is not measured in game.",
+  labGearNoteCheap: "Computed with assumed cheap rare gear, not your own.",
+  labGearHintCheap: "Easy-to-find rare items; at most these three lines, at low tiers. Lines listed first matter more for this build. The app does not know real prices, so check them on trade.",
   labCustom: "Pick a skill",
   labAuras: "Auras",
   labCombo: "Secondary skills",

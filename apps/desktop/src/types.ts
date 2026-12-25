@@ -341,6 +341,9 @@ export interface GearPlan {
 }
 
 /** Build phòng thử đã dựng sẵn, trong danh sách của một class. */
+/** Lối chơi mà build được dựng cho (`Play` trong buildgen). */
+export type LabPlay = "boss" | "clear" | "tank" | "cheap";
+
 export interface LabCard {
   index: number;
   /** Người chơi tự dựng từ skill đã chọn. */
@@ -362,6 +365,10 @@ export interface LabCard {
   shortage: number;
   mana_uptime: number;
   doubtful: boolean;
+  /** Không có là đánh boss. */
+  play?: LabPlay;
+  /** Ước lượng số bầy quái dọn được mỗi phút. */
+  packs?: number;
   part?: string;
   /** Có khi build thuộc danh mục build soạn sẵn. */
   plan?: { id: string; vi: string; en: string; difficulty: number; note?: { vi: string; en: string } };
@@ -394,6 +401,8 @@ export interface PobStats {
   chaos: number;
   skill: string | null;
   ascendancy: string | null;
+  /** Ước lượng số bầy quái dọn được mỗi phút (chỉ build tự tạo). */
+  packs?: number | null;
   /** Chỉ với build app dựng: khi có, `dps` là của cả vòng đánh. */
   cycle?: SkillCycle | null;
   /** Đòn Ambush mở đầu, chỉ với build app dựng. */

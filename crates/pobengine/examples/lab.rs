@@ -11,12 +11,13 @@
 //! skill, ghi vào file cũ. Lượt tìm sau không phải lúc nào cũng hơn lượt trước, nên dựng lại kho thì ghi ra file mới rồi gộp.
 //! Mỗi build được thử từ vài kiểu phòng thủ rồi giữ bản mạnh nhất, nên cả kho mất vài giờ trên 4 nhân. Build xong tới đâu ghi
 //! tới đó vào `<file.json ra>.partial`; chạy lại cùng lệnh thì làm tiếp, xong thì file đó được xoá.
-//! SECONDS=25 đổi thời gian tối ưu mỗi build; BUILDS=10 đổi số build mỗi class.
+//! SECONDS=25 đổi thời gian tối ưu mỗi build; BUILDS đổi số build mỗi class (mặc định 10 cho đánh boss, 3 cho lối chơi khác).
+//! PLAY=clear, tank hoặc cheap: tìm build cho lối chơi đó thay vì đánh boss, ghi ra file mới rồi `merge` vào kho.
 use runeglass_buildgen::{
     classes, data, generate,
     lab::{
         can_be_main, choose_all, is_plan, open, outliers, plans, style, Candidate, Catalog, Entry,
-        Plan,
+        Plan, Play,
     },
     pob_request, skills_for, Generated, Request, SkillInfo, Stage,
 };
@@ -63,6 +64,11 @@ fn spread<T: Sync, R: Send>(
     out.into_iter().map(|(_, r)| r).collect()
 }
 
+/// Lối chơi cần dựng: PLAY=boss (mặc định), clear, tank hoặc cheap.
+fn play() -> Play {
+    std::env::var("PLAY").map_or(Play::Boss, |v| serde_json::from_value(v.into()).unwrap())
+}
+
 fn build(class: &str, asc: &str, skill: &str) -> Generated {
     generate(&Request {
         class: class.into(),
@@ -79,13 +85,14 @@ fn candidate(
     asc: &str,
     weapon: &str,
     s: &runeglass_pobengine::LabStats,
+    play: Play,
 ) -> Candidate {
     Candidate {
         skill: skill.id.clone(),
         ascendancy: asc.into(),
         style: style(&skill.tags),
         weapon: weapon.into(),
-        dps: s.stats.boss_dps() * s.mana_uptime,
+        dps: s.offence(play),
         ehp: s.stats.ehp,
         shortage: s.attribute_shortage,
         fit: skill.fit,
@@ -104,8 +111,35 @@ fn off(b: &Entry, s: &runeglass_pobengine::Stats) -> f64 {
     (s.dps / dps - 1.0).abs().max((s.ehp / ehp - 1.0).abs())
 }
 
-/// Gộp hai kho: build trong danh mục lấy bản mạnh hơn, build tự tìm chọn lại từ cả hai bên.
-fn merge(old: Vec<Entry>, new: Vec<Entry>, per_class: usize) -> Vec<Entry> {
+/// Gộp hai kho theo từng lối chơi. Build tìm được khi nhắm đánh boss mà dọn quái nhanh hoặc trâu hơn cả bản dựng riêng thì
+/// cũng được vào danh sách đó; đồ rẻ thì không, vì hai bên không cùng mức đồ.
+fn merge(old: Vec<Entry>, new: Vec<Entry>) -> Vec<Entry> {
+    let of = |l: &[Entry], play: Play| -> Vec<Entry> {
+        l.iter().filter(|e| e.play == play).cloned().collect()
+    };
+    let boss = merge_play(of(&old, Play::Boss), of(&new, Play::Boss), Play::Boss);
+    let mut out = boss.clone();
+    for play in [Play::Clear, Play::Tank, Play::Cheap] {
+        let mut old = of(&old, play);
+        if play != Play::Cheap {
+            old.extend(
+                boss.iter()
+                    .filter(|e| e.plan.is_none())
+                    .map(|e| Entry { play, ..e.clone() }),
+            );
+        }
+        out.extend(merge_play(old, of(&new, play), play));
+    }
+    out
+}
+
+/// Số build tự tìm của mỗi class cho một lối chơi. Danh sách đánh boss dài hơn vì là danh sách chính.
+fn per_class(play: Play) -> usize {
+    env("BUILDS", if play == Play::Boss { 10 } else { 3 })
+}
+
+/// Build trong danh mục lấy bản mạnh hơn, build tự tìm chọn lại từ cả hai bên.
+fn merge_play(old: Vec<Entry>, new: Vec<Entry>, play: Play) -> Vec<Entry> {
     let (old_plans, old): (Vec<Entry>, Vec<Entry>) =
         old.into_iter().partition(|e| e.plan.is_some());
     let (new_plans, new): (Vec<Entry>, Vec<Entry>) =
@@ -126,7 +160,8 @@ fn merge(old: Vec<Entry>, new: Vec<Entry>, per_class: usize) -> Vec<Entry> {
                             ascendancy: e.ascendancy.clone(),
                             style: e.style,
                             weapon: e.weapon.clone(),
-                            dps: e.boss_dps() * e.mana_uptime,
+                            dps: play
+                                .offence(e.boss_dps() * e.mana_uptime, e.packs * e.mana_uptime),
                             ehp: e.ehp,
                             shortage: e.shortage,
                             fit: s.fit,
@@ -137,17 +172,16 @@ fn merge(old: Vec<Entry>, new: Vec<Entry>, per_class: usize) -> Vec<Entry> {
         })
         .unzip();
     let mut out = Vec::new();
-    for (mine, picks) in mine.iter().zip(choose_all(&cands, per_class)) {
+    for (mine, picks) in mine.iter().zip(choose_all(&cands, per_class(play), play)) {
         let mut picked: Vec<Entry> = picks.into_iter().map(|i| mine[i].clone()).collect();
         mark_odd(&mut picked);
         out.extend(picked);
     }
     out.extend(old_plans.into_iter().map(|e| {
         let id = &e.plan.as_ref().unwrap().id;
-        let better = new_plans.iter().find(|n| {
-            &n.plan.as_ref().unwrap().id == id
-                && lab::strength(n.boss_dps(), n.ehp) > lab::strength(e.boss_dps(), e.ehp)
-        });
+        let better = new_plans
+            .iter()
+            .find(|n| &n.plan.as_ref().unwrap().id == id && n.strength() > e.strength());
         better.cloned().unwrap_or(e)
     }));
     out
@@ -170,7 +204,7 @@ fn main() {
     }
     let exe = std::env::current_exe().unwrap();
     if a[2] == "check" {
-        let c: Catalog = serde_json::from_str(&std::fs::read_to_string(&a[3]).unwrap()).unwrap();
+        let c: Catalog = Catalog::parse(&std::fs::read_to_string(&a[3]).unwrap()).unwrap();
         let mut engines: Vec<Engine> = (0..4)
             .map(|_| Engine::spawn(&exe, std::path::Path::new(&a[1])).unwrap())
             .collect();
@@ -197,9 +231,8 @@ fn main() {
         return;
     }
     if a[2] == "merge" {
-        let read = |p: &str| -> Catalog {
-            serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap()
-        };
+        let read =
+            |p: &str| -> Catalog { Catalog::parse(&std::fs::read_to_string(p).unwrap()).unwrap() };
         let (old, new) = (read(&a[3]), read(&a[4]));
         let mut engines: Vec<Engine> = (0..env("WORKERS", 4))
             .map(|_| Engine::spawn(&exe, std::path::Path::new(&a[1])).unwrap())
@@ -211,14 +244,25 @@ fn main() {
             if off(&b, &s) > 0.01 {
                 lab::complete(e, &mut b).unwrap();
             }
+            if b.packs == 0.0 {
+                lab::count_packs(e, &mut b).unwrap();
+            }
             b
         });
-        let builds = merge(old, new.builds, env("BUILDS", 10));
-        std::fs::write(
-            &a[3],
-            serde_json::to_string(&Catalog { builds, ..new }).unwrap() + "\n",
-        )
-        .unwrap();
+        let builds = merge(old.clone(), new.builds.clone());
+        let known: Vec<&Entry> = old.iter().chain(&new.builds).collect();
+        let builds = spread(&mut engines, &builds, |e, b| {
+            let mut b = b.clone();
+            // Mượn từ danh sách đánh boss: đóng góp của từng món phải chấm lại theo lối chơi mới.
+            if !known
+                .iter()
+                .any(|k| (k.play, &k.gems, &k.nodes) == (b.play, &b.gems, &b.nodes))
+            {
+                lab::weigh(e, &mut b).unwrap();
+            }
+            b
+        });
+        std::fs::write(&a[3], Catalog::new(new.version, builds).to_json().unwrap()).unwrap();
         return;
     }
     if a[2] == "one" {
@@ -234,13 +278,13 @@ fn main() {
         .unwrap();
         let t = std::time::Instant::now();
         let tags = &data::gems().get(&a[5]).unwrap().tags;
-        let entry = lab::build(&mut e, &b, tags, env("SECONDS", 12), false).unwrap();
+        let entry = lab::build(&mut e, &b, tags, env("SECONDS", 12), false, play()).unwrap();
         println!("{}", serde_json::to_string_pretty(&entry).unwrap());
         eprintln!("{:?}", t.elapsed());
         return;
     }
     if a[2] == "gains" {
-        let c: Catalog = serde_json::from_str(&std::fs::read_to_string(&a[3]).unwrap()).unwrap();
+        let c: Catalog = Catalog::parse(&std::fs::read_to_string(&a[3]).unwrap()).unwrap();
         let mut engines: Vec<Engine> = (0..4)
             .map(|_| Engine::spawn(&exe, std::path::Path::new(&a[1])).unwrap())
             .collect();
@@ -249,12 +293,12 @@ fn main() {
             lab::weigh(e, &mut b).unwrap();
             b
         });
-        let out = Catalog { builds, ..c };
-        std::fs::write(&a[3], serde_json::to_string(&out).unwrap() + "\n").unwrap();
+        let out = Catalog::new(c.version, builds);
+        std::fs::write(&a[3], out.to_json().unwrap()).unwrap();
         return;
     }
     if a[2] == "kit" {
-        let c: Catalog = serde_json::from_str(&std::fs::read_to_string(&a[3]).unwrap()).unwrap();
+        let c: Catalog = Catalog::parse(&std::fs::read_to_string(&a[3]).unwrap()).unwrap();
         let n = a
             .get(4)
             .map_or(c.builds.len(), |v| v.parse().unwrap())
@@ -288,11 +332,7 @@ fn main() {
                 *old = new;
             }
         }
-        std::fs::write(
-            &a[3],
-            serde_json::to_string(&Catalog { builds, ..c }).unwrap() + "\n",
-        )
-        .unwrap();
+        std::fs::write(&a[3], Catalog::new(c.version, builds).to_json().unwrap()).unwrap();
         return;
     }
     if a[2] == "parts" {
@@ -364,8 +404,7 @@ fn main() {
             .into_iter()
             .flatten()
             .collect();
-        let mut c: Catalog =
-            serde_json::from_str(&std::fs::read_to_string(&a[3]).unwrap()).unwrap();
+        let mut c: Catalog = Catalog::parse(&std::fs::read_to_string(&a[3]).unwrap()).unwrap();
         let ids: Vec<&String> = done
             .iter()
             .filter_map(|e| Some(&e.plan.as_ref()?.id))
@@ -376,9 +415,10 @@ fn main() {
                 .is_none_or(|p| only.is_some() && !ids.contains(&&p.id))
         });
         c.builds.extend(done.iter().cloned());
-        std::fs::write(&a[3], serde_json::to_string(&c).unwrap() + "\n").unwrap();
+        std::fs::write(&a[3], c.to_json().unwrap()).unwrap();
         return;
     }
+    let play = play();
     let workers: usize = a[3].parse().unwrap();
     let mut engines: Vec<Engine> = (0..workers)
         .map(|_| Engine::spawn(&exe, std::path::Path::new(&a[1])).unwrap())
@@ -403,7 +443,7 @@ fn main() {
         .collect();
     let screens: Vec<Option<LabScreen>> = spread(&mut engines, &skills, |e, (k, s)| {
         let b = build(&all[*k].name, &all[*k].ascendancies[0], &s.id);
-        e.lab_screen(&lab::request(&b, 1, true).unwrap())
+        e.lab_screen(&lab::request(&b, 1, true, play).unwrap())
             .map_err(|x| eprintln!("bỏ {}: {x}", s.name))
             .ok()
     });
@@ -411,7 +451,7 @@ fn main() {
     let mut cands: Vec<Vec<Candidate>> = vec![Vec::new(); all.len()];
     for ((k, s), screen) in skills.iter().zip(&screens) {
         if let Some(x) = screen {
-            cands[*k].push(candidate(s, "", &x.weapon, &x.stats));
+            cands[*k].push(candidate(s, "", &x.weapon, &x.stats, play));
             found[*k].push((s, x.weapon.clone()));
         }
     }
@@ -429,18 +469,19 @@ fn main() {
     }
 
     // 2. Các skill đáng xem, thử với từng Ascendancy.
-    let pairs: Vec<(usize, &SkillInfo, &String, &String)> = choose_all(&cands, env("SHORT", 20))
-        .iter()
-        .enumerate()
-        .flat_map(|(k, short)| {
-            let (found, c) = (&found[k], &all[k]);
-            short.iter().flat_map(move |&i| {
-                c.ascendancies
-                    .iter()
-                    .map(move |x| (k, found[i].0, &found[i].1, x))
+    let pairs: Vec<(usize, &SkillInfo, &String, &String)> =
+        choose_all(&cands, env("SHORT", 20), play)
+            .iter()
+            .enumerate()
+            .flat_map(|(k, short)| {
+                let (found, c) = (&found[k], &all[k]);
+                short.iter().flat_map(move |&i| {
+                    c.ascendancies
+                        .iter()
+                        .map(move |x| (k, found[i].0, &found[i].1, x))
+                })
             })
-        })
-        .collect();
+            .collect();
     eprintln!(
         "đo {} skill, thử {} cặp skill và Ascendancy ({:?})",
         skills.len(),
@@ -450,7 +491,7 @@ fn main() {
     let quick: Vec<Option<LabBuild>> = spread(&mut engines, &pairs, |e, &(k, s, weapon, asc)| {
         let mut b = build(&all[k].name, asc, &s.id);
         b.weapon = Some(weapon.clone());
-        e.lab_build(&lab::request(&b, 4, true).unwrap())
+        e.lab_build(&lab::request(&b, 4, true, play).unwrap())
             .map_err(|x| eprintln!("bỏ {} {asc}: {x}", s.name))
             .ok()
     });
@@ -459,11 +500,11 @@ fn main() {
     for (i, q) in quick.iter().enumerate() {
         if let Some(q) = q {
             let (k, s, _, asc) = pairs[i];
-            cands[k].push(candidate(s, asc, &q.weapon, &q.after));
+            cands[k].push(candidate(s, asc, &q.weapon, &q.after, play));
             kept[k].push(i);
         }
     }
-    let picks: Vec<usize> = choose_all(&cands, env("BUILDS", 10))
+    let picks: Vec<usize> = choose_all(&cands, per_class(play), play)
         .into_iter()
         .zip(&kept)
         .flat_map(|(p, kept)| p.into_iter().map(|i| kept[i]).collect::<Vec<_>>())
@@ -504,7 +545,7 @@ fn main() {
         }
         let mut b = build(class, asc, &s.id);
         b.weapon = Some(weapon.clone());
-        let x = lab::build(e, &b, &s.tags, seconds, false)
+        let x = lab::build(e, &b, &s.tags, seconds, false, play)
             .map_err(|x| eprintln!("bỏ {} {asc}: {x}", s.name))
             .ok()?;
         writeln!(
@@ -523,23 +564,21 @@ fn main() {
         mark_odd(&mut mine);
         builds.extend(mine);
     }
-    let out = Catalog {
-        version: runeglass_buildgen::data::graph().version.clone(),
-        builds,
-    };
-    std::fs::write(&a[2], serde_json::to_string(&out).unwrap() + "\n").unwrap();
+    let out = Catalog::new(runeglass_buildgen::data::graph().version.clone(), builds);
+    std::fs::write(&a[2], out.to_json().unwrap()).unwrap();
     std::fs::remove_file(&partial).unwrap();
     eprintln!("xong sau {:?}", t.elapsed());
 }
 
 fn show(e: &Entry) {
     eprintln!(
-        "  {:<10} {:<28} {:<20} {:<15} DPS {:>7.0} EHP {:>6.0} thiếu {:>3.0} mana {:.2} x{} aura {} | {}",
+        "  {:<10} {:<28} {:<20} {:<15} DPS {:>7.0} dọn {:>5.1} EHP {:>6.0} thiếu {:>3.0} mana {:.2} x{} aura {} | {}",
         e.class,
         gem_name(&e.gems[0]),
         e.ascendancy,
         e.weapon,
         e.dps,
+        e.packs,
         e.ehp,
         e.shortage,
         e.mana_uptime,
