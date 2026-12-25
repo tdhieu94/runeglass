@@ -297,6 +297,12 @@ local function ordinary(key, b)
 	return not b.hidden and not b.tags.not_for_sale and not key:find("Unique") and not (b.name or key):find("^Runeforged")
 end
 
+-- Loại đồ dùng trong app và khi tìm trên trade. PoB 0.28 tách "Shield" thành ba loại và đổi "Staff/Warstaff" thành "Quarterstaff".
+local KINDS = { Targe = "Shield", ["Crest Shield"] = "Shield", ["Tower Shield"] = "Shield", Quarterstaff = "Warstaff" }
+local function item_kind(base)
+	return base.subType == "Warstaff" and "Warstaff" or KINDS[base.type] or base.type
+end
+
 local function weapon_kind(gemId)
 	local g = gem_of(gemId)
 	if g and g.tags and g.tags.minion then return "minion" end
@@ -2397,8 +2403,8 @@ local function slot_bases(slot, req)
 		if ordinary(key, b) and need <= req.level then
 			if slot == "Weapon 2" then
 				local own = b.type == req.weapon and b.weapon
-				if req.offhand and b.type ~= req.offhand then own = nil
-				elseif own or b.type == "Focus" or b.type == "Shield" or b.type == "Buckler" or b.type == "Quiver" then
+				if req.offhand and item_kind(b) ~= req.offhand then own = nil
+				elseif own or b.type == "Focus" or item_kind(b) == "Shield" or b.type == "Buckler" or b.type == "Quiver" then
 					local group = b.type .. "/" .. tostring(b.subType)
 					local power = own and weapon_power(b) * 1000 + need or need
 					if not best[group] or power > best[group].power then best[group] = { key = key, power = power } end
@@ -2963,7 +2969,7 @@ function runeglass_lab_gains(json)
 			for i, p in ipairs(swap) do
 				local item = new("Item"):Item(piece_text(p, req.level))
 				out[i] = read(calcFunc({ repSlotName = p.slot, repItem = item }))
-				out[i].kind = item.base.subType == "Warstaff" and "Warstaff" or item.base.type
+				out[i].kind = item_kind(item.base)
 			end
 			return read(build.calcsTab.mainOutput), out, conditions
 		end
@@ -4743,10 +4749,9 @@ function runeglass_advise(json)
 		local body = itemsTab.items[itemsTab.slots["Body Armour"].selItemId]
 		local function search(slot)
 			local cur = itemsTab.items[itemsTab.slots[slot].selItemId]
-			local typ = cur and cur.base.type
 			mini.defence = cur and cur.base.subType or body and body.base.subType or "Evasion"
 			-- Tay trái giữ đúng loại đang cầm: skill khác của người chơi có thể cần nó.
-			mini.offhand = slot == "Weapon 2" and typ or nil
+			mini.offhand = slot == "Weapon 2" and cur and item_kind(cur.base) or nil
 			local okPiece, piece, v = pcall(best_piece, slot, mini, w, math.huge)
 			if okPiece and piece and #piece.mods > 0 then return piece, v - score() end
 			return nil, 0
@@ -4774,7 +4779,7 @@ function runeglass_advise(json)
 				local now = snapshot()
 				gear[#gear + 1] = {
 					slot = name, place = SOCKET.place(name), base = piece.base, implicit = piece.implicit, mods = piece.mods,
-					kind = base.subType == "Warstaff" and "Warstaff" or base.type,
+					kind = item_kind(base),
 					gain = gain, dps_gain = now.dps / math.max(1, old.dps) - 1, hit_gain = now.hit / math.max(1, old.hit) - 1,
 					replaces = cur and cur.name or nil,
 				}
@@ -4820,7 +4825,7 @@ function runeglass_advise(json)
 					end
 				end
 				uniques[#uniques + 1] = {
-					slot = u.slot, name = u.name, base = u.base, implicit = implicit, mods = mods, unmeasured = unknown, variants = #(u.item.variantList or {}) > 1, kind = u.item.base.type,
+					slot = u.slot, name = u.name, base = u.base, implicit = implicit, mods = mods, unmeasured = unknown, variants = #(u.item.variantList or {}) > 1, kind = item_kind(u.item.base),
 					gain = u.gain, dps_gain = now.dps / math.max(1, old.dps) - 1, hit_gain = now.hit / math.max(1, old.hit) - 1,
 				}
 			end
@@ -5007,7 +5012,8 @@ function CRAFT.advise(item, gain)
 	top(list, CRAFT.LINES, out.lines)
 	-- Essence thường nâng đồ magic lên rare kèm đúng một dòng. Perfect Essence dùng cho đồ rare: bỏ ngẫu nhiên một dòng
 	-- (cùng loại nếu loại đó đã đầy) rồi thêm dòng của nó, nên lấy trung bình của mọi khả năng bị bỏ.
-	local typ = item.base.type == "Staff" and item.base.subType or item.base.type
+	-- Bảng essence viết liền tên khiên ("CrestShield") và gọi quarterstaff là "Warstaff".
+	local typ = item_kind(item.base) == "Warstaff" and "Warstaff" or item.base.type:gsub(" Shield$", "Shield")
 	local best = {}
 	for _, id in ipairs(sorted_keys(data.essences)) do
 		local e = data.essences[id]
