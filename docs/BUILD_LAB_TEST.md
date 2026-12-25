@@ -11,6 +11,8 @@ Mở tab **Tạo build**. Mục 1 đến 5 không cần cài Path of Building.
 7. Chép mã PoB và dán vào Path of Building: build mở được, có đồ rare giả định và các điều kiện đã bật.
 8. Trong **Xem build**, mục "Skill phụ" ghi vai trò từng skill (curse, mark, buff, mở đường, di chuyển). Thử trong game: skill phụ dùng được với vũ khí của build.
 9. Mục "Trang bị cần tìm" có đủ vũ khí, mũ, áo, găng, giày, dây chuyền, 2 nhẫn, đai. Mở build trong Build Planner của game: mỗi ô có tên base và các dòng cần tìm.
+   Dưới danh sách đó có rune cho từng món, notable nên anoint, flask và charm. Jewel nằm chung danh sách đồ, ghi ổ gần notable nào.
+   Chép mã PoB: các jewel, rune, anoint, flask và charm này đều có trong build. File cho Build Planner ghi rune và anoint trong ô đồ.
 10. So "Unique đáng thử" với hiểu biết của bạn: ghi lại món nào vô lý với build.
 
 ## Lọc danh mục
@@ -21,7 +23,7 @@ Mở tab **Tạo build**. Mục 1 đến 5 không cần cài Path of Building.
 
 ## Dựng build từ skill bạn chọn (cần cài Path of Building)
 
-11. Chọn class, Ascendancy, level và một skill không có trong danh sách đề xuất, bấm **Dựng build**. Sau khoảng một phút hiện build có support, aura, skill phụ, trang bị và passive như build có sẵn. Ghi lại thời gian thật trên máy bạn.
+11. Chọn class, Ascendancy, level và một skill không có trong danh sách đề xuất, bấm **Dựng build**. Sau khoảng một đến hai phút hiện build có support, aura, skill phụ, trang bị và passive như build có sẵn. Ghi lại thời gian thật trên máy bạn.
 12. Build vừa dựng nằm trong "Build bạn đã dựng"; tắt mở lại app vẫn còn; nút **Bỏ** xoá được.
 13. Thử level 40: số điểm passive và Ascendancy đúng với level đó, đồ không đòi level cao hơn.
 14. Skill không gây sát thương (ví dụ Despair): thẻ ghi rõ Path of Building không tính được sát thương.

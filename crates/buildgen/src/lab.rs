@@ -284,6 +284,64 @@ pub struct GearPiece {
     pub hit_gain: f64,
 }
 
+/// Jewel cho một ổ đã cộng trên cây (`piece.slot` là "Jewel <id node>").
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KitJewel {
+    #[serde(flatten)]
+    pub piece: GearPiece,
+    /// Notable gần ổ nhất, để người chơi biết là ổ nào.
+    #[serde(default)]
+    pub place: Option<String>,
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KitRunes {
+    pub slot: String,
+    pub runes: Vec<String>,
+    /// Dòng món đồ có nhờ các rune này.
+    pub lines: Vec<String>,
+    #[serde(default)]
+    pub others: Vec<String>,
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KitAnoint {
+    pub name: String,
+    pub lines: Vec<String>,
+    pub emotions: Vec<String>,
+    #[serde(default)]
+    pub unmeasured: Vec<String>,
+}
+
+/// Flask hoặc charm, kèm lý do như cố vấn (`Rule` trong crate pobengine).
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KitFlask {
+    #[serde(flatten)]
+    pub piece: GearPiece,
+    pub why: String,
+    #[serde(default)]
+    pub value: Option<f64>,
+    /// Lượng hồi của flask.
+    #[serde(default)]
+    pub new: Option<serde_json::Value>,
+}
+
+/// Phần hoàn thiện build: những thứ ngoài đồ rare. Các chỉ số là khi đã có cả phần này;
+/// chỉ số trong `Entry` là khi chưa có, vì app bản cũ đọc cùng file mà không biết phần này.
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Kit {
+    pub jewels: Vec<KitJewel>,
+    pub runes: Vec<KitRunes>,
+    /// Cái đầu được tính vào chỉ số, các cái sau để chọn theo giá.
+    pub anoints: Vec<KitAnoint>,
+    pub flasks: Vec<KitFlask>,
+    pub dps: f64,
+    pub ehp: f64,
+    pub life: f64,
+    pub energy_shield: f64,
+}
+
 /// Unique mạnh hơn món rare ở cùng ô theo PoB; không tính vào số của build.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UniqueTip {
@@ -397,6 +455,8 @@ pub struct Entry {
     /// Phần của skill dùng để tính DPS ("Explosion"); trống là phần PoB chọn sẵn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kit: Option<Kit>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -459,8 +519,17 @@ pub fn card(index: usize, e: &Entry) -> Option<Card> {
             })
             .collect(),
         directions: directions(e),
-        entry: e.clone(),
+        entry: with_kit(e),
     })
+}
+
+/// Chỉ số người chơi thấy là của build đã hoàn thiện.
+fn with_kit(e: &Entry) -> Entry {
+    let mut e = e.clone();
+    if let Some(k) = &e.kit {
+        (e.dps, e.ehp, e.life, e.energy_shield) = (k.dps, k.ehp, k.life, k.energy_shield);
+    }
+    e
 }
 
 /// Hướng của build: theo danh mục, không có thì suy từ tag của skill chính và vũ khí.
@@ -557,6 +626,7 @@ pub fn open(e: &Entry) -> Result<Generated, GenError> {
     b.gear = e.gear.clone();
     b.weapon = Some(e.weapon.clone());
     b.part = e.part.clone();
+    b.kit = e.kit.clone();
     Ok(b)
 }
 
@@ -852,9 +922,30 @@ mod tests {
 
             let b = open(e).unwrap();
             assert_eq!(crate::pob_request(&b).items, e.gear);
+            // Mỗi build có đủ flask và rune, và phần hoàn thiện không làm build yếu đi.
+            let k = e
+                .kit
+                .as_ref()
+                .unwrap_or_else(|| panic!("{what} chưa có kit"));
+            assert!(k.flasks.len() >= 2 && !k.runes.is_empty(), "{what}");
+            assert!(k.dps >= e.dps && k.ehp >= e.ehp * 0.9, "{what}");
+            for j in &k.jewels {
+                let node: u32 = j.piece.slot["Jewel ".len()..].parse().unwrap();
+                assert!(e.nodes.contains(&node), "{what} {}", j.piece.slot);
+            }
+
             let plan = crate::to_planner(&b, "x");
-            assert_eq!(plan.inventory_slots.len(), e.gear.len());
+            assert_eq!(plan.inventory_slots.len(), e.gear.len() + k.flasks.len());
             assert!(plan.inventory_slots[0].additional_text.contains("\n1. "));
+            let amulet = plan
+                .inventory_slots
+                .iter()
+                .find(|s| s.inventory_id == "Amulet1")
+                .unwrap();
+            assert_eq!(
+                amulet.additional_text.contains("\nAnoint: "),
+                !k.anoints.is_empty()
+            );
         }
     }
 

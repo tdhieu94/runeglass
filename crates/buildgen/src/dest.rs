@@ -176,11 +176,16 @@ impl Dest {
 
 /// Đồ của build app dựng, cùng dạng với đồ trong guide.
 pub fn plan_items(p: &Generated) -> Vec<GuideItem> {
+    let flasks = p.kit.iter().flat_map(|k| &k.flasks).map(|f| &f.piece);
     p.gear
         .iter()
+        .chain(flasks)
         .filter_map(|g| {
+            // Game và guide để flask và charm chung một ô.
+            let pouch = g.slot.starts_with("Flask ") || g.slot.starts_with("Charm ");
+            let name = if pouch { "Flask" } else { g.slot.as_str() };
             Some(GuideItem {
-                slot: SLOTS.iter().find(|s| s.1 == g.slot)?.0.to_string(),
+                slot: SLOTS.iter().find(|s| s.1 == name)?.0.to_string(),
                 unique: None,
                 base: g.base.clone(),
                 lines: g.mods.clone(),

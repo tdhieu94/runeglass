@@ -149,6 +149,9 @@ pub struct Generated {
     /// Phần của skill dùng để tính DPS ("Explosion"); trống là phần PoB chọn sẵn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part: Option<String>,
+    /// Jewel, rune, anoint, flask và charm (chỉ build từ phòng thử).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kit: Option<lab::Kit>,
 }
 
 /// Skill phụ và việc nó làm cho cả build.
@@ -187,6 +190,8 @@ pub struct PobRequest {
     /// "rare": tính với bộ đồ rare tầm trung thay vì đồ trắng.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gear: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kit: Option<lab::Kit>,
 }
 
 pub fn pob_request(b: &Generated) -> PobRequest {
@@ -213,6 +218,7 @@ pub fn pob_request(b: &Generated) -> PobRequest {
         weapon: b.weapon.clone(),
         part: b.part.clone(),
         gear: b.weapon.is_some().then_some("rare"),
+        kit: b.kit.clone(),
     }
 }
 
@@ -761,6 +767,7 @@ pub fn generate(req: &Request) -> Result<Generated, GenError> {
         gear: Vec::new(),
         weapon: None,
         part: None,
+        kit: None,
     })
 }
 
@@ -886,14 +893,30 @@ pub fn to_planner(b: &Generated, name: &str) -> runeglass_pob::planner::PlannerB
         additional_text: text,
     };
     // Build phòng thử biết rõ từng món: ghi base và các dòng cần tìm, quan trọng nhất trước.
+    let kit = b.kit.as_ref();
+    let flasks = kit.into_iter().flat_map(|k| &k.flasks).map(|f| &f.piece);
     let gear: Vec<InventorySlot> = b
         .gear
         .iter()
+        .chain(flasks)
         .filter_map(|g| {
             let (inventory_id, slot_x) = inventory_slot(&g.slot)?;
             let mut text = g.base.clone();
             for (i, m) in g.mods.iter().enumerate() {
                 text.push_str(&format!("\n{}. {m}", i + 1));
+            }
+            for r in kit
+                .into_iter()
+                .flat_map(|k| &k.runes)
+                .filter(|r| r.slot == g.slot)
+            {
+                text.push_str(&format!("\nRune: {}", r.runes.join(", ")));
+            }
+            if let Some(a) = kit
+                .and_then(|k| k.anoints.first())
+                .filter(|_| g.slot == "Amulet")
+            {
+                text.push_str(&format!("\nAnoint: {} ({})", a.name, a.emotions.join(", ")));
             }
             Some(InventorySlot {
                 inventory_id,
