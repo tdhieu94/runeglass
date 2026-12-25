@@ -16,12 +16,14 @@ end
 -- Luật trong game (KeywordPopups.lua của PoB): đòn đánh ra từ Stealth là Ambush, dùng hết Darkness, mỗi điểm thêm 2% (more)
 -- sát thương, mặc định tối đa 30 điểm. PoB không tính gì trong số này, nên app dạy PoB đọc các dòng về Ambush và Darkness, rồi
 -- đo thêm một lần với điều kiện Ambushing. Mọi số DPS của PoB vẫn giữ nguyên, đòn Ambush nằm riêng ở `AmbushHit`.
--- Chưa tính: Shade lặp lại đòn (mỗi Shade thêm 50%), Corrupted Blood, các dòng chỉ của một vũ khí.
+-- Shade: đòn cận chiến Ambush được mỗi Shade trong tầm lặp lại, ít hơn 50% sát thương. Chỉ tính Shade do chính skill vào Stealth
+-- tạo ra, coi như đứng đủ gần. Darkness chỉ tính khi build có nguồn, xem `AMBUSH.engulfs`.
+-- Chưa tính: Shade tạo từ trước, dòng "with Shades", Corrupted Blood, các dòng chỉ của một vũ khí.
 AMBUSH = {
-	DARKNESS = 30, PER_DARKNESS = 0.02,
+	DARKNESS = 30, PER_DARKNESS = 0.02, ECHO = 0.5,
 	-- Thời gian bấm skill vào Stealth (giây). PoB chỉ cho thời gian hồi, nên đây là ước lượng.
 	ENTER = 0.5,
-	-- {skill, ratio, cooldown, resets}: chỉ có khi đang xem build của người chơi có skill vào Stealth, xem `AMBUSH.detect`.
+	-- {skill, ratio, cooldown, resets, shades, filled, gain}: chỉ có khi build có skill vào Stealth, xem `AMBUSH.detect`.
 	on = nil,
 }
 
@@ -30,6 +32,8 @@ function AMBUSH.parse(line, parse)
 	if line:find("Radius") then return nil end
 	local n = line:match("^%+([%d%.]+) to Maximum Darkness$")
 	if n then return { modLib.createMod("MaxDarkness", "BASE", tonumber(n), "") } end
+	n = line:match("^Regenerate ([%d%.]+) Darkness per second$")
+	if n then return { modLib.createMod("DarknessRegen", "BASE", tonumber(n), "") } end
 	n = line:match("^Skills that consume Darkness count as consuming ([%d%.]+)%% increased amount of Darkness$")
 	if n then return { modLib.createMod("DarknessEffect", "INC", tonumber(n), "") } end
 	local plain, found = line:gsub(" with Ambushing Skills$", "")
@@ -117,10 +121,12 @@ function AMBUSH.install()
 		actor.modDB.conditions.Ambushing = true
 		local hit = measure(AMBUSH.per_use)
 		actor.modDB.conditions.Ambushing = nil
-		local darkness = (AMBUSH.DARKNESS + actor.modDB:Sum("BASE", nil, "MaxDarkness")) * (1 + actor.modDB:Sum("INC", nil, "DarknessEffect") / 100)
+		local most = AMBUSH.DARKNESS + actor.modDB:Sum("BASE", nil, "MaxDarkness")
+		local held = on.filled and most or math.min(most, on.gain + on.cooldown * actor.modDB:Sum("BASE", nil, "DarknessRegen"))
+		local darkness = held * (1 + actor.modDB:Sum("INC", nil, "DarknessEffect") / 100)
 		finish()
 		out.AmbushDarkness = darkness
-		out.AmbushHit = hit * on.ratio * (1 + AMBUSH.PER_DARKNESS * darkness)
+		out.AmbushHit = hit * on.ratio * (1 + AMBUSH.PER_DARKNESS * darkness) * (1 + AMBUSH.ECHO * on.shades)
 	end
 end
 
@@ -854,6 +860,7 @@ function CYCLE.measure(group, inst, keep)
 		end
 	end
 	if #parts < 2 then return nil end
+	if spec and spec.fed and AMBUSH.engulfs() then spec = setmetatable(spec.fed, { __index = spec }) end
 	local function restore(p)
 		inst.statSet, group.mainActiveSkill = p and inst.statSet or before.set, p and p.skill or before.skill
 		if p then inst.statSet[p.id] = p.set end
@@ -982,13 +989,39 @@ function CYCLE.save()
 	return xml
 end
 
--- Build người chơi mở trận bằng Ambush khi skill chính là đòn đánh và có skill tự bấm để vào Stealth (Shroud, Bloodstalker).
--- `inst` là gem skill chính. Đặt `AMBUSH.on` {skill, ratio, cooldown, resets}: đòn khi Ambush mạnh gấp mấy lần đòn thường
--- (có skill đổi hẳn cách đánh), bao lâu vào Stealth lại được, và giết quái có hồi ngay không.
+-- Build có skill gây Engulfed in Darkness không. Quái bị Engulfed nổ ra Remnant cho 3 Darkness, và bị Impale thì cho 1 Darkness,
+-- nên đây là nguồn nạp Darkness; Engulfed cũng là thứ đòn đâm lưng của Shadow Extraction cần.
+function AMBUSH.engulfs()
+	for _, active in ipairs(build.calcsTab.mainEnv.player.activeSkillList) do
+		if active.activeEffect.grantedEffect.id:find("^EngulfedInDarkness") then return true end
+	end
+	return false
+end
+
+-- Darkness có ngay khi vào Stealth (support Conceal gắn vào skill vào Stealth).
+function AMBUSH.gain(group)
+	local n = 0
+	for _, gem in ipairs(group.gemList) do
+		local e = gem.enabled and gem.gemData and gem.gemData.grantedEffect
+		for _, set in ipairs(e and e.support and e.statSets or {}) do
+			for _, s in ipairs(set.constantStats or {}) do if s[1] == "support_enter_shadow_gain_darkness_on_entering_stealth" then n = n + s[2] end end
+		end
+	end
+	return n
+end
+
+-- Skill dùng từ Stealth thì có thành đòn Ambush không: chỉ đòn đánh phá Stealth. Bẫy không phá Stealth.
+function AMBUSH.can(types)
+	return types[SkillType.Attack] and not types[SkillType.DoesNotBreakStealth] and not types[SkillType.ThrowsTrap]
+end
+
+-- Build mở trận bằng Ambush khi skill chính là đòn đánh và có skill tự bấm để vào Stealth (Shroud, Bloodstalker).
+-- `inst` là gem skill chính. Đặt `AMBUSH.on`: bao lâu vào Stealth lại được, giết quái có hồi ngay không, mấy Shade lặp lại đòn,
+-- Darkness có được nạp đầy không. `ratio` do `AMBUSH.tune` đo.
 function AMBUSH.detect(inst)
 	AMBUSH.on = nil
 	local effect = inst.gemData.grantedEffect
-	if not effect.skillTypes[SkillType.Attack] or effect.skillTypes[SkillType.DoesNotBreakStealth] then return end
+	if not AMBUSH.can(effect.skillTypes) then return end
 	local enter
 	local mainGroup, best = build.mainSocketGroup, nil
 	for i, g in ipairs(build.skillsTab.socketGroupList) do
@@ -1005,26 +1038,54 @@ function AMBUSH.detect(inst)
 				end
 				if cooldown > 0 and (not best or cooldown < best) then
 					best = cooldown
-					enter = { cooldown = cooldown, resets = resets, skill = gem.gemData.name }
+					-- Shade chỉ lặp lại đòn cận chiến, và không lặp lại skill Conditional.
+					local echo = e.skillTypes[SkillType.CreatesShades] and effect.skillTypes[SkillType.Melee] and not effect.skillTypes[SkillType.Conditional]
+					enter = { cooldown = cooldown, resets = resets, skill = gem.gemData.name, shades = echo and 1 or 0, gain = AMBUSH.gain(g) }
 				end
 			end
 		end
 	end
+	if not enter then return end
 	build.mainSocketGroup = mainGroup
 	rebuild()
-	if not enter then return end
-	enter.ratio = 1
-	local normal = AMBUSH.per_use(build.calcsTab.mainOutput)
-	for j, set in ipairs(effect.statSets or {}) do
-		if set.label == "Ambushing" and normal > 0 then
-			local chosen = inst.statSet
-			inst.statSet = { [effect.id] = j }
-			rebuild()
-			enter.ratio = AMBUSH.per_use(build.calcsTab.mainOutput) / normal
-			inst.statSet = chosen
+	enter.ratio, enter.filled = 1, AMBUSH.engulfs()
+	AMBUSH.on = enter
+end
+
+-- Đòn Ambush mạnh gấp mấy lần một đòn của phần skill đang tính (`on.ratio`). Có skill đổi hẳn cách đánh khi Ambush: PoB có phần
+-- riêng tên "Ambushing", hoặc `CYCLES` nói đòn đó gồm những gì. Gọi lại sau `CYCLE.measure`, vì lệnh đó đổi phần đang tính.
+function AMBUSH.tune(group, inst)
+	local on = AMBUSH.on
+	if not on then return end
+	on.ratio = 1
+	local seen, spec = {}, nil
+	for _, p in ipairs(skill_parts(group)) do
+		seen[p.label] = seen[p.label] or p
+		spec = spec or CYCLES[p.id]
+	end
+	if spec and spec.fed and AMBUSH.engulfs() then spec = setmetatable(spec.fed, { __index = spec }) end
+	local hits = seen.Ambushing and { { "Ambushing" } } or spec and spec.ambush
+	if not hits and spec then
+		-- Một lần đánh: đòn đầu của chuỗi và những thứ đi kèm mỗi lần đánh.
+		hits = { spec.seq[1] and { spec.seq[1][1], hits = spec.seq[1].hits, dual = spec.seq[1].dual } }
+		for _, a in ipairs(spec.also or {}) do if a.per ~= "cycle" then hits[#hits + 1] = a end end
+	end
+	if not hits then rebuild() return end
+	local skill, set, cycle = group.mainActiveSkill, copyTable(inst.statSet or {}), CYCLE.on
+	AMBUSH.on = nil
+	rebuild()
+	local normal, total = AMBUSH.per_use(build.calcsTab.mainOutput), 0
+	for _, h in ipairs(hits) do
+		if seen[h[1]] then
+			use_part(group, inst, seen[h[1]])
+			local m = AIM.source(build.calcsTab.mainOutput)
+			local dual = num(m.MainHand and m.MainHand.AverageDamage) > 0 and num(m.OffHand and m.OffHand.AverageDamage) > 0
+			total = total + AMBUSH.per_use(build.calcsTab.mainOutput) * (dual and h.dual or h.hits or 1)
 		end
 	end
-	AMBUSH.on = enter
+	inst.statSet, group.mainActiveSkill, CYCLE.on = set, skill, cycle
+	if normal > 0 and total > 0 then on.ratio = total / normal end
+	AMBUSH.on = on
 	rebuild()
 end
 
@@ -1032,7 +1093,7 @@ end
 function AMBUSH.info(o)
 	local on = AMBUSH.on
 	if not on or num(o.AmbushHit) <= 0 then return nil end
-	return { skill = on.skill, cooldown = on.cooldown, resets = on.resets, hit = o.AmbushHit, normal = AMBUSH.per_use(o), darkness = o.AmbushDarkness }
+	return { skill = on.skill, cooldown = on.cooldown, resets = on.resets, hit = o.AmbushHit, normal = AMBUSH.per_use(o), darkness = o.AmbushDarkness, shades = on.shades, dps = AMBUSH.dps(o, out_dps(o)) }
 end
 
 -- DPS tính cả đòn Ambush khi đánh boss: mỗi lần vào Stealth được một đòn, đổi lại mất thời gian vào Stealth và một nhịp đánh.
@@ -1040,7 +1101,8 @@ function AMBUSH.dps(o, dps)
 	local on, hit = AMBUSH.on, num(o.AmbushHit)
 	if not on or hit <= 0 then return dps end
 	local busy = AMBUSH.ENTER + 1 / math.max(0.1, num(o.Speed))
-	return dps + (hit - dps * busy) / math.max(on.cooldown, busy)
+	-- Đánh thường còn hơn thì người chơi không cần bỏ nhịp để vào Stealth.
+	return dps + math.max(0, hit - dps * busy) / math.max(on.cooldown, busy)
 end
 
 -- Node lá (bỏ đi không làm đứt cây) đang được cộng.
@@ -2125,18 +2187,37 @@ function CODEX.parts(list)
 	return parts
 end
 
--- Dòng chữ của một gem, kèm dòng PoB không tính (không có quy đổi chỉ số).
-function CODEX.gem_lines(e, level)
+-- Chỉ số không có dòng chữ trong game mà chỉ nói về hoạt ảnh, nhắm mục tiêu, hiển thị: không phải cơ chế, không ghi vào từ điển.
+CODEX.LOOKS = {
+	"animation", "art_variation", "visual", "^display_", "^quality_display", "^quality_hide", "^hide_", "targeting", "contact_p", "facing", "aiming", "turn_duration", "queue_time",
+	"acceleration", "locked_duration", "head_", "screenshake", "pvp", "console_", "_variation", "^triggerable", "^can_be_used_instantly", "cancel", "ballistic", "offset", "^is_",
+	"^base_is_", "effect_index", "effects_type", "statset_index", "^base_skill_summons", "_show_", "pushiness", "duplicant_art", "action_distance", "height", "defer_damage", "firing_",
+	"grace_period", "weapon_type", "wieldable", "^skill_triggered_by", "^secondary_skill_triggered", "^skill_desired", "^skill_specific", "^usable_with", "^check_for", "spread", "placement",
+	"contact", "face_target", "angle", "pathing", "sound", "_track_", "^triggered_by", "^skill_triggered",
+}
+
+function CODEX.looks(stat)
+	for _, p in ipairs(CODEX.LOOKS) do if stat:find(p) then return true end end
+	return false
+end
+
+-- Dòng chữ của một gem, kèm dòng PoB không tính (không có quy đổi chỉ số), và chỉ số ẩn: không có dòng chữ, PoB cũng không tính.
+-- `counted`: chỉ số app đã tự tính (`counts` trong cycles.lua), không coi là còn thiếu.
+function CODEX.gem_lines(e, level, counted)
 	local lines, unknown, seen = CODEX.list(), CODEX.list(), {}
+	local hidden = {}
 	for _, set in ipairs(e.statSets or {}) do
 		local stats, lv = {}, set.levels and (set.levels[level] or set.levels[1]) or {}
 		for _, s in ipairs(set.constantStats or {}) do stats[s[1]] = (stats[s[1]] or 0) + s[2] end
 		for i, s in ipairs(set.stats or {}) do stats[s] = (stats[s] or 0) + (lv[i] or 1) end
 		local measured = {}
 		for s in pairs(stats) do
-			measured[s] = (set.statMap and set.statMap[s] or e.statMap and e.statMap[s] or data.skillStatMap[s]) and true or false
+			measured[s] = (counted and counted[s] or set.statMap and set.statMap[s] or e.statMap and e.statMap[s] or data.skillStatMap[s]) and true or false
 		end
 		local ok, text, from = pcall(data.describeStats, stats, set.statDescriptionScope)
+		local told = {}
+		for _, stat in pairs(ok and from or {}) do told[stat] = true end
+		for s in pairs(stats) do if not measured[s] and not told[s] and not CODEX.looks(s) then hidden[s] = true end end
 		for _, l in ipairs(ok and text or {}) do
 			-- Một chỉ số là một câu, xuống dòng chỉ để vừa khung.
 			local line = l:gsub("%[([^%]|]*)|?([^%]]*)%]", function(a, b) return b ~= "" and b or a end):gsub("%s*\n%s*", " ")
@@ -2147,7 +2228,7 @@ function CODEX.gem_lines(e, level)
 			end
 		end
 	end
-	return lines, #unknown > 0 and unknown or nil
+	return lines, #unknown > 0 and unknown or nil, next(hidden) and CODEX.list(sorted_keys(hidden)) or nil
 end
 
 function CODEX.text_lines(list)
@@ -2165,7 +2246,7 @@ function CODEX.gems()
 		local gem = data.gems[key]
 		local e = gem.grantedEffect
 		if e and not e.hidden and not (gem.name or ""):find("DNT") then
-			local lines, unknown = CODEX.gem_lines(e, e.support and 1 or CODEX.SKILL_LEVEL)
+			local lines, unknown, hidden = CODEX.gem_lines(e, e.support and 1 or CODEX.SKILL_LEVEL)
 			local r = {
 				id = gem.gameId, name = gem.name, text = e.description, tags = gem.tagString ~= "" and gem.tagString or nil,
 				lines = lines, unmeasured = unknown, str = gem.reqStr ~= 0 and gem.reqStr or nil, dex = gem.reqDex ~= 0 and gem.reqDex or nil,
@@ -2185,6 +2266,15 @@ function CODEX.gems()
 				for _, set in ipairs(e.statSets or {}) do
 					local s = set.levels and set.levels[CODEX.SKILL_LEVEL] or {}
 					r.crit, r.attack_damage = r.crit or s.critChance, r.attack_damage or s.baseMultiplier
+				end
+				r.hidden = hidden
+				-- Skill đi kèm gem (vụ nổ, bóng, bẫy) không có gem riêng nên ghi cùng chỗ.
+				for _, x in ipairs(gem.additionalGrantedEffects or {}) do
+					if not x.support then
+						local l, u, h = CODEX.gem_lines(x, CODEX.SKILL_LEVEL)
+						r.also = r.also or CODEX.list()
+						r.also[#r.also + 1] = { name = x.name, text = x.description, lines = l, unmeasured = u, hidden = h }
+					end
 				end
 				skills[#skills + 1] = r
 			end
@@ -2914,11 +3004,13 @@ local MAX_OPENERS = 2
 -- Tìm skill phụ làm skill chính mạnh lên. PoB đo ba loại: curse, mark, buff/warcry đổi chỉ số trực tiếp;
 -- skill mở đường tạo điều kiện (Shock, Poison...) mà skill chính chưa tự tạo được.
 -- Skill di chuyển chọn theo luật vì PoB không đo được sự cơ động.
-local function add_combo(w, req, pool, deadline)
+local function add_combo(w, req, pool, deadline, partners)
 	local groups = build.skillsTab.socketGroupList
 	local input = build.configTab.input
 	local mode = req.mode or "map"
-	local taken = {}
+	local taken = { unpack(partners or {}) }
+	local has = {}
+	for _, p in ipairs(partners or {}) do has[p.id] = true end
 	local function group_of(gem)
 		local g = { enabled = true, gemList = { new_gem(gem, req.gem_level) }, label = "", mainActiveSkill = 1, mainActiveSkillCalcs = 1, slotEnabled = true }
 		build.skillsTab:ProcessSocketGroup(g)
@@ -2947,7 +3039,7 @@ local function add_combo(w, req, pool, deadline)
 		local gem = gem_of(id)
 		local e = gem and gem.grantedEffect
 		local t = e and e.skillTypes
-		if t and id ~= req.gems[1] and usable_with(gem, req.weapon) then
+		if t and id ~= req.gems[1] and not has[id] and usable_with(gem, req.weapon) then
 			local c = { gem = gem, group = group_of(gem) }
 			if t[SkillType.Travel] then moves[#moves + 1] = c
 			elseif t[SkillType.Mark] then table.insert(direct.mark, c)
@@ -3053,7 +3145,7 @@ end
 local function lab_stats()
 	local o = build.calcsTab.mainOutput
 	local s = stats()
-	s.dps, s.cycle = out_dps(o), CYCLE.found
+	s.dps, s.cycle, s.ambush = out_dps(o), CYCLE.found, AMBUSH.info(o)
 	s.spirit, s.spirit_free = num(o.Spirit), num(o.SpiritUnreserved)
 	local _, short = attribute_shortage(o)
 	s.attribute_shortage = short
@@ -3078,8 +3170,10 @@ local KIT = { SOCKETS = 3, PATH = 5, TRY = 3 }
 -- Đo lại vòng đánh của build phòng thử (`CYCLE.found`) sau mỗi bước làm nó đổi.
 function KIT.cycle(req)
 	local group = build.skillsTab.socketGroupList[1]
+	AMBUSH.detect(group.gemList[1])
 	CYCLE.found = CYCLE.measure(group, group.gemList[1], req.fixed_part)
 	if CYCLE.on then req.part = CYCLE.on.label end
+	AMBUSH.tune(group, group.gemList[1])
 end
 
 local function lab_load(req)
@@ -3099,6 +3193,52 @@ local function lab_load(req)
 	return count_minions(req)
 end
 
+-- Skill phụ mà cách đánh của skill chính cần: skill vào Stealth để mở đầu bằng Ambush, skill gây Engulfed in Darkness.
+-- Chọn trước mọi thứ khác, vì support, cây và đồ phải tối ưu theo cách đánh đó. Chỉ giữ khi đo ra build mạnh hơn, trừ khi
+-- `req.ambush`: lượt thử riêng hướng Ambush, vì đòn đó chỉ mạnh sau khi đã dồn support và cây cho nó. Trả thêm true khi có
+-- skill vào Stealth dùng được mà chưa giữ, để `lab::best_start` biết còn lượt đó để thử.
+function KIT.partners(w, req)
+	local taken, groups, untried = {}, build.skillsTab.socketGroupList, false
+	local main = groups[1].gemList[1]
+	local types = main.gemData.grantedEffect.skillTypes
+	if not AMBUSH.can(types) then return taken end
+	local function engulfing(gem)
+		for _, e in ipairs(gem.additionalGrantedEffects or {}) do if e.id:find("^EngulfedInDarkness") then return true end end
+		return false
+	end
+	for _, gives in ipairs({ "conditionEnemyEngulfed", "Stealth" }) do
+		local before, best = objective(build.calcsTab.mainOutput, w), nil
+		for _, id in ipairs(req.extra_pool or {}) do
+			local gem = gem_of(id)
+			local e = gem and gem.grantedEffect
+			local t = e and id ~= req.gems[1] and usable_with(gem, req.weapon) and e.skillTypes
+			local fits = t and (gives == "Stealth" and t[SkillType.GrantsStealth] and t[SkillType.Cooldown]
+				or gives ~= "Stealth" and t[SkillType.Attack] and not t[SkillType.Channel] and engulfing(gem))
+			if fits then
+				local g = { enabled = true, gemList = { new_gem(gem, req.gem_level) }, label = "", mainActiveSkill = 1, mainActiveSkillCalcs = 1, slotEnabled = true }
+				build.skillsTab:ProcessSocketGroup(g)
+				groups[#groups + 1] = g
+				rebuild()
+				KIT.cycle(req)
+				local gain = castable(gem) and objective(build.calcsTab.mainOutput, w) - before or 0
+				local able = gives == "Stealth" and castable(gem) and AMBUSH.on ~= nil
+				untried = untried or able and gain <= 0.01 and not req.ambush
+				if (gain > 0.01 or able and req.ambush) and (not best or gain > best.gain) then best = { gem = gem, group = g, gain = gain } end
+				drop_group(g)
+				rebuild()
+			end
+		end
+		if best then
+			groups[#groups + 1] = best.group
+			rebuild()
+			taken[#taken + 1] = { id = best.gem.gameId, name = best.gem.name, role = "opener", gain = best.gain, gives = { gives } }
+		end
+		KIT.cycle(req)
+	end
+	assign_attributes()
+	return taken, untried
+end
+
 local function set_ids(list)
 	local s = {}
 	for _, id in ipairs(list) do s[id] = true end
@@ -3108,7 +3248,7 @@ end
 function runeglass_lab_run(json, body)
 	local ok, r = pcall(body, dkjson.decode(json))
 	minionCount, planGear, slowdown, attributeSlack, CYCLE.on, CYCLE.found = 1, false, 1, 30, nil, nil
-	knownNodes, aim = nil, nil
+	knownNodes, aim, AMBUSH.on = nil, nil, nil
 	if not ok then error(r, 0) end
 	return dkjson.encode(r)
 end
@@ -3200,6 +3340,8 @@ function runeglass_lab_build(json)
 		local conditions = detect_conditions(req.mode or "map")
 		apply_conditions(conditions)
 		KIT.cycle(req)
+		local partners, untried = {}, false
+		if not req.quick then partners, untried = KIT.partners(w, req) end
 		optimize_ascendancy(w, within(req.quick and 1 or 0.2), req.asc_order, req.asc_points)
 		local auras = setmetatable({}, { __jsontype = "array" })
 		local combo = setmetatable({}, { __jsontype = "array" })
@@ -3214,7 +3356,7 @@ function runeglass_lab_build(json)
 			-- Đệ dùng hết Spirit nên không chừa cho aura.
 			if not summoner then auras = add_auras(w, req.gem_level, set_ids(req.gems), within(0.07)) end
 			setmetatable(auras, { __jsontype = "array" })
-			combo = add_combo(w, req, req.extra_pool, within(0.6))
+			combo = add_combo(w, req, req.extra_pool, within(0.6), partners)
 			setmetatable(combo, { __jsontype = "array" })
 			optimize_tree(w, within(0.35), log)
 			assign_attributes()
@@ -3237,7 +3379,7 @@ function runeglass_lab_build(json)
 		setmetatable(uniques, { __jsontype = "array" })
 		return {
 			items = items, uniques = uniques,
-			weapon = req.weapon, part = req.part, minions = minionCount, nodes = allocated_nodes(), gems = main_gems(), auras = auras, combo = combo,
+			can_ambush = untried or false, weapon = req.weapon, part = req.part, minions = minionCount, nodes = allocated_nodes(), gems = main_gems(), auras = auras, combo = combo,
 			conditions = conditions, before = before, after = lab_stats(), log = lines, seconds = os.clock() - start,
 		}
 	end)
@@ -4042,6 +4184,28 @@ end
 
 -- Mở build của người chơi (đã nạp) theo hướng trong `req` {damage, style, clear, archetypes}, chạy `body`, rồi trả mọi
 -- cờ về như cũ. Cố vấn và "Hợp build?" đều đi qua đây nên luôn chấm theo cùng một mục tiêu.
+-- Dòng của skill chính và của node Ascendancy đang cộng mà PoB lẫn app đều không tính. `pobengine::advise` bỏ bớt dòng không
+-- ảnh hưởng sát thương hay sống sót.
+function CODEX.uncounted(inst)
+	local out = CODEX.list()
+	local spec = CYCLES[inst.gemData.grantedEffect.id]
+	local counted = set_of(spec and spec.counts or {})
+	for _, e in ipairs(inst.gemData.grantedEffectList) do
+		if not e.support then
+			local _, unknown = CODEX.gem_lines(e, inst.level, counted)
+			if unknown then out[#out + 1] = { name = e.name, kind = "skill", lines = unknown } end
+		end
+	end
+	for _, id in ipairs(sorted_keys(build.spec.allocNodes)) do
+		local node = build.spec.allocNodes[id]
+		if node.ascendancyName and node.type ~= "AscendClassStart" then
+			local _, unknown = CODEX.text_lines(node.sd)
+			if unknown then out[#out + 1] = { name = node.dn, kind = "ascendancy", lines = unknown } end
+		end
+	end
+	return out
+end
+
 local function with_player_build(req, body)
 	local group = build.mainSocketGroup and build.skillsTab.socketGroupList[build.mainSocketGroup]
 	local mainInst
@@ -4062,6 +4226,7 @@ local function with_player_build(req, body)
 		CYCLE.held = { group = group, inst = mainInst, set = copyTable(mainInst.statSet or {}), skill = group.mainActiveSkill }
 		-- Mở đầu bằng Ambush thì phần đang chọn là đòn Ambush: giữ nguyên.
 		CYCLE.found = CYCLE.measure(group, mainInst, AMBUSH.on ~= nil)
+		AMBUSH.tune(group, mainInst)
 		PACK.on = true
 		knownNodes = req.known_nodes and set_ids(req.known_nodes)
 		maxShortage = select(2, attribute_shortage(build.calcsTab.mainOutput))
@@ -5077,7 +5242,7 @@ function runeglass_advise(json)
 			direction = direction, instil = instil, spare = spare,
 			report = report, before = before, after_free = afterFree, after = snapshot(), steps = steps, slots = slots, gear = gear,
 			runes = runes, runes_kept = runesKept, flasks = flasks, uniques = uniques, trades = trades,
-			toward = toward, unmeasured = unmeasured, notices = notices, runes_now = runesNow, gem_next = gemNext, ambush = ambush, kept_nodes = keptNodes, impale = uses_impale(),
+			toward = toward, unmeasured = unmeasured, notices = notices, runes_now = runesNow, gem_next = gemNext, ambush = ambush, kept_nodes = keptNodes, uncounted = CODEX.uncounted(mainInst), impale = uses_impale(),
 			unspent = unspent, ascendancy_spent = ascendancySpent, skill = mainInst.gemData.name, gem_level = mainInst.level, gem_level_max = best,
 			xml = #steps > 0 and xml or nil, xml_full = CYCLE.save(), cycle = cycle,
 		}

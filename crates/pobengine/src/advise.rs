@@ -263,6 +263,31 @@ pub struct Ambush {
     pub hit: f64,
     pub normal: f64,
     pub darkness: f64,
+    /// Số Shade lặp lại đòn (đã nằm trong `hit`).
+    #[serde(default)]
+    pub shades: u32,
+    /// DPS lên boss khi tính cả đòn Ambush mỗi lần vào Stealth.
+    #[serde(default)]
+    pub dps: f64,
+}
+
+/// Skill hoặc node Ascendancy có dòng mà cả PoB lẫn app chưa tính (`CODEX.uncounted` trong runeglass_pob.lua).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Uncounted {
+    pub name: String,
+    /// "skill" hoặc "ascendancy".
+    pub kind: String,
+    pub lines: Vec<String>,
+}
+
+impl Uncounted {
+    /// Chỉ giữ dòng làm đổi sát thương hoặc độ sống sót.
+    fn keep_what_matters(list: &mut Vec<Uncounted>) {
+        for u in list.iter_mut() {
+            u.lines.retain(|l| runeglass_buildgen::codex::matters(l));
+        }
+        list.retain(|u| !u.lines.is_empty());
+    }
 }
 
 /// Rune nên gắn vào một món. Các danh sách tính theo từng ô, "None" là ô trống.
@@ -548,6 +573,9 @@ pub struct Advice {
     /// Notable có dòng PoB không đọc được, nên không đề nghị bỏ.
     #[serde(default)]
     pub kept_nodes: Vec<String>,
+    /// Dòng của skill chính và Ascendancy mà số đo chưa tính tới.
+    #[serde(default)]
+    pub uncounted: Vec<Uncounted>,
     /// Rune đang gắn mà PoB không hiểu, nên giữ nguyên.
     #[serde(default)]
     pub runes_kept: Vec<String>,
@@ -685,6 +713,7 @@ fn ask(
         f.info = archetype::all().iter().find(|x| x.id == f.id).cloned();
     }
     a.ascendancy_expected = ascendancy_points(level) as u32;
+    Uncounted::keep_what_matters(&mut a.uncounted);
     Ok(a)
 }
 

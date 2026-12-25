@@ -520,6 +520,9 @@ pub struct Entry {
     pub uniques: Vec<UniqueTip>,
     /// DPS cả vòng đánh của skill chính (`Cycle`).
     pub dps: f64,
+    /// DPS lên boss khi tính cả đòn Ambush mỗi lần vào Stealth; 0 khi build không mở đầu bằng Ambush.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub opener_dps: f64,
     pub ehp: f64,
     pub life: f64,
     pub energy_shield: f64,
@@ -537,6 +540,21 @@ pub struct Entry {
     pub part: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kit: Option<Kit>,
+}
+
+fn is_zero(v: &f64) -> bool {
+    *v == 0.0
+}
+
+impl Entry {
+    /// DPS dùng để so các build với nhau.
+    pub fn boss_dps(&self) -> f64 {
+        if self.opener_dps > 0.0 {
+            self.opener_dps
+        } else {
+            self.dps
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

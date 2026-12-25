@@ -73,6 +73,16 @@ pub struct Stats {
     /// Vòng đánh của skill chính (chỉ với build tự tạo); khi có, `dps` là của cả vòng.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cycle: Option<runeglass_buildgen::lab::Cycle>,
+    /// Đòn Ambush mở đầu (chỉ với build tự tạo); không nằm trong `dps`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ambush: Option<advise::Ambush>,
+}
+
+impl Stats {
+    /// DPS lên boss, tính cả đòn Ambush nếu build mở đầu bằng nó.
+    pub fn boss_dps(&self) -> f64 {
+        self.ambush.as_ref().map_or(self.dps, |a| a.dps)
+    }
 }
 
 /// Chỉ số trong phòng thử build: thêm Spirit, thuộc tính và mana.
@@ -168,6 +178,9 @@ pub struct LabBuild {
     #[serde(default)]
     pub part: Option<String>,
     pub minions: u32,
+    /// Có skill vào Stealth dùng được nhưng lượt này chưa chọn, vì lúc đầu chưa có ích.
+    #[serde(default)]
+    pub can_ambush: bool,
     /// Hash node passive và Ascendancy.
     pub nodes: Vec<u32>,
     /// Gem chính rồi các support.

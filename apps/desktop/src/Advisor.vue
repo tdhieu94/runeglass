@@ -350,8 +350,11 @@ const summary = computed(() => {
           </tr>
         </tbody>
       </table>
-      <CycleNote :cycle="advice.cycle" />
-      <p v-if="advice.ambush" class="small">{{ t.adAmbushInfo(advice.ambush.skill, fmtN(advice.ambush.hit), fmtN(advice.ambush.normal), advice.ambush.cooldown.toFixed(1), advice.ambush.resets) }}<Hint :text="t.adAmbushHint(Math.round(advice.ambush.darkness))" /></p>
+      <CycleNote :cycle="advice.cycle" :ambush="advice.ambush" />
+      <details v-if="advice.uncounted.length" class="small">
+        <summary>{{ t.adUncounted(advice.uncounted.length) }}<Hint :text="t.adUncountedHint" /></summary>
+        <ul class="ad-list small"><li v-for="u in advice.uncounted" :key="u.kind + u.name">{{ u.name }}: <span class="quiet">{{ u.lines.join("; ") }}</span></li></ul>
+      </details>
       <div class="views" role="tablist">
         <button role="tab" :aria-selected="part === 'free'" :class="{ on: part === 'free' }" @click="part = 'free'">{{ t.adChange }}</button>
         <button role="tab" :aria-selected="part === 'gear'" :class="{ on: part === 'gear' }" @click="part = 'gear'">{{ t.adGear }}</button>

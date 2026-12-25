@@ -69,6 +69,7 @@ pub fn complete(engine: &mut Engine, entry: &mut Entry) -> Result<(), EngineErro
 fn measure(engine: &mut Engine, entry: &mut Entry) -> Result<(), EngineError> {
     let s = engine.calc_gen(&bare(entry)?.to_string())?;
     entry.dps = s.dps.round();
+    entry.opener_dps = s.ambush.as_ref().map_or(0.0, |a| a.dps.round());
     entry.ehp = s.ehp.round();
     entry.life = s.life.round();
     entry.energy_shield = s.energy_shield.round();
@@ -108,14 +109,20 @@ fn starts(own: Defence) -> Vec<Defence> {
     list
 }
 
-/// Dựng thử từ mọi điểm xuất phát, giữ bản mạnh nhất. `req` lập yêu cầu cho một điểm xuất phát.
+/// Dựng thử từ mọi điểm xuất phát, giữ bản mạnh nhất; skill đánh được từ Stealth thì thử thêm một lượt dồn cho đòn Ambush. `req` lập yêu cầu cho một điểm xuất phát.
 fn best_start(
     engine: &mut Engine,
     b: &Generated,
     fixed: bool,
     req: impl Fn(&Generated) -> Result<String, EngineError>,
 ) -> Result<LabBuild, EngineError> {
-    let mut best: Option<(f64, LabBuild)> = None;
+    let value = |r: &LabBuild| {
+        strength(
+            r.after.stats.boss_dps() * r.after.mana_uptime,
+            r.after.stats.ehp,
+        ) - 0.02 * r.after.attribute_shortage
+    };
+    let mut best: Option<(f64, LabBuild, String)> = None;
     let mut failed = None;
     let list = if fixed {
         vec![b.defence]
@@ -132,19 +139,31 @@ fn best_start(
         })
         .map_err(bad)?;
         g.weapon = b.weapon.clone();
-        match engine.lab_build(&req(&g)?) {
+        let body = req(&g)?;
+        match engine.lab_build(&body) {
             Ok(r) => {
-                let v = strength(r.after.stats.dps * r.after.mana_uptime, r.after.stats.ehp)
-                    - 0.02 * r.after.attribute_shortage;
-                if best.as_ref().is_none_or(|(x, _)| v > *x) {
-                    best = Some((v, r));
+                let v = value(&r);
+                if best.as_ref().is_none_or(|(x, ..)| v > *x) {
+                    best = Some((v, r, body));
                 }
             }
             Err(e) => failed = Some(e),
         }
     }
+    if let Some((v, r, body)) = &mut best {
+        if r.can_ambush {
+            let mut again: serde_json::Value = serde_json::from_str(body).map_err(bad)?;
+            again["ambush"] = true.into();
+            // Lượt thử thêm: không dựng được thì vẫn còn bản đã có.
+            if let Ok(x) = engine.lab_build(&again.to_string()) {
+                if value(&x) > *v {
+                    *r = x;
+                }
+            }
+        }
+    }
     match (best, failed) {
-        (Some((_, r)), _) => Ok(r),
+        (Some((_, r, _)), _) => Ok(r),
         (None, Some(e)) => Err(e),
         (None, None) => unreachable!("luôn có ít nhất một điểm xuất phát"),
     }
@@ -269,6 +288,7 @@ fn finish(
             })
             .collect(),
         dps: 0.0,
+        opener_dps: 0.0,
         ehp: 0.0,
         life: 0.0,
         energy_shield: 0.0,

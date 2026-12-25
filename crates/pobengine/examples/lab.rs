@@ -85,7 +85,7 @@ fn candidate(
         ascendancy: asc.into(),
         style: style(&skill.tags),
         weapon: weapon.into(),
-        dps: s.stats.dps * s.mana_uptime,
+        dps: s.stats.boss_dps() * s.mana_uptime,
         ehp: s.stats.ehp,
         shortage: s.attribute_shortage,
         fit: skill.fit,
@@ -126,7 +126,7 @@ fn merge(old: Vec<Entry>, new: Vec<Entry>, per_class: usize) -> Vec<Entry> {
                             ascendancy: e.ascendancy.clone(),
                             style: e.style,
                             weapon: e.weapon.clone(),
-                            dps: e.dps * e.mana_uptime,
+                            dps: e.boss_dps() * e.mana_uptime,
                             ehp: e.ehp,
                             shortage: e.shortage,
                             fit: s.fit,
@@ -146,7 +146,7 @@ fn merge(old: Vec<Entry>, new: Vec<Entry>, per_class: usize) -> Vec<Entry> {
         let id = &e.plan.as_ref().unwrap().id;
         let better = new_plans.iter().find(|n| {
             &n.plan.as_ref().unwrap().id == id
-                && lab::strength(n.dps, n.ehp) > lab::strength(e.dps, e.ehp)
+                && lab::strength(n.boss_dps(), n.ehp) > lab::strength(e.boss_dps(), e.ehp)
         });
         better.cloned().unwrap_or(e)
     }));
@@ -345,10 +345,11 @@ fn main() {
                 match &r {
                     Ok(x) => {
                         eprintln!(
-                    "{:<44} {:<16} DPS {:>8.0} EHP {:>6.0} thiếu {:>3.0} mana {:.2} x{} | {}",
+                    "{:<44} {:<16} DPS {:>8.0} (kèm Ambush {:.0}) EHP {:>6.0} thiếu {:>3.0} mana {:.2} x{} | {}",
                     p.info.id,
                     x.weapon,
                     x.dps,
+                    x.opener_dps,
                     x.ehp,
                     x.shortage,
                     x.mana_uptime,

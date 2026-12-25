@@ -198,7 +198,12 @@ mod tests {
                         .map(|x| x.split('"').rev().nth(1).unwrap().to_string()),
                 );
             }
-            if let Some((_, rest)) = line.split_once("uses = \"") {
+        }
+        for line in super::CYCLES
+            .lines()
+            .filter(|l| !l.trim_start().starts_with("--"))
+        {
+            for rest in line.split("uses = \"").skip(1) {
                 uses.insert(rest[..rest.find('"').unwrap()].to_string());
             }
         }
