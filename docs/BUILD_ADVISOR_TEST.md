@@ -96,5 +96,5 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
     - Blade of Night: Grasp of Darkness nằm ở dòng "Chưa cộng ...", và trong game nó chỉ nổ khi quái đang bị Engulfed chết, bị Immobilised, hoặc bị Shadow Extraction tiêu. Đánh boss bằng riêng Blade of Night thì không có vụ nổ nào.
     - Shadow Assault: ba đòn một vòng, đòn 1 và đòn 3 trúng bằng cả hai dao, đòn 3 tạo Shade lướt qua quái.
     - Shadow Extraction: ba nhát mỗi lần bấm. Shade đâm lưng được cộng khi build có skill gây Engulfed in Darkness (như Blade of Night), và chỉ hiện trong game khi quái đang bị Engulfed.
-60. Build mở đầu bằng Ambush (có Shroud): dòng "Đòn Ambush sau Shroud" gồm cả một Shade lặp lại đòn. Trong game, Shroud rồi đánh ngay quái đang đứng gần: Shade để lại có lặp lại đòn đó không, hay đứng quá xa?
+60. Build mở đầu bằng Ambush (có Shroud): dòng "Đòn Ambush sau Shroud" gồm cả một Shade lặp lại đòn. Đã thử trong game ngày 25/12/2026: Shade để lại có đánh theo khi quái đứng gần.
 61. Mục "Chưa tính đủ ... skill hoặc node Ascendancy": mở ra thì đúng là skill chính và node Ascendancy bạn đang cộng.

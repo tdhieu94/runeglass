@@ -311,7 +311,7 @@ Vì vậy, với build người chơi nhập vào:
 - App dạy PoB đọc ba loại dòng: "with Ambushing Skills", "to Maximum Darkness", "count as consuming X% increased amount of Darkness" (cả Grim Bargain). PoB đo thêm một lần với điều kiện Ambushing; DPS của PoB không đổi.
 - Một đòn Ambush gồm những gì (`AMBUSH.tune`): phần "Ambushing" của PoB nếu có (Blade of Night), không thì mục `ambush` trong `cycles.lua` (Shadow Assault đánh ngay đòn cuối), không nữa thì một lần đánh của vòng đánh.
 - Đòn Ambush nhân thêm 2% cho mỗi điểm Darkness. Darkness coi như đang đầy khi build có skill gây Engulfed in Darkness. Không có thì chỉ tính phần nhận khi vào Stealth (support Conceal) và phần tự hồi.
-- Shade: chỉ tính một Shade do chính skill vào Stealth tạo ra, lặp lại đòn cận chiến với 50% sát thương, coi như nó đứng đủ gần mục tiêu.
+- Shade: chỉ tính một Shade do chính skill vào Stealth tạo ra, lặp lại đòn cận chiến với 50% sát thương, coi như nó đứng đủ gần mục tiêu. Hieu đã thử trong game ngày 25/12/2026: Shroud rồi đánh ngay quái đứng gần thì Shade để lại có đánh theo. Mức 50% lấy từ chữ trong game, chưa đo.
 - Shadow Extraction: khi build có skill gây Engulfed in Darkness, cộng đòn đâm lưng của Shade (`fed` trong `cycles.lua`), trừ một nhịp cho mỗi ba lần đánh.
 - Bộ dựng build chọn skill vào Stealth và skill gây Engulfed trước support, cây và đồ (`KIT.partners`). Skill vào Stealth lúc đầu chưa có ích thì dựng thêm một lượt dồn cho Ambush rồi giữ bản mạnh hơn khi đánh boss (`Entry::boss_dps`). Bộ dựng chưa chấm tốc độ dọn quái, là chỗ Ambush mạnh nhất.
 - Dọn quái: mỗi bầy mở đầu bằng một đòn Ambush nếu giết quái làm hồi skill vào Stealth. Đánh boss: mỗi lần hồi được một đòn, trừ đi 0,5 giây vào Stealth (ước lượng) và một nhịp đánh.
