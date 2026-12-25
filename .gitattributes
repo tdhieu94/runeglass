@@ -1,0 +1,2 @@
+# Workflow chạy trên Windows: giữ LF để PR tự động chỉ hiện dòng thật sự đổi.
+crates/buildgen/data/codex/*.json text eol=lf
