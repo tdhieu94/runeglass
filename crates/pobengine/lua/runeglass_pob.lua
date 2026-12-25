@@ -255,8 +255,15 @@ local function affix_for(base, group, ilvl)
 	return best and best.mod
 end
 
--- Item level của affix trên đồ: khoảng 2/3 level nhân vật, là đồ mua được với giá vừa phải.
-local GEAR_AFFIX_LEVEL = 0.67
+-- Mức đồ của build app dựng. `level`: item level của affix so với level nhân vật; `affixes`: số dòng tốt trên một món rare;
+-- `rune`: rune đòi level cao nhất; `sockets`: số ổ jewel cộng thêm. App không có giá của từng affix, nên các mức này là ước lượng:
+-- "mid" là đồ mua được với giá vừa phải, "cheap" là đồ ít dòng, bậc thấp, rune thường và không anoint.
+-- Một món rare có tối đa 3 prefix và 3 suffix; "mid" chừa một dòng vì hiếm khi mua được món đủ cả 6 dòng tốt.
+local GEAR = {
+	mid = { level = 0.67, affixes = 5, rune = 100, sockets = 3, anoint = true },
+	cheap = { level = 0.5, affixes = 3, rune = 30, sockets = 1, anoint = false },
+}
+GEAR.now = GEAR.mid
 local ARMOUR_LIFE = { "LocalPhysicalDamageReductionRatingPercent", "LocalEvasionRatingIncreasePercent", "LocalEnergyShieldPercent",
 	"LocalArmourAndEvasion", "LocalArmourAndEnergyShield", "LocalEvasionAndEnergyShield", "IncreasedLife" }
 local RESISTS = { "FireResistance", "ColdResistance", "LightningResistance" }
@@ -284,7 +291,7 @@ local function rare_text(key, groups, level)
 	end
 	lines[5] = "Implicits: " .. implicits
 	for _, group in ipairs(groups) do
-		local m = affix_for(base, group, level * GEAR_AFFIX_LEVEL)
+		local m = affix_for(base, group, level * GEAR.now.level)
 		for _, line in ipairs(m or {}) do lines[#lines + 1] = mid_roll(line) end
 	end
 	return table.concat(lines, "\n")
@@ -2515,8 +2522,6 @@ end
 -- ===== Trang bị: chọn base và affix cho từng ô =====
 
 local GEAR_SLOTS = { "Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Belt" }
--- Một món rare có tối đa 3 prefix và 3 suffix; chừa một dòng vì hiếm khi mua được món đủ cả 6 dòng tốt.
-local MAX_AFFIXES = 5
 local MAX_PER_KIND = 3
 -- PoB không đo được sự cơ động, nhưng giày nào cũng cần tốc độ chạy.
 local MUST_HAVE = { Boots = "MovementVelocity" }
@@ -2534,7 +2539,7 @@ local function affix_pool(base, level)
 	local found = {}
 	-- Jewel, Flask và Charm có bảng affix riêng.
 	for id, m in pairs(data.itemMods[base.type] or data.itemMods.Item) do
-		if (m.type == "Prefix" or m.type == "Suffix") and m.level <= level * GEAR_AFFIX_LEVEL then
+		if (m.type == "Prefix" or m.type == "Suffix") and m.level <= level * GEAR.now.level then
 			local cur = found[m.group]
 			if not cur or m.level > cur.level or (m.level == cur.level and id < cur.id) then
 				for i, tag in ipairs(m.weightKey or {}) do
@@ -2626,7 +2631,7 @@ end
 local function fit_affixes(slot, key, w, level, deadline)
 	-- Jewel rare có tối đa 2 prefix và 2 suffix.
 	local jewel = data.itemBases[key].type == "Jewel"
-	local maxAll, maxKind = jewel and 4 or MAX_AFFIXES, jewel and 2 or MAX_PER_KIND
+	local maxAll, maxKind = jewel and math.min(4, GEAR.now.affixes) or GEAR.now.affixes, jewel and 2 or MAX_PER_KIND
 	local score = piece_scorer(slot, w, level)
 	local pool = affix_pool(data.itemBases[key], level)
 	local chosen, used = {}, { Prefix = 0, Suffix = 0 }
@@ -3145,7 +3150,7 @@ end
 local function lab_stats()
 	local o = build.calcsTab.mainOutput
 	local s = stats()
-	s.dps, s.cycle, s.ambush = out_dps(o), CYCLE.found, AMBUSH.info(o)
+	s.dps, s.cycle, s.ambush, s.packs = out_dps(o), CYCLE.found, AMBUSH.info(o), AIM.clear(o)
 	s.spirit, s.spirit_free = num(o.Spirit), num(o.SpiritUnreserved)
 	local _, short = attribute_shortage(o)
 	s.attribute_shortage = short
@@ -3165,7 +3170,7 @@ local function attack_slowdown(gemId)
 end
 
 -- Phần hoàn thiện build phòng thử: jewel, rune, anoint, flask và charm. Hàm chấm dùng chung với cố vấn.
-local KIT = { SOCKETS = 3, PATH = 5, TRY = 3 }
+local KIT = { PATH = 5, TRY = 3 }
 
 -- Đo lại vòng đánh của build phòng thử (`CYCLE.found`) sau mỗi bước làm nó đổi.
 function KIT.cycle(req)
@@ -3179,6 +3184,13 @@ end
 local function lab_load(req)
 	req.gem_level = req.gem_level or math.min(20, math.max(1, math.floor(req.level / 5)))
 	req.gear = "rare"
+	GEAR.now = req.cheap and GEAR.cheap or GEAR.mid
+	-- Hướng định sẵn: hệ và kiểu sát thương của build trong danh mục, phần dọn quái của lối chơi (`Play` trong buildgen).
+	local clear = math.min(1, math.max(0, tonumber(req.clear) or 0))
+	if req.damage or req.style or clear > 0 then
+		aim = { type = req.damage, style = req.style, clear = clear, keep = {}, floor = { share = 0, crit = 0, dot = 0 } }
+	end
+	PACK.on = PACK.on or clear > 0
 	minionCount, planGear, slowdown, CYCLE.on = 1, true, attack_slowdown(req.gems[1]), nil
 	loadedXml = nil
 	local fixed = req.weapon ~= nil
@@ -3248,7 +3260,7 @@ end
 function runeglass_lab_run(json, body)
 	local ok, r = pcall(body, dkjson.decode(json))
 	minionCount, planGear, slowdown, attributeSlack, CYCLE.on, CYCLE.found = 1, false, 1, 30, nil, nil
-	knownNodes, aim, AMBUSH.on = nil, nil, nil
+	knownNodes, aim, AMBUSH.on, PACK.on, GEAR.now = nil, nil, nil, false, GEAR.mid
 	if not ok then error(r, 0) end
 	return dkjson.encode(r)
 end
@@ -3256,6 +3268,8 @@ end
 -- Build phòng thử đã xong -> chỉ số đúng như lúc dựng, kèm XML có sẵn đồ, thuộc tính và điều kiện.
 function runeglass_lab_calc(json)
 	return runeglass_lab_run(json, function(req)
+		-- Số bầy dọn được luôn đo với quái thường, để so được các build khác lối chơi.
+		PACK.on = true
 		lab_load(req)
 		apply_conditions(detect_conditions(req.mode or "map"))
 		KIT.cycle(req)
@@ -3331,15 +3345,15 @@ function runeglass_lab_build(json)
 		local lines = {}
 		local function log(s) lines[#lines + 1] = s end
 		knownNodes = req.known_nodes and set_ids(req.known_nodes)
-		-- Build trong danh mục có hướng định sẵn: ưu tiên hệ và kiểu sát thương đó thay vì DPS tổng.
-		if req.damage or req.style then
-			aim = { type = req.damage, style = req.style, clear = 0, keep = {}, floor = { share = 0, crit = 0, dot = 0 } }
-		end
 		local summoner = lab_load(req)
 		local before = lab_stats()
 		local conditions = detect_conditions(req.mode or "map")
 		apply_conditions(conditions)
 		KIT.cycle(req)
+		-- Số bầy dọn được ít đổi theo từng thay đổi nhỏ (phần lớn thời gian là chạy), nên nhắm thẳng vào nó từ build trắng thì
+		-- dừng sớm ở build yếu: dựng sát thương trước, rồi mới chỉnh cây, đồ và support cho dọn quái.
+		local clear = aim and aim.clear or 0
+		if aim then aim.clear = 0 end
 		local partners, untried = {}, false
 		if not req.quick then partners, untried = KIT.partners(w, req) end
 		optimize_ascendancy(w, within(req.quick and 1 or 0.2), req.asc_order, req.asc_points)
@@ -3358,6 +3372,7 @@ function runeglass_lab_build(json)
 			setmetatable(auras, { __jsontype = "array" })
 			combo = add_combo(w, req, req.extra_pool, within(0.6), partners)
 			setmetatable(combo, { __jsontype = "array" })
+			if aim then aim.clear = clear end
 			optimize_tree(w, within(0.35), log)
 			assign_attributes()
 			-- Support và cây đã đổi: điều kiện mới có thể bật được, support tốt nhất có thể khác.
@@ -3489,7 +3504,7 @@ function SOCKET.runes(name, w, used, empty_only)
 			any = true
 			limit[SOCKET.id(rune)] = mod.limit
 			-- Rune gắn chết đi kèm món đồ hoặc phải phá unique mới có, không phải thứ mua về gắn.
-			if mod.isSocketBound or num(mod.levelReq) > build.characterLevel or (fixed and not mod.canSocketInCorruptedSanctified)
+			if mod.isSocketBound or num(mod.levelReq) > math.min(build.characterLevel, GEAR.now.rune) or (fixed and not mod.canSocketInCorruptedSanctified)
 				or (item.rarity == "UNIQUE" and not mod.canSocketInUniqueItems) then ok = false end
 		end
 		if ok and any then pool[#pool + 1] = rune end
@@ -4094,7 +4109,7 @@ function KIT.jewels(w, req)
 	end
 	-- Jewel mẫu để so các ổ với nhau; ổ được chọn thì dựng lại jewel riêng.
 	local sample
-	while #worn < KIT.SOCKETS do
+	while #worn < GEAR.now.sockets do
 		local near = {}
 		for _, node in pairs(spec.nodes) do
 			local ok = node.type == "Socket" and not node.alloc and not node.ascendancyName and node.path and #node.path > 0 and #node.path <= KIT.PATH
@@ -4174,7 +4189,7 @@ function runeglass_lab_kit(json)
 			end
 		end
 		local anoints = setmetatable({}, { __jsontype = "array" })
-		local instil = INSTIL.advise(w)
+		local instil = GEAR.now.anoint and INSTIL.advise(w)
 		for i, p in ipairs(instil and instil.picks or {}) do anoints[i] = { name = p.name, lines = p.lines, emotions = p.emotions, unmeasured = p.unmeasured } end
 		local flasks = setmetatable({}, { __jsontype = "array" })
 		for _, p in ipairs(FLASK.advise(req.level).picks) do flasks[#flasks + 1] = p end

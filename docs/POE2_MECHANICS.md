@@ -201,6 +201,24 @@ PoB chuyển sang phần gây nhiều sát thương nhất của vòng, vì đó
 
 Đây là ước lượng: boss đứng yên, mọi đòn đều trúng, số giây trễ và thời gian khoan của Perforate là số gần đúng. Chưa thử trong game.
 
+### Bốn lối chơi
+
+Build đánh boss mạnh nhất thường không phải build dọn quái nhanh nhất hay khó chết nhất, nên phòng thử dựng riêng cho từng lối chơi (`Play` trong `crates/buildgen/src/lab.rs`):
+
+| Lối chơi | Phần sát thương trong điểm | Sát thương tính bằng | Đồ |
+| --- | --- | --- | --- |
+| Đánh boss | 60% | DPS lên một mục tiêu | rare tầm trung |
+| Dọn quái | 60% | 70% là số bầy dọn được mỗi phút (`AIM.clear`, như Cố vấn), 30% là DPS | rare tầm trung |
+| Trâu | 30% | DPS | rare tầm trung |
+| Đồ rẻ | 50% | DPS | tối đa 3 dòng mỗi món, affix ở item level khoảng 45, rune đòi level từ 30 trở xuống, thêm tối đa 1 ổ jewel, không anoint |
+
+- Số bầy mỗi phút là ước lượng, chỉ để so các build với nhau. Phần lớn thời gian là chạy giữa các bầy, nên các build mạnh chỉ hơn nhau vài bầy.
+- Nhắm thẳng vào số bầy từ build trắng thì bộ dựng hay dừng sớm ở build yếu. Vì vậy với lối chơi dọn quái, `runeglass_lab_build` dựng sát thương trước rồi mới chỉnh cây, đồ và support.
+- App không có giá của từng affix, nên "rẻ" là ít dòng và bậc thấp, không phải số tiền đã đo.
+- Danh sách có sẵn: 10 build đánh boss tự tìm cho mỗi class cùng 72 build của danh mục, và 3 build cho mỗi lối chơi còn lại. Build tìm được khi nhắm đánh boss mà dọn quái nhanh hoặc trâu hơn bản dựng riêng thì cũng được vào danh sách đó. Build trong danh sách dọn quái phải đạt 75% số bầy mỗi phút của skill đứng thứ ba trong class, build trâu phải đạt 60% EHP của skill đứng thứ ba, và build nào cũng phải có từ 5.000 EHP trước khi thêm jewel và rune.
+- Trong `poe2_lab.json`, ba lối chơi sau nằm ở mục `plays`, vì bản app cũ đọc `builds` mà không biết lối chơi.
+- Dựng lại một lối chơi: `PLAY=clear` (hoặc `tank`, `cheap`) `SHORT=8 BUILDS=4 SECONDS=8 lab -- <thư mục engine> /tmp/moi.json 4`, rồi `merge` như dưới.
+
 ### Danh mục build soạn sẵn
 
 `crates/buildgen/data/poe2_plans.json` có 72 build cho mọi Ascendancy, mỗi build ghi skill chính, vũ khí, tay trái, hệ sát thương cần dồn, độ khó và hướng build. Phòng thử giữ nguyên các lựa chọn đó và tự chọn phần còn lại như bước 4, rồi lưu chung vào `poe2_lab.json` (mục `plan`).

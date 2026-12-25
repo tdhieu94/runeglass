@@ -711,10 +711,9 @@ mod tests {
     fn every_lab_item_can_be_searched_and_weighed() {
         let c: Value =
             serde_json::from_str(include_str!("../../buildgen/data/poe2_lab.json")).unwrap();
-        for g in c["builds"]
-            .as_array()
-            .unwrap()
+        for g in ["builds", "plays"]
             .iter()
+            .flat_map(|k| c[*k].as_array().unwrap())
             .flat_map(|b| b["gear"].as_array().unwrap())
         {
             let w: Want = serde_json::from_value(g.clone()).unwrap();

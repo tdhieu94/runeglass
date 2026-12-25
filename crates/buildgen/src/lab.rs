@@ -109,6 +109,8 @@ pub struct Candidate {
     pub style: Style,
     pub weapon: String,
     pub dps: f64,
+    /// `Play::mark` của lối chơi đang chọn.
+    pub mark: f64,
     pub ehp: f64,
     /// Thuộc tính còn thiếu sau khi đã dùng hết node thuộc tính trên cây.
     pub shortage: f64,
@@ -135,12 +137,16 @@ const MIN_SHARE: f64 = 0.15;
 /// Cao hơn mức này so với nhóm đầu thì nghi PoB tính quá (giả định luôn đủ điều kiện).
 const OUTLIER: f64 = 3.0;
 
-/// DPS trung vị của 10 lựa chọn mạnh nhất: mốc so sánh, không bị một con số lạ kéo lệch.
-fn reference_dps(dps: impl Iterator<Item = f64>) -> f64 {
-    let mut d: Vec<f64> = dps.collect();
+/// Trung vị của `n` số lớn nhất: mốc so sánh, không bị một con số lạ kéo lệch.
+fn reference(values: impl Iterator<Item = f64>, n: usize) -> f64 {
+    let mut d: Vec<f64> = values.collect();
     d.sort_by(|a, b| b.total_cmp(a));
-    d.truncate(10);
+    d.truncate(n);
     d.get(d.len() / 2).copied().unwrap_or(0.0)
+}
+
+fn reference_dps(dps: impl Iterator<Item = f64>) -> f64 {
+    reference(dps, 10)
 }
 
 /// Con số nào cao bất thường so với cả nhóm.
@@ -167,17 +173,102 @@ fn similarity(a: &Candidate, b: &Candidate) -> f64 {
     s
 }
 
-/// Mỗi class khác đã có build cho skill này thì trừ chừng này điểm: danh sách chung nên phủ nhiều skill,
-/// thay vì vài skill mạnh lặp lại ở mọi class.
-const REPEAT: f64 = 0.8;
+/// Lối chơi mà một build được dựng cho. Mỗi lối chơi có danh sách build riêng.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Play {
+    /// Đánh boss: sát thương lên một mục tiêu.
+    #[default]
+    Boss,
+    /// Dọn quái: số bầy dọn được mỗi phút.
+    Clear,
+    /// Trâu: chịu đòn trước, sát thương sau.
+    Tank,
+    /// Rẻ: mạnh nhất với đồ ít dòng, bậc thấp.
+    Cheap,
+}
+
+impl Play {
+    pub const ALL: [Play; 4] = [Play::Boss, Play::Clear, Play::Tank, Play::Cheap];
+
+    /// Phần của sát thương trong điểm mục tiêu; còn lại là phòng thủ.
+    pub fn weight(self) -> f64 {
+        match self {
+            Play::Tank => 0.3,
+            // Đồ rẻ cho ít máu và kháng, dồn hết vào sát thương thì chết trước khi kịp đánh.
+            Play::Cheap => 0.5,
+            Play::Boss | Play::Clear => 0.6,
+        }
+    }
+
+    /// Con số nói lên lối chơi: DPS, số bầy mỗi phút, hoặc EHP.
+    pub fn mark(self, dps: f64, packs: f64, ehp: f64) -> f64 {
+        match self {
+            Play::Boss | Play::Cheap => dps,
+            Play::Clear => packs,
+            Play::Tank => ehp,
+        }
+    }
+
+    /// `mark` phải đạt chừng này so với nhóm đầu của class. Đánh boss chỉ cần loại build quá yếu; danh sách dọn quái và
+    /// trâu ngắn, nên build trong đó phải thật sự giỏi việc đó.
+    fn min_mark(self, marks: impl Iterator<Item = f64>) -> f64 {
+        match self {
+            Play::Boss | Play::Cheap => 0.0,
+            Play::Clear => 0.75 * reference(marks, 5),
+            // EHP giữa các build chênh nhau nhiều hơn số bầy.
+            Play::Tank => 0.6 * reference(marks, 5),
+        }
+    }
+
+    /// Mỗi class khác đã có build cho skill này thì trừ chừng này điểm: danh sách chung nên phủ nhiều skill, thay vì vài
+    /// skill mạnh lặp lại ở mọi class. Danh sách ngắn của dọn quái và trâu thì cần đúng build giỏi nhất của class hơn.
+    fn repeat(self) -> f64 {
+        match self {
+            Play::Boss | Play::Cheap => 0.8,
+            Play::Clear | Play::Tank => 0.2,
+        }
+    }
+
+    /// Phần của tốc độ dọn quái trong điểm tấn công, như `Fight::Clear` của Cố vấn.
+    pub fn clear(self) -> f64 {
+        match self {
+            Play::Clear => 0.7,
+            _ => 0.0,
+        }
+    }
+
+    /// Dựng với đồ rẻ (`GEAR.cheap` trong runeglass_pob.lua).
+    pub fn cheap(self) -> bool {
+        self == Play::Cheap
+    }
+
+    /// Sức tấn công theo lối chơi, cùng thang với DPS; công thức của `AIM.offence` trong runeglass_pob.lua.
+    pub fn offence(self, dps: f64, packs: f64) -> f64 {
+        let c = self.clear();
+        if c <= 0.0 {
+            return dps;
+        }
+        dps.max(0.0).powf(1.0 - c) * packs.max(0.0).powf(2.0 * c)
+    }
+
+    /// Điểm của một build, cùng cách chấm với `objective` trong runeglass_pob.lua.
+    pub fn strength(self, offence: f64, ehp: f64) -> f64 {
+        self.weight() * offence.max(1.0).ln() + (1.0 - self.weight()) * ehp.max(1.0).ln()
+    }
+
+    fn is_boss(&self) -> bool {
+        *self == Play::Boss
+    }
+}
 
 /// Chọn tối đa `n` build: mỗi lần lấy build mạnh nhất sau khi trừ điểm vì giống các build đã lấy.
 pub fn choose(c: &[Candidate], n: usize) -> Vec<usize> {
-    choose_all(&[c.to_vec()], n).remove(0)
+    choose_all(&[c.to_vec()], n, Play::Boss).remove(0)
 }
 
 /// Như `choose` cho nhiều class cùng lúc: các class lần lượt chọn từng build, tránh skill class khác đã lấy.
-pub fn choose_all(classes: &[Vec<Candidate>], n: usize) -> Vec<Vec<usize>> {
+pub fn choose_all(classes: &[Vec<Candidate>], n: usize, play: Play) -> Vec<Vec<usize>> {
     struct Pool<'a> {
         c: &'a [Candidate],
         top: f64,
@@ -191,12 +282,19 @@ pub fn choose_all(classes: &[Vec<Candidate>], n: usize) -> Vec<Vec<usize>> {
                 .filter(|&i| c[i].dps > 0.0 && c[i].ehp > 0.0 && c[i].shortage <= MAX_SHORTAGE)
                 .collect();
             let top = reference_dps(playable.iter().map(|&i| c[i].dps));
+            // Một skill có nhiều bản dựng thì chỉ tính bản giỏi nhất, để mốc không lệch theo số bản.
+            let mut best: HashMap<&str, f64> = HashMap::new();
+            for &i in &playable {
+                let v = best.entry(&c[i].skill).or_default();
+                *v = v.max(c[i].mark);
+            }
+            let least = play.min_mark(best.into_values());
             Pool {
                 c,
                 top,
                 left: playable
                     .into_iter()
-                    .filter(|&i| c[i].dps >= MIN_SHARE * top)
+                    .filter(|&i| c[i].dps >= MIN_SHARE * top && c[i].mark >= least)
                     .collect(),
                 chosen: Vec::new(),
             }
@@ -208,15 +306,13 @@ pub fn choose_all(classes: &[Vec<Candidate>], n: usize) -> Vec<Vec<usize>> {
             let c = p.c;
             let value = |i: usize| {
                 let x = &c[i];
-                let strength = 0.6 * x.dps.min(OUTLIER * p.top).max(1.0).ln()
-                    + 0.4 * x.ehp.max(1.0).ln()
-                    + 1.2 * x.fit;
+                let strength = play.strength(x.dps.min(OUTLIER * p.top), x.ehp) + 1.2 * x.fit;
                 // Giống nhất với build nào thì tính theo build đó, cộng một phần nhỏ của các build còn lại.
                 let sims = p.chosen.iter().map(|&j| similarity(x, &c[j]));
                 let max = sims.clone().fold(0.0, f64::max);
                 let sum: f64 = sims.sum();
                 let elsewhere = taken.get(x.skill.as_str()).copied().unwrap_or(0.0);
-                strength - max - 0.15 * (sum - max) - REPEAT * elsewhere
+                strength - max - 0.15 * (sum - max) - play.repeat() * elsewhere
             };
             let Some(best) = p
                 .left
@@ -371,6 +467,8 @@ pub struct Kit {
     pub ehp: f64,
     pub life: f64,
     pub energy_shield: f64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub packs: f64,
 }
 
 /// Unique mạnh hơn món rare ở cùng ô theo PoB; không tính vào số của build.
@@ -540,6 +638,11 @@ pub struct Entry {
     pub part: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kit: Option<Kit>,
+    #[serde(default, skip_serializing_if = "Play::is_boss")]
+    pub play: Play,
+    /// Ước lượng số bầy quái dọn được mỗi phút; 0 khi chưa đo.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub packs: f64,
 }
 
 fn is_zero(v: &f64) -> bool {
@@ -555,6 +658,15 @@ impl Entry {
             self.dps
         }
     }
+
+    /// Sức tấn công theo lối chơi của build.
+    pub fn offence(&self) -> f64 {
+        self.play.offence(self.boss_dps(), self.packs)
+    }
+
+    pub fn strength(&self) -> f64 {
+        self.play.strength(self.offence(), self.ehp)
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -562,6 +674,40 @@ pub struct Catalog {
     /// Phiên bản cây passive lúc đo.
     pub version: String,
     pub builds: Vec<Entry>,
+    /// Build của các lối chơi khác đánh boss. Chỉ tách ra trong file, vì bản app cũ đọc `builds` mà không biết lối chơi;
+    /// đọc xong thì nằm chung trong `builds`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    plays: Vec<Entry>,
+}
+
+impl Catalog {
+    pub fn new(version: String, builds: Vec<Entry>) -> Catalog {
+        Catalog {
+            version,
+            builds,
+            plays: Vec::new(),
+        }
+    }
+
+    fn joined(mut self) -> Catalog {
+        self.builds.append(&mut self.plays);
+        self
+    }
+
+    pub fn parse(json: &str) -> serde_json::Result<Catalog> {
+        serde_json::from_str::<Catalog>(json).map(Catalog::joined)
+    }
+
+    /// Nội dung file `poe2_lab.json`.
+    pub fn to_json(&self) -> serde_json::Result<String> {
+        let (builds, plays) = self.builds.iter().cloned().partition(|e| e.play.is_boss());
+        let file = Catalog {
+            version: self.version.clone(),
+            builds,
+            plays,
+        };
+        Ok(serde_json::to_string(&file)? + "\n")
+    }
 }
 
 /// Dòng trong danh sách cho giao diện.
@@ -594,11 +740,12 @@ pub fn set_catalog_override(json: String) {
 pub fn catalog() -> &'static Catalog {
     static C: OnceLock<Catalog> = OnceLock::new();
     C.get_or_init(|| {
-        data::load(
+        data::load::<Catalog>(
             &OVERRIDE,
             include_str!("../data/poe2_lab.json"),
             "poe2_lab.json",
         )
+        .joined()
     })
 }
 
@@ -626,6 +773,9 @@ fn with_kit(e: &Entry) -> Entry {
     let mut e = e.clone();
     if let Some(k) = &e.kit {
         (e.dps, e.ehp, e.life, e.energy_shield) = (k.dps, k.ehp, k.life, k.energy_shield);
+        if k.packs > 0.0 {
+            e.packs = k.packs;
+        }
     }
     e
 }
@@ -661,19 +811,20 @@ fn directions(e: &Entry) -> Vec<Direction> {
         .collect()
 }
 
-/// DPS này có cao bất thường so với các build có sẵn của cùng class không.
+/// DPS này có cao bất thường so với các build có sẵn của cùng class không. Luôn so với danh sách đánh boss: danh sách đó dài
+/// nhất và mạnh nhất, vài build của một lối chơi khác không đủ để biết số nào là lạ.
 pub fn suspicious(class: &str, dps: f64) -> bool {
     let mut all: Vec<f64> = catalog()
         .builds
         .iter()
-        .filter(|e| e.class == class && e.plan.is_none())
+        .filter(|e| e.class == class && e.play == Play::Boss && e.plan.is_none())
         .map(|e| e.dps)
         .collect();
     all.push(dps);
     outliers(&all).last().copied().unwrap_or(false)
 }
 
-/// Các build của một class: mạnh trước, build có số đáng ngờ để cuối.
+/// Các build của một class: mạnh trước (theo thứ mà lối chơi cần), build có số đáng ngờ để cuối.
 pub fn cards(class: &str) -> Vec<Card> {
     let mut out: Vec<Card> = catalog()
         .builds
@@ -682,9 +833,13 @@ pub fn cards(class: &str) -> Vec<Card> {
         .filter(|(_, e)| e.class == class)
         .filter_map(|(index, e)| card(index, e))
         .collect();
+    let key = |c: &Card| {
+        let e = &c.entry;
+        e.play.mark(e.dps, e.packs, e.ehp)
+    };
     out.sort_by(|a, b| {
-        (a.entry.doubtful, b.entry.dps)
-            .partial_cmp(&(b.entry.doubtful, a.entry.dps))
+        (a.entry.doubtful, key(b))
+            .partial_cmp(&(b.entry.doubtful, key(a)))
             .unwrap_or(std::cmp::Ordering::Equal)
     });
     out
@@ -743,6 +898,7 @@ mod tests {
             style: style(&tags(t)),
             weapon: weapon.into(),
             dps,
+            mark: dps,
             ehp: 8000.0,
             shortage: 0.0,
             fit: 1.0,
@@ -853,10 +1009,13 @@ mod tests {
                 ),
             ]
         };
-        assert_eq!(choose_all(&[list(), list()], 1), vec![vec![0], vec![1]]);
+        assert_eq!(
+            choose_all(&[list(), list()], 1, Play::Boss),
+            vec![vec![0], vec![1]]
+        );
         // Class chỉ có một skill thì vẫn được lấy skill đó.
         assert_eq!(
-            choose_all(&[list(), vec![list().remove(0)]], 1),
+            choose_all(&[list(), vec![list().remove(0)]], 1, Play::Boss),
             vec![vec![0], vec![0]]
         );
     }
@@ -918,7 +1077,7 @@ mod tests {
         for c in crate::classes() {
             let cards: Vec<Card> = cards(&c.name)
                 .into_iter()
-                .filter(|c| c.entry.plan.is_none())
+                .filter(|c| c.entry.plan.is_none() && c.entry.play == Play::Boss)
                 .collect();
             assert!(
                 (5..=10).contains(&cards.len()),
@@ -1067,6 +1226,61 @@ mod tests {
                 !k.anoints.is_empty()
             );
         }
+    }
+
+    #[test]
+    fn every_class_has_builds_for_every_play() {
+        for c in crate::classes() {
+            for play in Play::ALL {
+                let mine: Vec<Entry> = cards(&c.name)
+                    .into_iter()
+                    .map(|c| c.entry)
+                    .filter(|e| e.play == play)
+                    .collect();
+                assert!(mine.len() >= 3, "{} {play:?} {}", c.name, mine.len());
+                assert!(play != Play::Clear || mine.iter().all(|e| e.packs > 0.0));
+            }
+        }
+        // Đồ rẻ: ít dòng, không anoint.
+        for e in catalog().builds.iter().filter(|e| e.play == Play::Cheap) {
+            // Một dòng trên đồ có khi là hai dòng chữ của cùng một affix.
+            assert!(e.gear.iter().all(|g| g.mods.len() <= 3), "{}", e.gems[0]);
+            assert!(e.kit.as_ref().unwrap().anoints.is_empty());
+        }
+    }
+
+    #[test]
+    fn old_apps_only_see_boss_builds_in_the_file() {
+        let mut clear = catalog().builds[0].clone();
+        clear.play = Play::Clear;
+        let c = Catalog::new("x".into(), vec![catalog().builds[0].clone(), clear]);
+        let json = c.to_json().unwrap();
+        let raw: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(raw["builds"].as_array().unwrap().len(), 1);
+        let back = Catalog::parse(&json).unwrap();
+        assert_eq!(back.builds.len(), 2);
+        assert_eq!(back.builds[1].play, Play::Clear);
+    }
+
+    #[test]
+    fn plays_rank_the_same_builds_differently() {
+        // DPS, bầy mỗi phút, EHP.
+        let builds = [
+            (300_000.0, 12.0, 15_000.0),
+            (150_000.0, 26.0, 14_000.0),
+            (90_000.0, 11.0, 60_000.0),
+        ];
+        let best = |p: Play| {
+            (0..3)
+                .max_by(|&a, &b| {
+                    let v = |i: usize| p.strength(p.offence(builds[i].0, builds[i].1), builds[i].2);
+                    v(a).total_cmp(&v(b))
+                })
+                .unwrap()
+        };
+        assert_eq!(best(Play::Boss), 0);
+        assert_eq!(best(Play::Clear), 1);
+        assert_eq!(best(Play::Tank), 2);
     }
 
     #[test]

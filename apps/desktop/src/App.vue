@@ -19,7 +19,7 @@ import FollowPick from "./FollowPick.vue";
 import Advisor from "./Advisor.vue";
 import { DEFAULT_AIM, emotionText, flaskNotes, gearSlot } from "./buildAim";
 import GearList from "./GearList.vue";
-import type { EngineStatus, Game, GenBuild, GenClass, GenSkill, HistoryEntry, League, PerfStats, PlannerResult, PobBuild, PobStats, LabCard, RateBoard, Settings, UpdateInfo, WatchView, Whisper, GuideState, MapsView, MapRun, DataStatus, FilterAutoBuilt } from "./types";
+import type { EngineStatus, Game, GenBuild, GenClass, GenSkill, HistoryEntry, League, PerfStats, PlannerResult, PobBuild, PobStats, LabCard, LabPlay, RateBoard, Settings, UpdateInfo, WatchView, Whisper, GuideState, MapsView, MapRun, DataStatus, FilterAutoBuilt } from "./types";
 
 const game = ref<Game | null>(null);
 const history = ref<HistoryEntry[]>([]);
@@ -404,21 +404,27 @@ const labCards = ref<LabCard[]>([]);
 const labError = ref<string | null>(null);
 const labSource = ref<"" | "plan" | "found">("");
 const labDirection = ref("");
+/** Lối chơi: lọc danh sách có sẵn và là mục tiêu khi tự dựng. */
+const labPlay = ref<LabPlay>("boss");
+const playOf = (c: LabCard): LabPlay => c.play ?? "boss";
+const labOfPlay = computed(() => labCards.value.filter((c) => playOf(c) === labPlay.value));
 const labDirections = computed(() => {
-  const seen = new Map(labCards.value.flatMap((c) => c.directions ?? []).map((d) => [d.id, d[lang.value]]));
+  const seen = new Map(labOfPlay.value.flatMap((c) => c.directions ?? []).map((d) => [d.id, d[lang.value]]));
   return [...seen].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
 });
 const labShown = computed(() =>
-  labCards.value.filter(
+  labOfPlay.value.filter(
     (c) =>
       (!labSource.value || (labSource.value === "plan") === !!c.plan) &&
       (!labDirection.value || c.directions?.some((d) => d.id === labDirection.value)),
   ),
 );
-// Class khác có thể không có hướng đang lọc.
+// Class hoặc lối chơi khác có thể không có hướng đang lọc.
 watch(labDirections, (list) => {
   if (!list.some((d) => d.id === labDirection.value)) labDirection.value = "";
 });
+// Danh mục chỉ có build đánh boss: ô lọc nguồn ẩn thì không được còn lọc.
+watch(labPlay, () => (labSource.value = ""));
 watch(genClass, async (c) => {
   labError.value = null;
   try {
@@ -449,7 +455,7 @@ watch(genParts, (l) => {
 /** Đồ và jewel cần tìm: cùng một danh sách để thứ tự mua tính cả jewel. */
 const genGear = computed(() => [...(genResult.value?.gear ?? []), ...(genResult.value?.kit?.jewels ?? [])]);
 /** Khoá nhớ món đã có của build đang xem. */
-const gearKey = computed(() => (labOpened.value ? `${labOpened.value.plan?.id ?? labOpened.value.ascendancy}:${labOpened.value.skill.id}:${labOpened.value.level}` : null));
+const gearKey = computed(() => (labOpened.value ? `${labOpened.value.plan?.id ?? labOpened.value.ascendancy}:${labOpened.value.skill.id}:${labOpened.value.level}${playOf(labOpened.value) === "boss" ? "" : `:${playOf(labOpened.value)}`}` : null));
 /** "conditionEnemyShocked" -> "Shocked". */
 const givesText = (v: string) => v.replace(/^conditionEnemy/, "").replace(/([a-z])([A-Z])/g, "$1 $2");
 async function openLab(card: LabCard) {
@@ -469,8 +475,8 @@ async function openLab(card: LabCard) {
 const MINE_KEY = "lab-mine";
 const MINE_MAX = 30;
 const myCards = ref<LabCard[]>(JSON.parse(localStorage.getItem(MINE_KEY) ?? "[]"));
-const myClassCards = computed(() => myCards.value.filter((c) => c.class === genClass.value));
-const sameMine = (a: LabCard, b: LabCard) => a.skill.id === b.skill.id && a.ascendancy === b.ascendancy && a.level === b.level;
+const myClassCards = computed(() => myCards.value.filter((c) => c.class === genClass.value && playOf(c) === labPlay.value));
+const sameMine = (a: LabCard, b: LabCard) => a.skill.id === b.skill.id && a.ascendancy === b.ascendancy && a.level === b.level && playOf(a) === playOf(b);
 function saveMine(list: LabCard[]) {
   myCards.value = list.slice(0, MINE_MAX);
   localStorage.setItem(MINE_KEY, JSON.stringify(myCards.value));
@@ -480,7 +486,7 @@ async function buildFull() {
   genError.value = null;
   fullBusy.value = true;
   try {
-    const card: LabCard = { ...(await invoke<LabCard>("buildlab_build", { req: genRequest() })), mine: true };
+    const card: LabCard = { ...(await invoke<LabCard>("buildlab_build", { req: genRequest(), play: labPlay.value })), mine: true };
     saveMine([card, ...myCards.value.filter((c) => !sameMine(c, card))]);
     await openLab(card);
   } catch (e) {
@@ -1339,9 +1345,13 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
             <button :class="{ on: genPick === 'ready' }" @click="genPick = 'ready'">{{ t.genReady }}</button>
             <button :class="{ on: genPick === 'custom' }" @click="genPick = 'custom'">{{ t.labCustom }}</button>
           </span>
+          <label class="lab-play">{{ t.labPlay }}
+            <select v-model="labPlay"><option v-for="(name, id) in t.labPlays" :key="id" :value="id">{{ name }}</option></select>
+          </label>
+          <p class="quiet small">{{ t.labPlayWhy[labPlay] }}<Hint :text="t.labPlayHint" /></p>
           <div v-show="genPick === 'ready'">
             <div class="tabs">
-              <label>{{ t.labSource }}
+              <label v-if="labOfPlay.some((c) => c.plan)">{{ t.labSource }}
                 <select v-model="labSource">
                   <option value="">{{ t.labAll }}</option>
                   <option value="plan">{{ t.labSourcePlan }}</option>
@@ -1355,9 +1365,9 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
                 </select>
               </label>
             </div>
-            <div class="gen-cols quiet small"><span>{{ t.labCount(labShown.length, labCards.length) }}<Hint :text="t.labHint" /></span><span>DPS<br />EHP</span></div>
+            <div class="gen-cols quiet small"><span>{{ t.labCount(labShown.length, labOfPlay.length) }}<Hint :text="t.labHint" /></span><span>DPS<br />EHP</span></div>
             <p v-if="labError" class="error small">{{ labError }}</p>
-            <p v-if="labCards.length && !labShown.length" class="quiet small">{{ t.labNone }}</p>
+            <p v-if="labOfPlay.length && !labShown.length" class="quiet small">{{ t.labNone }}</p>
             <template v-if="myClassCards.length">
               <h4>{{ t.labMine }}</h4>
               <div v-for="c in myClassCards" :key="`${c.skill.id}${c.ascendancy}${c.level}`" class="gen-mine">
@@ -1369,11 +1379,11 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
               <button class="x" :title="t.labForget" :aria-label="t.labForget" @click="saveMine(myCards.filter((x) => x !== c))"><Icon name="close" /></button>
               </div>
             </template>
-            <h4 v-if="labCards.length">{{ t.labTitle(genClass, labCards.length) }}</h4>
+            <h4 v-if="labOfPlay.length">{{ t.labTitle(genClass, labOfPlay.length) }}</h4>
             <template v-for="c in labShown" :key="c.index">
               <button :class="['gen-item', { on: labOpened === c }]" :aria-pressed="labOpened === c" @click="openLab(c)">
                 <img v-if="c.skill.icon" :src="c.skill.icon" alt="" /><span v-else />
-                <span class="gen-name">{{ c.plan?.[lang] ?? c.skill.name }}<span class="quiet small">{{ c.ascendancy }}<template v-if="c.plan"> · {{ t.labDifficulty[c.plan.difficulty] }}</template></span></span>
+                <span class="gen-name">{{ c.plan?.[lang] ?? c.skill.name }}<span class="quiet small">{{ c.ascendancy }}<template v-if="c.plan"> · {{ t.labDifficulty[c.plan.difficulty] }}</template><template v-if="playOf(c) === 'clear' && c.packs"> · {{ t.labPacks(Math.round(c.packs)) }}</template></span></span>
                 <span class="gen-nums"><span class="accent">{{ fmtN(c.dps) }}</span><span class="quiet small">{{ fmtN(c.ehp) }}</span></span>
               </button>
             </template>
@@ -1400,7 +1410,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
               <img v-if="genResult.main_skill.icon" :src="genResult.main_skill.icon" class="gem-icon big" alt="" />
               <div>
                 <h2>{{ labOpened?.plan?.[lang] ?? genResult.main_skill.name }}</h2>
-                <span class="quiet small">{{ genResult.ascendancy }} · {{ t.pobLevel(genResult.level) }}<template v-if="labOpened"> · {{ t.labDelivery[labOpened.style.delivery] ?? labOpened.style.delivery }} · {{ t.labElement[labOpened.style.element] ?? labOpened.style.element }}</template></span>
+                <span class="quiet small">{{ genResult.ascendancy }} · {{ t.pobLevel(genResult.level) }}<template v-if="labOpened"> · {{ t.labDelivery[labOpened.style.delivery] ?? labOpened.style.delivery }} · {{ t.labElement[labOpened.style.element] ?? labOpened.style.element }} · {{ t.labPlays[playOf(labOpened)] }}</template></span>
               </div>
               <button :class="{ primary: !guideFollowing }" :disabled="guideFollowing" @click="followGen"><Icon v-if="guideFollowing" name="check" /> {{ guideFollowing ? t.guideFollowing : t.guideFollow }}</button>
             </div>
@@ -1409,9 +1419,10 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
               <div class="tiles">
                 <div class="tile"><span class="label">{{ genStats.cycle?.dps ? t.stCycle : t.stDps }}</span><strong class="accent">{{ fmtN(genStats.dps) }}</strong></div>
                 <div class="tile"><span class="label">{{ t.stEhp }}</span><strong>{{ fmtN(genStats.ehp) }}</strong></div>
+                <div v-if="genStats.packs && labOpened && playOf(labOpened) === 'clear'" class="tile"><span class="label">{{ t.adClearCol }}<Hint :text="t.labPacksHint" /></span><strong>{{ t.labPacks(Math.round(genStats.packs)) }}</strong></div>
                 <div class="tile"><span class="label">{{ t.stLife }} / {{ t.stEs }} / {{ t.stMana }}</span><strong>{{ fmtN(genStats.life) }} / {{ fmtN(genStats.energy_shield) }} / {{ fmtN(genStats.mana) }}</strong></div>
                 <div class="tile"><span class="label">{{ t.stArmour }} / {{ t.stEvasion }}</span><strong>{{ fmtN(genStats.armour) }} / {{ fmtN(genStats.evasion) }}</strong></div>
-                <div class="tile"><span class="label">{{ t.stRes }}<Hint :text="genResult.weapon ? t.labGearNote : t.engGenNote" /></span><strong>{{ genStats.fire }} / {{ genStats.cold }} / {{ genStats.lightning }} / {{ genStats.chaos }}</strong></div>
+                <div class="tile"><span class="label">{{ t.stRes }}<Hint :text="genResult.weapon ? (labOpened && playOf(labOpened) === 'cheap' ? t.labGearNoteCheap : t.labGearNote) : t.engGenNote" /></span><strong>{{ genStats.fire }} / {{ genStats.cold }} / {{ genStats.lightning }} / {{ genStats.chaos }}</strong></div>
               </div>
             </template>
             <CycleNote :cycle="genStats?.cycle" :ambush="genStats?.ambush" />
@@ -1459,7 +1470,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
           </div>
             </div>
             <div v-if="genResult.gear?.length" v-show="genPart === 'gear'">
-              <p class="quiet small">{{ t.labGearHint }}</p>
+              <p class="quiet small">{{ labOpened && playOf(labOpened) === 'cheap' ? t.labGearHintCheap : t.labGearHint }}</p>
               <GearList :gear="genGear" :level="genResult.level" :store-key="gearKey" />
               <p v-if="labOpened?.uniques.length" class="small">{{ t.labUniques }}: {{ labOpened.uniques.map((u) => `${u.name} (${gearSlot(u.slot)})`).join(", ") }}. <span class="quiet">{{ t.labUniquesHint }}</span></p>
               <template v-if="genResult.kit">
@@ -1826,6 +1837,7 @@ ol li { border-bottom: none; padding: 4px 0; }
 /* Tạo build: danh sách bên trái, build đang xem bên phải. */
 .gen-tab { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 0 32px; align-items: start; }
 .gen-form { grid-column: 1 / -1; margin: 0 0 20px !important; }
+.lab-play { display: block; margin-top: 12px; }
 .gen-left .tabs label { flex: 1; min-width: 0; }
 .gen-left select { width: 100%; min-width: 0; }
 .gen-cols { display: flex; justify-content: space-between; align-items: end; text-align: right; }
