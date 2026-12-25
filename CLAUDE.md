@@ -12,8 +12,11 @@ Chủ dự án yêu cầu (2026-12-24): các phần của app phải đồng b�
 | Đồ nên tìm cho build đang chơi | `gear_wants.json` (`engine::wants`) | Cố vấn, "Hợp build?" |
 | Jewel và rune: ngưỡng, ổ jewel, luật gắn rune | `SOCKET` trong `runeglass_pob.lua` | Cố vấn, "Hợp build?" |
 | Vùng ảnh hưởng, số quái trúng mỗi đòn | `AIM.area`, `AIM.targets` trong `runeglass_pob.lua` | Cố vấn, "Hợp build?" |
+| Dòng chỉ có tác dụng với quái Rare và Unique không tính vào dọn quái | `PACK` trong `runeglass_pob.lua` | Cố vấn, "Hợp build?" |
 | Đánh đổi và thứ build đang dựa vào | `TRADE` trong `runeglass_pob.lua` | Cố vấn |
 | Thứ không chạy hoặc chống nhau trong build, ổ rune trống; notable PoB không đọc được thì giữ | `CHECK`, `unmeasured_node`, `without_dormant` trong `runeglass_pob.lua` | Cố vấn |
+| Notable gắn lên dây chuyền (anoint), dây mới giữ notable cũ | `INSTIL` trong `runeglass_pob.lua` | Cố vấn, "Hợp build?" |
+| Spirit còn trống: giá trị và skill dùng được | `spare_spirit`, `CHECK.spare` trong `runeglass_pob.lua` | Cố vấn, "Hợp build?" |
 | Đòn Ambush, Darkness (PoB không tính): cách đọc dòng, sát thương, bao lâu một lần | `AMBUSH` trong `runeglass_pob.lua` | Cố vấn, "Hợp build?" |
 | Unique đáng thử cho một ô | `unique_tips` trong `runeglass_pob.lua` | Cố vấn, dựng build |
 | Flask và charm: quy tắc chấm, mức cần của từng charm (PoB không đo được) | `FLASK` trong `runeglass_pob.lua`; lý do viết ra chữ bằng `flaskWhy` trong `buildAim.ts` | Cố vấn, "Hợp build?" |

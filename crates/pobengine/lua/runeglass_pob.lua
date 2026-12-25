@@ -40,6 +40,30 @@ function AMBUSH.parse(line, parse)
 	return mods
 end
 
+-- ===== Quái thường =====
+-- PoB luôn đánh boss, nên dòng chỉ có tác dụng với quái Rare và Unique cũng làm DPS cao lên. Khi chấm tốc độ dọn quái
+-- thì không được tính các dòng đó: `PackShare` là phần DPS còn lại khi bỏ chúng. Chỉ đo khi build có dòng như vậy.
+PACK = { on = false }
+
+local function rare_only(mod)
+	for _, tag in ipairs(mod) do
+		if tag.type == "ActorCondition" and tag.actor == "enemy" and not tag.neg then
+			if tag.var == "RareOrUnique" then return true end
+			for _, v in ipairs(tag.varList or {}) do if v == "RareOrUnique" then return true end end
+		end
+	end
+	return false
+end
+
+function PACK.needed(env, actor, skill)
+	if not PACK.on or not env.enemyDB:Flag(nil, "Condition:RareOrUnique") then return false end
+	for _, list in pairs(actor.modDB.mods) do
+		for _, m in ipairs(list) do if rare_only(m) then return true end end
+	end
+	for _, m in ipairs(skill.skillModList) do if rare_only(m) then return true end end
+	return false
+end
+
 function AMBUSH.install()
 	local parse = modLib.parseMod
 	modLib.parseMod = function(line, combined)
@@ -62,20 +86,39 @@ function AMBUSH.install()
 	local offence = calcs.offence
 	calcs.offence = function(env, actor, skill)
 		local on = AMBUSH.on
-		if not on or actor ~= env.player or skill ~= actor.mainSkill then return offence(env, actor, skill) end
-		-- Đo đòn Ambush trước, xoá mọi dấu vết, rồi mới để PoB tính như thường.
+		local main = actor == env.player and skill == actor.mainSkill
+		local pack = main and PACK.needed(env, actor, skill)
+		if not main or not on and not pack then return offence(env, actor, skill) end
+		-- Đo riêng trước, xoá mọi dấu vết, rồi mới để PoB tính như thường.
 		local out, mods, keep = actor.output, skill.skillModList, {}
 		local count = #mods
 		for k, v in pairs(out) do keep[k] = v end
+		local function measure(read)
+			offence(env, actor, skill)
+			local v = read(out)
+			for i = #mods, count + 1, -1 do mods[i] = nil end
+			for k in pairs(out) do out[k] = nil end
+			for k, v in pairs(keep) do out[k] = v end
+			return v
+		end
+		local plain
+		if pack then
+			local flags = env.enemyDB.mods
+			local rare = flags["Condition:RareOrUnique"]
+			flags["Condition:RareOrUnique"] = nil
+			plain = measure(function(o) return num(o.TotalDPS) end)
+			flags["Condition:RareOrUnique"] = rare
+		end
+		local function finish()
+			offence(env, actor, skill)
+			if plain and num(out.TotalDPS) > 0 then out.PackShare = math.min(1, plain / out.TotalDPS) end
+		end
+		if not on then return finish() end
 		actor.modDB.conditions.Ambushing = true
-		offence(env, actor, skill)
-		local hit = AMBUSH.per_use(out)
+		local hit = measure(AMBUSH.per_use)
 		actor.modDB.conditions.Ambushing = nil
-		for i = #mods, count + 1, -1 do mods[i] = nil end
-		for k in pairs(out) do out[k] = nil end
-		for k, v in pairs(keep) do out[k] = v end
 		local darkness = (AMBUSH.DARKNESS + actor.modDB:Sum("BASE", nil, "MaxDarkness")) * (1 + actor.modDB:Sum("INC", nil, "DarknessEffect") / 100)
-		offence(env, actor, skill)
+		finish()
 		out.AmbushDarkness = darkness
 		out.AmbushHit = hit * on.ratio * (1 + AMBUSH.PER_DARKNESS * darkness)
 	end
@@ -548,7 +591,8 @@ end
 -- Số bầy quái thường dọn được mỗi phút: đánh cho chết cả bầy rồi chạy sang bầy kế.
 function AIM.clear(o)
 	local m = AIM.source(o)
-	local dps = out_dps(o)
+	local pack = o.PackShare or 1
+	local dps = out_dps(o) * pack
 	if dps <= 0 then return 0 end
 	local level = math.min(82, math.max(1, build.characterLevel or 1))
 	local life = num(data.monsterLifeTable[level]) * num((data.mapLevelLifeMult or {})[level] or 1)
@@ -557,7 +601,7 @@ function AIM.clear(o)
 	-- Đánh dư sát thương thì thời gian do tốc độ đánh quyết định, thiếu thì do DPS.
 	local swing = 1 / speed + life / dps
 	local fight, walk = 10 / AIM.targets(o) * swing, 2 / math.max(0.3, num(o.MovementSpeedMod))
-	local on, hit = AMBUSH.on, num(o.AmbushHit)
+	local on, hit = AMBUSH.on, num(o.AmbushHit) * pack
 	if on and hit > 0 then
 		-- Mở đầu bầy bằng Ambush: nhóm quái đầu tiên chỉ còn phần máu đòn đó chưa đánh hết. Vào Stealth tính vào lúc chạy.
 		local opened = fight - swing + 1 / speed + math.max(0, life - hit) / dps
@@ -698,10 +742,15 @@ end
 
 -- Món mới làm build của người chơi mất chỗ cho thứ đang dùng mà PoB không trừ vào số đo:
 -- đai ít ô charm hơn thì mất hẳn một charm mỗi ô, áo hết dòng Spirit thì phải tắt bớt aura (tính theo mỗi điểm thiếu).
-local CHARM_LOSS, SPIRIT_LOSS = 0.1, 0.02
+-- Spirit còn trống mà đủ cho một aura cũng có giá: bỏ một node Spirit rồi không gắn được aura nào nữa là mất.
+local CHARM_LOSS, SPIRIT_LOSS, SPARE_LOSS, AURA_COST = 0.1, 0.02, 0.003, 30
+local function spare_spirit(o)
+	return AURA_COST * math.max(0, math.floor(num(o.SpiritUnreserved) / AURA_COST))
+end
 local function room_lost(o)
 	if not playing then return 0 end
 	return CHARM_LOSS * math.max(0, playing.charms - num(o.CharmLimit)) + SPIRIT_LOSS * math.max(0, playing.spirit - num(o.SpiritUnreserved))
+		+ SPARE_LOSS * math.max(0, playing.spare - spare_spirit(o))
 end
 
 local function objective(o, w)
@@ -2210,9 +2259,53 @@ local function new_piece(key, affixes)
 	return p
 end
 
+-- ===== Anoint (game gọi là Instil): liquid emotion gắn một notable lên dây chuyền =====
+-- Công thức lấy từ `recipe` của notable. Notable đã cộng trên cây thì gắn thêm không có tác dụng.
+local INSTIL = { MIN_GAIN = 0.01, MOST = 4 }
+
+function INSTIL.locked(item)
+	return item.corrupted or item.mirrored or item.sanctified
+end
+
+function INSTIL.names(item)
+	local out = {}
+	for _, l in ipairs(item and item.enchantModLines or {}) do
+		local name = l.line:match("^Allocates (.+)")
+		if name then out[#out + 1] = name end
+	end
+	return out
+end
+
+-- Vài unique cho gắn hơn một notable.
+function INSTIL.room(item)
+	return item.canHaveFourEnchants and 4 or item.canHaveThreeEnchants and 3 or item.canHaveTwoEnchants and 2 or 1
+end
+
+-- Bản sao của món đồ, các notable đang gắn đổi thành `names`.
+function INSTIL.with(item, names)
+	local copy = new("Item"):Item(item:BuildRaw())
+	for i = #copy.enchantModLines, 1, -1 do
+		if copy.enchantModLines[i].line:find("^Allocates ") then table.remove(copy.enchantModLines, i) end
+	end
+	for _, name in ipairs(names) do table.insert(copy.enchantModLines, { enchant = true, line = "Allocates " .. name }) end
+	copy:BuildAndParseRaw()
+	return copy
+end
+
+-- Dây chuyền mới của người chơi: tính như đã gắn lại notable của dây đang đeo, nếu không thì dây mới luôn bị thiệt.
+-- Trả về món để đo và các notable đã gắn lại.
+function INSTIL.carry(item)
+	if not playing or item.base.type ~= "Amulet" or INSTIL.locked(item) or #INSTIL.names(item) > 0 then return item end
+	local worn = INSTIL.names(build.itemsTab.items[build.itemsTab.slots["Amulet"].selItemId])
+	local names = {}
+	for i = 1, math.min(#worn, INSTIL.room(item)) do names[i] = worn[i] end
+	if #names == 0 then return item end
+	return INSTIL.with(item, names), names
+end
+
 local function piece_item(p, level)
 	local item = new("Item"):Item(piece_text(p, level))
-	return item and item.base and item or nil
+	return item and item.base and INSTIL.carry(item) or nil
 end
 
 -- Điểm của build khi thay một món vào ô.
@@ -2444,6 +2537,7 @@ local function unique_tips(w, req, player)
 						and (not hand or cur ~= nil and cur.base.type == item.base.type)
 				end
 				if allowed and build.itemsTab:IsItemValidForSlot(item, slot) then
+					local item = INSTIL.carry(item)
 					local ok, o = pcall(calcFunc, { repSlotName = slot, repItem = item })
 					local gain = ok and objective(o, w) - now or 0
 					if gain > min and gain < math.huge then
@@ -2521,6 +2615,12 @@ end
 -- Thiếu tối đa chừng này thuộc tính thì vài dòng trên đồ bù được.
 local maxShortage = 60
 
+-- Bỏ một nhóm skill vừa thử. Không lấy nhóm cuối danh sách: PoB xếp thêm nhóm skill do đồ và passive cho vào sau nó.
+local function drop_group(group)
+	local groups = build.skillsTab.socketGroupList
+	for i = #groups, 1, -1 do if groups[i] == group then table.remove(groups, i) end end
+end
+
 -- Thêm aura/buff giữ Spirit chừng nào còn đủ Spirit và còn tăng mục tiêu.
 local function add_auras(w, level, used, deadline)
 	local groups = build.skillsTab.socketGroupList
@@ -2556,7 +2656,7 @@ local function add_auras(w, level, used, deadline)
 		local _, short = attribute_shortage(build.calcsTab.mainOutput)
 		if short > maxShortage then
 			-- Class này không gánh nổi thuộc tính của gem: bỏ, thử aura khác.
-			table.remove(groups)
+			drop_group(best.group)
 			rebuild()
 			assign_attributes()
 		else
@@ -2622,7 +2722,7 @@ local function add_combo(w, req, pool, deadline)
 		rebuild()
 		assign_attributes()
 		if not castable(c.gem) or shortage() > maxShortage or num(build.calcsTab.mainOutput.SpiritUnreserved) < 0 then
-			table.remove(groups)
+			drop_group(c.group)
 			rebuild()
 			assign_attributes()
 			return false
@@ -2703,7 +2803,7 @@ local function add_combo(w, req, pool, deadline)
 			groups[#groups + 1] = c.group
 			rebuild()
 			c.short = shortage()
-			table.remove(groups)
+			drop_group(c.group)
 		end
 		rebuild()
 		table.sort(list, function(x, y)
@@ -2726,7 +2826,7 @@ local function add_combo(w, req, pool, deadline)
 		rebuild()
 		c.short = shortage()
 		c.over = num(build.calcsTab.mainOutput.SpiritUnreserved) < 0
-		table.remove(groups)
+		drop_group(c.group)
 	end
 	rebuild()
 	table.sort(moves, function(x, y)
@@ -3478,6 +3578,51 @@ function CHECK.notices()
 	return out
 end
 
+-- Thứ một skill cần có sẵn trong build thì mới chạy: có chữ này trong mô tả mà build không nhắc tới thì không nêu.
+CHECK.NEEDS = { "Rage", "Runic Ward", "Impale", "Remnant", "Darkness", "Minion", "Companion", "Totem", "Volatility", "Shapeshift", "Shield", "Invocation", "Corpse", "Charges" }
+
+-- Spirit còn trống mà không aura nào PoB đo thấy có ích: nêu các skill vừa Spirit, đủ thuộc tính và chạy được với build,
+-- để người chơi tự chọn. nil khi không còn đủ cho skill nào.
+function CHECK.spare(used, level)
+	local base = build.calcsTab.mainOutput
+	local free = num(base.SpiritUnreserved)
+	if free < AURA_COST then return nil end
+	local has, shares = {}, AIM.split(base)
+	local function mention(text) for _, k in ipairs(CHECK.NEEDS) do if text:find(k) then has[k] = true end end end
+	each_line(mention)
+	each_gem(function(gem) mention(gem.grantedEffect.description or "") mention(gem.name) end)
+	local groups, options = build.skillsTab.socketGroupList, setmetatable({}, { __jsontype = "array" })
+	local calcFunc = build.calcsTab:GetMiscCalculator()
+	for _, key in ipairs(sorted_keys(data.gems)) do
+		local gem = data.gems[key]
+		local e = gem.grantedEffect
+		local cost = e and not e.support and not e.hidden and e.skillTypes and e.skillTypes[SkillType.Persistent] and spirit_cost(e, level)
+		local fits = cost and cost > 0 and cost <= free and not e.skillTypes[SkillType.Minion] and gem.gameId and not used[gem.gameId] and not gem.name:find("DNT")
+		local text = e and e.description or ""
+		for _, k in ipairs(fits and CHECK.NEEDS or {}) do if not has[k] and (text:find(k) or gem.name:find(k)) then fits = false end end
+		-- Skill của hệ sát thương khác hệ build đang dùng.
+		for _, typ in ipairs(fits and { "Fire", "Cold", "Lightning", "Chaos" } or {}) do
+			if gem.tags and gem.tags[typ:lower()] and num(shares[typ]) < 0.1 then fits = false end
+		end
+		if fits then
+			local g = { enabled = true, gemList = { new_gem(gem, level) }, label = "", mainActiveSkill = 1, mainActiveSkillCalcs = 1, slotEnabled = true }
+			build.skillsTab:ProcessSocketGroup(g)
+			groups[#groups + 1] = g
+			local ok, o = pcall(calcFunc, nil, false, nil, false)
+			table.remove(groups)
+			if ok and attribute_lack(o) <= attribute_lack(base) and num(o.SpiritUnreserved) >= 0 then
+				-- Có dùng được với vũ khí đang cầm không thì phải dựng lại build mới biết.
+				groups[#groups + 1] = g
+				rebuild()
+				if castable(gem) then options[#options + 1] = { name = gem.name, spirit = free - num(o.SpiritUnreserved), text = text } end
+				drop_group(g)
+			end
+		end
+	end
+	rebuild()
+	return #options > 0 and { free = free, options = options } or nil
+end
+
 -- Rune cho các ổ còn trống của đồ đang mặc: gắn được ngay, không đợi thay đồ.
 function CHECK.empty_runes(w)
 	local out, used, undo = setmetatable({}, { __jsontype = "array" }), {}, {}
@@ -3508,6 +3653,69 @@ function CHECK.empty_runes(w)
 	return out
 end
 
+-- Notable đáng gắn lên dây chuyền đang đeo, đo bằng PoB. `skip`: tên các notable build sẽ cộng trên cây.
+-- `picks` xếp theo ích lợi; cái đầu là cái nên gắn, các cái sau để chọn theo giá emotion.
+function INSTIL.advise(w, skip)
+	local item = build.itemsTab.items[build.itemsTab.slots["Amulet"].selItemId]
+	if not item or INSTIL.locked(item) then return nil end
+	local function array(t) return setmetatable(t, { __jsontype = "array" }) end
+	local calc = build.calcsTab:GetMiscCalculator()
+	local function measure(it, node)
+		local ok, o = pcall(calc, { repSlotName = "Amulet", repItem = it, addNodes = node and { [node] = true } or nil }, false, nil, false)
+		local v = ok and objective(o, w) or -math.huge
+		return v == v and v < math.huge and v or -math.huge, ok and o
+	end
+	local now = INSTIL.names(item)
+	local was, base = measure(item)
+	-- Hết chỗ thì thay notable ít ích nhất.
+	local keep, bare, gone = now, item, nil
+	if #now >= INSTIL.room(item) then
+		local least
+		for i = 1, #now do
+			local names = {}
+			for j, n in ipairs(now) do if j ~= i then names[#names + 1] = n end end
+			local without = INSTIL.with(item, names)
+			local v = measure(without)
+			if not least or v > least then least, keep, bare, gone = v, names, without, now[i] end
+		end
+	end
+	local taken = {}
+	for _, n in ipairs(now) do taken[n:lower()] = true end
+	for n in pairs(skip or {}) do taken[n:lower()] = true end
+	for _, n in pairs(build.spec.allocNodes) do taken[(n.dn or ""):lower()] = true end
+	local list = {}
+	for _, id in ipairs(sorted_keys(build.spec.nodes)) do
+		local node = build.spec.nodes[id]
+		local known = node.dn and build.spec.tree.notableMap[node.dn:lower()]
+		if node.type == "Notable" and node.recipe and #node.recipe > 0 and known and known.id == node.id and not taken[node.dn:lower()] then
+			local v = measure(bare, node)
+			if v - was >= INSTIL.MIN_GAIN then list[#list + 1] = { node = node, v = v } end
+		end
+	end
+	table.sort(list, function(x, y) return x.v > y.v or (x.v == y.v and x.node.dn < y.node.dn) end)
+	local emotion = {}
+	for _, e in pairs(data.emotions) do
+		if not e.radiusJewel then emotion[e.name:match("%S+$")] = e.name end
+	end
+	local picks = array({})
+	for _, c in ipairs(list) do
+		if #picks == INSTIL.MOST then break end
+		-- Đo lại bằng chính dây chuyền đã gắn, đúng như người chơi sẽ có.
+		local names = { unpack(keep) }
+		names[#names + 1] = c.node.dn
+		local v, o = measure(INSTIL.with(item, names))
+		if v - was >= INSTIL.MIN_GAIN then
+			local emotions = array({})
+			for i, e in ipairs(c.node.recipe) do emotions[i] = emotion[e] or e end
+			local lines, unknown = CODEX.text_lines(c.node.sd)
+			picks[#picks + 1] = { name = c.node.dn, lines = array(lines), unmeasured = array(unknown or {}), emotions = emotions, gain = v - was, after = player_snapshot(o) }
+		end
+	end
+	if #picks == 0 then return nil end
+	table.sort(picks, function(x, y) return x.gain > y.gain or (x.gain == y.gain and x.name < y.name) end)
+	return { item = item.name, replaces = gone, keep = array(keep), base = player_snapshot(base), picks = picks }
+end
+
 -- Mở build của người chơi (đã nạp) theo hướng trong `req` {damage, style, clear, archetypes}, chạy `body`, rồi trả mọi
 -- cờ về như cũ. Cố vấn và "Hợp build?" đều đi qua đây nên luôn chấm theo cùng một mục tiêu.
 local function with_player_build(req, body)
@@ -3524,9 +3732,10 @@ local function with_player_build(req, body)
 			local slot = build.itemsTab.slots["Charm " .. i]
 			if slot and build.itemsTab.items[slot.selItemId] then worn = worn + 1 end
 		end
-		playing = { charms = math.min(worn, num(build.calcsTab.mainOutput.CharmLimit)), spirit = math.min(0, num(build.calcsTab.mainOutput.SpiritUnreserved)) }
+		playing = { charms = math.min(worn, num(build.calcsTab.mainOutput.CharmLimit)), spirit = math.min(0, num(build.calcsTab.mainOutput.SpiritUnreserved)), spare = spare_spirit(build.calcsTab.mainOutput) }
 		minionCount, slowdown = 1, attack_slowdown(mainInst.gemData.gameId)
 		AMBUSH.detect(mainInst)
+		PACK.on = true
 		knownNodes = req.known_nodes and set_ids(req.known_nodes)
 		maxShortage = select(2, attribute_shortage(build.calcsTab.mainOutput))
 		local o = build.calcsTab.mainOutput
@@ -3561,7 +3770,7 @@ local function with_player_build(req, body)
 	guard, aim, knownNodes, step_stats, resistPenalty, gearLater = nil, nil, nil, stats, 0.01, false
 	planGear, keepAttributes, attributeSlack, maxShortage, playing = false, false, 30, 60, false
 	minionCount, slowdown = 1, 1
-	AMBUSH.on = nil
+	AMBUSH.on, PACK.on = nil, false
 	if not ok then error(r, 0) end
 	return dkjson.encode(r)
 end
@@ -3747,6 +3956,7 @@ function TRADE.uniques(level, out)
 	for _, item in ipairs(unique_items()) do
 		local name = item.title or item.name
 		if not worn[name] and (item.requirements and item.requirements.level or 0) <= level then
+			item = INSTIL.carry(item)
 			local best, bestV, at
 			local now = TRADE.axes(base)
 			for _, slot in ipairs(slots) do
@@ -4350,6 +4560,8 @@ function runeglass_advise(json)
 			end
 		end
 		local gemLevel = math.min(20, math.max(1, math.floor(level / 5)))
+		-- Dùng Spirit trống cho aura không phải là mất.
+		playing.spare = 0
 		for _, a in ipairs(req.dest and {} or add_auras(w, gemLevel, used, within(0.1))) do step({ kind = "aura", to = a.name, spirit = a.spirit }) end
 		local weaponSlot = itemsTab.slots["Weapon 1"]
 		local weapon = itemsTab.items[weaponSlot.selItemId]
@@ -4366,15 +4578,28 @@ function runeglass_advise(json)
 			if role and not has[role] then pool[#pool + 1] = id end
 		end
 		for _, c in ipairs(req.dest and {} or add_combo(w, mini, pool, within(0.15))) do step({ kind = "skill", to = c.name, role = c.role }) end
+		playing.spare = spare_spirit(build.calcsTab.mainOutput)
+		local spare = not req.dest and not req.free_only and CHECK.spare(used, gemLevel) or nil
 		local afterFree = snapshot()
 		local xml = build:SaveDB("runeglass")
 		-- Flask và charm: chấm trên build đang có, trước khi giả định đồ mới.
 		local flasks = not req.free_only and FLASK.advise(level) or nil
 		local trades = not req.free_only and TRADE.advise(w, group, req.support_pool, level) or nil
 
+		guard = nil
+		-- Anoint: cây đã ổn định sau các bước trên, và notable của đích sẽ cộng trên cây thì không gắn.
+		-- Kháng thiếu để đồ và rune bù: mỗi dây chuyền chỉ gắn được một notable.
+		local instil
+		if not req.free_only then
+			local skip = {}
+			for _, id in ipairs(req.dest and req.dest.nodes or {}) do
+				local node = build.spec.nodes[id]
+				if node and node.dn then skip[node.dn] = true end
+			end
+			instil = INSTIL.advise(w, skip)
+		end
 		resistPenalty, gearLater = 0.01, false
 		-- 5. Trang bị: đo từng ô, rồi thay dần từ ô có ích nhất, tính lại sau mỗi món.
-		guard = nil
 		local names, twoHanded = {}, false
 		local info = weapon and data.weaponTypeInfo[weapon.base.type]
 		if weapon and not (info or {}).oneHand then twoHanded = true end
@@ -4492,9 +4717,26 @@ function runeglass_advise(json)
 				runes[#runes + 1] = r
 			end
 		end
+		-- Kết quả sau cùng gồm cả notable gắn lên dây chuyền, khi với đồ mới nó vẫn có ích.
+		local amulet = itemsTab.items[itemsTab.slots["Amulet"].selItemId]
+		if instil and not INSTIL.locked(amulet) then
+			local old, id = score(), itemsTab.slots["Amulet"].selItemId
+			local names = { unpack(instil.keep) }
+			names[#names + 1] = instil.picks[1].name
+			local fresh = INSTIL.with(amulet, names)
+			itemsTab:AddItem(fresh, true)
+			itemsTab.slots["Amulet"]:SetSelItemId(fresh.id)
+			itemsTab:PopulateSlots()
+			rebuild()
+			if score() <= old then
+				itemsTab.slots["Amulet"]:SetSelItemId(id)
+				itemsTab:PopulateSlots()
+				rebuild()
+			end
+		end
 		return {
 			archetypes = archetypes,
-			direction = direction,
+			direction = direction, instil = instil, spare = spare,
 			report = report, before = before, after_free = afterFree, after = snapshot(), steps = steps, slots = slots, gear = gear,
 			runes = runes, runes_kept = runesKept, flasks = flasks, uniques = uniques, trades = trades,
 			toward = toward, unmeasured = unmeasured, notices = notices, runes_now = runesNow, gem_next = gemNext, ambush = ambush, kept_nodes = keptNodes, impale = uses_impale(),
@@ -4687,6 +4929,9 @@ function runeglass_item_fit(json)
 		local itemsTab = build.itemsTab
 		local calcFunc, base = build.calcsTab:GetMiscCalculator()
 		local was = objective(base, w)
+		local carried
+		item, carried = INSTIL.carry(item)
+		if carried then raw = item:BuildRaw() end
 		local weaponSet = build.calcsTab.mainEnv and build.calcsTab.mainEnv.weaponSet or itemsTab.activeItemSet.weaponSet
 		local slots, best = setmetatable({}, { __jsontype = "array" }), nil
 		-- PoB không đo được ích lợi của flask và charm: chấm theo quy tắc của cố vấn.
@@ -4743,7 +4988,7 @@ function runeglass_item_fit(json)
 			end)
 		end
 		return {
-			craft = craft, item = item.name, direction = direction, report = extended(base), base = player_snapshot(base),
+			craft = craft, instilled = setmetatable(carried or {}, { __jsontype = "array" }), item = item.name, direction = direction, report = extended(base), base = player_snapshot(base),
 			min_gain = SOCKET.min_gain(item), best = best and best - 1, slots = slots, lines = lines,
 		}
 	end)

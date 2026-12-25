@@ -415,6 +415,7 @@ window.addEventListener("keydown", (e) => {
             <span v-for="d in itemDelta(fitData.base, bestSlot.after)" :key="d.label" :class="d.good ? 'up' : 'down'">{{ d.label }} {{ d.text }}</span>
             <span v-if="!itemDelta(fitData.base, bestSlot.after).length" class="quiet small">{{ t.cmpSame }}</span>
           </div>
+          <p v-if="fitData.instilled.length" class="small quiet">{{ t.fitInstilled(fitData.instilled.join(", ")) }}</p>
           <p v-if="bestSlot.off_aim" class="small down warn-line"><Icon name="warn" /> {{ t.fitOffAim }}</p>
           <p v-for="(w, i) in bestSlot.warnings" :key="i" class="small down warn-line"><Icon name="warn" /> {{ warnText(w) }}</p>
           <div v-if="modTags.length" class="fit-mods">

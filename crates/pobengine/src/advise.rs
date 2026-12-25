@@ -288,6 +288,44 @@ pub struct OtherRune {
     pub gain: f64,
 }
 
+/// Notable nên gắn lên dây chuyền bằng liquid emotion (anoint). `base` là chỉ số trước khi gắn.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Instil {
+    pub item: String,
+    /// Notable đang gắn sẽ mất, khi dây chuyền hết chỗ.
+    #[serde(default)]
+    pub replaces: Option<String>,
+    pub base: Snapshot,
+    /// Cái đầu nên gắn; các cái sau cũng tốt, để chọn theo giá.
+    pub picks: Vec<InstilPick>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InstilPick {
+    pub name: String,
+    pub lines: Vec<String>,
+    /// Dòng PoB không hiểu.
+    pub unmeasured: Vec<String>,
+    pub emotions: Vec<String>,
+    pub gain: f64,
+    pub after: Snapshot,
+}
+
+/// Spirit còn trống mà PoB không đo được skill nào có ích; `options` chạy được với build, để người chơi tự chọn.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SpareSpirit {
+    pub free: f64,
+    pub options: Vec<SpareSkill>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SpareSkill {
+    pub name: String,
+    pub spirit: f64,
+    /// Mô tả trong game.
+    pub text: String,
+}
+
 /// Một lần uống flask hồi được gì. `uses`: số lần uống ước lượng trong một trận.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Heal {
@@ -492,6 +530,10 @@ pub struct Advice {
     #[serde(default)]
     pub runes_now: Vec<Runes>,
     #[serde(default)]
+    pub instil: Option<Instil>,
+    #[serde(default)]
+    pub spare: Option<SpareSpirit>,
+    #[serde(default)]
     pub notices: Vec<Notice>,
     #[serde(default)]
     pub gem_next: Option<GemNext>,
@@ -681,6 +723,9 @@ pub struct ItemFit {
     /// Ô lợi nhất khi mặc món này; `lines` tính cho ô đó.
     #[serde(default)]
     pub best: Option<usize>,
+    /// Notable của dây chuyền đang đeo, đã tính như gắn lại lên dây mới.
+    #[serde(default)]
+    pub instilled: Vec<String>,
     pub slots: Vec<FitSlot>,
     pub lines: Vec<FitLine>,
     /// Craft tiếp món này; None với đồ không craft được, flask và charm.

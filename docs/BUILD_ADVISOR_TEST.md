@@ -72,3 +72,10 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 47. Gem chính còn lên level được: dòng ở "Chỗ yếu" ghi DPS tăng và mana mỗi đòn, chỉ nói thiếu thuộc tính khi thật sự thiếu.
 48. Build có Shroud hoặc Bloodstalker và skill chính là đòn đánh: dưới bảng số có dòng "Đòn Ambush sau ...". Cột DPS vẫn bằng số trong Path of Building. Build không vào Stealth thì không có dòng này.
 49. Đai đề nghị không ít ô charm hơn số charm đang mang; áo đề nghị không làm thiếu Spirit cho các aura đang bật.
+
+## Anoint và Spirit còn trống
+
+50. Đang đeo dây chuyền không corrupt: mục **Notable nên anoint lên dây chuyền** ghi tới 4 notable, tác dụng, ba emotion cần và giá. Bảng anoint trong game đòi đúng ba emotion đó.
+51. Dây chuyền đã anoint: Cố vấn chỉ nêu notable hơn cái đang có và ghi tên cái bị thay.
+52. Ctrl+D vào dây chuyền chưa anoint khi đang đeo dây đã anoint: "Hợp build?" ghi đã tính như bạn anoint lại notable cũ lên dây mới.
+53. Còn trống từ 30 Spirit: mục **Còn trống ... Spirit** liệt kê skill gắn được thật trong game với thuộc tính và vũ khí hiện có.

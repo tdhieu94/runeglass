@@ -235,8 +235,8 @@ const goalNotes = computed(() => Object.fromEntries(
 ));
 
 // Rune nên gắn: ô nào đổi, giá, và rune khác để chọn theo giá.
-function runePrice(name: string) {
-  const p = advice.value?.rune_prices[name];
+function namedPrice(name: string) {
+  const p = advice.value?.prices[name];
   if (!p) return "";
   return p.value < 1 && p.secondary_value !== null ? ` (${fmtPrice(p.secondary_value)} ${p.secondary})` : ` (${fmtPrice(p.value)} ${p.primary})`;
 }
@@ -246,14 +246,26 @@ const runeView = (list: AdviceRunes[]) => list.map((r) => ({
   picks: r.runes.flatMap((to, i) => {
     const from = r.now[i];
     if (to === from) return [];
-    const name = to + runePrice(to);
+    const name = to + namedPrice(to);
     return [from === "None" ? name : t.adRuneSwap(from, name)];
   }),
   deltas: ([["DPS", r.dps_gain], [t.adHit, r.hit_gain]] as [string, number][]).filter(([, v]) => Math.abs(v) >= 0.005).map(([label, v]) => ({ label, text: gainPct(v), good: v > 0 })),
-  other: r.others.map((o) => o.name + runePrice(o.name)).join(", "),
+  other: r.others.map((o) => o.name + namedPrice(o.name)).join(", "),
 }));
 const runeRows = computed(() => runeView(advice.value?.runes ?? []));
 const runeNow = computed(() => runeView(advice.value?.runes_now ?? []));
+// Notable gắn lên dây chuyền. Một công thức có thể cần hai phần cùng một emotion.
+const instil = computed(() => {
+  const i = advice.value?.instil;
+  return (i?.picks ?? []).map((p) => ({
+    ...p,
+    need: [...new Set(p.emotions)].map((e) => {
+      const n = p.emotions.filter((x) => x === e).length;
+      return (n > 1 ? `${n}x ` : "") + e + namedPrice(e);
+    }).join(", "),
+    delta: itemDelta(i!.base, p.after),
+  }));
+});
 const notices = computed(() => (advice.value?.notices ?? []).map((n) => n.kind === "idle" ? t.adIdle(n.name, n.need, Math.round(n.spirit)) : t.adRage(`${gearSlot(n.slot, n.place)}: ${n.name}`, n.line)));
 
 const uniqueNotes = computed(() => Object.fromEntries(
@@ -375,6 +387,10 @@ const summary = computed(() => {
           </li>
         </ol>
       </template>
+      <details v-if="advice.spare" class="small">
+        <summary>{{ t.adSpare(Math.round(advice.spare.free), advice.spare.options.length) }}<Hint :text="t.adSpareHint" /></summary>
+        <ul class="ad-list small"><li v-for="s in advice.spare.options" :key="s.name">{{ s.name }} ({{ Math.round(s.spirit) }}): <span class="quiet">{{ s.text }}</span></li></ul>
+      </details>
       <template v-if="left.length">
         <h4>{{ t.twdLeft }}</h4>
         <ul class="ad-list small"><li v-for="l in left" :key="l">{{ l }}</li></ul>
@@ -409,6 +425,20 @@ const summary = computed(() => {
       <template v-if="advice.uniques.length">
         <h4>{{ t.labUniques }}<Hint :text="t.adUniquesHint" /></h4>
         <GearList :gear="advice.uniques" :level="advice.level" :store-key="null" :notes="uniqueNotes" simple />
+      </template>
+      <template v-if="instil.length">
+        <h4>{{ t.adInstil }}<Hint :text="t.adInstilHint" /></h4>
+        <p class="quiet small">{{ t.adInstilOn(advice.instil!.item, advice.instil!.replaces) }}</p>
+        <ol class="steps">
+          <li v-for="p in instil" :key="p.name">
+            <div>
+              <div>{{ p.name }}: {{ p.lines.join("; ") }}</div>
+              <div class="quiet small">{{ t.adInstilNeed }}: {{ p.need }}</div>
+              <div v-if="p.unmeasured.length" class="quiet small">{{ t.adUniqueUnknown(p.unmeasured.join("; ")) }}</div>
+            </div>
+            <span class="deltas"><span v-for="d in p.delta" :key="d.label" :class="d.good ? 'up' : 'down'">{{ d.label }} {{ d.text }}</span></span>
+          </li>
+        </ol>
       </template>
       <template v-if="runeRows.length">
         <h4>{{ t.adRunes }}<Hint :text="t.adRunesHint" /></h4>

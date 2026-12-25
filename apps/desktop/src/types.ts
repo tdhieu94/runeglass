@@ -607,6 +607,8 @@ export interface ItemFit {
   base: AdviceStats;
   slots: FitSlot[];
   best: number | null;
+  /** Notable của dây chuyền đang đeo, đã tính như gắn lại lên dây mới. */
+  instilled: string[];
   lines: { text: string; gain: number }[];
   craft: Craft | null;
   /** Cố vấn đã xem build này theo hướng đang chọn. */
@@ -774,6 +776,15 @@ export interface BuildAdvice {
   runes: AdviceRunes[];
   /** Rune cho các ổ còn trống của đồ đang mặc. */
   runes_now: AdviceRunes[];
+  /** Notable nên gắn lên dây chuyền (anoint); cái đầu nên chọn. */
+  instil: {
+    item: string;
+    replaces: string | null;
+    base: AdviceStats;
+    picks: { name: string; lines: string[]; unmeasured: string[]; emotions: string[]; gain: number; after: AdviceStats }[];
+  } | null;
+  /** Spirit còn trống mà Path of Building không đo được skill nào có ích, và các skill dùng được. */
+  spare: { free: number; options: { name: string; spirit: number; text: string }[] } | null;
   notices: BuildNotice[];
   /** Level cao nhất gem chính dùng được mà cố vấn không tự đổi: được gì, mất gì. */
   gem_next: { dps_gain: number; cost_from: number; cost_to: number; lack: number } | null;
@@ -786,7 +797,8 @@ export interface BuildAdvice {
   flasks: Flasks | null;
   /** Unique hơn cả món rare đề nghị cho ô đó; `unmeasured` là dòng PoB không hiểu. */
   uniques: (GearPiece & { name: string; unmeasured: string[]; variants: boolean })[];
-  rune_prices: Record<string, PriceRef>;
+  /** Giá rune và liquid emotion được nhắc tới. */
+  prices: Record<string, PriceRef>;
   slots: { slot: string; place: string | null; item: string | null; rarity: string | null; gain: number }[];
   gear: GearPiece[];
   unmeasured: string[];

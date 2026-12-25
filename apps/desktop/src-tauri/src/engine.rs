@@ -466,8 +466,8 @@ pub struct BuildAdvice {
     pub dest_name: Option<String>,
     /// Chỗ yếu của build đang dùng.
     pub findings: Vec<runeglass_buildscore::Finding>,
-    /// Giá các rune được nhắc tới; rune chưa có giá thì không có mặt.
-    pub rune_prices: std::collections::BTreeMap<String, runeglass_trade::PriceRef>,
+    /// Giá các rune và liquid emotion được nhắc tới; thứ chưa có giá thì không có mặt.
+    pub prices: std::collections::BTreeMap<String, runeglass_trade::PriceRef>,
     /// Có bản build trước lần áp dụng gần nhất để hoàn tác.
     pub can_undo: bool,
 }
@@ -532,13 +532,9 @@ pub async fn advise(app: &AppHandle, stage: Option<usize>) -> Result<BuildAdvice
             .unwrap_or_default(),
     };
     crate::store::write_json(&wants_file(&state), &list).map_err(|e| e.to_string())?;
-    let rune_prices = rune_prices(
-        &state,
-        &[advice.runes.as_slice(), &advice.runes_now].concat(),
-    )
-    .await;
+    let prices = named_prices(&state, &advice).await;
     Ok(BuildAdvice {
-        rune_prices,
+        prices,
         findings: runeglass_buildscore::findings(&report),
         advice,
         level,
@@ -547,18 +543,20 @@ pub async fn advise(app: &AppHandle, stage: Option<usize>) -> Result<BuildAdvice
     })
 }
 
-/// Giá rune từ bảng tỷ giá app đã dùng cho currency (không gọi trade API). Không có mạng thì chỉ thiếu giá.
-async fn rune_prices(
+/// Giá rune và emotion từ bảng tỷ giá app đã dùng cho currency (không gọi trade API). Không có mạng thì chỉ thiếu giá.
+async fn named_prices(
     state: &AppState,
-    runes: &[runeglass_pobengine::advise::Runes],
+    advice: &runeglass_pobengine::advise::Advice,
 ) -> std::collections::BTreeMap<String, runeglass_trade::PriceRef> {
     let game = runeglass_parser::Game::Poe2;
     let Ok(Some(table)) = crate::prices::rates_for(state, game).await else {
         return Default::default();
     };
+    let runes = advice.runes.iter().chain(&advice.runes_now);
+    let picks = advice.instil.iter().flat_map(|i| &i.picks);
     runes
-        .iter()
         .flat_map(|r| r.runes.iter().chain(r.others.iter().map(|o| &o.name)))
+        .chain(picks.flat_map(|p| &p.emotions))
         .filter_map(|n| Some((n.clone(), table.named(n)?)))
         .collect()
 }

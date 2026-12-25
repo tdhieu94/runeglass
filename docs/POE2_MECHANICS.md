@@ -229,7 +229,21 @@ Flask và charm chấm bằng quy tắc (`FLASK` trong `runeglass_pob.lua`), vì
 - Flask và charm unique không tự thay: hiệu ứng riêng của chúng chưa được tính.
 - Chấm trên build đang có, trước khi giả định đồ mới, nên cùng kết quả với "Hợp build?". Mức tăng không cùng thang với trang bị nên không vào thứ tự nên mua.
 
-Chưa có: chọn cộng thêm ổ jewel nào trên cây, anoint. Build ở tab Tạo build chưa có jewel, rune, flask và charm.
+Anoint (`INSTIL` trong `runeglass_pob.lua`), đo trên build sau các bước gem và passive:
+
+- Thử mọi notable có công thức emotion trong dữ liệu của PoB lên dây chuyền đang đeo, trừ notable đã cộng trên cây (gắn trùng không có tác dụng) và notable build đang theo sẽ cộng. Nêu tối đa 4 cái tăng từ 1% điểm mục tiêu, kèm emotion cần và giá trong bảng tỷ giá.
+- Kháng còn thiếu được tính nhẹ như ở bước gem và passive: đồ và rune bù kháng rẻ hơn.
+- Dây chuyền hết chỗ thì thay notable ít ích nhất. Vài unique cho gắn 2 đến 4 notable. Đồ corrupt, mirror, sanctified thì không gắn được.
+- So dây chuyền mới (Cố vấn và "Hợp build?") thì tính như đã gắn lại notable của dây đang đeo, vì nếu không dây mới luôn bị thiệt. App ghi rõ điều đó ở "Hợp build?".
+
+Quái thường (`PACK`): PoB luôn đánh boss, nên dòng như "50% increased Damage with Hits against Rare and Unique Enemies" làm DPS cao lên. Khi build có dòng như vậy, app đo thêm một lần không có nó, và chỉ phần đó được tính vào tốc độ dọn quái. DPS hiện trên app vẫn là số của PoB.
+
+Spirit còn trống:
+
+- Đủ cho một aura (30) mà không aura nào PoB đo thấy có ích thì app nêu các skill vừa Spirit, đủ thuộc tính, dùng được với vũ khí đang cầm, đúng hệ, và không cần cơ chế build chưa có (`CHECK.NEEDS`). Không xếp hạng, vì không có số đo.
+- Mỗi Spirit trống đủ cho aura được tính 0,3% điểm mục tiêu (`SPARE_LOSS`, ước lượng). Trước đó cố vấn từng bỏ một node Spirit để lấy chút mana, làm 40 Spirit trống còn 29 và không gắn được aura nào nữa.
+
+Chưa có: chọn cộng thêm ổ jewel nào trên cây. Build ở tab Tạo build chưa có jewel, rune, flask, charm và anoint.
 
 ### Đánh đổi và chìa khoá của build
 
