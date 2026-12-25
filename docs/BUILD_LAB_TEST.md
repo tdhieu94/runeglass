@@ -2,7 +2,7 @@
 
 Mở tab **Tạo build**. Mục 1 đến 5 không cần cài Path of Building.
 
-1. Chọn từng class: phía trên ô tìm skill hiện các build của danh mục cùng 5 đến 10 build app tự tìm, có Ascendancy, cách đánh, hệ sát thương, vũ khí, DPS và EHP.
+1. Chọn từng class: phía trên ô tìm skill hiện các build của danh mục cùng 5 đến 10 build app tự tìm, ít trùng skill giữa các class, có Ascendancy, cách đánh, hệ sát thương, vũ khí, DPS và EHP.
 2. Bấm **Xem build**: khung bên dưới hiện skill, support, vũ khí, aura, cây passive và node Ascendancy của đúng build đó.
 3. Bấm gửi sang Build Planner rồi mở trong game: cây passive liền mạch, node Ascendancy đúng, aura nằm trong danh sách skill.
 4. Bấm **Theo build này**: khung leveling và cây passive trên game đi theo build.
@@ -23,7 +23,7 @@ Mở tab **Tạo build**. Mục 1 đến 5 không cần cài Path of Building.
 
 ## Dựng build từ skill bạn chọn (cần cài Path of Building)
 
-11. Chọn class, Ascendancy, level và một skill không có trong danh sách đề xuất, bấm **Dựng build**. Sau khoảng một đến hai phút hiện build có support, aura, skill phụ, trang bị và passive như build có sẵn. Ghi lại thời gian thật trên máy bạn.
+11. Chọn class, Ascendancy, level và một skill không có trong danh sách đề xuất, bấm **Dựng build**. Sau khoảng hai đến bốn phút (app thử vài kiểu phòng thủ) hiện build có support, aura, skill phụ, trang bị và passive như build có sẵn. Ghi lại thời gian thật trên máy bạn.
 12. Build vừa dựng nằm trong "Build bạn đã dựng"; tắt mở lại app vẫn còn; nút **Bỏ** xoá được.
 13. Thử level 40: số điểm passive và Ascendancy đúng với level đó, đồ không đòi level cao hơn.
 14. Skill không gây sát thương (ví dụ Despair): thẻ ghi rõ Path of Building không tính được sát thương.

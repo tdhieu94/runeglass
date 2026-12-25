@@ -9,16 +9,19 @@
 //! `lab -- <thư mục engine> kit <file.json> [số build]`: làm lại phần jewel, rune, anoint, flask, charm; không dựng lại build.
 //! `lab -- <thư mục engine> merge <file cũ> <file mới>`: đo lại build cũ bằng cách tính hiện tại, giữ bản tốt hơn cho mỗi
 //! skill, ghi vào file cũ. Lượt tìm sau không phải lúc nào cũng hơn lượt trước, nên dựng lại kho thì ghi ra file mới rồi gộp.
-//! SECONDS=15 đổi thời gian tối ưu mỗi build; BUILDS=8 đổi số build mỗi class.
+//! Mỗi build được thử từ vài kiểu phòng thủ rồi giữ bản mạnh nhất, nên cả kho mất vài giờ trên 4 nhân. Build xong tới đâu ghi
+//! tới đó vào `<file.json ra>.partial`; chạy lại cùng lệnh thì làm tiếp, xong thì file đó được xoá.
+//! SECONDS=25 đổi thời gian tối ưu mỗi build; BUILDS=10 đổi số build mỗi class.
 use runeglass_buildgen::{
     classes, data, generate,
     lab::{
-        can_be_main, choose, is_plan, open, outliers, plans, style, Candidate, Catalog, Entry, Plan,
+        can_be_main, choose_all, is_plan, open, outliers, plans, style, Candidate, Catalog, Entry,
+        Plan,
     },
     pob_request, skills_for, Generated, Request, SkillInfo, Stage,
 };
 use runeglass_pobengine::{lab, Engine, LabBuild, LabScreen};
-use std::sync::Mutex;
+use std::{io::Write, sync::Mutex};
 
 const LEVEL: u32 = 90;
 
@@ -103,53 +106,59 @@ fn off(b: &Entry, s: &runeglass_pobengine::Stats) -> f64 {
 
 /// Gộp hai kho: build trong danh mục lấy bản mạnh hơn, build tự tìm chọn lại từ cả hai bên.
 fn merge(old: Vec<Entry>, new: Vec<Entry>, per_class: usize) -> Vec<Entry> {
-    let strength = |e: &Entry| 0.6 * e.dps.max(1.0).ln() + 0.4 * e.ehp.max(1.0).ln();
     let (old_plans, old): (Vec<Entry>, Vec<Entry>) =
         old.into_iter().partition(|e| e.plan.is_some());
     let (new_plans, new): (Vec<Entry>, Vec<Entry>) =
         new.into_iter().partition(|e| e.plan.is_some());
     let all: Vec<Entry> = old.into_iter().chain(new).collect();
+    let (mine, cands): (Vec<Vec<&Entry>>, Vec<Vec<Candidate>>) = classes()
+        .iter()
+        .map(|c| {
+            let skills = skills_for(&c.name, Some(Stage::Endgame)).unwrap();
+            all.iter()
+                .filter(|e| e.class == c.name)
+                .filter_map(|e| {
+                    let s = skills.iter().find(|s| s.id == e.gems[0])?;
+                    Some((
+                        e,
+                        Candidate {
+                            skill: s.id.clone(),
+                            ascendancy: e.ascendancy.clone(),
+                            style: e.style,
+                            weapon: e.weapon.clone(),
+                            dps: e.dps * e.mana_uptime,
+                            ehp: e.ehp,
+                            shortage: e.shortage,
+                            fit: s.fit,
+                        },
+                    ))
+                })
+                .unzip()
+        })
+        .unzip();
     let mut out = Vec::new();
-    for c in classes() {
-        let skills = skills_for(&c.name, Some(Stage::Endgame)).unwrap();
-        let (mine, cands): (Vec<&Entry>, Vec<Candidate>) = all
-            .iter()
-            .filter(|e| e.class == c.name)
-            .filter_map(|e| {
-                let s = skills.iter().find(|s| s.id == e.gems[0])?;
-                Some((
-                    e,
-                    Candidate {
-                        skill: s.id.clone(),
-                        ascendancy: e.ascendancy.clone(),
-                        style: e.style,
-                        weapon: e.weapon.clone(),
-                        dps: e.dps * e.mana_uptime,
-                        ehp: e.ehp,
-                        shortage: e.shortage,
-                        fit: s.fit,
-                    },
-                ))
-            })
-            .unzip();
-        let mut picked: Vec<Entry> = choose(&cands, per_class)
-            .into_iter()
-            .map(|i| mine[i].clone())
-            .collect();
-        let dps: Vec<f64> = picked.iter().map(|e| e.dps).collect();
-        for (e, odd) in picked.iter_mut().zip(outliers(&dps)) {
-            e.doubtful = odd;
-        }
+    for (mine, picks) in mine.iter().zip(choose_all(&cands, per_class)) {
+        let mut picked: Vec<Entry> = picks.into_iter().map(|i| mine[i].clone()).collect();
+        mark_odd(&mut picked);
         out.extend(picked);
     }
     out.extend(old_plans.into_iter().map(|e| {
         let id = &e.plan.as_ref().unwrap().id;
-        let better = new_plans
-            .iter()
-            .find(|n| &n.plan.as_ref().unwrap().id == id && strength(n) > strength(&e));
+        let better = new_plans.iter().find(|n| {
+            &n.plan.as_ref().unwrap().id == id
+                && lab::strength(n.dps, n.ehp) > lab::strength(e.dps, e.ehp)
+        });
         better.cloned().unwrap_or(e)
     }));
     out
+}
+
+/// So với chính các build đã tối ưu của class: con số lạ thì gắn dấu ngờ.
+fn mark_odd(builds: &mut [Entry]) {
+    let dps: Vec<f64> = builds.iter().map(|e| e.dps).collect();
+    for (e, odd) in builds.iter_mut().zip(outliers(&dps)) {
+        e.doubtful = odd;
+    }
 }
 
 fn main() {
@@ -204,7 +213,7 @@ fn main() {
             }
             b
         });
-        let builds = merge(old, new.builds, env("BUILDS", 8));
+        let builds = merge(old, new.builds, env("BUILDS", 10));
         std::fs::write(
             &a[3],
             serde_json::to_string(&Catalog { builds, ..new }).unwrap() + "\n",
@@ -225,7 +234,7 @@ fn main() {
         .unwrap();
         let t = std::time::Instant::now();
         let tags = &data::gems().get(&a[5]).unwrap().tags;
-        let entry = lab::build(&mut e, &b, tags, env("SECONDS", 12)).unwrap();
+        let entry = lab::build(&mut e, &b, tags, env("SECONDS", 12), false).unwrap();
         println!("{}", serde_json::to_string_pretty(&entry).unwrap());
         eprintln!("{:?}", t.elapsed());
         return;
@@ -332,7 +341,7 @@ fn main() {
             .collect();
         let done: Vec<Entry> =
             spread(&mut engines, &plans, |e, p| {
-                let r = lab::build_plan(e, p, LEVEL, env("SECONDS", 15));
+                let r = lab::build_plan(e, p, LEVEL, env("SECONDS", 25));
                 match &r {
                     Ok(x) => {
                         eprintln!(
@@ -373,141 +382,192 @@ fn main() {
     let mut engines: Vec<Engine> = (0..workers)
         .map(|_| Engine::spawn(&exe, std::path::Path::new(&a[1])).unwrap())
         .collect();
-    let mut result = Vec::new();
-    for c in classes() {
-        if a.len() > 4 && !a[4..].contains(&c.name) {
-            continue;
+    let t = std::time::Instant::now();
+    let all: Vec<_> = classes()
+        .into_iter()
+        .filter(|c| a.len() <= 4 || a[4..].contains(&c.name))
+        .collect();
+
+    // 1. Đo nhanh mọi skill hợp class.
+    let skills: Vec<(usize, SkillInfo)> = all
+        .iter()
+        .enumerate()
+        .flat_map(|(k, c)| {
+            skills_for(&c.name, Some(Stage::Endgame))
+                .unwrap()
+                .into_iter()
+                .filter(|s| s.fits_class && can_be_main(&s.tags) && is_plan(&s.id))
+                .map(move |s| (k, s))
+        })
+        .collect();
+    let screens: Vec<Option<LabScreen>> = spread(&mut engines, &skills, |e, (k, s)| {
+        let b = build(&all[*k].name, &all[*k].ascendancies[0], &s.id);
+        e.lab_screen(&lab::request(&b, 1, true).unwrap())
+            .map_err(|x| eprintln!("bỏ {}: {x}", s.name))
+            .ok()
+    });
+    let mut found: Vec<Vec<(&SkillInfo, String)>> = vec![Vec::new(); all.len()];
+    let mut cands: Vec<Vec<Candidate>> = vec![Vec::new(); all.len()];
+    for ((k, s), screen) in skills.iter().zip(&screens) {
+        if let Some(x) = screen {
+            cands[*k].push(candidate(s, "", &x.weapon, &x.stats));
+            found[*k].push((s, x.weapon.clone()));
         }
-        let t = std::time::Instant::now();
-        let skills: Vec<SkillInfo> = skills_for(&c.name, Some(Stage::Endgame))
-            .unwrap()
-            .into_iter()
-            .filter(|s| s.fits_class && can_be_main(&s.tags) && is_plan(&s.id))
-            .collect();
-        let screens: Vec<Option<LabScreen>> = spread(&mut engines, &skills, |e, s| {
-            let b = build(&c.name, &c.ascendancies[0], &s.id);
-            e.lab_screen(&lab::request(&b, 1, true).unwrap())
-                .map_err(|x| eprintln!("bỏ {}: {x}", s.name))
-                .ok()
-        });
-        let found: Vec<(usize, LabScreen)> = screens
-            .into_iter()
-            .enumerate()
-            .filter_map(|(i, s)| Some((i, s?)))
-            .collect();
-        let cands: Vec<Candidate> = found
-            .iter()
-            .map(|(i, s)| candidate(&skills[*i], "", &s.weapon, &s.stats))
-            .collect();
-        if std::env::var("SHOW").is_ok() {
-            let mut l: Vec<_> = cands.iter().collect();
+    }
+    if std::env::var("SHOW").is_ok() {
+        for (c, l) in all.iter().zip(&cands) {
+            let mut l: Vec<_> = l.iter().collect();
             l.sort_by(|a, b| b.dps.total_cmp(&a.dps));
             for x in l {
                 eprintln!(
-                    "  {:>9.0} {:>6.0} thiếu {:>3.0} {:?} {} {}",
-                    x.dps, x.ehp, x.shortage, x.style, x.weapon, x.skill
+                    "  {} {:>9.0} {:>6.0} thiếu {:>3.0} {:?} {} {}",
+                    c.name, x.dps, x.ehp, x.shortage, x.style, x.weapon, x.skill
                 );
             }
         }
-        let short = choose(&cands, 14);
-        eprintln!(
-            "{} đo {} skill, giữ {} ({:?})",
-            c.name,
-            skills.len(),
-            short.len(),
-            t.elapsed()
-        );
-        let pairs: Vec<(&SkillInfo, String, &String)> = short
-            .iter()
-            .flat_map(|&k| {
-                let (i, s) = &found[k];
-                let skill = &skills[*i];
+    }
+
+    // 2. Các skill đáng xem, thử với từng Ascendancy.
+    let pairs: Vec<(usize, &SkillInfo, &String, &String)> = choose_all(&cands, env("SHORT", 20))
+        .iter()
+        .enumerate()
+        .flat_map(|(k, short)| {
+            let (found, c) = (&found[k], &all[k]);
+            short.iter().flat_map(move |&i| {
                 c.ascendancies
                     .iter()
-                    .map(move |x| (skill, s.weapon.clone(), x))
+                    .map(move |x| (k, found[i].0, &found[i].1, x))
             })
-            .collect();
-        let quick: Vec<Option<LabBuild>> = spread(&mut engines, &pairs, |e, (s, weapon, asc)| {
-            let mut b = build(&c.name, asc, &s.id);
-            b.weapon = Some(weapon.clone());
-            e.lab_build(&lab::request(&b, 4, true).unwrap())
-                .map_err(|x| eprintln!("bỏ {} {asc}: {x}", s.name))
-                .ok()
-        });
-        let (kept, cands): (Vec<usize>, Vec<Candidate>) = quick
+        })
+        .collect();
+    eprintln!(
+        "đo {} skill, thử {} cặp skill và Ascendancy ({:?})",
+        skills.len(),
+        pairs.len(),
+        t.elapsed()
+    );
+    let quick: Vec<Option<LabBuild>> = spread(&mut engines, &pairs, |e, &(k, s, weapon, asc)| {
+        let mut b = build(&all[k].name, asc, &s.id);
+        b.weapon = Some(weapon.clone());
+        e.lab_build(&lab::request(&b, 4, true).unwrap())
+            .map_err(|x| eprintln!("bỏ {} {asc}: {x}", s.name))
+            .ok()
+    });
+    let mut kept: Vec<Vec<usize>> = vec![Vec::new(); all.len()];
+    let mut cands: Vec<Vec<Candidate>> = vec![Vec::new(); all.len()];
+    for (i, q) in quick.iter().enumerate() {
+        if let Some(q) = q {
+            let (k, s, _, asc) = pairs[i];
+            cands[k].push(candidate(s, asc, &q.weapon, &q.after));
+            kept[k].push(i);
+        }
+    }
+    let picks: Vec<usize> = choose_all(&cands, env("BUILDS", 10))
+        .into_iter()
+        .zip(&kept)
+        .flat_map(|(p, kept)| p.into_iter().map(|i| kept[i]).collect::<Vec<_>>())
+        .collect();
+    let mut names: Vec<&str> = picks.iter().map(|&i| pairs[i].1.id.as_str()).collect();
+    names.sort_unstable();
+    names.dedup();
+    eprintln!(
+        "chọn {} build, {} skill khác nhau ({:?})",
+        picks.len(),
+        names.len(),
+        t.elapsed()
+    );
+
+    // 3. Dựng đầy đủ, ghi dần để dừng giữa chừng không mất.
+    let partial = format!("{}.partial", a[2]);
+    let before: Vec<Entry> = std::fs::read_to_string(&partial)
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| serde_json::from_str(l).ok())
+        .collect();
+    let file = Mutex::new(
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&partial)
+            .unwrap(),
+    );
+    let seconds = env("SECONDS", 25);
+    let done: Vec<Option<Entry>> = spread(&mut engines, &picks, |e, &i| {
+        let (k, s, weapon, asc) = pairs[i];
+        let class = &all[k].name;
+        if let Some(x) = before
             .iter()
-            .enumerate()
-            .filter_map(|(i, q)| {
-                let q = q.as_ref()?;
-                Some((i, candidate(pairs[i].0, pairs[i].2, &q.weapon, &q.after)))
-            })
-            .unzip();
-        let picks: Vec<usize> = choose(&cands, env("BUILDS", 8))
-            .into_iter()
-            .map(|k| kept[k])
-            .collect();
-        eprintln!("{} chọn {} build ({:?})", c.name, picks.len(), t.elapsed());
-        let seconds = env("SECONDS", 15);
-        let done: Vec<Option<Entry>> = spread(&mut engines, &picks, |e, &i| {
-            let (s, weapon, asc) = &pairs[i];
-            let mut b = build(&c.name, asc, &s.id);
-            b.weapon = Some(weapon.clone());
-            lab::build(e, &b, &s.tags, seconds)
-                .map_err(|x| eprintln!("bỏ {} {asc}: {x}", s.name))
-                .ok()
-        });
-        let mut done: Vec<Entry> = done.into_iter().flatten().collect();
-        // So với chính các build đã tối ưu của class: con số lạ thì gắn dấu ngờ.
-        let measured: Vec<f64> = done.iter().map(|e| e.dps).collect();
-        for (e, odd) in done.iter_mut().zip(outliers(&measured)) {
-            e.doubtful = odd;
+            .find(|x| &x.class == class && x.gems[0] == s.id && &x.ascendancy == asc)
+        {
+            return Some(x.clone());
         }
-        for e in &done {
-            eprintln!(
-                "  {:<34} {:<20} {:<15} DPS {:>7.0}{} EHP {:>6.0} thiếu {:>3.0} mana {:.2} x{} aura {} | {}",
-                e.gems[0].rsplit('/').next().unwrap(),
-                e.ascendancy,
-                e.weapon,
-                e.dps,
-                if e.doubtful { "?" } else { " " },
-                e.ehp,
-                e.shortage,
-                e.mana_uptime,
-                e.minions,
-                e.auras.iter().map(|a| a.rsplit('/').next().unwrap()).collect::<Vec<_>>().join(", "),
-                e.extras
-                    .iter()
-                    .map(|x| format!("{:?} {} {}", x.role, x.id.rsplit("SkillGem").next().unwrap(), x.gives.join("+").replace("conditionEnemy", "")))
-                    .collect::<Vec<_>>()
-                    .join("; "),
-            );
-            if std::env::var("SHOW_GEAR").is_ok() {
-                for g in &e.gear {
-                    eprintln!(
-                        "      {:<12} {} [{}] {}",
-                        g.slot,
-                        g.base,
-                        g.implicit.join(" / "),
-                        g.mods.join(" / ")
-                    );
-                }
-                for u in &e.uniques {
-                    eprintln!(
-                        "      unique {} {} ({}) +{:.0}%",
-                        u.slot,
-                        u.name,
-                        u.base,
-                        u.gain * 100.0
-                    );
-                }
-            }
-        }
-        result.extend(done);
-        eprintln!("{} xong sau {:?}", c.name, t.elapsed());
+        let mut b = build(class, asc, &s.id);
+        b.weapon = Some(weapon.clone());
+        let x = lab::build(e, &b, &s.tags, seconds, false)
+            .map_err(|x| eprintln!("bỏ {} {asc}: {x}", s.name))
+            .ok()?;
+        writeln!(
+            file.lock().unwrap(),
+            "{}",
+            serde_json::to_string(&x).unwrap()
+        )
+        .unwrap();
+        show(&x);
+        Some(x)
+    });
+    let mut done: Vec<Entry> = done.into_iter().flatten().collect();
+    let mut builds = Vec::new();
+    for c in &all {
+        let mut mine: Vec<Entry> = done.extract_if(.., |e| e.class == c.name).collect();
+        mark_odd(&mut mine);
+        builds.extend(mine);
     }
     let out = Catalog {
         version: runeglass_buildgen::data::graph().version.clone(),
-        builds: result,
+        builds,
     };
     std::fs::write(&a[2], serde_json::to_string(&out).unwrap() + "\n").unwrap();
+    std::fs::remove_file(&partial).unwrap();
+    eprintln!("xong sau {:?}", t.elapsed());
+}
+
+fn show(e: &Entry) {
+    eprintln!(
+        "  {:<10} {:<28} {:<20} {:<15} DPS {:>7.0} EHP {:>6.0} thiếu {:>3.0} mana {:.2} x{} aura {} | {}",
+        e.class,
+        gem_name(&e.gems[0]),
+        e.ascendancy,
+        e.weapon,
+        e.dps,
+        e.ehp,
+        e.shortage,
+        e.mana_uptime,
+        e.minions,
+        e.auras.iter().map(|a| gem_name(a)).collect::<Vec<_>>().join(", "),
+        e.extras
+            .iter()
+            .map(|x| format!("{:?} {}", x.role, gem_name(&x.id)))
+            .collect::<Vec<_>>()
+            .join("; "),
+    );
+    if std::env::var("SHOW_GEAR").is_ok() {
+        for g in &e.gear {
+            eprintln!(
+                "      {:<12} {} [{}] {}",
+                g.slot,
+                g.base,
+                g.implicit.join(" / "),
+                g.mods.join(" / ")
+            );
+        }
+        for u in &e.uniques {
+            eprintln!(
+                "      unique {} {} ({}) +{:.0}%",
+                u.slot,
+                u.name,
+                u.base,
+                u.gain * 100.0
+            );
+        }
+    }
 }

@@ -1,11 +1,11 @@
 //! Dựng một build hoàn chỉnh từ class, Ascendancy và skill chính bằng phép tính của PoB.
 //! Dùng chung cho danh sách build có sẵn (example `lab`) và build người chơi tự chọn skill trong app.
 
-use crate::{Engine, EngineError, LabStats};
+use crate::{Engine, EngineError, LabBuild, LabStats};
 use runeglass_buildgen::{
     ascendancy_points, data, generate,
     lab::{extra_pool, open, style, Entry, Extra, GearPiece, Plan, UniqueTip},
-    pob_request, support_pool, Generated, Request,
+    pob_request, support_pool, Defence, Generated, Request,
 };
 
 /// Phần của DPS trong điểm mục tiêu; còn lại là phòng thủ.
@@ -91,15 +91,76 @@ pub fn weigh(engine: &mut Engine, entry: &mut Entry) -> Result<(), EngineError> 
     Ok(())
 }
 
+/// Điểm của một build trong phòng thử, cùng cách chấm với `choose`.
+pub fn strength(dps: f64, ehp: f64) -> f64 {
+    WEIGHT * dps.max(1.0).ln() + (1.0 - WEIGHT) * ehp.max(1.0).ln()
+}
+
+/// Các kiểu phòng thủ đáng thử làm điểm xuất phát. Bộ dựng build cải thiện từng bước nên nơi bắt đầu quyết định nơi dừng.
+/// Đo 8 build mẫu với cả sáu kiểu: kiểu tốt nhất hầu như luôn là kiểu của class, Evasion hoặc Energy Shield.
+fn starts(own: Defence) -> Vec<Defence> {
+    let mut list = vec![own];
+    for d in [Defence::Evasion, Defence::EnergyShield] {
+        if d != own {
+            list.push(d);
+        }
+    }
+    list
+}
+
+/// Dựng thử từ mọi điểm xuất phát, giữ bản mạnh nhất. `req` lập yêu cầu cho một điểm xuất phát.
+fn best_start(
+    engine: &mut Engine,
+    b: &Generated,
+    fixed: bool,
+    req: impl Fn(&Generated) -> Result<String, EngineError>,
+) -> Result<LabBuild, EngineError> {
+    let mut best: Option<(f64, LabBuild)> = None;
+    let mut failed = None;
+    let list = if fixed {
+        vec![b.defence]
+    } else {
+        starts(b.defence)
+    };
+    for d in list {
+        let mut g = generate(&Request {
+            class: b.class.clone(),
+            ascendancy: b.ascendancy_id.clone(),
+            main_skill: b.main_skill.id.clone(),
+            level: b.level,
+            defence: Some(d),
+        })
+        .map_err(bad)?;
+        g.weapon = b.weapon.clone();
+        match engine.lab_build(&req(&g)?) {
+            Ok(r) => {
+                let v = strength(r.after.stats.dps * r.after.mana_uptime, r.after.stats.ehp)
+                    - 0.02 * r.after.attribute_shortage;
+                if best.as_ref().is_none_or(|(x, _)| v > *x) {
+                    best = Some((v, r));
+                }
+            }
+            Err(e) => failed = Some(e),
+        }
+    }
+    match (best, failed) {
+        (Some((_, r)), _) => Ok(r),
+        (None, Some(e)) => Err(e),
+        (None, None) => unreachable!("luôn có ít nhất một điểm xuất phát"),
+    }
+}
+
 /// Dựng build đầy đủ: Ascendancy, support, aura, skill phụ, trang bị, passive.
-/// `b.weapon` để trống thì PoB tự chọn loại vũ khí. `tags` là tag của skill chính.
+/// Thử từ hai đến ba điểm xuất phát, `seconds` là cho mỗi điểm; `fixed` thì chỉ dùng kiểu phòng thủ của `b`. `b.weapon` để trống thì PoB tự chọn loại vũ khí. `tags` là tag của skill chính.
 pub fn build(
     engine: &mut Engine,
     b: &Generated,
     tags: &[String],
     seconds: usize,
+    fixed: bool,
 ) -> Result<Entry, EngineError> {
-    finish(engine, b, tags, &request(b, seconds, false)?)
+    let r = best_start(engine, b, fixed, |g| request(g, seconds, false))?;
+    finish(engine, b, tags, r)
 }
 
 /// Yêu cầu cho một build của danh mục: giữ skill, vũ khí, tay trái và hướng sát thương đã định.
@@ -117,8 +178,13 @@ pub fn plan_request(
     })
     .map_err(bad)?;
     b.weapon = plan.weapon.clone();
+    let r = plan_json(plan, &b, seconds)?;
+    Ok((b, r))
+}
+
+fn plan_json(plan: &Plan, b: &Generated, seconds: usize) -> Result<serde_json::Value, EngineError> {
     let mut r: serde_json::Value =
-        serde_json::from_str(&request(&b, seconds, false)?).map_err(bad)?;
+        serde_json::from_str(&request(b, seconds, false)?).map_err(bad)?;
     r["keep_weapon"] = plan.weapon.is_some().into();
     for (key, v) in [
         ("offhand", &plan.offhand),
@@ -130,7 +196,7 @@ pub fn plan_request(
             r[key] = v.as_str().into();
         }
     }
-    Ok((b, r))
+    Ok(r)
 }
 
 /// Dựng một build của danh mục.
@@ -140,12 +206,15 @@ pub fn build_plan(
     level: u32,
     seconds: usize,
 ) -> Result<Entry, EngineError> {
-    let (b, r) = plan_request(plan, level, seconds)?;
+    let (b, _) = plan_request(plan, level, seconds)?;
+    let r = best_start(engine, &b, false, |g| {
+        Ok(plan_json(plan, g, seconds)?.to_string())
+    })?;
     let tags = data::gems()
         .get(&plan.skill)
         .map(|g| g.tags.clone())
         .unwrap_or_default();
-    let mut entry = finish(engine, &b, &tags, &r.to_string())?;
+    let mut entry = finish(engine, &b, &tags, r)?;
     entry.plan = Some(plan.info.clone());
     Ok(entry)
 }
@@ -154,9 +223,8 @@ fn finish(
     engine: &mut Engine,
     b: &Generated,
     tags: &[String],
-    req: &str,
+    r: LabBuild,
 ) -> Result<Entry, EngineError> {
-    let r = engine.lab_build(req)?;
     let x: &LabStats = &r.after;
     let mut entry = Entry {
         class: b.class.clone(),

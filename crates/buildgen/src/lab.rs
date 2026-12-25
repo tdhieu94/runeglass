@@ -6,7 +6,7 @@ use crate::{
     Request,
 };
 use serde::{Deserialize, Serialize};
-use std::sync::OnceLock;
+use std::{collections::HashMap, sync::OnceLock};
 
 /// Cách gây sát thương của skill: hai build khác cách đánh là hai build khác nhau.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -167,40 +167,71 @@ fn similarity(a: &Candidate, b: &Candidate) -> f64 {
     s
 }
 
+/// Mỗi class khác đã có build cho skill này thì trừ chừng này điểm: danh sách chung nên phủ nhiều skill,
+/// thay vì vài skill mạnh lặp lại ở mọi class.
+const REPEAT: f64 = 0.8;
+
 /// Chọn tối đa `n` build: mỗi lần lấy build mạnh nhất sau khi trừ điểm vì giống các build đã lấy.
 pub fn choose(c: &[Candidate], n: usize) -> Vec<usize> {
-    let playable: Vec<usize> = (0..c.len())
-        .filter(|&i| c[i].dps > 0.0 && c[i].ehp > 0.0 && c[i].shortage <= MAX_SHORTAGE)
-        .collect();
-    let pool: Vec<Candidate> = playable.iter().map(|&i| c[i].clone()).collect();
-    let top = reference_dps(pool.iter().map(|x| x.dps));
-    let strength = |x: &Candidate| {
-        0.6 * x.dps.min(OUTLIER * top).max(1.0).ln() + 0.4 * x.ehp.max(1.0).ln() + 1.2 * x.fit
-    };
-    let mut left: Vec<usize> = playable
-        .into_iter()
-        .filter(|&i| c[i].dps >= MIN_SHARE * top)
-        .collect();
-    let mut chosen: Vec<usize> = Vec::new();
-    while chosen.len() < n {
-        let value = |i: usize| {
-            // Giống nhất với build nào thì tính theo build đó, cộng một phần nhỏ của các build còn lại.
-            let sims = chosen.iter().map(|&j| similarity(&c[i], &c[j]));
-            let max = sims.clone().fold(0.0, f64::max);
-            let sum: f64 = sims.sum();
-            strength(&c[i]) - max - 0.15 * (sum - max)
-        };
-        let Some(best) = left
-            .iter()
-            .copied()
-            .max_by(|&a, &b| value(a).total_cmp(&value(b)).then(b.cmp(&a)))
-        else {
-            break;
-        };
-        left.retain(|&i| c[i].skill != c[best].skill);
-        chosen.push(best);
+    choose_all(&[c.to_vec()], n).remove(0)
+}
+
+/// Như `choose` cho nhiều class cùng lúc: các class lần lượt chọn từng build, tránh skill class khác đã lấy.
+pub fn choose_all(classes: &[Vec<Candidate>], n: usize) -> Vec<Vec<usize>> {
+    struct Pool<'a> {
+        c: &'a [Candidate],
+        top: f64,
+        left: Vec<usize>,
+        chosen: Vec<usize>,
     }
-    chosen
+    let mut pools: Vec<Pool> = classes
+        .iter()
+        .map(|c| {
+            let playable: Vec<usize> = (0..c.len())
+                .filter(|&i| c[i].dps > 0.0 && c[i].ehp > 0.0 && c[i].shortage <= MAX_SHORTAGE)
+                .collect();
+            let top = reference_dps(playable.iter().map(|&i| c[i].dps));
+            Pool {
+                c,
+                top,
+                left: playable
+                    .into_iter()
+                    .filter(|&i| c[i].dps >= MIN_SHARE * top)
+                    .collect(),
+                chosen: Vec::new(),
+            }
+        })
+        .collect();
+    let mut taken: HashMap<&str, f64> = HashMap::new();
+    for _ in 0..n {
+        for p in &mut pools {
+            let c = p.c;
+            let value = |i: usize| {
+                let x = &c[i];
+                let strength = 0.6 * x.dps.min(OUTLIER * p.top).max(1.0).ln()
+                    + 0.4 * x.ehp.max(1.0).ln()
+                    + 1.2 * x.fit;
+                // Giống nhất với build nào thì tính theo build đó, cộng một phần nhỏ của các build còn lại.
+                let sims = p.chosen.iter().map(|&j| similarity(x, &c[j]));
+                let max = sims.clone().fold(0.0, f64::max);
+                let sum: f64 = sims.sum();
+                let elsewhere = taken.get(x.skill.as_str()).copied().unwrap_or(0.0);
+                strength - max - 0.15 * (sum - max) - REPEAT * elsewhere
+            };
+            let Some(best) = p
+                .left
+                .iter()
+                .copied()
+                .max_by(|&a, &b| value(a).total_cmp(&value(b)).then(b.cmp(&a)))
+            else {
+                continue;
+            };
+            p.left.retain(|&i| c[i].skill != c[best].skill);
+            p.chosen.push(best);
+            *taken.entry(&c[best].skill).or_default() += 1.0;
+        }
+    }
+    pools.into_iter().map(|p| p.chosen).collect()
 }
 
 // ===== Danh sách build phòng thử đã làm sẵn =====
@@ -788,6 +819,28 @@ mod tests {
             ),
         ];
         assert_eq!(choose(&c, 2), vec![0, 2]);
+    }
+
+    #[test]
+    fn classes_do_not_all_show_the_same_skill() {
+        let list = || {
+            vec![
+                cand("Arc", "A", &["spell", "lightning"], "Staff", 10000.0),
+                cand(
+                    "Spark",
+                    "A",
+                    &["spell", "projectile", "lightning"],
+                    "Staff",
+                    7000.0,
+                ),
+            ]
+        };
+        assert_eq!(choose_all(&[list(), list()], 1), vec![vec![0], vec![1]]);
+        // Class chỉ có một skill thì vẫn được lấy skill đó.
+        assert_eq!(
+            choose_all(&[list(), vec![list().remove(0)]], 1),
+            vec![vec![0], vec![0]]
+        );
     }
 
     #[test]

@@ -1154,10 +1154,19 @@ local function optimize_tree(w, deadline, log, steps, maxSteps)
 		end
 		table.sort(cands, function(x, y) return x.per > y.per end)
 		-- Đổi: bỏ các lá rẻ nhất, thêm đường tốt nhất có lợi thật (tính lại cả gói).
-		local done = false
-		for ci = 1, math.min(#cands, 8) do
+		-- Build của phòng thử: mỗi vòng đổi nhiều chỗ, vì đo lại cả cây sau từng lần đổi thì hết giờ khi mới đổi được vài điểm.
+		local done, many = false, not guard and not steps
+		for ci = 1, math.min(#cands, many and 40 or 8) do
 			if os.clock() >= deadline then break end
 			local c = cands[ci]
+			if done then
+				-- Cây vừa đổi: đường tới node này và các lá có thể đã khác.
+				if c.node.alloc or not c.node.path or #c.node.path > 3 or not known_path(c.node.path) then goto next end
+				c.path = c.node.path
+				local still = {}
+				for _, l in ipairs(ls) do if l.alloc and l.depends and #l.depends == 1 then still[#still + 1] = l end end
+				ls = still
+			end
 			local removed, rlist, inPath = {}, {}, set_of(c.path)
 			for _, l in ipairs(ls) do
 				if #rlist >= #c.path then break end
@@ -1188,7 +1197,9 @@ local function optimize_tree(w, deadline, log, steps, maxSteps)
 					end
 					log(string.format("vòng %d: +%s -%d lá (%.4f -> %.4f)", rounds, c.node.dn, #rlist, b, v))
 					done = true
-					break
+					if not many then break end
+					calcFunc, base = build.calcsTab:GetMiscCalculator()
+					b = objective(base, w)
 				end
 			end
 			::next::
@@ -3198,13 +3209,14 @@ function runeglass_lab_build(json)
 			choose_hands(w, req, gear, math.huge)
 			-- Không cắt giờ: thiếu một ô là build không đủ đồ.
 			optimize_gear(w, req, gear, math.huge)
-			optimize_supports(w, req.support_pool, within(0.1), log)
+			-- Không cắt giờ: thử chưa hết support thì hay bỏ sót cái mạnh nhất.
+			optimize_supports(w, req.support_pool, math.huge, log)
 			-- Đệ dùng hết Spirit nên không chừa cho aura.
 			if not summoner then auras = add_auras(w, req.gem_level, set_ids(req.gems), within(0.07)) end
 			setmetatable(auras, { __jsontype = "array" })
 			combo = add_combo(w, req, req.extra_pool, within(0.6))
 			setmetatable(combo, { __jsontype = "array" })
-			optimize_tree(w, within(0.2), log)
+			optimize_tree(w, within(0.35), log)
 			assign_attributes()
 			-- Support và cây đã đổi: điều kiện mới có thể bật được, support tốt nhất có thể khác.
 			local more = detect_conditions(req.mode or "map")
@@ -3214,7 +3226,7 @@ function runeglass_lab_build(json)
 			-- Cây đã cho chỉ số nào thì đồ chuyển sang chỗ còn thiếu.
 			optimize_gear(w, req, gear, math.huge)
 			assign_attributes()
-			optimize_supports(w, req.support_pool, within(0.1), log)
+			optimize_supports(w, req.support_pool, math.huge, log)
 			assign_attributes()
 			count_minions(req)
 			drop_uncastable(combo)
