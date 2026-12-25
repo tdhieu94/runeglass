@@ -405,7 +405,7 @@ pub async fn calc_generated(
     Ok(s)
 }
 
-/// Thời gian tối ưu support, aura, skill phụ và cây; phần chọn trang bị chạy tới khi xong.
+/// Thời gian tối ưu aura, skill phụ và cây cho mỗi điểm xuất phát; phần chọn trang bị và support chạy tới khi xong.
 const FULL_SECONDS: usize = 12;
 
 /// Dựng build đầy đủ (trang bị, aura, skill phụ...) từ skill người chơi chọn, giống build có sẵn.
@@ -419,9 +419,11 @@ pub async fn full_build(
         .get(&base.main_skill.id)
         .map(|g| g.tags.clone())
         .unwrap_or_default();
+    // Người chơi đã chọn kiểu phòng thủ thì giữ đúng kiểu đó.
+    let fixed = req.defence.is_some();
     let t = Instant::now();
     let mut entry = with_engine(app, move |e| {
-        runeglass_pobengine::lab::build(e, &base, &tags, FULL_SECONDS)
+        runeglass_pobengine::lab::build(e, &base, &tags, FULL_SECONDS, fixed)
     })
     .await?;
     entry.doubtful = lab::suspicious(&entry.class, entry.dps);
