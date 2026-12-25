@@ -1,10 +1,11 @@
 <script setup lang="ts">
-// Sát thương cả vòng đánh của skill chính (`CYCLE` trong runeglass_pob.lua): gồm những phần nào, phần nào cần điều kiện.
+// Sát thương cả vòng đánh của skill chính (`CYCLE` trong runeglass_pob.lua): gồm những phần nào, phần nào cần điều kiện;
+// và đòn Ambush mở đầu (`AMBUSH`) khi build có skill vào Stealth.
 import Hint from "./Hint.vue";
 import { t } from "./i18n";
 import { cycleJoined, cycleParts, cycleShown } from "./buildAim";
-import type { SkillCycle } from "./types";
-defineProps<{ cycle: SkillCycle | null | undefined }>();
+import type { AmbushHit, SkillCycle } from "./types";
+defineProps<{ cycle: SkillCycle | null | undefined; ambush?: AmbushHit | null }>();
 const fmt = (n: number) => Math.round(n).toLocaleString();
 </script>
 
@@ -19,6 +20,7 @@ const fmt = (n: number) => Math.round(n).toLocaleString();
       <ul v-if="cycle.needs.length" class="quiet"><li v-for="n in cycle.needs" :key="n.label">{{ t.cyNeeds(n.label, t.cyWhy[n.why] ?? n.why, fmt(n.dps)) }}</li></ul>
     </template>
   </div>
+  <p v-if="ambush" class="small">{{ t.adAmbushInfo(ambush.skill, fmt(ambush.hit), fmt(ambush.normal), ambush.cooldown.toFixed(1), ambush.resets) }}<template v-if="ambush.dps > 1.005 * (cycle?.dps || 0)"> {{ t.adAmbushBoss(fmt(ambush.dps)) }}</template><Hint :text="t.adAmbushHint(Math.round(ambush.darkness), ambush.shades)" /></p>
 </template>
 
 <style scoped>

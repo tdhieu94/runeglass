@@ -396,6 +396,8 @@ export interface PobStats {
   ascendancy: string | null;
   /** Chỉ với build app dựng: khi có, `dps` là của cả vòng đánh. */
   cycle?: SkillCycle | null;
+  /** Đòn Ambush mở đầu, chỉ với build app dựng. */
+  ambush?: AmbushHit | null;
 }
 
 export interface GemPick {
@@ -643,7 +645,19 @@ export interface ItemFit {
 // Cố vấn cho build đã import (crates/pobengine/src/advise.rs).
 /** `hit`: mức chịu đòn, chỉ để so với nhau. `uptime`: phần thời gian đủ mana, 0 đến 1.
  * `shares`: phần của từng hệ trong DPS. `clear`: ước lượng tốc độ dọn quái, chỉ để so với nhau. */
-export type AdviceStats = Omit<PobStats, "cycle"> & {
+/** Đòn Ambush app tính thêm (`AMBUSH` trong runeglass_pob.lua); `dps` là DPS lên boss khi tính cả đòn đó. */
+export interface AmbushHit {
+  skill: string;
+  cooldown: number;
+  resets: boolean;
+  hit: number;
+  normal: number;
+  darkness: number;
+  shades: number;
+  dps: number;
+}
+
+export type AdviceStats = Omit<PobStats, "cycle" | "ambush"> & {
   hit: number;
   uptime: number;
   attribute_lack: number;
@@ -816,9 +830,11 @@ export interface BuildAdvice {
   /** Level cao nhất gem chính dùng được mà cố vấn không tự đổi: được gì, mất gì. */
   gem_next: { dps_gain: number; cost_from: number; cost_to: number; lack: number } | null;
   /** Đòn Ambush mở đầu, khi skill chính là đòn đánh và build có skill vào Stealth. */
-  ambush: { skill: string; cooldown: number; resets: boolean; hit: number; normal: number; darkness: number } | null;
+  ambush: AmbushHit | null;
   /** Vòng đánh của skill chính trong build gốc. */
   cycle: SkillCycle | null;
+  /** Dòng của skill chính và Ascendancy mà số đo chưa tính tới. */
+  uncounted: { name: string; kind: "skill" | "ascendancy"; lines: string[] }[];
   /** Notable có dòng PoB không đọc được, nên không đề nghị bỏ. */
   kept_nodes: string[];
   /** Rune PoB không hiểu nên giữ nguyên. */

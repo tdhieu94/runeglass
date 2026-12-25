@@ -1414,7 +1414,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
                 <div class="tile"><span class="label">{{ t.stRes }}<Hint :text="genResult.weapon ? t.labGearNote : t.engGenNote" /></span><strong>{{ genStats.fire }} / {{ genStats.cold }} / {{ genStats.lightning }} / {{ genStats.chaos }}</strong></div>
               </div>
             </template>
-            <CycleNote :cycle="genStats?.cycle" />
+            <CycleNote :cycle="genStats?.cycle" :ambush="genStats?.ambush" />
             <p v-if="genStatsError" class="error small">{{ genStatsError }}</p>
             <ul v-if="labOpened" class="notes small">
               <li v-if="labOpened.plan?.note">{{ labOpened.plan.note[lang] }}</li>
@@ -1451,7 +1451,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
               <ul class="lab-extras">
                 <li v-for="x in genResult.extras" :key="x.gem.id">
                   <strong>{{ x.gem.name }}</strong> <span class="pill off">{{ t.labRole[x.role] ?? x.role }}</span>
-                  <div class="quiet small">{{ t.labRoleWhy[x.role] }}<template v-if="x.gives.length"> {{ t.labGives(x.gives.map(givesText).join(", ")) }}</template></div>
+                  <div class="quiet small">{{ t.labRoleWhy[x.role] }}<template v-if="x.gives.includes('Stealth')"> {{ t.labStealth }}</template><template v-else-if="x.gives.length"> {{ t.labGives(x.gives.map(givesText).join(", ")) }}</template></div>
                   <div v-if="x.supports.length" class="small">{{ t.labExtraSupports }}: {{ x.supports.map((s) => s.name).join(", ") }}</div>
                 </li>
               </ul>

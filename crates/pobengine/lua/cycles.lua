@@ -12,6 +12,9 @@
 --   others chỉ trúng quái khác quanh mục tiêu: {nhãn}. Tính vào dọn quái, không tính vào DPS
 --   wait   số nhịp đánh phải dành cho skill khác trong mỗi vòng (skill kích nổ)
 --   uses   skill khác mà vòng này cần, để nói cho người chơi: "detonator", "timing", "shades"
+--   fed    thay cho các mục trên khi build có skill gây Engulfed in Darkness
+--   ambush đòn khi Ambush gồm những phần nào, khi PoB không có phần riêng tên "Ambushing": {{nhãn, dual = số nhát khi cầm hai vũ khí}}
+--   counts chỉ số PoB bỏ qua mà bảng này đã tính, để app không báo là còn thiếu
 --   needs  phần chỉ có khi đủ điều kiện, chưa tính: {[nhãn] = mã điều kiện}
 CYCLES = {
 	-- Chuỗi đòn
@@ -20,7 +23,9 @@ CYCLES = {
 	RapidAssaultPlayer = { seq = { { "Normal Strikes", 5 }, { "Final Strike", 1 } }, needs = { Explosion = "detonator" } },
 	PerforatePlayer = { seq = { { "Strikes", 2 }, { "Drill", 1, time = 0.8 } }, needs = { ["Blood Waves"] = "ready", ["Sand Disks"] = "ready" } },
 	-- Cầm hai vũ khí thì đòn 1 và đòn 3 trúng bằng cả hai: 5 nhát cho 3 đòn. Đòn 3 tạo một Shade lướt qua quái.
-	ShadowAssaultPlayer = { seq = { { "Strikes", 3, dual = 5 / 3 } }, also = { { "Shade Dash", per = "cycle" } }, uses = "shades" },
+	ShadowAssaultPlayer = { seq = { { "Strikes", 3, dual = 5 / 3 } }, also = { { "Shade Dash", per = "cycle" } }, uses = "shades",
+		-- Ambush: đánh ngay đòn 3.
+		ambush = { { "Strikes", dual = 2 }, { "Shade Dash" } }, counts = { "display_attack_X_hits_with_both_weapons_while_dual_wielding", "active_skill_skips_to_final_strike_when_ambushing" } },
 	RollingSlamPlayer = { seq = { { "First Slam", 1 }, { "Second Slam", 1 } } },
 
 	-- Đòn trễ hoặc vụ nổ đi kèm mỗi lần đánh
@@ -66,6 +71,9 @@ CYCLES = {
 	EarthshatterPlayer = { seq = { { "Slam", 1 } }, needs = { Explosion = "warcry" } },
 	BladeOfNightPlayer = { seq = { { "Normal Strikes", 1 } }, needs = { Ambushing = "stealth", ["Grasp of Darkness"] = "engulfed" } },
 	-- Xoay hai vòng, mỗi vòng một nhát; cầm hai vũ khí thêm một nhát tay chính.
-	ShadowExtractionPlayer = { seq = { { "Shadow Extraction", 1, hits = 2, dual = 3 } }, needs = { Backstab = "consume" } },
+	ShadowExtractionPlayer = { seq = { { "Shadow Extraction", 1, hits = 2, dual = 3 } }, needs = { Backstab = "consume" },
+		counts = { "display_hits_X_additional_times_while_dual_wielding" },
+		-- Boss chịu được 3 lần Consume mỗi lần bị Engulfed (2 lần thêm với quái Unique), nên cứ 3 lần đánh thì một nhịp để gây lại.
+		fed = { also = { { "Backstab" } }, wait = 1 / 3, uses = "engulf", needs = {} } },
 	WolfCrossSlashPlayer = { seq = { { "Cross Slash", 1 } }, needs = { Shockwave = "marked" } },
 }

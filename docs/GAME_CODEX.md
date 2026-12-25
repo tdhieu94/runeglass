@@ -32,6 +32,11 @@ dòng nên tìm bằng `grep` được. **Muốn biết một skill, support, no
 - PoB 0.28.0 tính ngược hai dòng Iron Grip và Iron Will (Grip là sát thương đòn đánh bắn đạn, Will là phép). Hiện chỉ unique
   Irongrasp có và nó mang cả hai, nên số không sai.
 - `unmeasured`: dòng PoB không tính được, nên số đo của PoB không phản ánh nó.
+- Skill gem có thêm: `also` là skill đi kèm gem mà không có gem riêng (vụ nổ, Shade đâm lưng, bẫy); `hidden` là tên gốc của
+  các chỉ số ẩn, game không viết ra chữ và PoB cũng không tính. Tên nói về hoạt ảnh, nhắm mục tiêu, hiển thị đã được bỏ
+  (`CODEX.LOOKS`). `hidden` là chỗ tìm cơ chế còn thiếu, chưa phải kết luận: phải tra thêm trước khi tính.
+- Cố vấn báo cho người chơi các dòng `unmeasured` của skill chính và của node Ascendancy đang cộng (`CODEX.uncounted`), sau khi bỏ
+  dòng app đã tự tính (`counts` trong `cycles.lua`) và dòng không đổi sát thương hay sống sót (`codex::matters`).
 - Dòng được đọc bằng luật theo chữ, nên có dòng đọc sai: soát ngẫu nhiên 60 dòng thì khoảng 5 dòng thừa hoặc lệch một công dụng. Riêng support: 657 support đều phải có nghĩa (có test), nhóm
   nào luật đọc sai thì ghi tay ở mục `supports` của `purposes.json`.
 
@@ -42,7 +47,7 @@ Khác việc thì đưa vào mục "Đánh đổi" kèm phần được và mấ
 
 - Boss, quái thường và mod map: file tương ứng trong PoB 0.28.0 còn là dữ liệu PoE1.
 - Omen, currency và tỉ lệ ra affix: PoB không có.
-- Impale, Ambush, Darkness: có chữ mô tả nhưng PoB không tính số.
+- Impale, Ambush, Darkness, Shade: có chữ mô tả nhưng PoB không tính số. App tính thêm Ambush, Darkness và Shade lặp lại đòn, xem [POE2_MECHANICS.md](POE2_MECHANICS.md).
 
 ## Cập nhật theo game
 

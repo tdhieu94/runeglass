@@ -113,7 +113,7 @@ fn reader() -> &'static Reader {
             cut: re(r",? (if|while|when|whenever|during|against|for each|for every|per|until|unless|once|after|no more than once|for # seconds|with (at least|daggers|bows|spears|swords|axes|maces|one|two|quarterstaves|crossbows|flails|claws|warstaves|talismans|traps)|with an? \w+ requirement|up to|equal to|based on|scaling|instead of|within # metres|of those)\b"),
             negative: re(r"\b(reduced|less|fewer|slower|cannot|can't|no|lose|loses|halved|doesn't|don't|never|lowering)\b|(^|\s)[-−]#"),
             uses: re("maximum|limit|uses?"),
-            info: re(r"^((the |this |each |every |one |first |maximum |minimum |base |up to )?[\w' ,-]+ (is|are|has|have a|every|lasts?|frequency|within|width|length|radius|limit) ?(up to |a |an |every )?[+-]?#( to #)?( metres?| seconds?|m|s|%)?( \w+){0,3}|.* frequency|.* (every|within) # (seconds?|metres?)|creates? # .*|fires .*|limit # .*|maximum # .*|# second.*|# to # base .*|.* radius|.* (is|are) # (metres?|seconds?).*)$"),
+            info: re(r"^((the |this |each |every |one |first |maximum |minimum |base |up to )?[\w' ,-]+ (is|are|has|have a|every|lasts?|frequency|within|width|length|radius|limit) ?(up to |a |an |every )?[+-]?#( to #)?( metres?| seconds?|m|s|%)?( \w+){0,3}|.* frequency|.* (every|within) # (seconds?|metres?)|.* have # maximum life|creates? # .*|fires .*|limit # .*|maximum # .*|# second.*|# to # base .*|.* radius|.* (is|are) # (metres?|seconds?).*)$"),
         }
     })
 }
@@ -222,6 +222,47 @@ pub fn read_skill(line: &str) -> Meaning {
         };
     }
     read(line)
+}
+
+/// Công dụng làm đổi sát thương hoặc độ sống sót: PoB bỏ qua dòng như vậy thì số đo lệch với thực tế.
+const MATTERS: [&str; 26] = [
+    "damage",
+    "level",
+    "crit_chance",
+    "crit_damage",
+    "speed",
+    "expose",
+    "cull",
+    "bleed",
+    "poison",
+    "ignite",
+    "shock",
+    "ailment",
+    "dot",
+    "impale",
+    "projectiles",
+    "hits",
+    "trigger",
+    "charges",
+    "rage",
+    "life",
+    "energy_shield",
+    "armour",
+    "evasion",
+    "block",
+    "mitigation",
+    "recovery",
+];
+
+/// Dòng PoB không tính có đáng báo cho người chơi không: đổi sát thương hoặc sống sót, hoặc chưa ai đọc được.
+/// Thông số riêng (giới hạn số lượng, thời lượng, cách di chuyển) thì không.
+pub fn matters(line: &str) -> bool {
+    let m = read_skill(line);
+    m.is_empty()
+        || m.gain
+            .iter()
+            .chain(&m.lose)
+            .any(|p| MATTERS.contains(&p.as_str()))
 }
 
 /// Cả một support: bản ghi tay nếu có, không thì gộp các dòng; không có dòng nào thì đọc mô tả.
@@ -418,6 +459,21 @@ mod tests {
                 "{line}"
             );
         }
+    }
+
+    #[test]
+    fn only_lines_that_change_strength_are_reported() {
+        assert!(matters(
+            "Ambushing Hits inflict Corrupted Blood equal to 30% of Damage"
+        ));
+        assert!(matters(
+            "Minion deals 20% more Damage per different socketed Skill"
+        ));
+        // Thông số riêng và cách di chuyển không làm số đo lệch.
+        assert!(!matters("Shades have 1747 maximum Life"));
+        assert!(!matters("Teleports 4.9 metres"));
+        // Chưa ai đọc được thì phải nói ra.
+        assert!(matters("Zzyzx qwv"));
     }
 
     #[test]
