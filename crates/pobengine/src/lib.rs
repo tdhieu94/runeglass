@@ -181,6 +181,14 @@ pub struct LabBuild {
     pub log: Vec<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LabKit {
+    /// Cây sau khi cộng thêm ổ jewel.
+    pub nodes: Vec<u32>,
+    #[serde(flatten)]
+    pub kit: runeglass_buildgen::lab::Kit,
+}
+
 fn parse<T: serde::de::DeserializeOwned>(out: &str) -> Result<T, EngineError> {
     serde_json::from_str(out).map_err(|e| EngineError::Io(format!("kết quả PoB lạ: {e}")))
 }
@@ -390,6 +398,11 @@ impl Engine {
     /// Đóng góp của từng món trong build phòng thử: JSON `{…PobRequest có items, weight}`.
     pub fn lab_gains(&mut self, req_json: &str) -> Result<Vec<LabGain>, EngineError> {
         self.call("lab_gains", req_json).and_then(|s| parse(&s))
+    }
+
+    /// Hoàn thiện build phòng thử: jewel, rune, anoint, flask, charm. JSON `{…PobRequest có items, weight}`.
+    pub fn lab_kit(&mut self, req_json: &str) -> Result<LabKit, EngineError> {
+        self.call("lab_kit", req_json).and_then(|s| parse(&s))
     }
 
     /// Kiến thức trang bị: loại đồ, affix, unique (JSON của `runeglass_buildmind::items::Items`).

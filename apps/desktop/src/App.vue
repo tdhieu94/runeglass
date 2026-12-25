@@ -16,7 +16,7 @@ import QuestList from "./QuestList.vue";
 import CharacterView from "./CharacterView.vue";
 import FollowPick from "./FollowPick.vue";
 import Advisor from "./Advisor.vue";
-import { DEFAULT_AIM, gearSlot } from "./buildAim";
+import { DEFAULT_AIM, emotionText, flaskNotes, gearSlot } from "./buildAim";
 import GearList from "./GearList.vue";
 import type { EngineStatus, Game, GenBuild, GenClass, GenSkill, HistoryEntry, League, PerfStats, PlannerResult, PobBuild, PobStats, LabCard, RateBoard, Settings, UpdateInfo, WatchView, Whisper, GuideState, MapsView, MapRun, DataStatus, FilterAutoBuilt } from "./types";
 
@@ -445,6 +445,8 @@ const genParts = computed(() => [
 watch(genParts, (l) => {
   if (!l.some((x) => x.id === genPart.value)) genPart.value = "skills";
 });
+/** Đồ và jewel cần tìm: cùng một danh sách để thứ tự mua tính cả jewel. */
+const genGear = computed(() => [...(genResult.value?.gear ?? []), ...(genResult.value?.kit?.jewels ?? [])]);
 /** Khoá nhớ món đã có của build đang xem. */
 const gearKey = computed(() => (labOpened.value ? `${labOpened.value.plan?.id ?? labOpened.value.ascendancy}:${labOpened.value.skill.id}:${labOpened.value.level}` : null));
 /** "conditionEnemyShocked" -> "Shocked". */
@@ -1456,8 +1458,35 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
             </div>
             <div v-if="genResult.gear?.length" v-show="genPart === 'gear'">
               <p class="quiet small">{{ t.labGearHint }}</p>
-              <GearList :gear="genResult.gear" :level="genResult.level" :store-key="gearKey" />
+              <GearList :gear="genGear" :level="genResult.level" :store-key="gearKey" />
               <p v-if="labOpened?.uniques.length" class="small">{{ t.labUniques }}: {{ labOpened.uniques.map((u) => `${u.name} (${gearSlot(u.slot)})`).join(", ") }}. <span class="quiet">{{ t.labUniquesHint }}</span></p>
+              <template v-if="genResult.kit">
+                <template v-if="genResult.kit.runes.length">
+                  <h4>{{ t.adRunes }}<Hint :text="t.labRunesHint" /></h4>
+                  <ul class="lab-extras">
+                    <li v-for="r in genResult.kit.runes" :key="r.slot">
+                      <span class="quiet small">{{ gearSlot(r.slot) }}</span>
+                      <div>{{ r.runes.join(", ") }}</div>
+                      <div class="small">{{ t.adRuneLines }}: {{ r.lines.join("; ") }}</div>
+                      <div v-if="r.others.length" class="quiet small">{{ t.adRuneOther }}: {{ r.others.join(", ") }}</div>
+                    </li>
+                  </ul>
+                </template>
+                <template v-if="genResult.kit.anoints.length">
+                  <h4>{{ t.adInstil }}<Hint :text="t.labInstilHint" /></h4>
+                  <ul class="lab-extras">
+                    <li v-for="p in genResult.kit.anoints" :key="p.name">
+                      <div>{{ p.name }}: {{ p.lines.join("; ") }}</div>
+                      <div class="quiet small">{{ t.adInstilNeed }}: {{ emotionText(p.emotions) }}</div>
+                      <div v-if="p.unmeasured.length" class="quiet small">{{ t.adUniqueUnknown(p.unmeasured.join("; ")) }}</div>
+                    </li>
+                  </ul>
+                </template>
+                <template v-if="genResult.kit.flasks.length">
+                  <h4>{{ t.flTitle }}<Hint :text="t.flHint" /></h4>
+                  <GearList :gear="genResult.kit.flasks" :level="genResult.level" :store-key="null" :notes="flaskNotes(genResult.kit.flasks)" simple />
+                </template>
+              </template>
             </div>
             <div v-show="genPart === 'passives'" class="halves">
               <div>

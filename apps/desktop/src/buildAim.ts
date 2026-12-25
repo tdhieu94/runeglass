@@ -2,7 +2,7 @@
 // Hướng lưu trong cài đặt (`build_aim`); cách chấm theo hướng nằm ở crates/pobengine/src/advise.rs.
 import { purposes } from "../../../crates/buildgen/data/codex/purposes.json";
 import { lang, t } from "./i18n";
-import type { AdviceStats, BuildAim, BuildDirection, FlaskRule, Heal } from "./types";
+import type { AdviceStats, BuildAim, BuildDirection, FlaskPick, FlaskRule, Heal } from "./types";
 
 /** Tên công dụng của một dòng chỉ số hay support, lấy từ từ điển game. */
 export const purposeNames = (ids: string[]) => ids.map((id) => purposes.find((p) => p.id === id)?.[lang.value] ?? id).join(", ");
@@ -22,6 +22,14 @@ export function flaskWhy(r: FlaskRule): string {
   if (r.why !== "flask") return t.flWhy[r.why](Math.round(r.value ?? 0));
   return [r.new && healText(r.new), r.now && `${t.flNow}: ${healText(r.now)}`].filter(Boolean).join(" ");
 }
+/** Lý do theo ô, cho `notes` của GearList. */
+export const flaskNotes = (l: FlaskPick[]) => Object.fromEntries(l.map((p) => [p.slot, flaskWhy(p)]));
+
+/** Liquid emotion cần để anoint, gộp các loại trùng; `extra` ghi thêm sau tên (giá). */
+export const emotionText = (list: string[], extra: (e: string) => string = () => "") => [...new Set(list)].map((e) => {
+  const n = list.filter((x) => x === e).length;
+  return (n > 1 ? `${n}x ` : "") + e + extra(e);
+}).join(", ");
 
 export interface Delta {
   label: string;

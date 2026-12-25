@@ -34,10 +34,50 @@ pub fn request(b: &Generated, seconds: usize, quick: bool) -> Result<String, Eng
     Ok(r.to_string())
 }
 
+/// Yêu cầu tính lại một build đã lưu, chưa có phần hoàn thiện.
+fn bare(entry: &Entry) -> Result<serde_json::Value, EngineError> {
+    let mut b = open(entry).map_err(bad)?;
+    b.kit = None;
+    let mut r = serde_json::to_value(pob_request(&b)).map_err(bad)?;
+    r["weight"] = WEIGHT.into();
+    Ok(r)
+}
+
+/// Thêm jewel, rune, anoint, flask và charm vào build, rồi đo lại mọi chỉ số.
+pub fn complete(engine: &mut Engine, entry: &mut Entry) -> Result<(), EngineError> {
+    let mut r = bare(entry)?;
+    let known: Vec<u32> = data::graph().nodes.iter().map(|n| n.h).collect();
+    r["known_nodes"] = serde_json::json!(known);
+    let out = engine.lab_kit(&r.to_string())?;
+    entry.nodes = out.nodes;
+    entry.kit = None;
+    measure(engine, entry)?;
+    entry.kit = Some(out.kit);
+    let full = pob_request(&open(entry).map_err(bad)?);
+    let s = engine.calc_gen(&serde_json::to_string(&full).map_err(bad)?)?;
+    if let Some(k) = &mut entry.kit {
+        (k.dps, k.ehp) = (s.dps.round(), s.ehp.round());
+        (k.life, k.energy_shield) = (s.life.round(), s.energy_shield.round());
+        for j in &mut k.jewels {
+            j.piece.gain = (j.piece.gain * 1000.0).round() / 1000.0;
+        }
+    }
+    Ok(())
+}
+
+/// Số ghi lại là số đo từ chính bản lưu, đúng như app sẽ tính lại.
+fn measure(engine: &mut Engine, entry: &mut Entry) -> Result<(), EngineError> {
+    let s = engine.calc_gen(&bare(entry)?.to_string())?;
+    entry.dps = s.dps.round();
+    entry.ehp = s.ehp.round();
+    entry.life = s.life.round();
+    entry.energy_shield = s.energy_shield.round();
+    weigh(engine, entry)
+}
+
 /// Ghi đóng góp của từng món vào build.
 pub fn weigh(engine: &mut Engine, entry: &mut Entry) -> Result<(), EngineError> {
-    let mut r = serde_json::to_value(pob_request(&open(entry).map_err(bad)?)).map_err(bad)?;
-    r["weight"] = WEIGHT.into();
+    let r = bare(entry)?;
     let gains = engine.lab_gains(&r.to_string())?;
     let round = |v: f64| (v * 1000.0).round() / 1000.0;
     for p in &mut entry.gear {
@@ -169,14 +209,8 @@ fn finish(
         doubtful: false,
         plan: None,
         part: r.part.clone(),
+        kit: None,
     };
-    // Số ghi lại là số đo từ chính bản lưu, đúng như app sẽ tính lại.
-    let g = open(&entry).map_err(bad)?;
-    let s = engine.calc_gen(&serde_json::to_string(&pob_request(&g)).map_err(bad)?)?;
-    entry.dps = s.dps.round();
-    entry.ehp = s.ehp.round();
-    entry.life = s.life.round();
-    entry.energy_shield = s.energy_shield.round();
-    weigh(engine, &mut entry)?;
+    complete(engine, &mut entry)?;
     Ok(entry)
 }

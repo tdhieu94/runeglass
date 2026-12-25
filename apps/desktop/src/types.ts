@@ -268,6 +268,16 @@ export interface GenBuild {
   weapon?: string;
   /** Phần của skill dùng để tính DPS, ví dụ "Explosion". */
   part?: string;
+  kit?: BuildKit;
+}
+
+/** Phần hoàn thiện của build app dựng (`Kit` trong crates/buildgen/src/lab.rs). */
+export interface BuildKit {
+  jewels: GearPiece[];
+  runes: { slot: string; runes: string[]; lines: string[]; others: string[] }[];
+  /** Cái đầu được tính vào chỉ số. */
+  anoints: { name: string; lines: string[]; emotions: string[]; unmeasured: string[] }[];
+  flasks: FlaskPick[];
 }
 
 /** Món rare nên tìm cho một ô, dòng quan trọng nhất đứng đầu. */
@@ -682,7 +692,7 @@ export interface Heal {
 export interface FlaskRule {
   why: "flask" | "useless" | "open" | "resist" | "capped" | "immune" | "dup" | "unique" | "fine";
   value: number | null;
-  now: Heal | null;
+  now?: Heal | null;
   new: Heal | null;
 }
 export type FlaskPick = GearPiece & FlaskRule;

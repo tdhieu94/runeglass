@@ -2900,6 +2900,9 @@ local function choose_part(label)
 	return best and best.label
 end
 
+-- Phần hoàn thiện build phòng thử: jewel, rune, anoint, flask và charm. Hàm chấm dùng chung với cố vấn.
+local KIT = { SOCKETS = 3, PATH = 5, TRY = 3 }
+
 local function lab_load(req)
 	req.gem_level = req.gem_level or math.min(20, math.max(1, math.floor(req.level / 5)))
 	req.gear = "rare"
@@ -2909,6 +2912,7 @@ local function lab_load(req)
 	loadBuildFromXML(to_xml(req), "runeglass")
 	best_weapon(req, fixed)
 	req.part = choose_part(req.part)
+	if req.kit then KIT.wear(req.kit, req.level) end
 	assign_attributes()
 	return count_minions(req)
 end
@@ -3714,6 +3718,136 @@ function INSTIL.advise(w, skip)
 	if #picks == 0 then return nil end
 	table.sort(picks, function(x, y) return x.gain > y.gain or (x.gain == y.gain and x.name < y.name) end)
 	return { item = item.name, replaces = gone, keep = array(keep), base = player_snapshot(base), picks = picks }
+end
+
+-- Mặc lại phần hoàn thiện đã lưu.
+function KIT.wear(kit, level)
+	local itemsTab = build.itemsTab
+	local function put(slot, item)
+		itemsTab:AddItem(item, true)
+		itemsTab.slots[slot]:SetSelItemId(item.id)
+	end
+	for _, list in ipairs({ kit.jewels or {}, kit.flasks or {} }) do
+		for _, p in ipairs(list) do if itemsTab.slots[p.slot] then put(p.slot, new("Item"):Item(piece_text(p, level))) end end
+	end
+	for _, r in ipairs(kit.runes or {}) do
+		local item = itemsTab.items[itemsTab.slots[r.slot].selItemId]
+		if item then put(r.slot, SOCKET.with(item:BuildRaw(), r.runes)) end
+	end
+	local amulet = itemsTab.items[itemsTab.slots["Amulet"].selItemId]
+	if amulet and kit.anoints and kit.anoints[1] then put("Amulet", INSTIL.with(amulet, { kit.anoints[1].name })) end
+	itemsTab:PopulateSlots()
+	rebuild()
+end
+
+-- Cộng thêm ổ jewel khi jewel ở đó đáng hơn các node lá ít ích nhất phải bỏ để có điểm. Trả về các jewel đã mặc.
+function KIT.jewels(w, req)
+	local spec, itemsTab = build.spec, build.itemsTab
+	local worn = setmetatable({}, { __jsontype = "array" })
+	local function score() return objective(build.calcsTab.mainOutput, w) end
+	local function fill(slot)
+		local piece = best_piece(slot, req, w, math.huge)
+		if not piece or #piece.mods == 0 then return nil end
+		wear(slot, piece, req.level)
+		return piece
+	end
+	local function keep(slot, piece, gain)
+		local p = gear_list(w, req, { [slot] = piece }, { slot })[1]
+		p.place, p.gain, p.kind = SOCKET.place(slot), gain, "Jewel"
+		worn[#worn + 1] = p
+	end
+	for _, slot in ipairs(SOCKET.jewels()) do
+		local was = score()
+		local piece = fill(slot)
+		if piece then keep(slot, piece, score() - was) end
+	end
+	-- Jewel mẫu để so các ổ với nhau; ổ được chọn thì dựng lại jewel riêng.
+	local sample
+	while #worn < KIT.SOCKETS do
+		local near = {}
+		for _, node in pairs(spec.nodes) do
+			local ok = node.type == "Socket" and not node.alloc and not node.ascendancyName and node.path and #node.path > 0 and #node.path <= KIT.PATH
+				and itemsTab.slots["Jewel " .. node.id] and known_path(node.path)
+			for _, p in ipairs(ok and node.path or {}) do if p ~= node and not movable(p) then ok = false end end
+			if ok then near[#near + 1] = node end
+		end
+		table.sort(near, function(x, y) return #x.path < #y.path or (#x.path == #y.path and x.id < y.id) end)
+		if #near == 0 then break end
+		local calc = build.calcsTab:GetMiscCalculator()
+		local was = score()
+		local ls = leaves(spec)
+		for _, n in ipairs(ls) do n.rg_loss = was - objective(calc({ removeNodes = { [n] = true } }, false, nil, false), w) end
+		table.sort(ls, function(x, y) return x.rg_loss < y.rg_loss or (x.rg_loss == y.rg_loss and x.id < y.id) end)
+		-- Thử một ổ; `make` dựng jewel cho ổ đó. Trả về jewel và mức tăng.
+		local function try(node, make)
+			local path, removed, list = { unpack(node.path) }, {}, {}
+			local inPath = set_of(path)
+			for _, l in ipairs(ls) do
+				if #list == #path then break end
+				if not inPath[l] and l.alloc then removed[l], list[#list + 1] = true, l end
+			end
+			if #list < #path or not still_attached(path, removed) then return nil end
+			for _, l in ipairs(list) do spec:DeallocNode(l) end
+			spec:AllocNode(node)
+			rebuild()
+			local piece = make("Jewel " .. node.id)
+			return piece, piece and score() - was
+		end
+		local undo, best, bestGain = spec:CreateUndoState(), nil, SOCKET.JEWEL_GAIN
+		local function back(id)
+			spec:RestoreUndoState(undo)
+			itemsTab.slots["Jewel " .. id]:SetSelItemId(0)
+			itemsTab:PopulateSlots()
+			rebuild()
+		end
+		for i = 1, math.min(KIT.TRY, #near) do
+			local id = near[i].id
+			local piece, gain = try(near[i], function(slot)
+				if not sample then sample = fill(slot) else wear(slot, sample, req.level) end
+				return sample
+			end)
+			if piece and gain > bestGain then best, bestGain = id, gain end
+			back(id)
+		end
+		if not best then break end
+		local piece, gain = try(spec.nodes[best], fill)
+		if not piece or gain < SOCKET.JEWEL_GAIN then back(best) break end
+		keep("Jewel " .. best, piece, gain)
+	end
+	return worn
+end
+
+-- {…PobRequest có items, weight} -> phần hoàn thiện của build đó, kèm cây sau khi cộng thêm ổ jewel.
+function runeglass_lab_kit(json)
+	return runeglass_lab_run(json, function(req)
+		local w = math.min(1, math.max(0, tonumber(req.weight) or 0.5))
+		knownNodes = req.known_nodes and set_ids(req.known_nodes)
+		req.kit = nil
+		lab_load(req)
+		apply_conditions(detect_conditions(req.mode or "map"))
+		attributeSlack = 0
+		local jewels = KIT.jewels(w, req)
+		local runes, used = setmetatable({}, { __jsontype = "array" }), {}
+		for _, name in ipairs(SOCKET.SLOTS) do
+			local r, _, item = SOCKET.runes(name, w, used)
+			if r then
+				for _, rune in ipairs(r.runes) do used[SOCKET.id(rune)] = (used[SOCKET.id(rune)] or 0) + 1 end
+				build.itemsTab:AddItem(item, true)
+				build.itemsTab.slots[name]:SetSelItemId(item.id)
+				build.itemsTab:PopulateSlots()
+				rebuild()
+				local others = setmetatable({}, { __jsontype = "array" })
+				for i, o in ipairs(r.others) do others[i] = o.name end
+				runes[#runes + 1] = { slot = name, runes = r.runes, lines = r.lines, others = others }
+			end
+		end
+		local anoints = setmetatable({}, { __jsontype = "array" })
+		local instil = INSTIL.advise(w)
+		for i, p in ipairs(instil and instil.picks or {}) do anoints[i] = { name = p.name, lines = p.lines, emotions = p.emotions, unmeasured = p.unmeasured } end
+		local flasks = setmetatable({}, { __jsontype = "array" })
+		for _, p in ipairs(FLASK.advise(req.level).picks) do flasks[#flasks + 1] = p end
+		return { nodes = allocated_nodes(), jewels = jewels, runes = runes, anoints = anoints, flasks = flasks }
+	end)
 end
 
 -- Mở build của người chơi (đã nạp) theo hướng trong `req` {damage, style, clear, archetypes}, chạy `body`, rồi trả mọi

@@ -243,7 +243,16 @@ Spirit còn trống:
 - Đủ cho một aura (30) mà không aura nào PoB đo thấy có ích thì app nêu các skill vừa Spirit, đủ thuộc tính, dùng được với vũ khí đang cầm, đúng hệ, và không cần cơ chế build chưa có (`CHECK.NEEDS`). Không xếp hạng, vì không có số đo.
 - Mỗi Spirit trống đủ cho aura được tính 0,3% điểm mục tiêu (`SPARE_LOSS`, ước lượng). Trước đó cố vấn từng bỏ một node Spirit để lấy chút mana, làm 40 Spirit trống còn 29 và không gắn được aura nào nữa.
 
-Chưa có: chọn cộng thêm ổ jewel nào trên cây. Build ở tab Tạo build chưa có jewel, rune, flask, charm và anoint.
+Build ở tab Tạo build (`KIT` trong `runeglass_pob.lua`): khi gem, đồ rare và cây đã xong thì thêm lần lượt:
+
+1. Jewel: tối đa 3 ổ, mỗi ổ cách cây không quá 5 điểm. Điểm lấy từ các node lá ít ích nhất. Mỗi vòng thử 3 ổ gần nhất, giữ ổ tốt nhất nếu điểm tăng đủ (`SOCKET.JEWEL_GAIN`).
+2. Rune, anoint, flask và charm: cùng cách chấm với Cố vấn (`SOCKET.runes`, `INSTIL.advise`, `FLASK.advise`).
+
+Số DPS và EHP app hiện là khi đã có đủ các phần này (`kit` trong `poe2_lab.json`). Các số ngoài `kit` là khi chưa có, vì app 1.5.0 trở về trước đọc cùng file mà không biết phần này.
+
+- DPS ở tab Tạo build là khi đánh boss, nên dòng chỉ có tác dụng với quái Rare và Unique vẫn được chọn cho jewel.
+
+Chưa có: Cố vấn chưa gợi ý cộng thêm ổ jewel nào trên cây đang chơi.
 
 ### Đánh đổi và chìa khoá của build
 

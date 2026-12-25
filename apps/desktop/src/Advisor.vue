@@ -11,7 +11,7 @@ import Hint from "./Hint.vue";
 import Icon from "./Icon.vue";
 import { fmtPrice } from "./money";
 import { currentStage } from "./guideBook";
-import { DAMAGE, FIGHTS, GOALS, STYLE, flaskWhy, gearSlot, itemDelta, keptText, purposeNames, statDelta } from "./buildAim";
+import { DAMAGE, FIGHTS, GOALS, STYLE, emotionText, flaskNotes, flaskWhy, gearSlot, itemDelta, keptText, purposeNames, statDelta } from "./buildAim";
 import type { AdviceRunes, AdviceStats, AdviceStep, BuildAdvice, BuildAim, BuildAxis, Finding, FlaskPick, GearWants, GuideState, PobBuild, Trade } from "./types";
 
 const props = defineProps<{ build: PobBuild; engReady: boolean; guide: GuideState | null; save: () => Promise<void> }>();
@@ -259,10 +259,7 @@ const instil = computed(() => {
   const i = advice.value?.instil;
   return (i?.picks ?? []).map((p) => ({
     ...p,
-    need: [...new Set(p.emotions)].map((e) => {
-      const n = p.emotions.filter((x) => x === e).length;
-      return (n > 1 ? `${n}x ` : "") + e + namedPrice(e);
-    }).join(", "),
+    need: emotionText(p.emotions, namedPrice),
     delta: itemDelta(i!.base, p.after),
   }));
 });
@@ -272,7 +269,6 @@ const uniqueNotes = computed(() => Object.fromEntries(
   (advice.value?.uniques ?? []).map((u) => [u.slot, [u.variants && t.adUniqueVariants, u.unmeasured.length && t.adUniqueUnknown(u.unmeasured.join("; "))].filter(Boolean).join(" ")]),
 ));
 // Flask và charm: chấm theo quy tắc, nên lý do ghi ngay trên thẻ.
-const flaskNotes = (l: FlaskPick[]) => Object.fromEntries(l.map((p) => [p.slot, flaskWhy(p)]));
 const flaskKept = computed(() => (advice.value?.flasks?.kept ?? []).map((k) => ({ ...k, note: flaskWhy({ why: k.why, value: null, now: null, new: null }) })));
 const goalPouch = computed(() => (advice.value?.toward?.items ?? []).filter((i) => pouch(i.slot)).map((i) => i.unique ?? i.base).filter(Boolean).join(", "));
 
