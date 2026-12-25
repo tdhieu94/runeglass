@@ -137,12 +137,16 @@ const MIN_SHARE: f64 = 0.15;
 /// Cao hơn mức này so với nhóm đầu thì nghi PoB tính quá (giả định luôn đủ điều kiện).
 const OUTLIER: f64 = 3.0;
 
-/// DPS trung vị của 10 lựa chọn mạnh nhất: mốc so sánh, không bị một con số lạ kéo lệch.
-fn reference_dps(dps: impl Iterator<Item = f64>) -> f64 {
-    let mut d: Vec<f64> = dps.collect();
+/// Trung vị của `n` số lớn nhất: mốc so sánh, không bị một con số lạ kéo lệch.
+fn reference(values: impl Iterator<Item = f64>, n: usize) -> f64 {
+    let mut d: Vec<f64> = values.collect();
     d.sort_by(|a, b| b.total_cmp(a));
-    d.truncate(10);
+    d.truncate(n);
     d.get(d.len() / 2).copied().unwrap_or(0.0)
+}
+
+fn reference_dps(dps: impl Iterator<Item = f64>) -> f64 {
+    reference(dps, 10)
 }
 
 /// Con số nào cao bất thường so với cả nhóm.
@@ -208,10 +212,21 @@ impl Play {
 
     /// `mark` phải đạt chừng này so với nhóm đầu của class. Đánh boss chỉ cần loại build quá yếu; danh sách dọn quái và
     /// trâu ngắn, nên build trong đó phải thật sự giỏi việc đó.
-    fn min_share(self) -> f64 {
+    fn min_mark(self, marks: impl Iterator<Item = f64>) -> f64 {
         match self {
-            Play::Boss | Play::Cheap => MIN_SHARE,
-            Play::Clear | Play::Tank => 0.75,
+            Play::Boss | Play::Cheap => 0.0,
+            Play::Clear => 0.75 * reference(marks, 5),
+            // EHP giữa các build chênh nhau nhiều hơn số bầy.
+            Play::Tank => 0.6 * reference(marks, 5),
+        }
+    }
+
+    /// Mỗi class khác đã có build cho skill này thì trừ chừng này điểm: danh sách chung nên phủ nhiều skill, thay vì vài
+    /// skill mạnh lặp lại ở mọi class. Danh sách ngắn của dọn quái và trâu thì cần đúng build giỏi nhất của class hơn.
+    fn repeat(self) -> f64 {
+        match self {
+            Play::Boss | Play::Cheap => 0.8,
+            Play::Clear | Play::Tank => 0.2,
         }
     }
 
@@ -247,10 +262,6 @@ impl Play {
     }
 }
 
-/// Mỗi class khác đã có build cho skill này thì trừ chừng này điểm: danh sách chung nên phủ nhiều skill,
-/// thay vì vài skill mạnh lặp lại ở mọi class.
-const REPEAT: f64 = 0.8;
-
 /// Chọn tối đa `n` build: mỗi lần lấy build mạnh nhất sau khi trừ điểm vì giống các build đã lấy.
 pub fn choose(c: &[Candidate], n: usize) -> Vec<usize> {
     choose_all(&[c.to_vec()], n, Play::Boss).remove(0)
@@ -271,15 +282,19 @@ pub fn choose_all(classes: &[Vec<Candidate>], n: usize, play: Play) -> Vec<Vec<u
                 .filter(|&i| c[i].dps > 0.0 && c[i].ehp > 0.0 && c[i].shortage <= MAX_SHORTAGE)
                 .collect();
             let top = reference_dps(playable.iter().map(|&i| c[i].dps));
-            let mark = reference_dps(playable.iter().map(|&i| c[i].mark));
+            // Một skill có nhiều bản dựng thì chỉ tính bản giỏi nhất, để mốc không lệch theo số bản.
+            let mut best: HashMap<&str, f64> = HashMap::new();
+            for &i in &playable {
+                let v = best.entry(&c[i].skill).or_default();
+                *v = v.max(c[i].mark);
+            }
+            let least = play.min_mark(best.into_values());
             Pool {
                 c,
                 top,
                 left: playable
                     .into_iter()
-                    .filter(|&i| {
-                        c[i].dps >= MIN_SHARE * top && c[i].mark >= play.min_share() * mark
-                    })
+                    .filter(|&i| c[i].dps >= MIN_SHARE * top && c[i].mark >= least)
                     .collect(),
                 chosen: Vec::new(),
             }
@@ -297,7 +312,7 @@ pub fn choose_all(classes: &[Vec<Candidate>], n: usize, play: Play) -> Vec<Vec<u
                 let max = sims.clone().fold(0.0, f64::max);
                 let sum: f64 = sims.sum();
                 let elsewhere = taken.get(x.skill.as_str()).copied().unwrap_or(0.0);
-                strength - max - 0.15 * (sum - max) - REPEAT * elsewhere
+                strength - max - 0.15 * (sum - max) - play.repeat() * elsewhere
             };
             let Some(best) = p
                 .left
@@ -1062,7 +1077,7 @@ mod tests {
         for c in crate::classes() {
             let cards: Vec<Card> = cards(&c.name)
                 .into_iter()
-                .filter(|c| c.entry.plan.is_none())
+                .filter(|c| c.entry.plan.is_none() && c.entry.play == Play::Boss)
                 .collect();
             assert!(
                 (5..=10).contains(&cards.len()),
