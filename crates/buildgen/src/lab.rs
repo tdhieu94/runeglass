@@ -419,6 +419,54 @@ pub fn plans() -> &'static [Plan] {
     })
 }
 
+/// Một phần skill trong vòng đánh.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CyclePart {
+    pub label: String,
+    pub dps: f64,
+    /// Số nhát trúng mục tiêu mỗi vòng; không có với sát thương kéo dài.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hits: Option<f64>,
+    /// Số giây chờ trước khi phần này nổ.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub delay: Option<f64>,
+}
+
+/// Phần skill mạnh nhưng cần điều kiện, app không cộng vào.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CycleNeed {
+    pub label: String,
+    /// Mã điều kiện trong `cycles.lua`; app dịch ra chữ.
+    pub why: String,
+    pub dps: f64,
+}
+
+/// Sát thương cả vòng đánh của skill chính (`CYCLE` trong runeglass_pob.lua). PoB chỉ tính từng phần của skill.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Cycle {
+    /// DPS cả vòng; 0 khi không ghép được (`unsure`, `chosen`).
+    pub dps: f64,
+    /// Phần PoB đang tính và DPS của riêng phần đó.
+    pub part: String,
+    pub part_dps: f64,
+    /// Thời gian một vòng (giây).
+    pub time: f64,
+    pub parts: Vec<CyclePart>,
+    /// Vòng này cần gì ở người chơi: "detonator", "timing".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub uses: Option<String>,
+    pub needs: Vec<CycleNeed>,
+    /// Skill có nhiều phần mà chưa rõ cách ghép: DPS chỉ là của một phần.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub unsure: bool,
+    /// Build chọn sẵn một phần cần điều kiện: DPS là của phần đó khi điều kiện luôn đủ.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chosen: Option<String>,
+}
+
 /// Một build đã tối ưu, lưu gọn (id và hash); mở ra thành `Generated` khi người dùng xem.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Entry {
@@ -439,6 +487,7 @@ pub struct Entry {
     pub gear: Vec<GearPiece>,
     #[serde(default)]
     pub uniques: Vec<UniqueTip>,
+    /// DPS cả vòng đánh của skill chính (`Cycle`).
     pub dps: f64,
     pub ehp: f64,
     pub life: f64,

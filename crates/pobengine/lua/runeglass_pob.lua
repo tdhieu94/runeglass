@@ -440,10 +440,29 @@ end
 local minionCount = 1
 -- Kỹ năng đánh chậm hơn PoB tính bao nhiêu lần (chỉ phòng thử build đặt khác 1).
 local slowdown = 1
-local function out_dps(o)
+
+-- ===== Vòng đánh =====
+-- PoB chỉ cho DPS của một phần skill. Skill thật là cả vòng đánh: chuỗi đòn, vụ nổ trễ, sát thương kéo dài, nhịp dành cho
+-- skill khác. `CYCLES` (cycles.lua) nói cách ghép, `CYCLE.measure` đo từng phần bằng PoB rồi ghép lại.
+-- `on` = {factor, clear, pace, label}: đang chấm skill có vòng đánh. `factor` là sát thương cả vòng so với phần PoB đang tính, nên
+-- khi thử từng thay đổi chỉ cần đo một phần; đo lại cả vòng sau mỗi bước lớn.
+CYCLE = {
+	on = nil,
+	-- Quái thường chết hoặc chạy khỏi chỗ trước khi đòn trễ từ mức này (giây) kịp nổ. Ước lượng.
+	LATE = 2,
+	-- Phần của gem khác gắn kèm, không phải của skill đang xem.
+	FOREIGN = { ["Living Lightning"] = true, ["Living Bolt (Attack)"] = true, ["Living Bolt (Spell)"] = true, ["Plague Burst"] = true, ["Ice Fragments"] = true },
+}
+
+-- DPS của phần skill PoB đang tính.
+function CYCLE.part_dps(o)
 	local dps = num(o.CombinedDPS) + (o.Minion and num(o.Minion.CombinedDPS) * minionCount or 0)
 	if dps <= 0 then dps = num(o.TotalDPS) end
 	return dps / slowdown
+end
+
+local function out_dps(o)
+	return CYCLE.part_dps(o) * (CYCLE.on and CYCLE.on.factor or 1)
 end
 
 -- Mục tiêu: trung bình có trọng số của log(DPS) và log(EHP), nên tăng 10% DPS
@@ -604,6 +623,7 @@ function AIM.clear(o)
 	local life = num(data.monsterLifeTable[level]) * num((data.mapLevelLifeMult or {})[level] or 1)
 	local speed = AIM.read(m, "Speed")
 	speed = speed > 0 and speed / slowdown or 1
+	if CYCLE.on then dps, speed = dps * CYCLE.on.clear, speed * CYCLE.on.pace end
 	-- Đánh dư sát thương thì thời gian do tốc độ đánh quyết định, thiếu thì do DPS.
 	local swing = 1 / speed + life / dps
 	local fight, walk = 10 / AIM.targets(o) * swing, 2 / math.max(0.3, num(o.MovementSpeedMod))
@@ -786,6 +806,167 @@ end
 local function rebuild()
 	build.buildFlag = true
 	runCallback("OnFrame")
+end
+
+-- Các phần của skill chính: gem như totem hay bẫy có phần đặt (0 DPS) và phần gây sát thương riêng.
+local function skill_parts(group)
+	local list = {}
+	for i, active in ipairs(group and group.displaySkillList or {}) do
+		for j, set in ipairs(active.activeEffect.grantedEffect.statSets or {}) do
+			list[#list + 1] = { label = set.label, skill = i, set = j, id = active.activeEffect.grantedEffect.id }
+		end
+	end
+	return list
+end
+
+-- Cho PoB tính phần `p`; trả DPS của riêng phần đó.
+local function use_part(group, inst, p)
+	CYCLE.on = nil
+	inst.statSet = inst.statSet or {}
+	inst.statSet[p.id] = p.set
+	group.mainActiveSkill = p.skill
+	rebuild()
+	local v = CYCLE.part_dps(build.calcsTab.mainOutput)
+	-- Phần không tự đánh (đồ gắn trên người, vụ nổ) có khi ra vô cực hoặc không xác định.
+	return v == v and v < math.huge and v or 0
+end
+
+-- Skill có nhiều phần gây sát thương mà chưa biết cách ghép.
+function CYCLE.unsure()
+	return { unsure = true }
+end
+
+-- Đo cả vòng đánh của skill `inst`: trả về `pobengine::Cycle` và đặt `CYCLE.on`. PoB chuyển sang phần gây nhiều sát thương
+-- nhất của vòng, vì đó là phần cần tối ưu; `keep` thì giữ phần đang chọn. Phần đang chọn không nằm trong vòng (vụ nổ cần điều
+-- kiện) là chủ ý của người chọn: khi `keep`, giữ nguyên số của PoB. Skill chỉ có một phần: nil.
+function CYCLE.measure(group, inst, keep)
+	CYCLE.on = nil
+	if not inst.gemData then return nil end
+	local spec
+	local parts, seen, hurting = {}, {}, 0
+	local before = { skill = group.mainActiveSkill or 1, set = copyTable(inst.statSet or {}) }
+	for _, p in ipairs(skill_parts(group)) do
+		if not CYCLE.FOREIGN[p.label] and not seen[p.label] then
+			seen[p.label] = p
+			-- Skill của nỏ: gem là đạn, sát thương nằm ở skill đi kèm.
+			spec = spec or CYCLES[p.id]
+			parts[#parts + 1] = p
+		end
+	end
+	if #parts < 2 then return nil end
+	local function restore(p)
+		inst.statSet, group.mainActiveSkill = p and inst.statSet or before.set, p and p.skill or before.skill
+		if p then inst.statSet[p.id] = p.set end
+		rebuild()
+	end
+	for _, p in ipairs(parts) do
+		p.dps = use_part(group, inst, p)
+		local o = build.calcsTab.mainOutput
+		local m = AIM.source(o)
+		p.rate = (num(m.HitSpeed) > 0 and num(m.HitSpeed) or AIM.read(m, "Speed")) / slowdown
+		p.speed = AIM.read(m, "Speed") / slowdown
+		p.hit = p.dps > 0 and math.min(p.dps, num(m.TotalDPS) / slowdown) or 0
+		p.targets = AIM.targets(o)
+		if p.dps > 0 then hurting = hurting + 1 end
+	end
+	if not spec then
+		restore()
+		return hurting > 1 and CYCLE.unsure() or nil
+	end
+	local now
+	for _, p in ipairs(parts) do if p.skill == before.skill and (before.set[p.id] or 1) == p.set then now = p end end
+	-- Thời gian của một vòng, tính bằng nhịp đánh của từng đòn trong chuỗi.
+	local time, swing, uses = 0, 0, 0
+	for _, s in ipairs(spec.seq) do
+		local p = seen[s[1]]
+		if not p or p.rate <= 0 then restore() return CYCLE.unsure() end
+		p.per_use = s.time or 1 / p.rate
+		time, uses = time + s[2] * p.per_use, uses + s[2]
+		-- Nhịp nhát trúng có thể khác nhịp ra đòn (mưa đạn, vùng nổ): nhịp ra đòn dùng cho tốc độ dọn quái.
+		swing = swing + s[2] * (s.time or 1 / (p.speed > 0 and p.speed or p.rate))
+	end
+	time, swing = time * (1 + num(spec.wait) / uses), swing * (1 + num(spec.wait) / uses)
+	local total, pack, list = 0, 0, setmetatable({}, { __jsontype = "array" })
+	local main
+	local function add(p, dps, late, only_others, hits)
+		if not p or dps <= 0 then return end
+		if not only_others then
+			total = total + dps
+			list[#list + 1] = { label = p.label, dps = dps, hits = hits, delay = late }
+			p.share = (p.share or 0) + dps
+			if not main or p.share > main.share then main = p end
+		end
+		if num(late) < CYCLE.LATE then pack = pack + dps * p.targets end
+	end
+	-- Bleed, Poison, Ignite không tăng theo số nhát, và của chuỗi đòn với của phần đi kèm không cộng dồn: chỉ tính bên mạnh hơn.
+	local best_ailment, from = 0, nil
+	for _, s in ipairs(spec.seq) do
+		local p = seen[s[1]]
+		best_ailment = best_ailment + (p.dps - p.hit) * s[2] * p.per_use / time
+	end
+	for _, s in ipairs(spec.also or {}) do
+		local p = seen[s[1]]
+		local v = p and p.rate > 0 and (p.dps - p.hit) * math.min(1, (s.per == "cycle" and 1 or uses) / time / p.rate) or 0
+		if v > best_ailment then best_ailment, from = v, p end
+	end
+	for _, s in ipairs(spec.seq) do
+		local p = seen[s[1]]
+		add(p, (p.hit * (s.hits or 1) + (from and 0 or p.dps - p.hit)) * s[2] * p.per_use / time, nil, false, s[2] * (s.hits or s.time and math.floor(s.time * p.rate) + 1 or 1))
+	end
+	local function each_use(s, only_others)
+		local p = seen[s[1]]
+		if not p or p.rate <= 0 then return end
+		-- PoB đã giới hạn nhịp của phần có trần (vùng nổ trễ của Earthquake), nên không vượt quá nhịp đó.
+		local n = (s.per == "cycle" and 1 or uses) / time
+		add(p, p.hit / p.rate * (s.hits or 1) * (s.delay and p.rate < n and p.rate or n) + (p == from and not only_others and best_ailment or 0), s.delay, only_others, s.hits or 1)
+	end
+	for _, s in ipairs(spec.also or {}) do each_use(s) end
+	for _, s in ipairs(spec.others or {}) do each_use(s, true) end
+	for _, s in ipairs(spec.lasting or {}) do if seen[s[1]] then add(seen[s[1]], seen[s[1]].dps) end end
+	if total <= 0 then restore() return nil end
+	if keep and now then
+		if not now.share then restore() return { chosen = now.label } end
+		main = now
+	end
+	restore(main)
+	local needs = setmetatable({}, { __jsontype = "array" })
+	for _, p in ipairs(parts) do
+		local why = spec.needs and spec.needs[p.label]
+		if why and p.dps > 0 then needs[#needs + 1] = { label = p.label, why = why, dps = p.dps } end
+	end
+	CYCLE.on = {
+		factor = total / main.dps, clear = pack / (total * main.targets), pace = main.speed > 0 and uses / swing / main.speed or 1,
+		label = main.label,
+	}
+	return { dps = total, part = main.label, part_dps = main.dps, time = swing, parts = list, uses = spec.uses, needs = needs }
+end
+
+-- Chọn phần skill để PoB tính: `label` là phần đã định; không có mà phần đang chọn không gây sát thương thì lấy phần mạnh nhất.
+-- Trả tên phần đã chuyển sang, nil khi giữ nguyên.
+function CYCLE.choose(group, inst, label)
+	CYCLE.on = nil
+	if not label and out_dps(build.calcsTab.mainOutput) > 0 then return nil end
+	local parts = skill_parts(group)
+	local best, bestV
+	for _, p in ipairs(parts) do
+		if not label or p.label == label then
+			local v = use_part(group, inst, p)
+			if v > 0 and (not bestV or v > bestV) then best, bestV = p, v end
+		end
+	end
+	if best or parts[1] then use_part(group, inst, best or parts[1]) end
+	return best and best.label
+end
+
+-- Ghi build đúng như người chơi chọn phần skill, dù app đang tính theo phần khác.
+function CYCLE.save()
+	local h = CYCLE.held
+	if not h then return build:SaveDB("runeglass") end
+	local set, skill = h.inst.statSet, h.group.mainActiveSkill
+	h.inst.statSet, h.group.mainActiveSkill = h.set, h.skill
+	local xml = build:SaveDB("runeglass")
+	h.inst.statSet, h.group.mainActiveSkill = set, skill
+	return xml
 end
 
 -- Build người chơi mở trận bằng Ambush khi skill chính là đòn đánh và có skill tự bấm để vào Stealth (Shroud, Bloodstalker).
@@ -2848,7 +3029,7 @@ end
 local function lab_stats()
 	local o = build.calcsTab.mainOutput
 	local s = stats()
-	s.dps = out_dps(o)
+	s.dps, s.cycle = out_dps(o), CYCLE.found
 	s.spirit, s.spirit_free = num(o.Spirit), num(o.SpiritUnreserved)
 	local _, short = attribute_shortage(o)
 	s.attribute_shortage = short
@@ -2867,57 +3048,28 @@ local function attack_slowdown(gemId)
 	return 1
 end
 
--- Các phần của skill chính: gem như totem hay bẫy có phần đặt (0 DPS) và phần gây sát thương riêng.
-local function skill_parts()
-	local group = build.skillsTab.socketGroupList[1]
-	local list = {}
-	for i, active in ipairs(group and group.displaySkillList or {}) do
-		for j, set in ipairs(active.activeEffect.grantedEffect.statSets or {}) do
-			list[#list + 1] = { label = set.label, skill = i, set = j, id = active.activeEffect.grantedEffect.id }
-		end
-	end
-	return list
-end
-
-local function use_part(p)
-	local group = build.skillsTab.socketGroupList[1]
-	local inst = group.gemList[1]
-	inst.statSet = inst.statSet or {}
-	inst.statSet[p.id] = p.set
-	group.mainActiveSkill = p.skill
-	rebuild()
-	local v = out_dps(build.calcsTab.mainOutput)
-	-- Phần không tự đánh (đồ gắn trên người, vụ nổ) có khi ra vô cực hoặc không xác định.
-	return v == v and v < math.huge and v or 0
-end
-
--- Dùng phần tên `label`; không nêu tên mà phần đang chọn không có sát thương thì lấy phần mạnh nhất.
-local function choose_part(label)
-	if not label and out_dps(build.calcsTab.mainOutput) > 0 then return nil end
-	local parts = skill_parts()
-	local best, bestV
-	for _, p in ipairs(parts) do
-		if not label or p.label == label then
-			local v = use_part(p)
-			if v > 0 and (not bestV or v > bestV) then best, bestV = p, v end
-		end
-	end
-	if best then use_part(best) elseif parts[1] then use_part(parts[1]) end
-	return best and best.label
-end
-
 -- Phần hoàn thiện build phòng thử: jewel, rune, anoint, flask và charm. Hàm chấm dùng chung với cố vấn.
 local KIT = { SOCKETS = 3, PATH = 5, TRY = 3 }
+
+-- Đo lại vòng đánh của build phòng thử (`CYCLE.found`) sau mỗi bước làm nó đổi.
+function KIT.cycle(req)
+	local group = build.skillsTab.socketGroupList[1]
+	CYCLE.found = CYCLE.measure(group, group.gemList[1], req.fixed_part)
+	if CYCLE.on then req.part = CYCLE.on.label end
+end
 
 local function lab_load(req)
 	req.gem_level = req.gem_level or math.min(20, math.max(1, math.floor(req.level / 5)))
 	req.gear = "rare"
-	minionCount, planGear, slowdown = 1, true, attack_slowdown(req.gems[1])
+	minionCount, planGear, slowdown, CYCLE.on = 1, true, attack_slowdown(req.gems[1]), nil
 	loadedXml = nil
 	local fixed = req.weapon ~= nil
 	loadBuildFromXML(to_xml(req), "runeglass")
 	best_weapon(req, fixed)
-	req.part = choose_part(req.part)
+	local group = build.skillsTab.socketGroupList[1]
+	req.fixed_part = req.part ~= nil
+	req.part = CYCLE.choose(group, group.gemList[1], req.part)
+	KIT.cycle(req)
 	if req.kit then KIT.wear(req.kit, req.level) end
 	assign_attributes()
 	return count_minions(req)
@@ -2931,7 +3083,7 @@ end
 
 function runeglass_lab_run(json, body)
 	local ok, r = pcall(body, dkjson.decode(json))
-	minionCount, planGear, slowdown, attributeSlack = 1, false, 1, 30
+	minionCount, planGear, slowdown, attributeSlack, CYCLE.on, CYCLE.found = 1, false, 1, 30, nil, nil
 	knownNodes, aim = nil, nil
 	if not ok then error(r, 0) end
 	return dkjson.encode(r)
@@ -2942,6 +3094,7 @@ function runeglass_lab_calc(json)
 	return runeglass_lab_run(json, function(req)
 		lab_load(req)
 		apply_conditions(detect_conditions(req.mode or "map"))
+		KIT.cycle(req)
 		local s = lab_stats()
 		s.xml = build:SaveDB("runeglass")
 		return s
@@ -2963,6 +3116,7 @@ function runeglass_lab_gains(json)
 			attributeSlack = 0
 			conditions = conditions or detect_conditions(req.mode or "map")
 			apply_conditions(conditions)
+			KIT.cycle(req)
 			local calcFunc = build.calcsTab:GetMiscCalculator()
 			local function read(o) return { v = objective(o, w), dps = out_dps(o), def = defence_score(o) } end
 			local out = {}
@@ -2994,7 +3148,8 @@ function runeglass_lab_screen(json)
 		lab_load(req)
 		local out = { weapon = req.weapon, minions = minionCount, stats = lab_stats(), parts = setmetatable({}, { __jsontype = "array" }) }
 		if req.all_parts then
-			for i, p in ipairs(skill_parts()) do out.parts[i] = { label = p.label, dps = use_part(p) } end
+			local group = build.skillsTab.socketGroupList[1]
+			for i, p in ipairs(skill_parts(group)) do out.parts[i] = { label = p.label, dps = use_part(group, group.gemList[1], p) } end
 		end
 		return out
 	end)
@@ -3020,6 +3175,7 @@ function runeglass_lab_build(json)
 		local before = lab_stats()
 		local conditions = detect_conditions(req.mode or "map")
 		apply_conditions(conditions)
+		KIT.cycle(req)
 		optimize_ascendancy(w, within(req.quick and 1 or 0.2), req.asc_order, req.asc_points)
 		local auras = setmetatable({}, { __jsontype = "array" })
 		local combo = setmetatable({}, { __jsontype = "array" })
@@ -3041,6 +3197,7 @@ function runeglass_lab_build(json)
 			local more = detect_conditions(req.mode or "map")
 			apply_conditions(more)
 			conditions = more
+			KIT.cycle(req)
 			-- Cây đã cho chỉ số nào thì đồ chuyển sang chỗ còn thiếu.
 			optimize_gear(w, req, gear, math.huge)
 			assign_attributes()
@@ -3048,6 +3205,7 @@ function runeglass_lab_build(json)
 			assign_attributes()
 			count_minions(req)
 			drop_uncastable(combo)
+			KIT.cycle(req)
 			items, uniques = gear_list(w, req, gear), unique_tips(w, req)
 		end
 		setmetatable(items, { __jsontype = "array" })
@@ -3831,6 +3989,7 @@ function runeglass_lab_kit(json)
 		req.kit = nil
 		lab_load(req)
 		apply_conditions(detect_conditions(req.mode or "map"))
+		KIT.cycle(req)
 		attributeSlack = 0
 		local jewels = KIT.jewels(w, req)
 		local runes, used = setmetatable({}, { __jsontype = "array" }), {}
@@ -3875,6 +4034,9 @@ local function with_player_build(req, body)
 		playing = { charms = math.min(worn, num(build.calcsTab.mainOutput.CharmLimit)), spirit = math.min(0, num(build.calcsTab.mainOutput.SpiritUnreserved)), spare = spare_spirit(build.calcsTab.mainOutput) }
 		minionCount, slowdown = 1, attack_slowdown(mainInst.gemData.gameId)
 		AMBUSH.detect(mainInst)
+		CYCLE.held = { group = group, inst = mainInst, set = copyTable(mainInst.statSet or {}), skill = group.mainActiveSkill }
+		-- Mở đầu bằng Ambush thì phần đang chọn là đòn Ambush: giữ nguyên.
+		CYCLE.found = CYCLE.measure(group, mainInst, AMBUSH.on ~= nil)
 		PACK.on = true
 		knownNodes = req.known_nodes and set_ids(req.known_nodes)
 		maxShortage = select(2, attribute_shortage(build.calcsTab.mainOutput))
@@ -3911,6 +4073,13 @@ local function with_player_build(req, body)
 	planGear, keepAttributes, attributeSlack, maxShortage, playing = false, false, 30, 60, false
 	minionCount, slowdown = 1, 1
 	AMBUSH.on, PACK.on = nil, false
+	-- `runeglass_item_fit` dùng lại build đang mở: trả phần skill người chơi chọn về chỗ cũ.
+	local held, moved = CYCLE.held, CYCLE.on
+	CYCLE.on, CYCLE.held, CYCLE.found = nil, nil, nil
+	if held and moved then
+		held.inst.statSet, held.group.mainActiveSkill = held.set, held.skill
+		rebuild()
+	end
 	if not ok then error(r, 0) end
 	return dkjson.encode(r)
 end
@@ -3920,7 +4089,7 @@ function player_snapshot(o)
 	local s = stats(o)
 	s.hit = math.exp(defence_score(o))
 	s.uptime = mana_uptime(o)
-	s.dps = out_dps(o)
+	s.dps, s.cycle = CYCLE.part_dps(o), CYCLE.on and out_dps(o) or 0
 	s.attribute_lack = attribute_lack(o)
 	s.shares, s.dot, s.crit, s.crit_effect = AIM.split(o)
 	s.clear, s.targets, s.area, s.move = AIM.clear(o), AIM.targets(o), AIM.area(o), num(o.MovementSpeedMod)
@@ -4167,7 +4336,7 @@ end
 function TRADE.skills(group, pool)
 	local out, held, mainAt = setmetatable({}, { __jsontype = "array" }), aim, build.mainSocketGroup
 	local clear = held and held.clear or 0
-	local slow, minions = slowdown, minionCount
+	local slow, minions, cycle = slowdown, minionCount, CYCLE.on
 	local seen = 0
 	for at, g in ipairs(build.skillsTab.socketGroupList) do
 		local first = g ~= group and g.enabled and g.gemList[1]
@@ -4176,11 +4345,13 @@ function TRADE.skills(group, pool)
 			build.mainSocketGroup, slowdown, minionCount = at, attack_slowdown(first.gemData.gameId), 1
 			aim = { clear = clear, keep = {}, floor = { share = 0, crit = 0, dot = 0 } }
 			local ok, r = pcall(function()
+				CYCLE.on = nil
 				rebuild()
 				if out_dps(build.calcsTab.mainOutput) <= 0 then return nil end
-				local main = build.calcsTab.mainEnv.player.mainSkill
-				if main.activeEffect.grantedEffect ~= e then return nil end
+				if build.calcsTab.mainEnv.player.mainSkill.activeEffect.grantedEffect ~= e then return nil end
 				seen = seen + 1
+				CYCLE.measure(g, first, true)
+				local main = build.calcsTab.mainEnv.player.mainSkill
 				local calc, now = build.calcsTab:GetMiscCalculator()
 				local b = AIM.offence(now, mana_uptime(now))
 				local weak, loss, used = nil, nil, {}
@@ -4217,7 +4388,7 @@ function TRADE.skills(group, pool)
 			if ok and r then out[#out + 1] = r end
 		end
 	end
-	build.mainSocketGroup, slowdown, minionCount, aim = mainAt, slow, minions, held
+	build.mainSocketGroup, slowdown, minionCount, aim, CYCLE.on = mainAt, slow, minions, held, cycle
 	rebuild()
 	return out
 end
@@ -4518,7 +4689,7 @@ function runeglass_advise(json)
 			guard.dps, guard.defence = out_dps(now) + 1, defence_score(now)
 			guard.targets, guard.area = AIM.targets(now), AIM.area(now)
 		end
-		local before = snapshot()
+		local before, cycle = snapshot(), CYCLE.found
 		local notices = CHECK.notices()
 		resistPenalty, gearLater = 0.01, false
 		guard = nil
@@ -4720,8 +4891,10 @@ function runeglass_advise(json)
 		for _, c in ipairs(req.dest and {} or add_combo(w, mini, pool, within(0.15))) do step({ kind = "skill", to = c.name, role = c.role }) end
 		playing.spare = spare_spirit(build.calcsTab.mainOutput)
 		local spare = not req.dest and not req.free_only and CHECK.spare(used, gemLevel) or nil
+		-- Support và cây đã đổi: tỉ lệ giữa các phần của vòng đánh cũng đổi, đo lại trước khi chấm đồ.
+		CYCLE.measure(group, mainInst, true)
 		local afterFree = snapshot()
-		local xml = build:SaveDB("runeglass")
+		local xml = CYCLE.save()
 		-- Flask và charm: chấm trên build đang có, trước khi giả định đồ mới.
 		local flasks = not req.free_only and FLASK.advise(level) or nil
 		local trades = not req.free_only and TRADE.advise(w, group, req.support_pool, level) or nil
@@ -4873,6 +5046,7 @@ function runeglass_advise(json)
 				rebuild()
 			end
 		end
+		CYCLE.measure(group, mainInst, true)
 		return {
 			archetypes = archetypes,
 			direction = direction, instil = instil, spare = spare,
@@ -4880,7 +5054,7 @@ function runeglass_advise(json)
 			runes = runes, runes_kept = runesKept, flasks = flasks, uniques = uniques, trades = trades,
 			toward = toward, unmeasured = unmeasured, notices = notices, runes_now = runesNow, gem_next = gemNext, ambush = ambush, kept_nodes = keptNodes, impale = uses_impale(),
 			unspent = unspent, ascendancy_spent = ascendancySpent, skill = mainInst.gemData.name, gem_level = mainInst.level, gem_level_max = best,
-			xml = #steps > 0 and xml or nil, xml_full = build:SaveDB("runeglass"),
+			xml = #steps > 0 and xml or nil, xml_full = CYCLE.save(), cycle = cycle,
 		}
 	end)
 end

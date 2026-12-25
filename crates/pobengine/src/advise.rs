@@ -40,6 +40,9 @@ pub struct Snapshot {
     /// Vùng ảnh hưởng của skill (bình phương bán kính, mét); 0 khi skill không có vùng.
     #[serde(default)]
     pub area: f64,
+    /// DPS cả vòng đánh của skill chính; 0 khi skill chỉ có một phần hoặc chưa rõ cách ghép. `dps` vẫn là số của PoB.
+    #[serde(default)]
+    pub cycle: f64,
     /// Sát thương đòn Ambush với Darkness đầy; 0 khi build không mở đầu bằng Ambush.
     #[serde(default)]
     pub ambush: f64,
@@ -539,6 +542,9 @@ pub struct Advice {
     pub gem_next: Option<GemNext>,
     #[serde(default)]
     pub ambush: Option<Ambush>,
+    /// Vòng đánh của skill chính trong build gốc.
+    #[serde(default)]
+    pub cycle: Option<runeglass_buildgen::lab::Cycle>,
     /// Notable có dòng PoB không đọc được, nên không đề nghị bỏ.
     #[serde(default)]
     pub kept_nodes: Vec<String>,

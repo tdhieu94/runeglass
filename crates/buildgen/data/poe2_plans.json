@@ -680,7 +680,7 @@
     "shock",
     "crit"
    ],
-   "weapon": "Staff",
+   "weapon": "Quarterstaff",
    "style": "crit"
   },
   {
@@ -695,7 +695,7 @@
     "strike",
     "freeze"
    ],
-   "weapon": "Staff"
+   "weapon": "Quarterstaff"
   },
   {
    "id": "invoker-elemental-combo",
@@ -708,7 +708,7 @@
    "directions": [
     "combo"
    ],
-   "weapon": "Staff",
+   "weapon": "Quarterstaff",
    "part": "Impact",
    "note": {
     "vi": "DPS là phần chuông, chưa cộng các đòn quarterstaff khác trong combo.",
@@ -741,7 +741,7 @@
    "directions": [
     "leech"
    ],
-   "weapon": "Staff",
+   "weapon": "Quarterstaff",
    "note": {
     "vi": "Leech chưa được tính vào khả năng chịu đòn.",
     "en": "Leech is not part of the survivability numbers."
@@ -758,7 +758,7 @@
    "directions": [
     "combo"
    ],
-   "weapon": "Staff",
+   "weapon": "Quarterstaff",
    "part": "Impact"
   },
   {
@@ -773,7 +773,7 @@
     "unarmed",
     "crit"
    ],
-   "weapon": "Staff",
+   "weapon": "Quarterstaff",
    "style": "crit",
    "note": {
     "vi": "Tính với quarterstaff, vì phòng thử chưa dựng được keystone Hollow Palm Technique.",
@@ -791,7 +791,7 @@
    "directions": [
     "strike"
    ],
-   "weapon": "Staff",
+   "weapon": "Quarterstaff",
    "note": {
     "vi": "Chưa tính phần đánh thêm của ảo ảnh.",
     "en": "Damage from the illusions is not included."

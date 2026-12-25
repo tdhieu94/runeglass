@@ -9,6 +9,7 @@ Chủ dự án yêu cầu (2026-12-24): các phần của app phải đồng b�
 | "Build đang theo" (guide đã nhập, build app dựng, hoặc không theo gì) | `Follow` trong `apps/desktop/src-tauri/src/guide.rs`, chọn bằng `FollowPick.vue`. `GuideState.book` và `plan` chỉ có giá trị khi đang theo cái đó; đưa về dạng chung bằng `crates/buildgen/src/dest.rs` | Khung leveling, cây passive, hub, Cố vấn, "Hợp build?" |
 | Hướng build đang chơi (mục tiêu, hệ, kiểu, đánh) | `Settings.build_aim` (`Aim` trong `crates/pobengine/src/advise.rs`), chọn ở thẻ Cố vấn | Cố vấn, "Hợp build?" (Ctrl+D), đồ đang tìm |
 | Cách chấm build và món đồ | `objective` và `AIM` trong `crates/pobengine/lua/runeglass_pob.lua`; build của người chơi mở qua `with_player_build` | Cố vấn, "Hợp build?", dựng build |
+| Skill hoạt động thế nào (đòn nào nối đòn nào, vụ nổ đi kèm, phần cần điều kiện) và sát thương cả vòng đánh | Bảng `CYCLES` trong `crates/pobengine/lua/cycles.lua`, tính bằng `CYCLE` trong `runeglass_pob.lua`; hiện bằng `CycleNote.vue` | Cố vấn, "Hợp build?", dựng build |
 | Đồ nên tìm cho build đang chơi | `gear_wants.json` (`engine::wants`) | Cố vấn, "Hợp build?" |
 | Jewel và rune: ngưỡng, ổ jewel, luật gắn rune | `SOCKET` trong `runeglass_pob.lua` | Cố vấn, "Hợp build?" |
 | Vùng ảnh hưởng, số quái trúng mỗi đòn | `AIM.area`, `AIM.targets` trong `runeglass_pob.lua` | Cố vấn, "Hợp build?" |

@@ -8,6 +8,7 @@ import FollowPick from "./FollowPick.vue";
 import GearList from "./GearList.vue";
 import { cleanLine } from "./guideItem";
 import Hint from "./Hint.vue";
+import CycleNote from "./CycleNote.vue";
 import Icon from "./Icon.vue";
 import { fmtPrice } from "./money";
 import { currentStage } from "./guideBook";
@@ -341,14 +342,15 @@ const summary = computed(() => {
     <p v-if="stale" class="small warn">{{ t.scStale(stale.built, stale.now) }}</p>
     <template v-if="advice">
       <table class="ad-sum small">
-        <thead><tr><th>{{ advice.skill }}</th><th>DPS</th><th>{{ t.adClearCol }}<Hint :text="t.adClearHint" /></th><th>{{ t.adCritCol }}</th><th>EHP</th><th>{{ t.stLife }}</th><th>{{ t.stEs }}</th><th>{{ t.stRes }}</th></tr></thead>
+        <thead><tr><th>{{ advice.skill }}</th><th>DPS</th><th v-if="advice.before.cycle">{{ t.stCycle }}</th><th>{{ t.adClearCol }}<Hint :text="t.adClearHint" /></th><th>{{ t.adCritCol }}</th><th>EHP</th><th>{{ t.stLife }}</th><th>{{ t.stEs }}</th><th>{{ t.stRes }}</th></tr></thead>
         <tbody>
           <tr v-for="r in summary" :key="r.label">
-            <td>{{ r.label }}</td><td class="accent">{{ fmtN(r.s.dps) }}</td><td>{{ clearText(r.s) }}</td><td>{{ Math.round(r.s.crit) }}%</td><td>{{ fmtN(r.s.ehp) }}</td><td>{{ fmtN(r.s.life) }}</td><td>{{ fmtN(r.s.energy_shield) }}</td>
+            <td>{{ r.label }}</td><td class="accent">{{ fmtN(r.s.dps) }}</td><td v-if="advice.before.cycle" class="accent">{{ fmtN(r.s.cycle) }}</td><td>{{ clearText(r.s) }}</td><td>{{ Math.round(r.s.crit) }}%</td><td>{{ fmtN(r.s.ehp) }}</td><td>{{ fmtN(r.s.life) }}</td><td>{{ fmtN(r.s.energy_shield) }}</td>
             <td>{{ r.s.fire }} / {{ r.s.cold }} / {{ r.s.lightning }} / {{ r.s.chaos }}</td>
           </tr>
         </tbody>
       </table>
+      <CycleNote :cycle="advice.cycle" />
       <p v-if="advice.ambush" class="small">{{ t.adAmbushInfo(advice.ambush.skill, fmtN(advice.ambush.hit), fmtN(advice.ambush.normal), advice.ambush.cooldown.toFixed(1), advice.ambush.resets) }}<Hint :text="t.adAmbushHint(Math.round(advice.ambush.darkness))" /></p>
       <div class="views" role="tablist">
         <button role="tab" :aria-selected="part === 'free'" :class="{ on: part === 'free' }" @click="part = 'free'">{{ t.adChange }}</button>

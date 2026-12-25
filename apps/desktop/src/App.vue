@@ -10,6 +10,7 @@ import { currentStage, slotName, stageView } from "./guideBook";
 import { routeView } from "./actRoute";
 import Icon, { type IconName } from "./Icon.vue";
 import Hint from "./Hint.vue";
+import CycleNote from "./CycleNote.vue";
 import { fmtPrice } from "./money";
 import RegexTool from "./RegexTool.vue";
 import QuestList from "./QuestList.vue";
@@ -1406,13 +1407,14 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
             <p v-if="genStatsBusy" class="quiet small">{{ t.engCalcing }}</p>
             <template v-if="genStats">
               <div class="tiles">
-                <div class="tile"><span class="label">{{ t.stDps }}</span><strong class="accent">{{ fmtN(genStats.dps) }}</strong></div>
+                <div class="tile"><span class="label">{{ genStats.cycle?.dps ? t.stCycle : t.stDps }}</span><strong class="accent">{{ fmtN(genStats.dps) }}</strong></div>
                 <div class="tile"><span class="label">{{ t.stEhp }}</span><strong>{{ fmtN(genStats.ehp) }}</strong></div>
                 <div class="tile"><span class="label">{{ t.stLife }} / {{ t.stEs }} / {{ t.stMana }}</span><strong>{{ fmtN(genStats.life) }} / {{ fmtN(genStats.energy_shield) }} / {{ fmtN(genStats.mana) }}</strong></div>
                 <div class="tile"><span class="label">{{ t.stArmour }} / {{ t.stEvasion }}</span><strong>{{ fmtN(genStats.armour) }} / {{ fmtN(genStats.evasion) }}</strong></div>
                 <div class="tile"><span class="label">{{ t.stRes }}<Hint :text="genResult.weapon ? t.labGearNote : t.engGenNote" /></span><strong>{{ genStats.fire }} / {{ genStats.cold }} / {{ genStats.lightning }} / {{ genStats.chaos }}</strong></div>
               </div>
             </template>
+            <CycleNote :cycle="genStats?.cycle" />
             <p v-if="genStatsError" class="error small">{{ genStatsError }}</p>
             <ul v-if="labOpened" class="notes small">
               <li v-if="labOpened.plan?.note">{{ labOpened.plan.note[lang] }}</li>
