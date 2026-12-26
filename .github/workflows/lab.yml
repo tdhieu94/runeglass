@@ -22,6 +22,8 @@ concurrency: lab-${{ github.ref }}
 
 env:
   BRANCH: lab/auto
+  # Windows chỉ nạp thư viện Lua của PoB khi đường dẫn là tuyệt đối.
+  ENGINE: ${{ github.workspace }}/kit/engine
   LAB: crates/buildgen/data/poe2_lab.json
   # Mỗi lượt chạy một số khác, để thử skill và gem khác lượt trước.
   RUNEGLASS_LAB_SEED: ${{ github.run_number }}
@@ -55,7 +57,7 @@ jobs:
           if [ "${{ github.event_name }}" = pull_request ]; then
             echo 'parts=["Monk","plans"]' >> "$GITHUB_OUTPUT"
           else
-            echo "parts=$(kit/lab.exe kit/engine classes | python -I -c 'import json,sys;print(json.dumps(json.load(sys.stdin)+["plans"]))')" >> "$GITHUB_OUTPUT"
+            echo "parts=$(kit/lab.exe "$ENGINE" classes | python -I -c 'import json,sys;print(json.dumps(json.load(sys.stdin)+["plans"]))')" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/upload-artifact@v4
         with:
@@ -89,7 +91,7 @@ jobs:
           tar -xzf kit.tgz
           mkdir out
           # Ghi thời gian bằng `env` vì SECONDS là biến riêng của bash.
-          lab() { env "${@:2}" kit/lab.exe kit/engine $1; }
+          lab() { env "${@:2}" kit/lab.exe "$ENGINE" $1; }
           boss="out/$PART-boss.json 4 $PART"
           case "$PART-$TRIAL" in
             plans-true)
@@ -150,7 +152,7 @@ jobs:
       - name: Merge
         run: |
           tar -xzf kit.tgz
-          kit/lab.exe kit/engine merge "$LAB" builds/*.json
+          kit/lab.exe "$ENGINE" merge "$LAB" builds/*.json
       - name: Summary
         id: summary
         run: |
