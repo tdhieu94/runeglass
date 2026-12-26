@@ -163,10 +163,8 @@ hẳn: trung bình Fire 13%, Cold 9%, Lightning 11%, Chaos 0%. Không boss nào 
 | Doryani (Stone Citadel) | 45 | 0 | 45 | 0 |
 
 Hệ quả nếu số này đúng trong trận: theo phép tính, build nguyên tố không có xuyên kháng gây tới 1,8 lần số app hiện. Build do app dựng thì
-đổi ít: đo 16 build trong kho, DPS đổi từ 0 đến 14%, vì phần lớn build nguyên tố đã lấy khoảng 50% xuyên kháng trên cây passive.
-
-Dựng lại 9 build nguyên tố với mức 11% ra DPS cao hơn 4 đến 31% nhưng EHP thấp hơn 6 đến 21%. Chưa kết luận được đó là nhờ mức kháng: nhiều
-build trong số này vẫn lấy đúng lượng xuyên kháng như cũ, và hai lần dựng cùng một build vốn đã ra kết quả khác nhau.
+phần lớn đổi ít, vì nhiều build nguyên tố đã lấy khoảng 50% xuyên kháng trên cây passive: đo 259 build trong kho với đồ giữ nguyên,
+161 build đổi dưới 1%, 25 build tăng trên 10%, nhiều nhất là 47% (Fireball của Witch). Build Fire đổi nhiều nhất.
 
 Chưa sửa phép tính ở đây: chưa biết game có cộng thêm kháng cho từng trận hay không, và Waystone có thể cộng 35 đến 40%.
 
