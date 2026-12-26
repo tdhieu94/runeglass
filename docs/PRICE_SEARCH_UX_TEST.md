@@ -50,3 +50,4 @@ Thay đổi:
 11. Món rất hiếm: bảng ghi **Ít nhất** kèm dòng thiếu, hoặc **Chưa có giá để so**. Không bao giờ ghi "Thường là rác"
     sau khi đã tìm giá.
 12. Gem 20/20 năm ổ: ba dòng level, quality, ổ được chọn sẵn.
+13. Nút **Trade ↗** của món PoE2 mở `pathofexile2.com/trade` (đăng nhập trước), đúng league, có sẵn bộ lọc và danh sách.

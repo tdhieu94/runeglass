@@ -4,7 +4,7 @@
 use crate::AppState;
 use runeglass_parser::{Game, ParsedItem};
 use runeglass_trade::{
-    build_search, fetch_url, price_tries, relax, search_url, shopping, StatFilter,
+    build_search, fetch_url, price_tries, relax, search_url, shopping, site_url, StatFilter,
 };
 use serde::{Deserialize, Serialize};
 use std::time::Instant;
@@ -147,14 +147,6 @@ fn update_limits(state: &AppState, resp: &reqwest::Response) {
         });
 }
 
-fn trade_site_url(game: Game, league: &str, query_id: &str) -> String {
-    let league = league.replace(' ', "%20");
-    match game {
-        Game::Poe1 => format!("https://www.pathofexile.com/trade/search/{league}/{query_id}"),
-        Game::Poe2 => format!("https://www.pathofexile.com/trade2/search/poe2/{league}/{query_id}"),
-    }
-}
-
 pub async fn search(
     state: &AppState,
     item: &ParsedItem,
@@ -194,7 +186,7 @@ pub async fn search_listings(
         return Err(TradeError(format!("trade API trả về {}", resp.status())));
     }
     let found: SearchResponse = resp.json().await?;
-    let trade_url = trade_site_url(game, &league, &found.id);
+    let trade_url = site_url(game, &league, &found.id);
     if found.result.is_empty() {
         return Ok(SearchResult {
             total: 0,
@@ -267,7 +259,7 @@ pub async fn search_query(
         return Err(TradeError(format!("trade API trả về {status}")));
     }
     let found: SearchResponse = resp.json().await?;
-    Ok((trade_site_url(game, &league, &found.id), found.total))
+    Ok((site_url(game, &league, &found.id), found.total))
 }
 
 const DATA_POLICY: &str = "trade-data-request-limit";
