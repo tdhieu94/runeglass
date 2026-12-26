@@ -7,11 +7,13 @@
 //! `lab -- <thư mục engine> parts <poe2_plans.json>`: DPS từng phần skill của các build trong danh mục.
 //! `lab -- <thư mục engine> plans <file.json>`: dựng lại các build của danh mục (poe2_plans.json), ghi vào file.
 //! `lab -- <thư mục engine> kit <file.json> [số build]`: làm lại phần jewel, rune, anoint, flask, charm; không dựng lại build.
-//! `lab -- <thư mục engine> merge <file cũ> <file mới>`: đo lại build cũ bằng cách tính hiện tại, giữ bản tốt hơn cho mỗi
-//! skill, ghi vào file cũ. Lượt tìm sau không phải lúc nào cũng hơn lượt trước, nên dựng lại kho thì ghi ra file mới rồi gộp.
+//! `lab -- <thư mục engine> classes`: in tên các class dạng JSON, để lịch chạy định kỳ (.github/workflows/lab.yml) chia việc.
+//! `lab -- <thư mục engine> merge <file cũ> <file mới>...`: đo lại mọi build bằng cách tính hiện tại, giữ bản tốt hơn cho mỗi
+//! skill, ghi vào file cũ. Build không mở được nữa (gem đã bị game bỏ) thì loại ra và báo. Lượt tìm sau không phải lúc nào cũng hơn lượt trước, nên dựng lại kho thì ghi ra file mới rồi gộp.
 //! Mỗi build được thử từ vài kiểu phòng thủ rồi giữ bản mạnh nhất, nên cả kho mất vài giờ trên 4 nhân. Build xong tới đâu ghi
 //! tới đó vào `<file.json ra>.partial`; chạy lại cùng lệnh thì làm tiếp, xong thì file đó được xoá.
 //! SECONDS=25 đổi thời gian tối ưu mỗi build; BUILDS đổi số build mỗi class (mặc định 10 cho đánh boss, 3 cho lối chơi khác).
+//! RUNEGLASS_LAB_SEED=<số> cho lượt này thử skill và gem khác lượt trước.
 //! PLAY=clear, tank hoặc cheap: tìm build cho lối chơi đó thay vì đánh boss, ghi ra file mới rồi `merge` vào kho.
 use runeglass_buildgen::{
     classes, data, generate,
@@ -22,7 +24,12 @@ use runeglass_buildgen::{
     pob_request, skills_for, Generated, Request, SkillInfo, Stage,
 };
 use runeglass_pobengine::{lab, Engine, LabBuild, LabScreen};
-use std::{io::Write, sync::Mutex};
+use std::{
+    collections::HashSet,
+    hash::{Hash, Hasher},
+    io::Write,
+    sync::Mutex,
+};
 
 const LEVEL: u32 = 90;
 /// Mỏng hơn mức này thì không phải build chơi được ở endgame.
@@ -71,6 +78,17 @@ fn play() -> Play {
     std::env::var("PLAY").map_or(Play::Boss, |v| serde_json::from_value(v.into()).unwrap())
 }
 
+/// Lượt có hạt giống thì xê dịch điểm đo nhanh tối đa 30%, để mỗi lượt dựng đầy đủ vài skill khác lượt trước. Chỉ quyết định skill
+/// nào được dựng; bản dựng xong vẫn do PoB chấm và `merge` giữ bản mạnh hơn.
+fn shake(seed: u64, skill: &str, asc: &str) -> f64 {
+    if seed == 0 {
+        return 1.0;
+    }
+    let mut h = std::hash::DefaultHasher::new();
+    (seed, skill, asc).hash(&mut h);
+    0.7 + 0.6 * (h.finish() % 1000) as f64 / 999.0
+}
+
 fn build(class: &str, asc: &str, skill: &str) -> Generated {
     generate(&Request {
         class: class.into(),
@@ -107,15 +125,36 @@ fn candidate(
 }
 
 /// Kết quả của build kèm phần hoàn thiện, đúng như app tính lại.
-fn full(e: &mut Engine, b: &Entry) -> runeglass_pobengine::Stats {
-    let g = open(b).unwrap();
+fn full(e: &mut Engine, b: &Entry) -> Result<runeglass_pobengine::Stats, String> {
+    let g = open(b).map_err(|x| x.to_string())?;
     e.calc_gen(&serde_json::to_string(&pob_request(&g)).unwrap())
-        .unwrap()
+        .map_err(|x| x.to_string())
+}
+
+/// Đo lại một build đã lưu. Cách tính đã đổi với build này thì chọn lại phần hoàn thiện theo số mới.
+fn remeasure(e: &mut Engine, b: &Entry) -> Result<Entry, String> {
+    let mut b = b.clone();
+    if off(&b, &full(e, &b)?) > 0.01 {
+        lab::complete(e, &mut b).map_err(|x| x.to_string())?;
+    }
+    if b.packs == 0.0 {
+        lab::count_packs(e, &mut b).map_err(|x| x.to_string())?;
+    }
+    Ok(b)
 }
 
 fn off(b: &Entry, s: &runeglass_pobengine::Stats) -> f64 {
     let (dps, ehp) = b.kit.as_ref().map_or((b.dps, b.ehp), |k| (k.dps, k.ehp));
     (s.dps / dps - 1.0).abs().max((s.ehp / ehp - 1.0).abs())
+}
+
+/// Bản mới hơn bản đang có ít hơn mức này (khoảng 1%) thì không đáng đổi: lịch chạy định kỳ sẽ đổi qua đổi lại mãi.
+const MIN_GAIN: f64 = 0.01;
+
+/// Hai bản dựng của cùng một chỗ trong kho: cùng build của danh mục, hoặc cùng skill, class và lối chơi.
+fn same(a: &Entry, b: &Entry) -> bool {
+    let id = |e: &Entry| e.plan.as_ref().map(|p| p.id.clone());
+    (a.play, &a.class, &a.gems[0], id(a)) == (b.play, &b.class, &b.gems[0], id(b))
 }
 
 /// Gộp hai kho theo từng lối chơi. Build tìm được khi nhắm đánh boss mà dọn quái nhanh hoặc trâu hơn cả bản dựng riêng thì
@@ -204,7 +243,9 @@ fn merge_play(old: Vec<Entry>, new: Vec<Entry>, play: Play) -> Vec<Entry> {
         let id = &e.plan.as_ref().unwrap().id;
         let better = new_plans
             .iter()
-            .find(|n| &n.plan.as_ref().unwrap().id == id && n.strength() > e.strength());
+            .filter(|n| &n.plan.as_ref().unwrap().id == id)
+            .max_by(|a, b| a.strength().total_cmp(&b.strength()))
+            .filter(|n| n.strength() > e.strength());
         better.cloned().unwrap_or(e)
     }));
     out
@@ -226,13 +267,18 @@ fn main() {
         )));
     }
     let exe = std::env::current_exe().unwrap();
+    if a[2] == "classes" {
+        let names: Vec<String> = classes().into_iter().map(|c| c.name).collect();
+        println!("{}", serde_json::to_string(&names).unwrap());
+        return;
+    }
     if a[2] == "check" {
         let c: Catalog = Catalog::parse(&std::fs::read_to_string(&a[3]).unwrap()).unwrap();
         let mut engines: Vec<Engine> = (0..4)
             .map(|_| Engine::spawn(&exe, std::path::Path::new(&a[1])).unwrap())
             .collect();
         let bad: usize = spread(&mut engines, &c.builds, |e, b| {
-            let s = full(e, b);
+            let s = full(e, b).unwrap();
             let off = off(b, &s);
             if off > 0.05 {
                 let (dps, ehp) = b.kit.as_ref().map_or((b.dps, b.ehp), |k| (k.dps, k.ehp));
@@ -254,26 +300,44 @@ fn main() {
         return;
     }
     if a[2] == "merge" {
-        let read =
-            |p: &str| -> Catalog { Catalog::parse(&std::fs::read_to_string(p).unwrap()).unwrap() };
-        let (old, new) = (read(&a[3]), read(&a[4]));
+        let read = |p: &String| -> Vec<Entry> {
+            Catalog::parse(&std::fs::read_to_string(p).unwrap())
+                .unwrap()
+                .builds
+        };
+        let old = read(&a[3]);
+        // Nhiều file mới có thể chép nguyên phần không dựng lại của kho: chỉ đo mỗi build một lần.
+        let mut seen: HashSet<String> = old
+            .iter()
+            .map(|b| serde_json::to_string(b).unwrap())
+            .collect();
+        let new: Vec<Entry> = a[4..]
+            .iter()
+            .flat_map(read)
+            .filter(|b| seen.insert(serde_json::to_string(b).unwrap()))
+            .collect();
         let mut engines: Vec<Engine> = (0..env("WORKERS", 4))
             .map(|_| Engine::spawn(&exe, std::path::Path::new(&a[1])).unwrap())
             .collect();
-        let old = spread(&mut engines, &old.builds, |e, b| {
-            let mut b = b.clone();
-            let s = full(e, &b);
-            // Cách tính đã đổi với build này: đo lại và chọn lại phần hoàn thiện theo số mới.
-            if off(&b, &s) > 0.01 {
-                lab::complete(e, &mut b).unwrap();
-            }
-            if b.packs == 0.0 {
-                lab::count_packs(e, &mut b).unwrap();
-            }
-            b
+        let mut measure = |l: &[Entry]| -> Vec<Entry> {
+            spread(&mut engines, l, |e, b| {
+                remeasure(e, b)
+                    .map_err(|x| {
+                        eprintln!("loại {} {}: {x}", b.class, gem_name(&b.gems[0]));
+                    })
+                    .ok()
+            })
+            .into_iter()
+            .flatten()
+            .collect()
+        };
+        let (old, mut new) = (measure(&old), measure(&new));
+        new.retain(|n| {
+            !old.iter()
+                .any(|o| same(o, n) && n.strength() < o.strength() + MIN_GAIN)
         });
-        let builds = merge(old.clone(), new.builds.clone());
-        let known: Vec<&Entry> = old.iter().chain(&new.builds).collect();
+        let builds = merge(old.clone(), new.clone());
+        let known: Vec<&Entry> = old.iter().chain(&new).collect();
         let builds = spread(&mut engines, &builds, |e, b| {
             let mut b = b.clone();
             // Mượn từ danh sách đánh boss: đóng góp của từng món phải chấm lại theo lối chơi mới.
@@ -285,7 +349,8 @@ fn main() {
             }
             b
         });
-        std::fs::write(&a[3], Catalog::new(new.version, builds).to_json().unwrap()).unwrap();
+        let version = data::graph().version.clone();
+        std::fs::write(&a[3], Catalog::new(version, builds).to_json().unwrap()).unwrap();
         return;
     }
     if a[2] == "one" {
@@ -523,7 +588,9 @@ fn main() {
     for (i, q) in quick.iter().enumerate() {
         if let Some(q) = q {
             let (k, s, _, asc) = pairs[i];
-            cands[k].push(candidate(s, asc, &q.weapon, &q.after, play));
+            let mut c = candidate(s, asc, &q.weapon, &q.after, play);
+            c.dps *= shake(lab::seed(), &s.id, asc);
+            cands[k].push(c);
             kept[k].push(i);
         }
     }

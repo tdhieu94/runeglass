@@ -1,0 +1,201 @@
+name: Build lab
+
+# Mỗi tuần dựng lại kho build (crates/buildgen/data/poe2_lab.json) bằng Path of Building mới nhất, mỗi skill giữ bản mạnh hơn,
+# rồi mở một PR trên nhánh lab/auto nói rõ build nào đổi. Gộp PR là app đã cài tự tải danh sách mới, và lượt sau học từ đó.
+# PR trước chưa gộp thì lượt này cộng tiếp vào nó; đóng PR mà không gộp là bỏ các build trong đó.
+# Chạy trong PR sửa phần này thì chỉ dựng thử vài build, không mở PR.
+on:
+  schedule:
+    # Rạng sáng Chủ nhật giờ Việt Nam.
+    - cron: "23 18 * * 6"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/lab.yml
+      - tools/datapack/lab_summary.py
+      - crates/pobengine/examples/lab.rs
+
+permissions:
+  contents: read
+
+concurrency: lab-${{ github.ref }}
+
+env:
+  BRANCH: lab/auto
+  LAB: crates/buildgen/data/poe2_lab.json
+  # Mỗi lượt chạy một số khác, để thử skill và gem khác lượt trước.
+  RUNEGLASS_LAB_SEED: ${{ github.run_number }}
+
+# Các job build chạy mã Lua của PoB nên chỉ có quyền đọc. Dùng Windows vì PoB kèm sẵn thư viện Lua cho Windows.
+jobs:
+  setup:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      parts: ${{ steps.parts.outputs.parts }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release -p runeglass-pobengine --example install --example lab
+      # Mọi job dùng chung một bản PoB, nên số của chúng so được với nhau.
+      - name: Install Path of Building
+        run: |
+          mkdir kit
+          cp target/release/examples/lab.exe kit/
+          target/release/examples/install.exe kit/engine
+          tar -czf kit.tgz kit
+      - id: parts
+        run: |
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            echo 'parts=["Monk","plans"]' >> "$GITHUB_OUTPUT"
+          else
+            echo "parts=$(kit/lab.exe kit/engine classes | python -I -c 'import json,sys;print(json.dumps(json.load(sys.stdin)+["plans"]))')" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kit
+          path: kit.tgz
+
+  build:
+    needs: setup
+    runs-on: windows-latest
+    timeout-minutes: 180
+    strategy:
+      # Một class hỏng thì các class khác vẫn dựng xong và vẫn được gộp.
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.setup.outputs.parts) }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: kit
+      - name: Build
+        env:
+          PART: ${{ matrix.part }}
+          TRIAL: ${{ github.event_name == 'pull_request' }}
+        run: |
+          tar -xzf kit.tgz
+          mkdir out
+          # Ghi thời gian bằng `env` vì SECONDS là biến riêng của bash.
+          lab() { env "${@:2}" kit/lab.exe kit/engine $1; }
+          boss="out/$PART-boss.json 4 $PART"
+          case "$PART-$TRIAL" in
+            plans-true)
+              cp "$LAB" out/plans.json
+              lab "plans out/plans.json" SECONDS=2 ONLY=titan-earthquake ;;
+            plans-*)
+              cp "$LAB" out/plans.json
+              lab "plans out/plans.json" SECONDS=25 ;;
+            *-true)
+              lab "$boss" SHORT=2 BUILDS=1 SECONDS=2 ;;
+            *)
+              lab "$boss" SECONDS=25
+              for play in clear tank cheap; do
+                lab "out/$PART-$play.json 4 $PART" PLAY=$play SHORT=8 BUILDS=4 SECONDS=8
+              done ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: builds-${{ matrix.part }}
+          path: out/*.json
+          if-no-files-found: ignore
+
+  merge:
+    needs: [setup, build]
+    if: ${{ !cancelled() && needs.setup.result == 'success' }}
+    runs-on: windows-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      pull-requests: read
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      changed: ${{ steps.summary.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: kit
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: builds-*
+          path: builds
+          merge-multiple: true
+      # Chỉ lấy build đang chờ gộp khi PR còn mở: đóng PR nghĩa là không muốn chúng.
+      - name: Builds waiting in the open PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -n "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')" ]; then
+            git fetch -q --depth 1 origin "$BRANCH"
+            git show "FETCH_HEAD:$LAB" > builds/waiting.json
+          fi
+      - name: Merge
+        run: |
+          tar -xzf kit.tgz
+          kit/lab.exe kit/engine merge "$LAB" builds/*.json
+      - name: Summary
+        id: summary
+        run: |
+          mkdir out
+          python -I -X utf8 tools/datapack/lab_summary.py > out/summary.md
+          cat out/summary.md >> "$GITHUB_STEP_SUMMARY"
+          cp "$LAB" out/
+          if [ -s out/summary.md ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; fi
+      # PR do Actions mở không tự chạy CI, nên kiểm thử dữ liệu mới ngay tại đây.
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Test with the new data
+        run: cargo test -p runeglass-buildgen -p runeglass-trade -p runeglass-buildmind
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lab
+          path: out
+
+  pr:
+    needs: merge
+    if: ${{ !cancelled() && needs.merge.result == 'success' && needs.merge.outputs.changed && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          name: lab
+          path: ${{ runner.temp }}/out
+      - name: Open or update PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp "$RUNNER_TEMP/out/poe2_lab.json" "$LAB"
+          title="Kho build dựng lại ngày $(TZ=Asia/Ho_Chi_Minh date +%d/%m/%Y)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898729+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git commit -qam "$title"
+          git push --force origin "$BRANCH"
+          pr=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$pr" ]; then
+            gh pr edit "$pr" --title "$title" --body-file "$RUNNER_TEMP/out/summary.md"
+          else
+            gh pr create --base main --head "$BRANCH" --title "$title" --body-file "$RUNNER_TEMP/out/summary.md"
+          fi
