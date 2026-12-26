@@ -216,6 +216,39 @@ export interface ContentHourly {
   cost: string;
 }
 
+export interface AtlasNodeRef {
+  name: string;
+  pick: LocalText | null;
+}
+
+export interface ContentLink {
+  name: string;
+  url: string;
+}
+
+export interface ContentSetup {
+  kind: "atlas" | "master" | "tablet" | "waystone" | "hero";
+  /** Dữ liệu game, trang hướng dẫn, AI suy ra, hoặc chưa có nguồn. */
+  basis: "game" | "guide" | "guess" | "none";
+  text: LocalText;
+  nodes: AtlasNodeRef[];
+  sources: ContentLink[];
+}
+
+export interface ContentAtlas {
+  tree: LocalText[];
+  path: AtlasNodeRef[];
+  leagues: { name: LocalText; where: LocalText }[];
+  masterRules: LocalText[];
+  masters: { name: string; unlock: LocalText; steps: LocalText; good: LocalText; options: { name: string; effect: LocalText }[] }[];
+  tabletRules: LocalText[];
+  tabletLines: { want: LocalText; line: string }[];
+  uniqueTablets: { name: string; effect: LocalText }[];
+  waystone: LocalText[];
+  sources: ContentLink[];
+  nodes: Record<string, { effect: LocalText; needs: LocalText | null }>;
+}
+
 export interface ContentEntry {
   id: string;
   group: "map" | "league" | "trial" | "boss";
@@ -226,6 +259,7 @@ export interface ContentEntry {
   cost: ContentItem[];
   costNote: LocalText | null;
   sells: ContentItem[];
+  setup: ContentSetup[];
   tip: LocalText | null;
   risk: LocalText | null;
   hourly: ContentHourly[];
@@ -250,6 +284,7 @@ export interface ContentBook {
   basics: LocalText[];
   selling: LocalText[];
   easyToMiss: ContentItem[];
+  atlas: ContentAtlas;
   contents: ContentEntry[];
   bosses: ContentBoss[];
 }

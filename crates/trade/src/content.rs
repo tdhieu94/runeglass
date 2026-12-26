@@ -62,6 +62,113 @@ pub enum Level {
     Hard,
 }
 
+/// Chuẩn bị phần nào.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Atlas,
+    Master,
+    Tablet,
+    Waystone,
+    Hero,
+}
+
+/// Lời khuyên dựa vào đâu; app luôn ghi ra.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Basis {
+    /// Dữ liệu game hoặc patch note.
+    Game,
+    /// Trang hướng dẫn, có `sources`.
+    Guide,
+    /// AI chọn theo mô tả trong game, chưa có hướng dẫn xác nhận.
+    Guess,
+    /// Chưa tìm được nguồn.
+    None,
+}
+
+/// Một node trên cây Atlas; tác dụng ở `Atlas::nodes`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NodeRef {
+    pub name: String,
+    /// Lựa chọn nên lấy, với node có nhiều lựa chọn.
+    #[serde(default)]
+    pub pick: Option<Text>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Link {
+    pub name: String,
+    pub url: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Setup {
+    pub kind: Kind,
+    pub basis: Basis,
+    pub text: Text,
+    /// Theo thứ tự nên lấy.
+    #[serde(default)]
+    pub nodes: Vec<NodeRef>,
+    #[serde(default)]
+    pub sources: Vec<Link>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Node {
+    pub effect: Text,
+    /// Phải làm gì trước mới mở được.
+    #[serde(default)]
+    pub needs: Option<Text>,
+}
+
+/// Thứ có tên trong game kèm tác dụng: lựa chọn của Master, unique Tablet.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Named {
+    pub name: String,
+    pub effect: Text,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Master {
+    pub name: String,
+    pub unlock: Text,
+    pub steps: Text,
+    pub good: Text,
+    pub options: Vec<Named>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LeagueTree {
+    pub name: Text,
+    #[serde(rename = "where")]
+    pub place: Text,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TabletLine {
+    pub want: Text,
+    /// Nguyên văn trong game.
+    pub line: String,
+}
+
+/// Phần chuẩn bị chung: cây Atlas, Atlas Master, Tablet, Waystone.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Atlas {
+    pub tree: Vec<Text>,
+    pub path: Vec<NodeRef>,
+    pub leagues: Vec<LeagueTree>,
+    pub master_rules: Vec<Text>,
+    pub masters: Vec<Master>,
+    pub tablet_rules: Vec<Text>,
+    pub tablet_lines: Vec<TabletLine>,
+    pub unique_tablets: Vec<Named>,
+    pub waystone: Vec<Text>,
+    pub sources: Vec<Link>,
+    pub nodes: BTreeMap<String, Node>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Content {
     pub id: String,
@@ -76,6 +183,7 @@ pub struct Content {
     pub cost_note: Option<Text>,
     /// Món bán đại diện đứng đầu.
     pub sells: Vec<Item>,
+    pub setup: Vec<Setup>,
     #[serde(default)]
     pub tip: Option<Text>,
     #[serde(default)]
@@ -125,6 +233,7 @@ pub struct ContentGuide {
     pub basics: Vec<Text>,
     pub selling: Vec<Text>,
     pub easy_to_miss: Vec<Item>,
+    pub atlas: Atlas,
     pub contents: Vec<Content>,
     pub bosses: Vec<Boss>,
 }
@@ -161,17 +270,20 @@ impl ContentGuide {
 
     /// Giá của mọi món được nhắc tới, lấy từ bảng đầu tiên có món đó. Bảng phải tính theo divine.
     pub fn prices(&self, tables: &[&PriceTable]) -> BTreeMap<String, ContentPrice> {
+        let tablets = self.atlas.unique_tablets.iter().map(|t| &t.name);
         self.items()
-            .filter_map(|i| {
+            .map(|i| &i.name)
+            .chain(tablets)
+            .filter_map(|name| {
                 let p = tables
                     .iter()
                     .filter(|t| t.primary == "divine")
-                    .find_map(|t| t.named(&i.name))?;
+                    .find_map(|t| t.named(name))?;
                 let price = ContentPrice {
                     value: p.value,
                     thin: p.source == crate::exchange::SOURCE && p.confidence < THIN,
                 };
-                Some((i.name.clone(), price))
+                Some((name.clone(), price))
             })
             .collect()
     }
@@ -217,6 +329,21 @@ mod tests {
         }
         for c in &g.contents {
             assert!(!c.steps.is_empty(), "{} thiếu cách chơi", c.id);
+            assert!(!c.setup.is_empty(), "{} thiếu phần chuẩn bị", c.id);
+            assert!(c.setup.is_sorted_by_key(|s| s.kind), "{}", c.id);
+            for s in &c.setup {
+                // Lời khuyên lấy từ hướng dẫn phải có link để người chơi kiểm lại.
+                assert!(
+                    s.basis != Basis::Guide || !s.sources.is_empty(),
+                    "{}: {}",
+                    c.id,
+                    s.text.vi
+                );
+            }
+        }
+        let setups = g.contents.iter().flat_map(|c| &c.setup);
+        for n in setups.flat_map(|s| &s.nodes).chain(&g.atlas.path) {
+            assert!(g.atlas.nodes.contains_key(&n.name), "node {}", n.name);
         }
     }
 

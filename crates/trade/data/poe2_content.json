@@ -194,7 +194,134 @@
      "cost": "1 chaos"
     }
    ],
-   "url": "https://poe2db.tw/us/Essence"
+   "url": "https://poe2db.tw/us/Essence",
+   "setup": [
+    {
+     "kind": "atlas",
+     "basis": "guess",
+     "text": {
+      "vi": "Lấy 9 điểm này trước, trên cây chính.",
+      "en": "Take these 9 points first, on the main tree."
+     },
+     "nodes": [
+      {
+       "name": "Edict's Aftermath"
+      },
+      {
+       "name": "Multi-Dimensional Lattice"
+      },
+      {
+       "name": "Eons of Escalation"
+      },
+      {
+       "name": "Desert Adept"
+      },
+      {
+       "name": "Mutating Monsters"
+      },
+      {
+       "name": "Nemesis Rising"
+      },
+      {
+       "name": "Crystalline Overgrowth"
+      },
+      {
+       "name": "Overlord's Domain",
+       "pick": {
+        "vi": "Essences",
+        "en": "Essences"
+       }
+      },
+      {
+       "name": "The Chosen Path",
+       "pick": {
+        "vi": "Essences",
+        "en": "Essences"
+       }
+      }
+     ]
+    },
+    {
+     "kind": "atlas",
+     "basis": "guide",
+     "text": {
+      "vi": "Lấy về sau.",
+      "en": "Take later."
+     },
+     "nodes": [
+      {
+       "name": "Essence Dowsing",
+       "pick": {
+        "vi": "Essence of Ruin",
+        "en": "Essence of Ruin"
+       }
+      },
+      {
+       "name": "Crystalline Patterns",
+       "pick": {
+        "vi": "Essence of Battle",
+        "en": "Essence of Battle"
+       }
+      }
+     ],
+     "sources": [
+      {
+       "name": "ImSidVicious",
+       "url": "https://farmofexile.com/poe2/article/essence-farming-while-progressing-the-atlas"
+      }
+     ]
+    },
+    {
+     "kind": "master",
+     "basis": "guide",
+     "text": {
+      "vi": "Doryani với Archaic Corruption, hoặc Hilda với Contagious Carrion.",
+      "en": "Doryani with Archaic Corruption, or Hilda with Contagious Carrion."
+     },
+     "sources": [
+      {
+       "name": "ConquestCapped",
+       "url": "https://conquestcapped.com/guides/path-of-exile-2/atlas-masters/"
+      }
+     ]
+    },
+    {
+     "kind": "tablet",
+     "basis": "guide",
+     "text": {
+      "vi": "Loại nào cũng được, miễn có dòng “1 additional Essences”. Nếu được, dùng một Overseer Tablet, vì Overlord’s Domain chỉ thêm Essence khi map có Powerful Map Boss.",
+      "en": "Any type with the line “1 additional Essences”. If you can, make one an Overseer Tablet, because Overlord’s Domain only adds Essences in maps with a Powerful Map Boss."
+     },
+     "sources": [
+      {
+       "name": "ImSidVicious",
+       "url": "https://farmofexile.com/poe2/article/essence-farming-while-progressing-the-atlas"
+      }
+     ]
+    },
+    {
+     "kind": "waystone",
+     "basis": "guide",
+     "text": {
+      "vi": "Từ Tier 1 trở lên, 3 dòng để có hai ô Tablet.",
+      "en": "Tier 1 or higher with 3 modifiers, for two Tablet slots."
+     },
+     "sources": [
+      {
+       "name": "ImSidVicious",
+       "url": "https://farmofexile.com/poe2/article/essence-farming-while-progressing-the-atlas"
+      }
+     ]
+    },
+    {
+     "kind": "hero",
+     "basis": "game",
+     "text": {
+      "vi": "Không cần build mạnh. Mang theo Vaal Orb. Exalted Orb chỉ dùng được lên khối essence sau khi có Multi-Dimensional Lattice.",
+      "en": "No strong build needed. Carry Vaal Orbs. Exalted Orbs work on the crystals only once you have Multi-Dimensional Lattice."
+     }
+    }
+   ]
   },
   {
    "id": "strongbox",
@@ -228,7 +355,105 @@
     "vi": "Đáng mở nhất: Researcher’s Strongbox (currency), Cartographer’s (Waystone), Ornate (đồ hiếm hơn). Có thể dùng currency lên rương trước khi mở để thêm dòng.",
     "en": "Best ones to open: Researcher’s Strongbox (currency), Cartographer’s (Waystones), Ornate (higher rarity). You can use currency on a box before opening it to add modifiers."
    },
-   "url": "https://poe2db.tw/us/Strongbox"
+   "url": "https://poe2db.tw/us/Strongbox",
+   "setup": [
+    {
+     "kind": "atlas",
+     "basis": "guess",
+     "text": {
+      "vi": "Lấy 9 điểm này trước, trên cây chính.",
+      "en": "Take these 9 points first, on the main tree."
+     },
+     "nodes": [
+      {
+       "name": "Treasured Caches"
+      },
+      {
+       "name": "Bardiyan Craftsmanship"
+      },
+      {
+       "name": "Eons of Contamination"
+      },
+      {
+       "name": "Mountain Adept"
+      },
+      {
+       "name": "Adaptive Biology"
+      },
+      {
+       "name": "Evolving Throngs"
+      },
+      {
+       "name": "Symbiotic Strongboxes"
+      },
+      {
+       "name": "Overlord's Influence",
+       "pick": {
+        "vi": "Strongboxes",
+        "en": "Strongboxes"
+       }
+      },
+      {
+       "name": "The Chosen Path",
+       "pick": {
+        "vi": "Strongboxes",
+        "en": "Strongboxes"
+       }
+      }
+     ]
+    },
+    {
+     "kind": "atlas",
+     "basis": "guess",
+     "text": {
+      "vi": "Lấy về sau.",
+      "en": "Take later."
+     },
+     "nodes": [
+      {
+       "name": "Adversary's Hoard"
+      }
+     ]
+    },
+    {
+     "kind": "master",
+     "basis": "guide",
+     "text": {
+      "vi": "Jado với Trove Seekers, Mysterious Gifts, Stolen Relics, Keen Appraisal.",
+      "en": "Jado with Trove Seekers, Mysterious Gifts, Stolen Relics, Keen Appraisal."
+     },
+     "sources": [
+      {
+       "name": "ConquestCapped",
+       "url": "https://conquestcapped.com/guides/path-of-exile-2/atlas-masters/"
+      }
+     ]
+    },
+    {
+     "kind": "tablet",
+     "basis": "guess",
+     "text": {
+      "vi": "Dòng “1 additional Strongboxes”. Overseer Tablet có bản tốt hơn, thêm 1 đến 2 rương.",
+      "en": "The line “1 additional Strongboxes”. Overseer Tablets have a better version with 1 to 2 boxes."
+     }
+    },
+    {
+     "kind": "waystone",
+     "basis": "none",
+     "text": {
+      "vi": "Chưa tìm được nguồn đáng tin.",
+      "en": "No reliable source found."
+     }
+    },
+    {
+     "kind": "hero",
+     "basis": "none",
+     "text": {
+      "vi": "Chưa tìm được nguồn đáng tin.",
+      "en": "No reliable source found."
+     }
+    }
+   ]
   },
   {
    "id": "exile",
@@ -253,7 +478,138 @@
     }
    ],
    "cost": [],
-   "sells": []
+   "sells": [],
+   "setup": [
+    {
+     "kind": "atlas",
+     "basis": "guide",
+     "text": {
+      "vi": "Lấy 10 điểm này trước, trên cây chính. Thứ tự là đường ngắn do AI tính.",
+      "en": "Take these 10 points first, on the main tree. The order is a short path worked out by AI."
+     },
+     "nodes": [
+      {
+       "name": "Fellow Outcasts"
+      },
+      {
+       "name": "Dressed in Fineries"
+      },
+      {
+       "name": "Eons of Domination"
+      },
+      {
+       "name": "Forest Adept"
+      },
+      {
+       "name": "Mutating Monsters"
+      },
+      {
+       "name": "The Journey Ahead"
+      },
+      {
+       "name": "Uncommon Alliances"
+      },
+      {
+       "name": "Overlord's Domain",
+       "pick": {
+        "vi": "Rogue Exiles",
+        "en": "Rogue Exiles"
+       }
+      },
+      {
+       "name": "The Chosen Path",
+       "pick": {
+        "vi": "Rogue Exiles",
+        "en": "Rogue Exiles"
+       }
+      },
+      {
+       "name": "Legendary Duels"
+      }
+     ],
+     "sources": [
+      {
+       "name": "Redviles",
+       "url": "https://farmofexile.com/poe2/article/abyss-city-farm-with-ulaman"
+      }
+     ]
+    },
+    {
+     "kind": "atlas",
+     "basis": "guide",
+     "text": {
+      "vi": "Lấy về sau, khi chạy map thành phố.",
+      "en": "Take later, for city maps."
+     },
+     "nodes": [
+      {
+       "name": "Famous Locals"
+      }
+     ],
+     "sources": [
+      {
+       "name": "Redviles",
+       "url": "https://farmofexile.com/poe2/article/abyss-city-farm-with-ulaman"
+      }
+     ]
+    },
+    {
+     "kind": "master",
+     "basis": "guide",
+     "text": {
+      "vi": "Hilda với Ancient Inscriptions và Breeding Season.",
+      "en": "Hilda with Ancient Inscriptions and Breeding Season."
+     },
+     "sources": [
+      {
+       "name": "Redviles",
+       "url": "https://farmofexile.com/poe2/article/abyss-city-farm-with-ulaman"
+      }
+     ]
+    },
+    {
+     "kind": "tablet",
+     "basis": "guide",
+     "text": {
+      "vi": "Ba Tablet khác loại, cái nào cũng có dòng “1 additional Rogue Exiles”. Khác loại thì Ancient Inscriptions cộng nhiều hơn.",
+      "en": "Three Tablets of different types, each with “1 additional Rogue Exiles”. Different types make Ancient Inscriptions stronger."
+     },
+     "sources": [
+      {
+       "name": "Redviles",
+       "url": "https://farmofexile.com/poe2/article/abyss-city-farm-with-ulaman"
+      }
+     ]
+    },
+    {
+     "kind": "waystone",
+     "basis": "guide",
+     "text": {
+      "vi": "Bản đầy đủ dùng Tier 15, 8 dòng, từ 30% Monster Rarity. Mới chơi thì bắt đầu thấp hơn.",
+      "en": "The full version uses Tier 15 with 8 modifiers and 30% or more Monster Rarity. Start lower if you are new."
+     },
+     "sources": [
+      {
+       "name": "Redviles",
+       "url": "https://farmofexile.com/poe2/article/abyss-city-farm-with-ulaman"
+      }
+     ]
+    },
+    {
+     "kind": "hero",
+     "basis": "guide",
+     "text": {
+      "vi": "Build cận chiến gặp khó với Rogue Exile.",
+      "en": "Melee builds struggle against Rogue Exiles."
+     },
+     "sources": [
+      {
+       "name": "AOEAH",
+       "url": "https://www.aoeah.com/news/4955--poe-2-10-atlas-tree--map-farming-strategies-conquerors-of-wraeclast"
+      }
+     ]
+    }
+   ]
   },
   {
    "id": "azmeri",
@@ -290,7 +646,143 @@
      "name": "Rabbit Idol"
     }
    ],
-   "url": "https://poe2db.tw/us/Azmeri_Spirit"
+   "url": "https://poe2db.tw/us/Azmeri_Spirit",
+   "setup": [
+    {
+     "kind": "atlas",
+     "basis": "guide",
+     "text": {
+      "vi": "Lấy 11 điểm này trước, trên cây chính.",
+      "en": "Take these 11 points first, on the main tree."
+     },
+     "nodes": [
+      {
+       "name": "Delwyn's Tracking"
+      },
+      {
+       "name": "Light of the Draíocht"
+      },
+      {
+       "name": "Eons of Escalation"
+      },
+      {
+       "name": "Grass Adept"
+      },
+      {
+       "name": "Adaptive Biology"
+      },
+      {
+       "name": "Nemesis Rising"
+      },
+      {
+       "name": "Viridi's Sacrifice"
+      },
+      {
+       "name": "Overlord's Influence",
+       "pick": {
+        "vi": "Azmeri Spirits",
+        "en": "Azmeri Spirits"
+       }
+      },
+      {
+       "name": "The Chosen Path",
+       "pick": {
+        "vi": "Azmeri Spirits",
+        "en": "Azmeri Spirits"
+       }
+      },
+      {
+       "name": "Healing the Land"
+      },
+      {
+       "name": "Gift of the Cleansed",
+       "pick": {
+        "vi": "Azmeri Spirits",
+        "en": "Azmeri Spirits"
+       }
+      }
+     ],
+     "sources": [
+      {
+       "name": "GamerBlurb",
+       "url": "https://gamerblurb.com/articles/poe-2-10-best-atlas-tree-guide"
+      }
+     ]
+    },
+    {
+     "kind": "atlas",
+     "basis": "guide",
+     "text": {
+      "vi": "Lấy về sau.",
+      "en": "Take later."
+     },
+     "nodes": [
+      {
+       "name": "On the Wind",
+       "pick": {
+        "vi": "Spirit không biến mất khi bạn ở xa",
+        "en": "Spirits stay when you are far away"
+       }
+      },
+      {
+       "name": "Spirit-Touched Spoils"
+      },
+      {
+       "name": "Sacred Sap"
+      }
+     ],
+     "sources": [
+      {
+       "name": "GamerBlurb",
+       "url": "https://gamerblurb.com/articles/poe-2-10-best-atlas-tree-guide"
+      }
+     ]
+    },
+    {
+     "kind": "master",
+     "basis": "guide",
+     "text": {
+      "vi": "Doryani với Volatile Connection rồi Dam the River, hoặc Hilda với Will of the Draíocht và Call of the Spirits. Will of the Draíocht làm Spirit không nhập vào quái Rare nữa.",
+      "en": "Doryani with Volatile Connection then Dam the River, or Hilda with Will of the Draíocht and Call of the Spirits. Will of the Draíocht stops Spirits from possessing Rare monsters."
+     },
+     "sources": [
+      {
+       "name": "GamerBlurb",
+       "url": "https://gamerblurb.com/articles/poe-2-10-best-atlas-tree-guide"
+      }
+     ]
+    },
+    {
+     "kind": "tablet",
+     "basis": "guess",
+     "text": {
+      "vi": "Dòng “1 additional Azmeri Spirits”. Overseer Tablet có bản thêm 1 đến 2 Spirit.",
+      "en": "The line “1 additional Azmeri Spirits”. Overseer Tablets have a version with 1 to 2 Spirits."
+     }
+    },
+    {
+     "kind": "waystone",
+     "basis": "none",
+     "text": {
+      "vi": "Chưa tìm được nguồn đáng tin.",
+      "en": "No reliable source found."
+     }
+    },
+    {
+     "kind": "hero",
+     "basis": "guide",
+     "text": {
+      "vi": "Hướng của Hilda cần sát thương đơn mục tiêu cao.",
+      "en": "The Hilda route needs high single-target damage."
+     },
+     "sources": [
+      {
+       "name": "GamerBlurb",
+       "url": "https://gamerblurb.com/articles/poe-2-10-best-atlas-tree-guide"
+      }
+     ]
+    }
+   ]
   },
   {
    "id": "shrine",
@@ -316,7 +808,105 @@
    ],
    "cost": [],
    "sells": [],
-   "url": "https://poe2db.tw/us/Shrine"
+   "url": "https://poe2db.tw/us/Shrine",
+   "setup": [
+    {
+     "kind": "atlas",
+     "basis": "guess",
+     "text": {
+      "vi": "Cho Shrine: 3 điểm trên cây chính.",
+      "en": "For Shrines: 3 points on the main tree."
+     },
+     "nodes": [
+      {
+       "name": "Scattered Relics"
+      },
+      {
+       "name": "Seasonal Blessing"
+      },
+      {
+       "name": "Divined Blessing"
+      }
+     ]
+    },
+    {
+     "kind": "atlas",
+     "basis": "guess",
+     "text": {
+      "vi": "Cho Summoning Circle: 9 điểm trên cây chính.",
+      "en": "For Summoning Circles: 9 points on the main tree."
+     },
+     "nodes": [
+      {
+       "name": "Serle's Legacy"
+      },
+      {
+       "name": "Energised Runes"
+      },
+      {
+       "name": "Eons of Domination"
+      },
+      {
+       "name": "Swamp Adept"
+      },
+      {
+       "name": "Mutating Monsters"
+      },
+      {
+       "name": "The Journey Ahead"
+      },
+      {
+       "name": "Irregular Stones"
+      },
+      {
+       "name": "Overlord's Domain",
+       "pick": {
+        "vi": "Summoning Circle",
+        "en": "Summoning Circle"
+       }
+      },
+      {
+       "name": "The Chosen Path",
+       "pick": {
+        "vi": "Summoning Circles",
+        "en": "Summoning Circles"
+       }
+      }
+     ]
+    },
+    {
+     "kind": "master",
+     "basis": "game",
+     "text": {
+      "vi": "Không lựa chọn nào của ba Master nhắc tới hai loại này.",
+      "en": "No option of the three Masters mentions either of these."
+     }
+    },
+    {
+     "kind": "tablet",
+     "basis": "guess",
+     "text": {
+      "vi": "Dòng “1 additional Shrines” hoặc “1 additional Summoning Circles”. Có Irregular Stones thì thêm Overseer Tablet.",
+      "en": "The line “1 additional Shrines” or “1 additional Summoning Circles”. With Irregular Stones, add an Overseer Tablet."
+     }
+    },
+    {
+     "kind": "waystone",
+     "basis": "none",
+     "text": {
+      "vi": "Chưa tìm được nguồn đáng tin.",
+      "en": "No reliable source found."
+     }
+    },
+    {
+     "kind": "hero",
+     "basis": "none",
+     "text": {
+      "vi": "Chưa tìm được nguồn đáng tin.",
+      "en": "No reliable source found."
+     }
+    }
+   ]
   },
   {
    "id": "commander",
@@ -361,7 +951,31 @@
    "costNote": {
     "vi": "Waystone thừa của bạn, thêm Tablet nếu có.",
     "en": "Your spare Waystones, plus Tablets if you have some."
-   }
+   },
+   "setup": [
+    {
+     "kind": "atlas",
+     "basis": "none",
+     "text": {
+      "vi": "Không có nguồn nói node Atlas hay Master có tác dụng lên map của họ.",
+      "en": "No source says Atlas nodes or Masters affect their maps."
+     }
+    },
+    {
+     "kind": "tablet",
+     "basis": "game",
+     "text": {
+      "vi": "Chạy map có Expedition Tablet thì họ có thể mang về Verisium Alloy.",
+      "en": "Maps with an Expedition Tablet let them bring back Verisium Alloy."
+     },
+     "sources": [
+      {
+       "name": "Patch 1.0.0C",
+       "url": "https://poe2db.tw/us/Version_1.0.0C"
+      }
+     ]
+    }
+   ]
   },
   {
    "id": "beacon",
@@ -391,7 +1005,17 @@
    ],
    "cost": [],
    "sells": [],
-   "url": "https://poe2db.tw/us/Corrupted_Precursor_Beacon"
+   "url": "https://poe2db.tw/us/Corrupted_Precursor_Beacon",
+   "setup": [
+    {
+     "kind": "atlas",
+     "basis": "none",
+     "text": {
+      "vi": "Chưa tìm được nguồn đáng tin về cách chuẩn bị.",
+      "en": "No reliable source on how to prepare."
+     }
+    }
+   ]
   },
   {
    "id": "abyss",
@@ -476,6 +1100,178 @@
      "div": 20,
      "cost": "1 chaos"
     }
+   ],
+   "setup": [
+    {
+     "kind": "atlas",
+     "basis": "guess",
+     "text": {
+      "vi": "Lấy 8 điểm này trước, trên cây riêng của Abyss.",
+      "en": "Take these 8 points first, on the Abyss tree."
+     },
+     "nodes": [
+      {
+       "name": "Depths Chance"
+      },
+      {
+       "name": "Strange Aversions"
+      },
+      {
+       "name": "Depths Chance"
+      },
+      {
+       "name": "Rotting Bones"
+      },
+      {
+       "name": "Depths Chance"
+      },
+      {
+       "name": "Balance of Power",
+       "pick": {
+        "vi": "Amanamu",
+        "en": "Amanamu"
+       }
+      },
+      {
+       "name": "Depths Chance"
+      },
+      {
+       "name": "Vile Treasures",
+       "pick": {
+        "vi": "Omens",
+        "en": "Omens"
+       }
+      }
+     ]
+    },
+    {
+     "kind": "atlas",
+     "basis": "guess",
+     "text": {
+      "vi": "Lấy tiếp theo.",
+      "en": "Take next."
+     },
+     "nodes": [
+      {
+       "name": "From Below"
+      },
+      {
+       "name": "Dark Depths"
+      },
+      {
+       "name": "Lord of the Pit"
+      },
+      {
+       "name": "Close to the Surface"
+      }
+     ]
+    },
+    {
+     "kind": "atlas",
+     "basis": "guide",
+     "text": {
+      "vi": "Chọn phe ở Balance of Power: Amanamu để săn Omen với vốn thấp, Ulaman khi farm map thành phố.",
+      "en": "Faction at Balance of Power: Amanamu to hunt Omens on a low budget, Ulaman for city maps."
+     },
+     "sources": [
+      {
+       "name": "ConquestCapped",
+       "url": "https://conquestcapped.com/guides/path-of-exile-2/abyss-farming/"
+      },
+      {
+       "name": "Redviles",
+       "url": "https://farmofexile.com/poe2/article/abyss-city-farm-with-ulaman"
+      }
+     ]
+    },
+    {
+     "kind": "master",
+     "basis": "guide",
+     "text": {
+      "vi": "Map thường: Doryani với Evolutionary Pressure, Stitch the Flesh, Disengaged Safeties, Improved Calibration.",
+      "en": "Normal maps: Doryani with Evolutionary Pressure, Stitch the Flesh, Disengaged Safeties, Improved Calibration."
+     },
+     "sources": [
+      {
+       "name": "AOEAH",
+       "url": "https://www.aoeah.com/news/4955--poe-2-10-atlas-tree--map-farming-strategies-conquerors-of-wraeclast"
+      }
+     ]
+    },
+    {
+     "kind": "master",
+     "basis": "guide",
+     "text": {
+      "vi": "Phe Ulaman trong map thành phố: Hilda với Ancient Inscriptions, Breeding Season.",
+      "en": "Ulaman in city maps: Hilda with Ancient Inscriptions and Breeding Season."
+     },
+     "sources": [
+      {
+       "name": "Redviles",
+       "url": "https://farmofexile.com/poe2/article/abyss-city-farm-with-ulaman"
+      }
+     ]
+    },
+    {
+     "kind": "tablet",
+     "basis": "guide",
+     "text": {
+      "vi": "Phe Amanamu: ba Abyss Tablet rẻ là đủ. Với Abyssal Depths, chỉ số lượng Abyss Tablet có tác dụng.",
+      "en": "Amanamu: three cheap Abyss Tablets are enough. For Abyssal Depths only the number of Abyss Tablets matters."
+     },
+     "sources": [
+      {
+       "name": "MisoxShiru",
+       "url": "https://farmofexile.com/poe2/article/amanamu-abyss-farming-for-omens-and-invitations"
+      }
+     ]
+    },
+    {
+     "kind": "tablet",
+     "basis": "guide",
+     "text": {
+      "vi": "Abyss trên mặt đất, tìm các dòng: “additional Rare Monsters are spawned from Abysses”, “1 additional Abysses”, “chance to contain four additional Abysses”.",
+      "en": "For Abysses on the surface, look for: “additional Rare Monsters are spawned from Abysses”, “1 additional Abysses”, “chance to contain four additional Abysses”."
+     },
+     "sources": [
+      {
+       "name": "ConquestCapped",
+       "url": "https://conquestcapped.com/guides/path-of-exile-2/abyss-farming/"
+      },
+      {
+       "name": "AOEAH",
+       "url": "https://www.aoeah.com/news/4955--poe-2-10-atlas-tree--map-farming-strategies-conquerors-of-wraeclast"
+      }
+     ]
+    },
+    {
+     "kind": "waystone",
+     "basis": "guide",
+     "text": {
+      "vi": "Ưu tiên Item Rarity và Monster Effectiveness.",
+      "en": "Prefer Item Rarity and Monster Effectiveness."
+     },
+     "sources": [
+      {
+       "name": "AOEAH",
+       "url": "https://www.aoeah.com/news/4955--poe-2-10-atlas-tree--map-farming-strategies-conquerors-of-wraeclast"
+      }
+     ]
+    },
+    {
+     "kind": "hero",
+     "basis": "guide",
+     "text": {
+      "vi": "Giết được từng cụm quái Rare dày.",
+      "en": "Able to kill dense groups of Rare monsters."
+     },
+     "sources": [
+      {
+       "name": "ConquestCapped",
+       "url": "https://conquestcapped.com/guides/path-of-exile-2/abyss-farming/"
+      }
+     ]
+    }
    ]
   },
   {
@@ -542,6 +1338,177 @@
      "div": 45,
      "cost": "1.2 div"
     }
+   ],
+   "setup": [
+    {
+     "kind": "atlas",
+     "basis": "guide",
+     "text": {
+      "vi": "Lấy 8 điểm này trước, trên cây riêng của Expedition.",
+      "en": "Take these 8 points first, on the Expedition tree."
+     },
+     "nodes": [
+      {
+       "name": "Logbook Chance"
+      },
+      {
+       "name": "Expanding Territory",
+       "pick": {
+        "vi": "Expedition",
+        "en": "Expedition"
+       }
+      },
+      {
+       "name": "Logbook Chance"
+      },
+      {
+       "name": "Strategic Advantage",
+       "pick": {
+        "vi": "chỉ chờ giết 50% quái",
+        "en": "wait for only 50% of monsters"
+       }
+      },
+      {
+       "name": "Logbook Chance"
+      },
+      {
+       "name": "Steady Development",
+       "pick": {
+        "vi": "Explosive",
+        "en": "Explosive"
+       }
+      },
+      {
+       "name": "Logbook Chance"
+      },
+      {
+       "name": "Sown Seeds"
+      }
+     ],
+     "sources": [
+      {
+       "name": "ConquestCapped",
+       "url": "https://conquestcapped.com/guides/path-of-exile-2/expedition-farming-atlas/"
+      }
+     ]
+    },
+    {
+     "kind": "atlas",
+     "basis": "guide",
+     "text": {
+      "vi": "Lấy về sau. Còn yếu thì chọn không thêm Runic Modifier, đủ mạnh thì đổi sang 25% thêm Modifier.",
+      "en": "Take later. While weak, choose no added Runic Modifiers; once strong, switch to 25% chance to add one."
+     },
+     "nodes": [
+      {
+       "name": "Double or Nothing"
+      }
+     ],
+     "sources": [
+      {
+       "name": "ConquestCapped",
+       "url": "https://conquestcapped.com/guides/path-of-exile-2/expedition-farming-atlas/"
+      }
+     ]
+    },
+    {
+     "kind": "master",
+     "basis": "guide",
+     "text": {
+      "vi": "Doryani với Stitch the Flesh để có thêm một lượt hồi sinh.",
+      "en": "Doryani with Stitch the Flesh for one more revive."
+     },
+     "sources": [
+      {
+       "name": "ConquestCapped",
+       "url": "https://conquestcapped.com/guides/path-of-exile-2/expedition-farming-atlas/"
+      }
+     ]
+    },
+    {
+     "kind": "master",
+     "basis": "guide",
+     "text": {
+      "vi": "Build mạnh thêm Evolutionary Pressure, Improved Calibration, Volatile Connection.",
+      "en": "Strong builds add Evolutionary Pressure, Improved Calibration and Volatile Connection."
+     },
+     "sources": [
+      {
+       "name": "efrything",
+       "url": "https://farmofexile.com/poe2/article/juiced-grand-expedition-farm"
+      }
+     ]
+    },
+    {
+     "kind": "tablet",
+     "basis": "guide",
+     "text": {
+      "vi": "Chỉ mở rương currency thì không cần Tablet.",
+      "en": "No Tablets needed if you only open currency chests."
+     },
+     "sources": [
+      {
+       "name": "ConquestCapped",
+       "url": "https://conquestcapped.com/guides/path-of-exile-2/expedition-farming-atlas/"
+      }
+     ]
+    },
+    {
+     "kind": "tablet",
+     "basis": "game",
+     "text": {
+      "vi": "Expedition Tablet trong map thường: cái thứ nhất thêm một Expedition, cái thứ hai thêm Remnant, cái thứ ba thêm một Expedition nữa.",
+      "en": "Expedition Tablets in normal maps: the first adds an Expedition, the second adds a Remnant, the third adds another Expedition."
+     },
+     "sources": [
+      {
+       "name": "Patch 0.5.5",
+       "url": "https://poe2db.tw/us/Version_0.5.5"
+      }
+     ]
+    },
+    {
+     "kind": "tablet",
+     "basis": "guide",
+     "text": {
+      "vi": "Bản đầu tư lớn: ba Irradiated Tablet, một cái có “1 additional random Modifiers”, còn lại là Monster Effectiveness, quái Rare, Item Rarity. Cần node Eons of Contamination.",
+      "en": "Big-budget version: three Irradiated Tablets, one with “1 additional random Modifiers”, the rest with Monster Effectiveness, Rare monsters and Item Rarity. Needs Eons of Contamination."
+     },
+     "sources": [
+      {
+       "name": "efrything",
+       "url": "https://farmofexile.com/poe2/article/juiced-grand-expedition-farm"
+      }
+     ]
+    },
+    {
+     "kind": "waystone",
+     "basis": "guide",
+     "text": {
+      "vi": "Grand Expedition cần từ Tier 6, tốt nhất Tier 15. Người mới dừng ở 4 đến 5 dòng để còn lượt hồi sinh.",
+      "en": "Grand Expedition needs Tier 6 or higher, ideally Tier 15. New players should stop at 4 to 5 modifiers to keep revives."
+     },
+     "sources": [
+      {
+       "name": "ConquestCapped",
+       "url": "https://conquestcapped.com/guides/path-of-exile-2/expedition-farming-atlas/"
+      }
+     ]
+    },
+    {
+     "kind": "hero",
+     "basis": "guide",
+     "text": {
+      "vi": "Chạy rương thì build nào cũng được. Chuỗi Remnant dài cần đủ kháng, chống choáng và hai loại sát thương.",
+      "en": "Any build can run chests. Long Remnant chains need capped resistances, stun protection and two damage types."
+     },
+     "sources": [
+      {
+       "name": "ConquestCapped",
+       "url": "https://conquestcapped.com/guides/path-of-exile-2/expedition-farming-atlas/"
+      }
+     ]
+    }
    ]
   },
   {
@@ -582,7 +1549,86 @@
     "vi": "Chết trong Anomaly Map là mất map đó.",
     "en": "If you die in an Anomaly Map, the map is lost."
    },
-   "url": "https://poe2db.tw/us/Anomaly_Map"
+   "url": "https://poe2db.tw/us/Anomaly_Map",
+   "setup": [
+    {
+     "kind": "atlas",
+     "basis": "guess",
+     "text": {
+      "vi": "Theo đường 12 điểm ở trang Atlas, Master và Tablet, vì nó đi qua hai node này. Lấy Divine Power về sau.",
+      "en": "Follow the 12-point path on the Atlas, Masters and Tablets page, because it passes through the first two nodes. Take Divine Power later."
+     },
+     "nodes": [
+      {
+       "name": "Eons of Domination"
+      },
+      {
+       "name": "Overlord's Domain"
+      },
+      {
+       "name": "Divine Power"
+      }
+     ]
+    },
+    {
+     "kind": "master",
+     "basis": "guide",
+     "text": {
+      "vi": "Săn unique: Jado với In The Wrong Hands và Ancient Activations. Săn Lineage Support: thay Ancient Activations bằng Untold Histories.",
+      "en": "For uniques: Jado with In The Wrong Hands and Ancient Activations. For Lineage Supports: swap Ancient Activations for Untold Histories."
+     },
+     "sources": [
+      {
+       "name": "ConquestCapped",
+       "url": "https://conquestcapped.com/guides/path-of-exile-2/atlas-masters/"
+      }
+     ]
+    },
+    {
+     "kind": "master",
+     "basis": "game",
+     "text": {
+      "vi": "Tìm Anomaly Map: Jado với Unforeseen Threats, 5% lộ một Anomaly Map gần đó mỗi khi xong map.",
+      "en": "To find Anomaly Maps: Jado with Unforeseen Threats, 5% chance to reveal one nearby after each map."
+     }
+    },
+    {
+     "kind": "tablet",
+     "basis": "guess",
+     "text": {
+      "vi": "Overseer Tablet có dòng tăng Quantity hoặc Rarity của đồ boss map rơi.",
+      "en": "Overseer Tablets with more Quantity or Rarity of items dropped by Map Bosses."
+     }
+    },
+    {
+     "kind": "waystone",
+     "basis": "guide",
+     "text": {
+      "vi": "Anomaly Map cần từ Tier 6. Đừng dùng Waystone đắt, vì chết là mất map.",
+      "en": "Anomaly Maps need Tier 6 or higher. Do not use expensive Waystones, because dying loses the map."
+     },
+     "sources": [
+      {
+       "name": "ConquestCapped",
+       "url": "https://conquestcapped.com/guides/path-of-exile-2/atlas-masters/"
+      }
+     ]
+    },
+    {
+     "kind": "hero",
+     "basis": "guide",
+     "text": {
+      "vi": "Sát thương đơn mục tiêu cao, đủ kháng, giết được boss map Tier 15.",
+      "en": "High single-target damage, capped resistances, able to kill Tier 15 map bosses."
+     },
+     "sources": [
+      {
+       "name": "ConquestCapped",
+       "url": "https://conquestcapped.com/guides/path-of-exile-2/boss-rush-farming/"
+      }
+     ]
+    }
+   ]
   },
   {
    "id": "ritual",
@@ -669,6 +1715,146 @@
      "div": 27,
      "cost": "1.1 div"
     }
+   ],
+   "setup": [
+    {
+     "kind": "atlas",
+     "basis": "guess",
+     "text": {
+      "vi": "Lấy 8 điểm này trước, trên cây riêng của Ritual.",
+      "en": "Take these 8 points first, on the Ritual tree."
+     },
+     "nodes": [
+      {
+       "name": "Increased Tribute"
+      },
+      {
+       "name": "Tempting Offers"
+      },
+      {
+       "name": "Increased Tribute"
+      },
+      {
+       "name": "Patient Devotion"
+      },
+      {
+       "name": "Increased Tribute"
+      },
+      {
+       "name": "Reborn in Shadow"
+      },
+      {
+       "name": "Increased Tribute"
+      },
+      {
+       "name": "Traveller's Woe",
+       "pick": {
+        "vi": "Tainted",
+        "en": "Tainted"
+       }
+      }
+     ]
+    },
+    {
+     "kind": "atlas",
+     "basis": "game",
+     "text": {
+      "vi": "Chỉ mở được sau khi hạ boss The Bodach.",
+      "en": "Available only after defeating The Bodach."
+     },
+     "nodes": [
+      {
+       "name": "Magnanimous Offerings"
+      },
+      {
+       "name": "Mysterious Rites"
+      },
+      {
+       "name": "Invigorated Sacrifices"
+      },
+      {
+       "name": "Spreading Darkness"
+      }
+     ]
+    },
+    {
+     "kind": "atlas",
+     "basis": "guide",
+     "text": {
+      "vi": "Chọn Tainted ở Traveller’s Woe để đi cùng Spreading Darkness: unique nghiêng về Belt, Charm, Flask.",
+      "en": "Pick Tainted at Traveller’s Woe to pair with Spreading Darkness: uniques lean towards Belts, Charms and Flasks."
+     },
+     "sources": [
+      {
+       "name": "Warlug",
+       "url": "https://farmofexile.com/poe2/article/ritual-omen-farming-with-head-of-the-king-chains"
+      }
+     ]
+    },
+    {
+     "kind": "master",
+     "basis": "guide",
+     "text": {
+      "vi": "Jado với Partial Translations, Unexpected Missions, Mysterious Gifts, Untold Histories.",
+      "en": "Jado with Partial Translations, Unexpected Missions, Mysterious Gifts, Untold Histories."
+     },
+     "sources": [
+      {
+       "name": "FGKorbyn21",
+       "url": "https://farmofexile.com/poe2/article/ritual-farming-in-cities"
+      }
+     ]
+    },
+    {
+     "kind": "tablet",
+     "basis": "guide",
+     "text": {
+      "vi": "Một Freedom of Faith và hai Ritual Tablet. Dòng nên có: reroll tốn ít Tribute hơn, giữ chỗ tốn ít Tribute hơn, tăng khả năng ra Omen.",
+      "en": "One Freedom of Faith and two Ritual Tablets. Good lines: cheaper rerolls, cheaper defers, higher chance of Omens."
+     },
+     "sources": [
+      {
+       "name": "Warlug",
+       "url": "https://farmofexile.com/poe2/article/ritual-omen-farming-with-head-of-the-king-chains"
+      },
+      {
+       "name": "FGKorbyn21",
+       "url": "https://farmofexile.com/poe2/article/ritual-farming-in-cities"
+      }
+     ]
+    },
+    {
+     "kind": "waystone",
+     "basis": "guide",
+     "text": {
+      "vi": "Tier 15, 6 dòng, nhiều Pack Size. Omen hiếm nhất cần khu từ level 79, tức Tier 15.",
+      "en": "Tier 15, 6 modifiers, high Pack Size. The rarest Omens need area level 79, which is Tier 15."
+     },
+     "sources": [
+      {
+       "name": "FGKorbyn21",
+       "url": "https://farmofexile.com/poe2/article/ritual-farming-in-cities"
+      },
+      {
+       "name": "ConquestCapped",
+       "url": "https://conquestcapped.com/guides/path-of-exile-2/ritual-farming/"
+      }
+     ]
+    },
+    {
+     "kind": "hero",
+     "basis": "guide",
+     "text": {
+      "vi": "Kháng nguyên tố đủ mức trần, có chống choáng và đóng băng, đủ sát thương cho boss.",
+      "en": "Capped elemental resistances, stun and freeze protection, enough damage for bosses."
+     },
+     "sources": [
+      {
+       "name": "ConquestCapped",
+       "url": "https://conquestcapped.com/guides/path-of-exile-2/ritual-farming/"
+      }
+     ]
+    }
    ]
   },
   {
@@ -725,7 +1911,128 @@
    "tip": {
     "vi": "Bán Catalyst là nguồn đều nhất. Cây chỉ chứa 100.000 Hiveblood, phần dư bị mất. Breachlord Sac chỉ có từ cặp boss Tul và Esh.",
     "en": "Selling Catalysts is the steadiest income. The tree holds only 100,000 Hiveblood and the rest is lost. Breachlord Sacs come only from the bosses Tul and Esh."
-   }
+   },
+   "setup": [
+    {
+     "kind": "atlas",
+     "basis": "guide",
+     "text": {
+      "vi": "Lấy 8 điểm này trước, trên cây riêng của Breach. Thứ tự là đường ngắn do AI tính.",
+      "en": "Take these 8 points first, on the Breach tree. The order is a short path worked out by AI."
+     },
+     "nodes": [
+      {
+       "name": "Hiveblood Quantity"
+      },
+      {
+       "name": "Breeding Program",
+       "pick": {
+        "vi": "Lavish Wombgifts",
+        "en": "Lavish Wombgifts"
+       }
+      },
+      {
+       "name": "Wombgift Quantity"
+      },
+      {
+       "name": "Moment of Risk"
+      },
+      {
+       "name": "Hiveblood Quantity"
+      },
+      {
+       "name": "Diverse Control"
+      },
+      {
+       "name": "Wombgift Quantity"
+      },
+      {
+       "name": "Growing Wealth"
+      }
+     ],
+     "sources": [
+      {
+       "name": "ConquestCapped",
+       "url": "https://conquestcapped.com/guides/path-of-exile-2/breach-farming/"
+      }
+     ]
+    },
+    {
+     "kind": "atlas",
+     "basis": "guide",
+     "text": {
+      "vi": "Lấy về sau: chọn thêm Pack Size lúc đầu, đổi sang Effectiveness của quái Rare khi đã mạnh. Bỏ qua Reactive Hiveseeding.",
+      "en": "Take later: pick Pack Size at first, switch to Rare monster Effectiveness once strong. Skip Reactive Hiveseeding."
+     },
+     "nodes": [
+      {
+       "name": "Shape the Chains"
+      }
+     ],
+     "sources": [
+      {
+       "name": "ConquestCapped",
+       "url": "https://conquestcapped.com/guides/path-of-exile-2/breach-farming/"
+      }
+     ]
+    },
+    {
+     "kind": "master",
+     "basis": "guide",
+     "text": {
+      "vi": "Jado với Partial Translations khi lắp ba Breach Tablet. Ba hàng còn lại chưa có nguồn.",
+      "en": "Jado with Partial Translations when using three Breach Tablets. No source for the other three rows."
+     },
+     "sources": [
+      {
+       "name": "ConquestCapped",
+       "url": "https://conquestcapped.com/guides/path-of-exile-2/atlas-masters/"
+      }
+     ]
+    },
+    {
+     "kind": "tablet",
+     "basis": "guide",
+     "text": {
+      "vi": "Ba Breach Tablet, ưu tiên dòng “Quantity of Hiveblood”, rồi “Quantity of Wombgifts”. Đừng lắp vào map Breach Stronghold.",
+      "en": "Three Breach Tablets. Prefer “Quantity of Hiveblood”, then “Quantity of Wombgifts”. Do not use them on a Breach Stronghold map."
+     },
+     "sources": [
+      {
+       "name": "ConquestCapped",
+       "url": "https://conquestcapped.com/guides/path-of-exile-2/breach-farming/"
+      }
+     ]
+    },
+    {
+     "kind": "waystone",
+     "basis": "guide",
+     "text": {
+      "vi": "Tier cao nhất mà build còn thoải mái, 6 dòng, map rộng.",
+      "en": "The highest Tier your build handles comfortably, 6 modifiers, open maps."
+     },
+     "sources": [
+      {
+       "name": "ConquestCapped",
+       "url": "https://conquestcapped.com/guides/path-of-exile-2/breach-farming/"
+      }
+     ]
+    },
+    {
+     "kind": "hero",
+     "basis": "guide",
+     "text": {
+      "vi": "Sát thương diện rộng và chạy nhanh. Quái Breach không trâu.",
+      "en": "Wide area damage and movement speed. Breach monsters are not tough."
+     },
+     "sources": [
+      {
+       "name": "ConquestCapped",
+       "url": "https://conquestcapped.com/guides/path-of-exile-2/breach-farming/"
+      }
+     ]
+    }
+   ]
   },
   {
    "id": "chaos",
@@ -782,7 +2089,23 @@
    "risk": {
     "vi": "Chết là mất hết phần thưởng đang treo. Ba lựa chọn đều xấu thì nhận thưởng và về.",
     "en": "If you die you lose every pending reward. When all three choices are bad, take the rewards and leave."
-   }
+   },
+   "setup": [
+    {
+     "kind": "hero",
+     "basis": "guide",
+     "text": {
+      "vi": "Trial không dùng cây Atlas, Master, Tablet hay Waystone. Cần kháng nguyên tố vượt trần, kháng chaos cao, giết boss nhanh, charm Antidote hoặc Staunching. Bắt đầu với vé 10 phòng.",
+      "en": "Trials do not use the Atlas tree, Masters, Tablets or Waystones. Bring over-capped elemental resistances, high chaos resistance, fast boss damage, and an Antidote or Staunching charm. Start with 10-room keys."
+     },
+     "sources": [
+      {
+       "name": "ConquestCapped",
+       "url": "https://conquestcapped.com/guides/path-of-exile-2/trial-of-chaos-farming/"
+      }
+     ]
+    }
+   ]
   },
   {
    "id": "sekhemas",
@@ -842,7 +2165,23 @@
    "costNote": {
     "vi": "Một Djinn Barya mỗi lượt, nhặt được trong game hoặc mua trên trang trade. App chưa có giá món này.",
     "en": "One Djinn Barya per run, found in game or bought on the trade site. The app has no price for it yet."
-   }
+   },
+   "setup": [
+    {
+     "kind": "hero",
+     "basis": "guide",
+     "text": {
+      "vi": "Trial không dùng cây Atlas, Master, Tablet hay Waystone. Máu, Energy Shield hoặc Runic Ward cao để có nhiều Honour, cộng Honour Resistance từ Relic. Hợp với build đánh xa, né đòn hoặc dùng minion.",
+      "en": "Trials do not use the Atlas tree, Masters, Tablets or Waystones. High life, Energy Shield or Runic Ward gives more Honour; add Honour Resistance from Relics. Suits ranged, evasive or minion builds."
+     },
+     "sources": [
+      {
+       "name": "ConquestCapped",
+       "url": "https://conquestcapped.com/guides/path-of-exile-2/sekhemas-rewards-farming/"
+      }
+     ]
+    }
+   ]
   },
   {
    "id": "delirium",
@@ -905,7 +2244,125 @@
    "risk": {
     "vi": "Trong Simulacrum, đồ chưa nhặt sẽ mất khi đợt sau bắt đầu.",
     "en": "In a Simulacrum, loot left on the ground is lost when the next wave starts."
-   }
+   },
+   "setup": [
+    {
+     "kind": "atlas",
+     "basis": "guess",
+     "text": {
+      "vi": "Lấy 8 điểm này trước, trên cây riêng của Delirium. Node cuối là bắt buộc nếu muốn nhặt Simulacrum Splinter, và cần xong một Simulacrum trước.",
+      "en": "Take these 8 points first, on the Delirium tree. The last node is required to find Simulacrum Splinters and needs a finished Simulacrum."
+     },
+     "nodes": [
+      {
+       "name": "Grand Mirror Chance"
+      },
+      {
+       "name": "There's nowhere to hide..."
+      },
+      {
+       "name": "Grand Mirror Chance"
+      },
+      {
+       "name": "I know your childhood fears..."
+      },
+      {
+       "name": "Grand Mirror Chance"
+      },
+      {
+       "name": "You thought you were free?"
+      },
+      {
+       "name": "Grand Mirror Chance"
+      },
+      {
+       "name": "Is this about me... or you?"
+      }
+     ]
+    },
+    {
+     "kind": "atlas",
+     "basis": "guide",
+     "text": {
+      "vi": "Lấy về sau.",
+      "en": "Take later."
+     },
+     "nodes": [
+      {
+       "name": "Come on! Face me!"
+      },
+      {
+       "name": "You can't scare me anymore!"
+      },
+      {
+       "name": "The mirrors... the mirrors!"
+      },
+      {
+       "name": "Recurring Nightmares"
+      }
+     ],
+     "sources": [
+      {
+       "name": "ConquestCapped",
+       "url": "https://conquestcapped.com/guides/path-of-exile-2/delirium-farming/"
+      }
+     ]
+    },
+    {
+     "kind": "master",
+     "basis": "guess",
+     "text": {
+      "vi": "Jado với Partial Translations khi lắp ba Tablet cùng loại, Hilda với Ancient Inscriptions khi lắp ba loại.",
+      "en": "Jado with Partial Translations for three Tablets of one type, Hilda with Ancient Inscriptions for three types."
+     }
+    },
+    {
+     "kind": "tablet",
+     "basis": "guide",
+     "text": {
+      "vi": "Người mới chỉ lắp một Delirium Tablet, vì ba cái làm sương mạnh hơn hẳn. Dòng nên có: Simulacrum Splinters, Mirror Shards, Fracturing Mirrors, Pack Size. Còn yếu thì tránh dòng “increased Deliriousness”.",
+      "en": "New players should use one Delirium Tablet, because three make the fog much harder. Good lines: Simulacrum Splinters, Mirror Shards, Fracturing Mirrors, Pack Size. Avoid “increased Deliriousness” while weak."
+     },
+     "sources": [
+      {
+       "name": "ConquestCapped",
+       "url": "https://conquestcapped.com/guides/path-of-exile-2/delirium-farming/"
+      },
+      {
+       "name": "Patch 0.5.3",
+       "url": "https://poe2db.tw/us/Version_0.5.3"
+      }
+     ]
+    },
+    {
+     "kind": "waystone",
+     "basis": "guide",
+     "text": {
+      "vi": "Từ Tier 11, nhiều Monster Rarity và Pack Size, map thoáng.",
+      "en": "Tier 11 or higher, high Monster Rarity and Pack Size, open maps."
+     },
+     "sources": [
+      {
+       "name": "ConquestCapped",
+       "url": "https://conquestcapped.com/guides/path-of-exile-2/delirium-farming/"
+      }
+     ]
+    },
+    {
+     "kind": "hero",
+     "basis": "guide",
+     "text": {
+      "vi": "Giết quái Rare nhanh, có chống choáng, đóng băng và kháng chaos.",
+      "en": "Kills Rare monsters fast, with stun and freeze protection and chaos resistance."
+     },
+     "sources": [
+      {
+       "name": "ConquestCapped",
+       "url": "https://conquestcapped.com/guides/path-of-exile-2/delirium-farming/"
+      }
+     ]
+    }
+   ]
   },
   {
    "id": "temple",
@@ -965,7 +2422,103 @@
    "tip": {
     "vi": "Cách đơn giản: 12 Crystal mỗi lượt, 6 cho Architect và 6 cho đường tới Atziri. Kho chứa tối đa 60 Crystal.",
     "en": "Simple plan: 12 Crystals per run, 6 for the Architect and 6 for the path to Atziri. You can store up to 60."
-   }
+   },
+   "setup": [
+    {
+     "kind": "atlas",
+     "basis": "guess",
+     "text": {
+      "vi": "Lấy 6 điểm này trước, trên cây riêng của đền Atziri.",
+      "en": "Take these 6 points first, on the Temple tree."
+     },
+     "nodes": [
+      {
+       "name": "Reduced Destabilization"
+      },
+      {
+       "name": "Offerings to the Queen"
+      },
+      {
+       "name": "Reduced Destabilization"
+      },
+      {
+       "name": "Military Reinforcements"
+      },
+      {
+       "name": "Reduced Destabilization"
+      },
+      {
+       "name": "Patrolling Legions"
+      }
+     ]
+    },
+    {
+     "kind": "atlas",
+     "basis": "game",
+     "text": {
+      "vi": "Chỉ mở được sau khi hạ Atziri.",
+      "en": "Available only after defeating Atziri."
+     },
+     "nodes": [
+      {
+       "name": "Riches of the Empire"
+      },
+      {
+       "name": "Atziri's Assets"
+      }
+     ]
+    },
+    {
+     "kind": "master",
+     "basis": "none",
+     "text": {
+      "vi": "Chưa tìm được nguồn đáng tin.",
+      "en": "No reliable source found."
+     }
+    },
+    {
+     "kind": "tablet",
+     "basis": "guide",
+     "text": {
+      "vi": "Ba Temple Tablet có dòng “chance to gain an additional Crystal”, loại rẻ là đủ.",
+      "en": "Three Temple Tablets with “chance to gain an additional Crystal”. Cheap ones are enough."
+     },
+     "sources": [
+      {
+       "name": "ConquestCapped",
+       "url": "https://conquestcapped.com/guides/path-of-exile-2/temple-farming/"
+      }
+     ]
+    },
+    {
+     "kind": "waystone",
+     "basis": "guide",
+     "text": {
+      "vi": "Càng nhiều dòng càng nhiều Crystal, miễn là build còn sống.",
+      "en": "More modifiers give more Crystals, as long as you survive."
+     },
+     "sources": [
+      {
+       "name": "ConquestCapped",
+       "url": "https://conquestcapped.com/guides/path-of-exile-2/temple-farming/"
+      }
+     ]
+    },
+    {
+     "kind": "hero",
+     "basis": "guide",
+     "text": {
+      "vi": "Dọn nhanh, đủ sát thương giết Atziri mà không kéo dài. Không cần đồ đắt.",
+      "en": "Clears fast, with enough damage to kill Atziri quickly. No expensive gear needed."
+     },
+     "sources": [
+      {
+       "name": "ConquestCapped",
+       "url": "https://conquestcapped.com/guides/path-of-exile-2/temple-farming/"
+      }
+     ]
+    }
+   ]
   },
   {
    "id": "castle",
@@ -1035,7 +2588,25 @@
    "costNote": {
     "vi": "Gold để tuyển lính và Supplies để xây nhà, đều nhặt trong map.",
     "en": "Gold for troops and Supplies for buildings, both picked up in maps."
-   }
+   },
+   "setup": [
+    {
+     "kind": "atlas",
+     "basis": "game",
+     "text": {
+      "vi": "Không node Atlas, Master hay Tablet nào nhắc tới lâu đài.",
+      "en": "No Atlas node, Master or Tablet mentions castles."
+     }
+    },
+    {
+     "kind": "waystone",
+     "basis": "game",
+     "text": {
+      "vi": "Trận săn Signet cần Waystone Tier 15.",
+      "en": "Signet battles need a Tier 15 Waystone."
+     }
+    }
+   ]
   },
   {
    "id": "corruption",
@@ -1070,10 +2641,82 @@
     }
    ],
    "risk": {
-    "vi": "Phần thưởng Fracturing Orb lấy từ một trang trộn thông tin nhiều bản game, cần xem lại trong game.",
-    "en": "The Fracturing Orb reward comes from a page that mixes game versions, so check it in game."
+    "vi": "Fracturing Orb chỉ có khả năng rơi sau khi bạn lấy node Healing the Land trên cây Atlas chính.",
+    "en": "Fracturing Orbs can drop only after you take the Healing the Land node on the main Atlas tree."
    },
-   "url": "https://poe2db.tw/us/Corrupted_Nexus"
+   "url": "https://poe2db.tw/us/Corrupted_Nexus",
+   "setup": [
+    {
+     "kind": "atlas",
+     "basis": "guess",
+     "text": {
+      "vi": "Cho vùng Corruption.",
+      "en": "For Corruption."
+     },
+     "nodes": [
+      {
+       "name": "Overlord's Domain"
+      },
+      {
+       "name": "Cataclysm's Wake"
+      },
+      {
+       "name": "Heart of Corruption"
+      }
+     ]
+    },
+    {
+     "kind": "atlas",
+     "basis": "guess",
+     "text": {
+      "vi": "Cho Cleansed Map. Phải có Healing the Land thì quái mới có khả năng rơi Fracturing Orb.",
+      "en": "For Cleansed Maps. Monsters can drop Fracturing Orbs only once you have Healing the Land."
+     },
+     "nodes": [
+      {
+       "name": "Overlord's Influence"
+      },
+      {
+       "name": "Healing the Land"
+      },
+      {
+       "name": "Gift of the Cleansed"
+      }
+     ]
+    },
+    {
+     "kind": "master",
+     "basis": "guess",
+     "text": {
+      "vi": "Doryani với Volatile Connection: 15% map thành Cleansed hoặc Corrupted.",
+      "en": "Doryani with Volatile Connection: 15% of maps become Cleansed or Corrupted."
+     }
+    },
+    {
+     "kind": "tablet",
+     "basis": "none",
+     "text": {
+      "vi": "Chưa tìm được nguồn đáng tin.",
+      "en": "No reliable source found."
+     }
+    },
+    {
+     "kind": "waystone",
+     "basis": "game",
+     "text": {
+      "vi": "Từ Tier 11, vì phần lớn node trên chỉ có tác dụng từ Tier này.",
+      "en": "Tier 11 or higher, because most of the nodes above work only from there."
+     }
+    },
+    {
+     "kind": "hero",
+     "basis": "none",
+     "text": {
+      "vi": "Chưa tìm được nguồn đáng tin.",
+      "en": "No reliable source found."
+     }
+    }
+   ]
   },
   {
    "id": "citadel",
@@ -1117,7 +2760,78 @@
     "vi": "Bán mảnh thay vì tự đánh Arbiter of Ash: trận đó được ước tính là lỗ.",
     "en": "Sell the fragments instead of fighting the Arbiter of Ash: that fight is estimated to lose money."
    },
-   "url": "https://poe2db.tw/us/Citadel"
+   "url": "https://poe2db.tw/us/Citadel",
+   "setup": [
+    {
+     "kind": "atlas",
+     "basis": "game",
+     "text": {
+      "vi": "Có lựa chọn: hạ 5 Powerful Map Boss thì boss Citadel lên bản mạnh nhất.",
+      "en": "One option: defeat 5 Powerful Map Bosses to bring the Citadel boss to its strongest form."
+     },
+     "nodes": [
+      {
+       "name": "History of the Precursors"
+      }
+     ]
+    },
+    {
+     "kind": "master",
+     "basis": "guide",
+     "text": {
+      "vi": "Doryani với Head of the Snake, Hidden Patterns, Stitch the Flesh. Lưu ý Head of the Snake cấm hồi sinh khi đánh boss đỉnh.",
+      "en": "Doryani with Head of the Snake, Hidden Patterns, Stitch the Flesh. Note that Head of the Snake removes revives against pinnacle bosses."
+     },
+     "sources": [
+      {
+       "name": "ConquestCapped",
+       "url": "https://conquestcapped.com/guides/path-of-exile-2/atlas-masters/"
+      }
+     ]
+    },
+    {
+     "kind": "tablet",
+     "basis": "game",
+     "text": {
+      "vi": "Dòng tăng Waystone trên Tablet không làm Crisis Fragment rơi nhiều hơn.",
+      "en": "Tablet lines that add Waystones do not make Crisis Fragments drop more often."
+     },
+     "sources": [
+      {
+       "name": "Patch 1.0.0",
+       "url": "https://poe2db.tw/us/Version_1.0.0"
+      }
+     ]
+    },
+    {
+     "kind": "waystone",
+     "basis": "game",
+     "text": {
+      "vi": "Tier 15, chọn cái có “Waystones found in Area” cao: chỉ số này làm Crisis Fragment, Origin Spark và Origin Cradle dễ rơi hơn.",
+      "en": "Tier 15 with high “Waystones found in Area”: this makes Crisis Fragments, Origin Sparks and Origin Cradles more likely."
+     },
+     "sources": [
+      {
+       "name": "Patch 1.0.0",
+       "url": "https://poe2db.tw/us/Version_1.0.0"
+      }
+     ]
+    },
+    {
+     "kind": "hero",
+     "basis": "guide",
+     "text": {
+      "vi": "Sát thương đơn mục tiêu cao, đủ kháng.",
+      "en": "High single-target damage and capped resistances."
+     },
+     "sources": [
+      {
+       "name": "ConquestCapped",
+       "url": "https://conquestcapped.com/guides/path-of-exile-2/boss-rush-farming/"
+      }
+     ]
+    }
+   ]
   }
  ],
  "bosses": [
@@ -1367,5 +3081,1132 @@
     }
    ]
   }
- ]
+ ],
+ "atlas": {
+  "tree": [
+   {
+    "vi": "Cây chính có 75 điểm và cuối cùng lấy được hết, nên chỉ cần chọn node nào trước. Điểm đã đặt không rút lại được.",
+    "en": "The main tree has 75 points and you can fill it in the end, so the question is only what to take first. Points cannot be taken back."
+   },
+   {
+    "vi": "Node có nhiều lựa chọn thì đổi lựa chọn lúc nào cũng được.",
+    "en": "Nodes with several options let you change the option at any time."
+   },
+   {
+    "vi": "Điểm đến từ map có biểu tượng trong Precursor Fortress và từ quest ở đó.",
+    "en": "Points come from marked maps in the Precursor Fortress and from its quests."
+   },
+   {
+    "vi": "Muốn chuyên một content nhỏ như Essence hay Strongbox thì theo đường riêng ở mục Chuẩn bị của content đó.",
+    "en": "To focus on one small content such as Essence or Strongbox, follow the path in its Setup section."
+   }
+  ],
+  "path": [
+   {
+    "name": "Fellow Outcasts"
+   },
+   {
+    "name": "Dressed in Fineries"
+   },
+   {
+    "name": "Eons of Domination"
+   },
+   {
+    "name": "Forest Adept"
+   },
+   {
+    "name": "Mutating Monsters"
+   },
+   {
+    "name": "The Journey Ahead",
+    "pick": {
+     "vi": "Pack Size",
+     "en": "Pack Size"
+    }
+   },
+   {
+    "name": "Nemesis Rising",
+    "pick": {
+     "vi": "Rarity",
+     "en": "Rarity"
+    }
+   },
+   {
+    "name": "Crystalline Overgrowth"
+   },
+   {
+    "name": "Overlord's Domain"
+   },
+   {
+    "name": "The Chosen Path"
+   },
+   {
+    "name": "Cataclysm's Wake"
+   },
+   {
+    "name": "Environment of the Exceptional"
+   }
+  ],
+  "leagues": [
+   {
+    "name": {
+     "vi": "Abyss",
+     "en": "Abyss"
+    },
+    "where": {
+     "vi": "Map gần Well of Souls",
+     "en": "Maps near the Well of Souls"
+    }
+   },
+   {
+    "name": {
+     "vi": "Breach",
+     "en": "Breach"
+    },
+    "where": {
+     "vi": "Map gần Monastery of the Keepers",
+     "en": "Maps near the Monastery of the Keepers"
+    }
+   },
+   {
+    "name": {
+     "vi": "Delirium",
+     "en": "Delirium"
+    },
+    "where": {
+     "vi": "Map gần The Withered Willow",
+     "en": "Maps near The Withered Willow"
+    }
+   },
+   {
+    "name": {
+     "vi": "Ritual",
+     "en": "Ritual"
+    },
+    "where": {
+     "vi": "Map gần Caer Tarth",
+     "en": "Maps near Caer Tarth"
+    }
+   },
+   {
+    "name": {
+     "vi": "Đền Atziri",
+     "en": "Atziri’s Temple"
+    },
+    "where": {
+     "vi": "Map gần Vaal Ruins",
+     "en": "Maps near the Vaal Ruins"
+    }
+   },
+   {
+    "name": {
+     "vi": "Expedition",
+     "en": "Expedition"
+    },
+    "where": {
+     "vi": "Hạ các boss Expedition",
+     "en": "Defeat Expedition bosses"
+    }
+   }
+  ],
+  "masterRules": [
+   {
+    "vi": "Mỗi lúc chỉ một Master có tác dụng. Đổi Master và đổi lựa chọn trước mỗi map đều miễn phí.",
+    "en": "Only one Master is active at a time. Switching Masters and options before each map is free."
+   },
+   {
+    "vi": "Mỗi Master có 12 lựa chọn chia bốn hàng, dùng cùng lúc bốn cái. Mỗi nhiệm vụ mở thêm một hàng.",
+    "en": "Each Master has 12 options in four rows and you use four at once. Each quest unlocks another row."
+   },
+   {
+    "vi": "Các trang nói khác nhau về việc chọn hai cái cùng một hàng. Nếu game không cho thì lấy cái được ghi trước.",
+    "en": "Guides disagree on taking two options from one row. If the game does not allow it, take the one listed first."
+   }
+  ],
+  "masters": [
+   {
+    "name": "Hilda",
+    "unlock": {
+     "vi": "Tới Hilda’s Campsite, phía tây nam điểm xuất phát.",
+     "en": "Go to Hilda’s Campsite, south-west of the start."
+    },
+    "steps": {
+     "vi": "Giết bốn Great Beast: con thứ 2 cần Waystone Tier 5, con thứ 3 Tier 10, con thứ 4 Tier 15.",
+     "en": "Kill four Great Beasts: the 2nd needs a Tier 5 Waystone, the 3rd Tier 10, the 4th Tier 15."
+    },
+    "good": {
+     "vi": "Boss map, quái Rare, Rogue Exile, Azmeri Spirit. Mở nhanh nhất, nên mở trước.",
+     "en": "Map bosses, Rare monsters, Rogue Exiles, Azmeri Spirits. Fastest to unlock, so start here."
+    },
+    "options": [
+     {
+      "name": "Mighty Prey",
+      "effect": {
+       "vi": "25% boss map thành Powerful Map Boss.",
+       "en": "25% of Map Bosses become Powerful Map Bosses."
+      }
+     },
+     {
+      "name": "Breeding Season",
+      "effect": {
+       "vi": "Thêm 15% quái Rare.",
+       "en": "15% more Rare monsters."
+      }
+     },
+     {
+      "name": "Ancient Inscriptions",
+      "effect": {
+       "vi": "Dòng Tablet mạnh thêm 8% cho mỗi loại Tablet khác nhau. Dùng khi lắp ba loại.",
+       "en": "Tablet lines are 8% stronger per different Tablet type. Use with three types."
+      }
+     }
+    ]
+   },
+   {
+    "name": "Doryani",
+    "unlock": {
+     "vi": "Dọn một Corrupted Nexus.",
+     "en": "Clear a Corrupted Nexus."
+    },
+    "steps": {
+     "vi": "Dọn ba Nexus, rồi giết The Immured Fury.",
+     "en": "Clear three Nexuses, then kill The Immured Fury."
+    },
+    "good": {
+     "vi": "Chơi an toàn hơn, Waystone nhiều dòng, Citadel.",
+     "en": "Safer maps, Waystones with many modifiers, Citadels."
+    },
+    "options": [
+     {
+      "name": "Stitch the Flesh",
+      "effect": {
+       "vi": "Thêm một lượt hồi sinh mỗi map, tối đa 6. Hợp với người mới.",
+       "en": "One more revive per map, up to 6. Good for new players."
+      }
+     },
+     {
+      "name": "Evolutionary Pressure",
+      "effect": {
+       "vi": "Map càng nhiều dòng thì đồ càng hiếm, quái cũng mạnh lên.",
+       "en": "More map modifiers give rarer loot and stronger monsters."
+      }
+     },
+     {
+      "name": "Improved Calibration",
+      "effect": {
+       "vi": "Prefix hoặc Suffix của Waystone mạnh hơn 25%.",
+       "en": "Waystone Prefixes or Suffixes are 25% stronger."
+      }
+     }
+    ]
+   },
+   {
+    "name": "Jado",
+    "unlock": {
+     "vi": "Xong Anomaly Map gần điểm xuất phát (Sealed Vault).",
+     "en": "Finish the Anomaly Map near the start (Sealed Vault)."
+    },
+    "steps": {
+     "vi": "Xong Jade Isles, Sacred Reservoir và Derelict Mansion. Cần Tier 6, chết là mất map.",
+     "en": "Finish Jade Isles, Sacred Reservoir and Derelict Mansion. They need Tier 6 and dying loses the map."
+    },
+    "good": {
+     "vi": "Tablet, Strongbox, unique, Lineage Support. Mở chậm nhất.",
+     "en": "Tablets, Strongboxes, uniques, Lineage Supports. Slowest to unlock."
+    },
+    "options": [
+     {
+      "name": "Trove Seekers",
+      "effect": {
+       "vi": "Gấp đôi rương Rare trong map.",
+       "en": "Twice as many Rare Chests in maps."
+      }
+     },
+     {
+      "name": "Partial Translations",
+      "effect": {
+       "vi": "Dòng Tablet mạnh thêm ngẫu nhiên 0 đến 40%. Dùng khi lắp ba cái cùng loại.",
+       "en": "Tablet lines are randomly 0 to 40% stronger. Use with three of the same type."
+      }
+     },
+     {
+      "name": "Unforeseen Threats",
+      "effect": {
+       "vi": "5% lộ một Anomaly Map gần đó mỗi khi xong map.",
+       "en": "5% chance to reveal a nearby Anomaly Map after each map."
+      }
+     }
+    ]
+   }
+  ],
+  "tabletRules": [
+   {
+    "vi": "Waystone 6 dòng mở đủ ba ô Tablet.",
+    "en": "A Waystone with 6 modifiers opens all three Tablet slots."
+   },
+   {
+    "vi": "Ô bỏ trống cho content ngẫu nhiên. Lắp đủ thì map chỉ có content bạn chọn, và Tablet cùng loại cộng dồn được.",
+    "en": "Empty slots give random content. With all slots filled, the map has only what you chose, and Tablets of the same type stack."
+   },
+   {
+    "vi": "Dùng Orb of Transmutation rồi Orb of Augmentation để có hai dòng. Dòng thứ ba cần Regal Orb và node Environment of the Exceptional.",
+    "en": "Use an Orb of Transmutation, then an Orb of Augmentation for two lines. A third needs a Regal Orb and the Environment of the Exceptional node."
+   },
+   {
+    "vi": "Không dùng được trên Unique Map và trên map đã vào một lần.",
+    "en": "They do not work on Unique Maps or maps you have already entered."
+   }
+  ],
+  "tabletLines": [
+   {
+    "want": {
+     "vi": "Nhiều đồ hơn",
+     "en": "More loot"
+    },
+    "line": "increased number of Rare Monsters"
+   },
+   {
+    "want": {
+     "vi": "Nhiều đồ hơn",
+     "en": "More loot"
+    },
+    "line": "increased Monster Rarity"
+   },
+   {
+    "want": {
+     "vi": "Nhiều đồ hơn",
+     "en": "More loot"
+    },
+    "line": "increased Rarity of Items found in Map"
+   },
+   {
+    "want": {
+     "vi": "Nhiều quái hơn",
+     "en": "More monsters"
+    },
+    "line": "increased Pack Size in Map"
+   },
+   {
+    "want": {
+     "vi": "Đủ Waystone để chạy tiếp",
+     "en": "Enough Waystones to keep going"
+    },
+    "line": "increased Quantity of Waystones found in Map"
+   },
+   {
+    "want": {
+     "vi": "Build mạnh mới dùng",
+     "en": "Strong builds only"
+    },
+    "line": "Monsters have increased Effectiveness"
+   },
+   {
+    "want": {
+     "vi": "Build mạnh mới dùng",
+     "en": "Strong builds only"
+    },
+    "line": "1 additional random Modifiers"
+   }
+  ],
+  "uniqueTablets": [
+   {
+    "name": "The Grand Project",
+    "effect": {
+     "vi": "Xong một Precursor Tower thì mọi map quanh đó vào được.",
+     "en": "Finishing a Precursor Tower makes every map around it accessible."
+    }
+   },
+   {
+    "name": "Visions of Paradise",
+    "effect": {
+     "vi": "Map chưa Irradiated thì xong map sẽ thành Irradiated.",
+     "en": "A map that is not Irradiated becomes Irradiated when you finish it."
+    }
+   },
+   {
+    "name": "Unforeseen Consequences",
+    "effect": {
+     "vi": "Thêm 14 đến 18 Abyss, dùng một lần.",
+     "en": "Adds 14 to 18 Abysses, single use."
+    }
+   },
+   {
+    "name": "Freedom of Faith",
+    "effect": {
+     "vi": "Ritual được reroll gấp đôi số lần.",
+     "en": "Twice as many Ritual rerolls."
+    }
+   },
+   {
+    "name": "Clear Skies",
+    "effect": {
+     "vi": "Sương Delirium không tan.",
+     "en": "Delirium fog does not fade."
+    }
+   },
+   {
+    "name": "Wraeclast Besieged",
+    "effect": {
+     "vi": "Breach lâu sập hơn 120 giây.",
+     "en": "Breaches last 120 seconds longer."
+    }
+   }
+  ],
+  "waystone": [
+   {
+    "vi": "Mỗi dòng bất lợi trên Waystone đi kèm một phần thưởng. Chọn dòng build bạn chịu được mà phần thưởng đúng thứ cần.",
+    "en": "Every bad line on a Waystone comes with a reward. Pick lines your build can handle with the reward you want."
+   },
+   {
+    "vi": "Còn hay chết thì dừng ở 5 dòng: mất ô Tablet thứ ba nhưng vẫn còn lượt hồi sinh.",
+    "en": "If you die often, stop at 5 modifiers: you lose the third Tablet slot but keep revives."
+   },
+   {
+    "vi": "Người mới nên tránh dòng giảm kháng tối đa, giảm hồi máu, và quái vừa nhanh vừa chí mạng. Đây là đánh giá của AI.",
+    "en": "New players should avoid reduced maximum resistances, reduced recovery, and monsters that are both fast and critical. This is an AI's judgement."
+   },
+   {
+    "vi": "Node Atlas mở bằng Gateway hoặc Enigma Chamber có tác dụng từ Tier 6, mở bằng Burning Monolith thì từ Tier 11.",
+    "en": "Atlas nodes unlocked by a Gateway or Enigma Chamber work from Tier 6; those unlocked by the Burning Monolith from Tier 11."
+   }
+  ],
+  "sources": [
+   {
+    "name": "poe2db: Atlas",
+    "url": "https://poe2db.tw/us/Atlas_passive_skill"
+   },
+   {
+    "name": "poe2db: Masters",
+    "url": "https://poe2db.tw/us/Masters_of_the_Atlas"
+   },
+   {
+    "name": "poe2db: Tablets",
+    "url": "https://poe2db.tw/us/Tablets"
+   },
+   {
+    "name": "ConquestCapped",
+    "url": "https://conquestcapped.com/guides/path-of-exile-2/atlas-tree/"
+   }
+  ],
+  "nodes": {
+   "Adaptive Biology": {
+    "effect": {
+     "vi": "Quái Rare thêm một Modifier, rơi đồ hiếm hơn. Thêm Waystone và Tablet.",
+     "en": "Rare Monsters can have one more Modifier and drop rarer items. More Waystones and Tablets"
+    },
+    "needs": {
+     "vi": "xong Gateway Đông hoặc Tây",
+     "en": "finish the Eastern or Western Gateway"
+    }
+   },
+   "Adversary's Hoard": {
+    "effect": {
+     "vi": "Strongbox Rare thêm một Suffix, thêm đồ theo số dòng.",
+     "en": "+1 to maximum Suffixes and total Modifiers on Rare Strongboxes; 20% chance for Strongboxes to be Secured Strongboxes; Strongboxes have 25% increased chance to be guarded by Rare Monster Packs; Strongboxes have 2% increased Item Quantity per Modifier"
+    },
+    "needs": {
+     "vi": "xong Burning Monolith",
+     "en": "finish the Burning Monolith"
+    }
+   },
+   "Atziri's Assets": {
+    "effect": {
+     "vi": "Chọn thêm một phần thưởng trong kho của Atziri.",
+     "en": "Choose an extra reward in Atziri's Vault"
+    },
+    "needs": {
+     "vi": "hạ Atziri trong đền",
+     "en": "defeat Atziri in the Temple"
+    }
+   },
+   "Balance of Power": {
+    "effect": {
+     "vi": "Chọn phe Abyss bạn gặp trong map.",
+     "en": "Choose the Abyss Faction you meet in your maps: Amanamu, Kurgal or Ulaman"
+    }
+   },
+   "Bardiyan Craftsmanship": {
+    "effect": {
+     "vi": "Strongbox Rare có thêm một Prefix và một Suffix.",
+     "en": "+1 to maximum Prefixes and total Modifiers on Rare Strongboxes; +1 to maximum Suffixes and total Modifiers on Rare Strongboxes; Arcane, Cartographer's, Jeweller's and Researcher's Strongboxes can roll additional Prefix Modifiers that change the types of items they contain; Strongboxes have 50% increased chance to be guarded by Magic Monster Packs"
+    }
+   },
+   "Breeding Program": {
+    "effect": {
+     "vi": "Loại Wombgift bạn chọn dễ gặp gấp đôi.",
+     "en": "The Wombgift type you choose is 100% more likely to be found"
+    }
+   },
+   "Cataclysm's Wake": {
+    "effect": {
+     "vi": "Map có Powerful Map Boss có 20% khả năng có Corruption.",
+     "en": "Areas with Powerful Map Bosses have 20% chance to contain Corruption when entered; Rare Monsters in Corrupted Nexuses have a 35% increased chance of Monster Modifiers; Rare Monsters in Corruption Areas have a 65% increased chance of Monster Modifiers"
+    },
+    "needs": {
+     "vi": "xong Burning Monolith",
+     "en": "finish the Burning Monolith"
+    }
+   },
+   "Close to the Surface": {
+    "effect": {
+     "vi": "Dòng trên Waystone áp cả xuống Abyssal Depths.",
+     "en": "Explicit Modifiers on your Waystones apply to Abyssal Depths in the Map area; Abyss Tablets also grant Abyssal Depths 25% increased chance for Monsters to have Abyssal Modifiers; Abyss Tablets also grant Abyssal Depths 25% increased chance for Monsters to have Lichborn Modifiers; Abyss Tablets also grant Abyssal Depths 4% increased Pack Size"
+    }
+   },
+   "Come on! Face me!": {
+    "effect": {
+     "vi": "Dễ gặp thêm boss trong sương hơn 25%. Giết quái Unique dừng đồng hồ 10 giây.",
+     "en": "25% increased chance to manifest additional Unique Boss Shards within Delirium Fog; Slaying Unique Monsters pauses the Delirium Mirror Timer for 10 seconds"
+    }
+   },
+   "Crystalline Overgrowth": {
+    "effect": {
+     "vi": "Perfect Essence dễ gặp hơn 30%.",
+     "en": "25% chance for Essence Monsters to have double Pack Size; 30% increased chance to find Perfect Essences; 2% chance for minions of Essence Monsters to drop a random Greater Essence; Minions of Essence Monsters are Empowered"
+    },
+    "needs": {
+     "vi": "xong Gateway Đông hoặc Tây",
+     "en": "finish the Eastern or Western Gateway"
+    }
+   },
+   "Crystalline Patterns": {
+    "effect": {
+     "vi": "Loại essence bạn chọn dễ gặp hơn 150%.",
+     "en": "150% increased chance to find the Essence types you choose"
+    },
+    "needs": {
+     "vi": "xong Gateway Đông hoặc Tây",
+     "en": "finish the Eastern or Western Gateway"
+    }
+   },
+   "Dark Depths": {
+    "effect": {
+     "vi": "Abyss có khả năng thêm từ 2 đến 4 hố.",
+     "en": "Abysses have a 30% chance to contain 2 additional Pits; Abysses have a 20% chance to contain 3 additional Pits; Abysses have a 10% chance to contain 4 additional Pits"
+    }
+   },
+   "Delwyn's Tracking": {
+    "effect": {
+     "vi": "Azmeri Spirit gặp nhiều hơn 300%.",
+     "en": "300% increased chance of Azmeri Spirits; 10% increased Rarity of Items dropped by Spirit-Influenced Monsters"
+    }
+   },
+   "Depths Chance": {
+    "effect": {
+     "vi": "Abyss dễ dẫn xuống Abyssal Depths hơn 10%.",
+     "en": "Abysses have 10% increased chance to lead to an Abyssal Depths"
+    }
+   },
+   "Desert Adept": {
+    "effect": {
+     "vi": "Map sa mạc: Essence gặp nhiều gấp đôi, dễ ra Perfect hơn.",
+     "en": "100% increased chance of Essences in Desert Areas; Rare Monster Packs in Desert Areas have a 15% increased chance to have an Additional Rare Monster; Essences found in Desert Areas have 30% increased chance to be Perfect Essences; Rare Monsters in Desert Areas have a 20% increased chance of Monster Modifiers"
+    }
+   },
+   "Diverse Control": {
+    "effect": {
+     "vi": "Genesis Tree thêm 2 điểm cho mỗi Womb.",
+     "en": "The Genesis Tree has 2 extra passive points for each Womb"
+    }
+   },
+   "Divine Power": {
+    "effect": {
+     "vi": "Tablet thêm một dòng và 8% khả năng không mất lượt. Boss Anomaly Map có 15% khả năng rơi thêm Lineage Support.",
+     "en": "Your Tablets may be upgraded to Rare and have +1 Maximum Modifier; 8% chance to not consume Tablet uses when opening Maps; 15% chance Anomaly Map Bosses drop an extra Lineage Support found in a different Anomaly Map"
+    },
+    "needs": {
+     "vi": "hạ boss đỉnh của Precursor Fortress",
+     "en": "defeat the Precursor Fortress pinnacle boss"
+    }
+   },
+   "Divined Blessing": {
+    "effect": {
+     "vi": "Loại Shrine bạn chọn gặp nhiều gấp đôi.",
+     "en": "100% increased chance to encounter the Shrine type you choose"
+    }
+   },
+   "Double or Nothing": {
+    "effect": {
+     "vi": "Chọn cách Remnant thêm Runic Modifier.",
+     "en": "Choose how Verisium Remnants add Runic Modifiers to later Remnants"
+    }
+   },
+   "Dressed in Fineries": {
+    "effect": {
+     "vi": "Rogue Exile dễ mang unique hơn 20%, đồ rơi hiếm hơn.",
+     "en": "15% increased Rarity of Items Dropped by Rogue Exiles; Items on Rogue Exiles have maximum Sockets; Rogue Exiles have 20% increased chance to have equipped Unique Items"
+    }
+   },
+   "Edict's Aftermath": {
+    "effect": {
+     "vi": "Essence gặp nhiều hơn 300%, đôi khi quái mang thêm một essence.",
+     "en": "300% increased chance of Essences; Essence Monsters have 15% chance to have an additional Essence"
+    }
+   },
+   "Energised Runes": {
+    "effect": {
+     "vi": "Summoning Circle có 10% khả năng gọi thêm một boss.",
+     "en": "Summoning Circle Bosses have a 25% chance to have an additional Monster Modifier; Summoning Circles have 10% chance to summon an additional boss"
+    }
+   },
+   "Environment of the Exceptional": {
+    "effect": {
+     "vi": "Tablet nâng lên Rare được và có thêm một dòng.",
+     "en": "Your Tablets may be upgraded to Rare and have +1 Maximum Modifier; Weapons and Armour may be found as Exceptional Items; 15% increased Quantity of Waystones dropped by Map Bosses"
+    },
+    "needs": {
+     "vi": "xong Burning Monolith",
+     "en": "finish the Burning Monolith"
+    }
+   },
+   "Eons of Contamination": {
+    "effect": {
+     "vi": "Irradiated Tablet bắt đầu rơi.",
+     "en": "Irradiated Precursor Tablets may now be found; 5% increased Rarity of Items Dropped by Magic Monsters per Monster Modifier; 10% increased Quantity of Waystones dropped by Map Bosses; 110% increased Magic Monsters"
+    }
+   },
+   "Eons of Domination": {
+    "effect": {
+     "vi": "Overseer Tablet bắt đầu rơi, boss map rơi thêm Waystone và đồ hiếm hơn.",
+     "en": "20% increased Rarity of Items dropped by Map Bosses; Overseer Precursor Tablets can drop from Powerful Map Bosses; 10% increased Quantity of Waystones dropped by Map Bosses; 15% increased Rarity of Items Dropped by Unique Monsters"
+    }
+   },
+   "Eons of Escalation": {
+    "effect": {
+     "vi": "Nhiều quái Rare hơn 75%, boss map rơi thêm Waystone.",
+     "en": "75% increased Rare Monsters; 10% increased Quantity of Waystones dropped by Map Bosses"
+    }
+   },
+   "Essence Dowsing": {
+    "effect": {
+     "vi": "Loại essence bạn chọn dễ gặp hơn 150%.",
+     "en": "150% increased chance to find the Essence types you choose"
+    }
+   },
+   "Evolving Throngs": {
+    "effect": {
+     "vi": "Chọn một lợi ích cho nhóm quái Magic: thêm Modifier hoặc đông hơn.",
+     "en": "Choose a bonus for Magic Packs: an additional Modifier or larger packs"
+    },
+    "needs": {
+     "vi": "xong Gateway Đông hoặc Tây",
+     "en": "finish the Eastern or Western Gateway"
+    }
+   },
+   "Expanding Territory": {
+    "effect": {
+     "vi": "Chọn một: thêm Expedition hoặc thêm Remnant.",
+     "en": "Choose one: more Expedition Encounters or an additional Verisium Remnant"
+    }
+   },
+   "Famous Locals": {
+    "effect": {
+     "vi": "Map thành phố: Rogue Exile gặp nhiều gấp đôi, đôi khi đi thành cặp.",
+     "en": "City Areas have 100% increased chance of Rogue Exiles; 15% chance for Rogue Exiles in City Areas to appear in Pairs; 6% increased Rarity of Items Dropped by Rogue Exiles per Explicit Modifier on the Map; Rogue Exiles have 100% increased chance to drop Exceptional Items"
+    },
+    "needs": {
+     "vi": "xong Burning Monolith",
+     "en": "finish the Burning Monolith"
+    }
+   },
+   "Fellow Outcasts": {
+    "effect": {
+     "vi": "Rogue Exile gặp nhiều hơn 300%, đôi khi rơi thêm Waystone.",
+     "en": "300% increased chance of Rogue Exiles; 10% chance for Rogue Exiles to drop an additional Waystone"
+    }
+   },
+   "Forest Adept": {
+    "effect": {
+     "vi": "Map rừng: thêm quái Rare, Rogue Exile gặp nhiều gấp đôi.",
+     "en": "100% increased chance of Rogue Exiles in Forest Areas; 10% chance for Forest Areas to be a Rogue Exile Hunting Ground; Possessed Beasts in Forest Areas have 0.1% chance per empowerment to Release Spirits on death; 30% increased Rare Monsters in Forest Areas"
+    }
+   },
+   "From Below": {
+    "effect": {
+     "vi": "Mỗi Abyss thêm một hố.",
+     "en": "Abysses contain 1 additional Pits"
+    }
+   },
+   "Gift of the Cleansed": {
+    "effect": {
+     "vi": "Chọn một content gặp nhiều hơn trong map Cleansed.",
+     "en": "Choose a content type that appears more often in Cleansed Areas"
+    },
+    "needs": {
+     "vi": "xong Burning Monolith",
+     "en": "finish the Burning Monolith"
+    }
+   },
+   "Grand Mirror Chance": {
+    "effect": {
+     "vi": "Giết boss map trong sương dễ ra Grand Mirror ở map gần đó hơn 5%.",
+     "en": "5% increased chance for a Grand Mirror to appear on a nearby Map when Map Bosses are slain within Fog"
+    }
+   },
+   "Grass Adept": {
+    "effect": {
+     "vi": "Map đồng cỏ: Azmeri Spirit gặp nhiều gấp đôi.",
+     "en": "100% increased chance of Azmeri Spirits in Grass Areas; 6% increased Pack Size in Grass Areas; 20% increased chance for Azmeri Spirits in Grass Areas to be Sacred Spirits; Summoning Circles in Grass Areas have a 10% chance to also summon an Azmeri Spirit"
+    }
+   },
+   "Growing Wealth": {
+    "effect": {
+     "vi": "Genesis Tree thêm 5 điểm cho Womb currency.",
+     "en": "The Genesis Tree has 5 extra passive points for the Currency Womb"
+    }
+   },
+   "Healing the Land": {
+    "effect": {
+     "vi": "Quái Cleansed bắt đầu có khả năng rơi Fracturing Orb. Map Cleansed thêm 8 nhóm quái.",
+     "en": "Cleansed Monsters have a chance to drop Fracturing Orbs; Cleansed Areas contain 8 additional packs of Cleansed Monsters"
+    },
+    "needs": {
+     "vi": "xong Burning Monolith",
+     "en": "finish the Burning Monolith"
+    }
+   },
+   "Heart of Corruption": {
+    "effect": {
+     "vi": "Chọn một content gặp nhiều gấp đôi trong vùng Corruption.",
+     "en": "Choose a content type with 100% increased chance in Corruption Areas"
+    },
+    "needs": {
+     "vi": "xong Burning Monolith",
+     "en": "finish the Burning Monolith"
+    }
+   },
+   "History of the Precursors": {
+    "effect": {
+     "vi": "Chọn một lợi ích cho map thành phố, ví dụ thêm một ô Tablet hoặc boss Citadel lên bản mạnh nhất.",
+     "en": "Choose a bonus for City Areas, such as one more Tablet or a Citadel Boss at its Pinnacle of Power"
+    },
+    "needs": {
+     "vi": "xong Burning Monolith",
+     "en": "finish the Burning Monolith"
+    }
+   },
+   "Hiveblood Quantity": {
+    "effect": {
+     "vi": "Thêm 5% Hiveblood.",
+     "en": "5% increased Quantity of Hiveblood found"
+    }
+   },
+   "I know your childhood fears...": {
+    "effect": {
+     "vi": "Quái rơi thêm 25% Liquid Emotion.",
+     "en": "25% increased Liquid Emotions dropped by Monsters; Liquid Emotions found have a 20% chance to be Ancient Liquid Emotions"
+    }
+   },
+   "Increased Tribute": {
+    "effect": {
+     "vi": "Thêm 5% Tribute.",
+     "en": "Monsters Sacrificed at Ritual Altars grant 5% increased Tribute"
+    }
+   },
+   "Invigorated Sacrifices": {
+    "effect": {
+     "vi": "Chọn cách đổi độ khó lấy phần thưởng.",
+     "en": "Choose how to trade Ritual difficulty for rewards"
+    },
+    "needs": {
+     "vi": "hạ The Bodach",
+     "en": "defeat The Bodach"
+    }
+   },
+   "Irregular Stones": {
+    "effect": {
+     "vi": "Summoning Circle đôi khi kèm nhiều Essence. Overseer Tablet làm boss của nó mạnh hơn.",
+     "en": "Summoning Circles have a 10% chance to be encrusted with Essences, adding multiple Essences to the boss; Overseer Tablets also provide 20% increased Effectiveness to Summoning Circle Bosses; Summoning Circles in Non-City Areas have 5% chance to instead summon a random Deadly Map Boss"
+    },
+    "needs": {
+     "vi": "xong Gateway Đông hoặc Tây",
+     "en": "finish the Eastern or Western Gateway"
+    }
+   },
+   "Is this about me... or you?": {
+    "effect": {
+     "vi": "Quái Delirium trong map từ level 75 mới bắt đầu rơi Simulacrum Splinter.",
+     "en": "Simulacrum Splinters can drop from Delirium Monsters in level 75+ Map Areas; Megalomaniac Jewels found have a 10% chance to allocate 3 notable passive skills"
+    },
+    "needs": {
+     "vi": "xong một Simulacrum",
+     "en": "finish a Simulacrum"
+    }
+   },
+   "Legendary Duels": {
+    "effect": {
+     "vi": "Chọn loại unique Rogue Exile hay mang: vũ khí, giáp hoặc trang sức.",
+     "en": "Choose the uniques Rogue Exiles tend to carry: Weapons, Armour or Jewellery"
+    },
+    "needs": {
+     "vi": "xong Gateway Đông hoặc Tây",
+     "en": "finish the Eastern or Western Gateway"
+    }
+   },
+   "Light of the Draíocht": {
+    "effect": {
+     "vi": "Spirit có thể nhập vào boss map, quái bị nhập rơi đồ hiếm hơn 20%.",
+     "en": "Azmeri Spirits may Possess Map Bosses; Azmeri Spirits may be Sacred Spirits; 20% increased Rarity of Items dropped by Possessed Monsters"
+    }
+   },
+   "Logbook Chance": {
+    "effect": {
+     "vi": "Thêm 5% Expedition Logbook.",
+     "en": "5% increased Quantity of Expedition Logbooks dropped by Runic Monsters"
+    }
+   },
+   "Lord of the Pit": {
+    "effect": {
+     "vi": "Chọn cách bố trí hố, ví dụ 20% khả năng có thêm một Abyss.",
+     "en": "Choose how Abyss Pits are laid out, such as 20% chance for an additional Abyss"
+    }
+   },
+   "Magnanimous Offerings": {
+    "effect": {
+     "vi": "Mỗi lần reroll có 20% khả năng miễn phí.",
+     "en": "Rerolling Favours at Ritual Altars has 20% chance to be a Free Reroll"
+    },
+    "needs": {
+     "vi": "hạ The Bodach",
+     "en": "defeat The Bodach"
+    }
+   },
+   "Military Reinforcements": {
+    "effect": {
+     "vi": "Vaal Beacon dễ gọi thêm quái hơn 50%.",
+     "en": "50% increased chance Vaal Beacons summon additional Monsters"
+    }
+   },
+   "Moment of Risk": {
+    "effect": {
+     "vi": "Map càng nhiều dòng, Wombgift càng dễ lên một level. Breach ổn định thêm hai quái Rare.",
+     "en": "Wombgifts have 5% chance to drop one Level higher per Explicit Modifier on the Map; Unstable Breaches spawn 2 additional Rare Monsters when Stabilised"
+    }
+   },
+   "Mountain Adept": {
+    "effect": {
+     "vi": "Map núi: Strongbox gặp nhiều gấp đôi, rương cho nhiều đồ hơn 20%.",
+     "en": "100% increased chance of Strongboxes in Mountain Areas; 20% increased Quantity of Items found in Chests in Mountain Areas; 60% increased Effect of Buffs granted by Shrines in Mountain Areas; Strongboxes in Mountain Areas grant a random Shrine Buff"
+    }
+   },
+   "Multi-Dimensional Lattice": {
+    "effect": {
+     "vi": "Cho dùng Exalted Orb lên khối để thêm một essence.",
+     "en": "Essence Monster Packs have a 50% increased chance to have an Additional Rare Monster; Rare Essence Monsters have a 40% increased chance of Monster Modifiers; Exalted Orbs may be used to add Essences to Essence Monsters, up to 1 additional Essences"
+    }
+   },
+   "Mutating Monsters": {
+    "effect": {
+     "vi": "Quái Rare thêm một Modifier, rơi đồ hiếm hơn. Thêm Waystone và Tablet.",
+     "en": "Rare Monsters can have one more Modifier and drop rarer items. More Waystones and Tablets"
+    },
+    "needs": {
+     "vi": "xong Gateway Đông hoặc Tây",
+     "en": "finish the Eastern or Western Gateway"
+    }
+   },
+   "Mysterious Rites": {
+    "effect": {
+     "vi": "8% khả năng ra Queen’s Ritual, có thêm 10 Omen ở lượt đầu.",
+     "en": "Rituals have a 8% chance to be the Queen's Ritual; The Queen's Ritual has more Favours to choose from; The Queen's Ritual has 10 additional Omens in the first set of Favours; The Queen's Ritual has an additional Idol from the Queen"
+    },
+    "needs": {
+     "vi": "hạ The Bodach",
+     "en": "defeat The Bodach"
+    }
+   },
+   "Nemesis Rising": {
+    "effect": {
+     "vi": "Chọn một lợi ích cho quái Rare: mạnh hơn, nhiều Modifier, đông hơn hoặc đồ hiếm hơn.",
+     "en": "Choose a bonus for Rare Monsters: stronger, more Modifiers, larger numbers or rarer items"
+    },
+    "needs": {
+     "vi": "xong Gateway Đông hoặc Tây",
+     "en": "finish the Eastern or Western Gateway"
+    }
+   },
+   "Offerings to the Queen": {
+    "effect": {
+     "vi": "Kích hoạt Vaal Beacon làm một quái Rare hoặc Unique bị Corrupt.",
+     "en": "Activating Vaal Beacons Corrupts a Rare or Unique Monster in the Area"
+    }
+   },
+   "On the Wind": {
+    "effect": {
+     "vi": "Chọn cách Spirit di chuyển.",
+     "en": "Choose how Azmeri Spirits move"
+    },
+    "needs": {
+     "vi": "xong Gateway Đông hoặc Tây",
+     "en": "finish the Eastern or Western Gateway"
+    }
+   },
+   "Overlord's Domain": {
+    "effect": {
+     "vi": "Map có Powerful Map Boss được thêm một content bạn chọn.",
+     "en": "Areas with Powerful Map Bosses get one extra content type you choose"
+    },
+    "needs": {
+     "vi": "xong Western Enigma Chamber",
+     "en": "finish the Western Enigma Chamber"
+    }
+   },
+   "Overlord's Influence": {
+    "effect": {
+     "vi": "Map có Powerful Map Boss được thêm Strongbox, Shrine hoặc Azmeri Spirit, tuỳ bạn chọn.",
+     "en": "Areas with Powerful Map Bosses get an extra Strongbox, Shrine or Azmeri Spirit, your choice"
+    },
+    "needs": {
+     "vi": "xong Eastern Enigma Chamber",
+     "en": "finish the Eastern Enigma Chamber"
+    }
+   },
+   "Patient Devotion": {
+    "effect": {
+     "vi": "Giữ chỗ tốn ít Tribute hơn 50%, món giữ chỗ quay lại sớm hơn 50%.",
+     "en": "Deferring Favours at Ritual Altars costs 50% reduced Tribute; Favours Deferred at Ritual Altars reappear 50% sooner"
+    }
+   },
+   "Patrolling Legions": {
+    "effect": {
+     "vi": "Mỗi Vaal Beacon có 20% khả năng thêm một quái Vaal Unique.",
+     "en": "20% chance each Vaal Beacon adds a Vaal Unique Monster to the Area"
+    }
+   },
+   "Reborn in Shadow": {
+    "effect": {
+     "vi": "Quái sống lại dễ thành Magic hoặc Rare hơn 40%.",
+     "en": "Revived Monsters from Ritual Altars have 40% increased chance to be Magic; Revived Monsters from Ritual Altars have 40% increased chance to be Rare"
+    }
+   },
+   "Recurring Nightmares": {
+    "effect": {
+     "vi": "Chọn cách sương lan từ Grand Mirror, ví dụ thêm 4 map.",
+     "en": "Choose how Delirium Fog spreads from Grand Mirrors, such as to 4 more Maps"
+    },
+    "needs": {
+     "vi": "hạ Raven Trickster",
+     "en": "defeat the Raven Trickster"
+    }
+   },
+   "Reduced Destabilization": {
+    "effect": {
+     "vi": "Đền bị phá ít hơn 1%.",
+     "en": "1% reduced Temple Destabilisation"
+    }
+   },
+   "Riches of the Empire": {
+    "effect": {
+     "vi": "Currency trong đền có 15% khả năng nhân đôi.",
+     "en": "Temple Currency found inside the Temple has 15% chance to be duplicated"
+    },
+    "needs": {
+     "vi": "hạ Atziri trong đền",
+     "en": "defeat Atziri in the Temple"
+    }
+   },
+   "Rotting Bones": {
+    "effect": {
+     "vi": "Desecrated Currency loại Ancient dễ gặp hơn 25%.",
+     "en": "25% increased chance to find Ancient Desecrated Currency"
+    }
+   },
+   "Sacred Sap": {
+    "effect": {
+     "vi": "Chọn một lợi ích cho Spirit, ví dụ dễ gặp Sacred Spirit hơn.",
+     "en": "Choose a bonus for Azmeri Spirits, such as more Sacred Spirits"
+    },
+    "needs": {
+     "vi": "xong Burning Monolith",
+     "en": "finish the Burning Monolith"
+    }
+   },
+   "Scattered Relics": {
+    "effect": {
+     "vi": "Shrine gặp nhiều hơn 300%.",
+     "en": "300% increased chance of Shrines; 15% increased Rarity of Items Dropped by Shrine Worshippers"
+    }
+   },
+   "Seasonal Blessing": {
+    "effect": {
+     "vi": "Buff của Shrine mạnh hơn và lâu hơn 50%.",
+     "en": "50% increased Duration of Buffs granted by Shrines; 50% increased Effect of Buffs granted by Shrines; 33% chance for Shrine Worshippers to be Magic"
+    }
+   },
+   "Serle's Legacy": {
+    "effect": {
+     "vi": "Summoning Circle gặp nhiều hơn 300%.",
+     "en": "300% increased chance of Summoning Circles; 10% chance to upgrade the boss of a nearby Map into a Powerful Map Boss when completing Summoning Circles"
+    }
+   },
+   "Shape the Chains": {
+    "effect": {
+     "vi": "Chọn cách quái Breach mạnh lên hoặc đông lên.",
+     "en": "Choose how Breach Monsters get stronger or more numerous"
+    }
+   },
+   "Sown Seeds": {
+    "effect": {
+     "vi": "Quái Runic càng nhiều Modifier càng dễ rơi Logbook.",
+     "en": "Runic Monsters have 50% increased chance to drop Expedition Logbooks per Runic Modifier"
+    }
+   },
+   "Spirit-Touched Spoils": {
+    "effect": {
+     "vi": "Quái bị nhập dễ rơi Idol hơn 50%.",
+     "en": "Possessed Monsters have 50% increased chance to drop Idols and Rites of Passage; Possessed Monsters have 0.1% chance per empowerment to Release Spirits on death; +50% to minimum empowerment of Azmeri Spirits"
+    },
+    "needs": {
+     "vi": "xong Burning Monolith",
+     "en": "finish the Burning Monolith"
+    }
+   },
+   "Spreading Darkness": {
+    "effect": {
+     "vi": "Unique nghiêng về một loại đồ, tuỳ loại Ritual.",
+     "en": "Unique Items lean towards certain item types, depending on the type of Ritual"
+    },
+    "needs": {
+     "vi": "hạ The Bodach",
+     "en": "defeat The Bodach"
+    }
+   },
+   "Steady Development": {
+    "effect": {
+     "vi": "Chọn thêm một thuốc nổ hoặc một Remnant.",
+     "en": "Choose one more Explosive or one more Verisium Remnant in Expeditions"
+    }
+   },
+   "Strange Aversions": {
+    "effect": {
+     "vi": "Mỗi phe chỉ ra vài loại rương. Rương currency chỉ có ở phe Ulaman.",
+     "en": "Each Abyss Faction only has some chest types. Only Ulaman may have Currency Chests"
+    }
+   },
+   "Strategic Advantage": {
+    "effect": {
+     "vi": "Chọn một lợi ích cho thuốc nổ.",
+     "en": "Choose a bonus for Expedition Explosives"
+    }
+   },
+   "Swamp Adept": {
+    "effect": {
+     "vi": "Map đầm lầy: Summoning Circle gặp nhiều gấp đôi.",
+     "en": "100% increased chance of Summoning Circles in Swamp Areas; 1 Rare Monster in Swamp Areas has 15% chance to be replaced by a random Map Boss; 5% increased Rarity of Items Dropped by Unique Monsters in Swamp Areas per Monster Modifier; 12% increased Rarity of Items Dropped by Unique Monsters in Swamp Areas"
+    }
+   },
+   "Symbiotic Strongboxes": {
+    "effect": {
+     "vi": "Strongbox có 15% khả năng mở được hai lần và không còn loại Basic.",
+     "en": "Azmeri Spirits may seek out and Possess Strongboxes; Strongboxes have 15% chance to be openable twice; Strongboxes may roll Greater versions of existing Suffix Modifiers; Strongboxes cannot be Basic Strongboxes"
+    },
+    "needs": {
+     "vi": "xong Gateway Đông hoặc Tây",
+     "en": "finish the Eastern or Western Gateway"
+    }
+   },
+   "Tempting Offers": {
+    "effect": {
+     "vi": "Được reroll cửa hàng Ritual thêm một lần.",
+     "en": "Ritual Altars allow rerolling Favours 1 additional times"
+    }
+   },
+   "The Chosen Path": {
+    "effect": {
+     "vi": "Một content nhỏ bạn chọn gặp nhiều hơn 300%.",
+     "en": "300% increased chance of the small content type you choose"
+    },
+    "needs": {
+     "vi": "xong một Enigma Chamber",
+     "en": "finish either Enigma Chamber"
+    }
+   },
+   "The Journey Ahead": {
+    "effect": {
+     "vi": "Chọn một: thêm Pack Size, thêm Effectiveness hoặc đồ hiếm hơn.",
+     "en": "Choose one: Pack Size, Monster Effectiveness or Rarity"
+    },
+    "needs": {
+     "vi": "xong Gateway Đông hoặc Tây",
+     "en": "finish the Eastern or Western Gateway"
+    }
+   },
+   "The mirrors... the mirrors!": {
+    "effect": {
+     "vi": "Thêm 50% Fracturing Mirror trong sương.",
+     "en": "50% increased Fracturing Mirrors manifested within Delirium Fog"
+    }
+   },
+   "There's nowhere to hide...": {
+    "effect": {
+     "vi": "Sương luôn lan ra mọi map quanh Simulacrum.",
+     "en": "Delirium Fog always spreads to all maps surrounding Simulacrums"
+    }
+   },
+   "Traveller's Woe": {
+    "effect": {
+     "vi": "Loại Ritual bạn chọn gặp nhiều gấp đôi.",
+     "en": "100% increased chance of the Ritual type you choose"
+    }
+   },
+   "Treasured Caches": {
+    "effect": {
+     "vi": "Strongbox gặp nhiều hơn 300%.",
+     "en": "300% increased chance of Strongboxes; Strongboxes are guarded by 1 additional monster packs"
+    }
+   },
+   "Uncommon Alliances": {
+    "effect": {
+     "vi": "Rogue Exile có 10% khả năng đi thành cặp, đôi khi rơi thêm Tablet.",
+     "en": "5% chance for Rogue Exiles to drop an additional Tablet; Rogue Exiles have 5% chance to Flee to an adjacent Map and upgrade their Equipment; 10% chance for Rogue Exiles to appear in Pairs"
+    },
+    "needs": {
+     "vi": "xong Gateway Đông hoặc Tây",
+     "en": "finish the Eastern or Western Gateway"
+    }
+   },
+   "Vile Treasures": {
+    "effect": {
+     "vi": "Chọn một: Omen, Abyssal Eye hoặc Lineage Support dễ gặp hơn 50%.",
+     "en": "50% increased chance to find one type you choose: Omens, Abyssal Eyes or Lineage Supports"
+    }
+   },
+   "Viridi's Sacrifice": {
+    "effect": {
+     "vi": "Spirit mạnh tối đa hơn 50% và ảnh hưởng vùng rộng hơn 50%.",
+     "en": "50% increased maximum empowerment of Azmeri Spirits; Azmeri Spirits have 50% increased Influence Area; 25% increased Azmeri Spirit empowerment when defeating Spirit-Influenced Monsters; 50% increased Azmeri Spirit empowerment when defeating Spirit-Influenced Magic Monsters"
+    },
+    "needs": {
+     "vi": "xong Gateway Đông hoặc Tây",
+     "en": "finish the Eastern or Western Gateway"
+    }
+   },
+   "Wombgift Quantity": {
+    "effect": {
+     "vi": "Thêm 5% Wombgift.",
+     "en": "5% increased Quantity of Wombgifts found"
+    }
+   },
+   "You can't scare me anymore!": {
+    "effect": {
+     "vi": "Quái Unique giết trong sương có thể rơi Potent Liquid Emotion.",
+     "en": "Unique Monsters have a chance to drop Potent Emotions when slain within Delirium Fog: 5% chance for Humanoids to drop Potent Liquid Melancholy; 5% chance for Beasts to drop Potent Liquid Ferocity; 5% chance for Constructs to drop Potent Liquid Contempt"
+    },
+    "needs": {
+     "vi": "kích hoạt một Grand Mirror",
+     "en": "activate a Grand Mirror"
+    }
+   },
+   "You thought you were free?": {
+    "effect": {
+     "vi": "25% khả năng có thêm một Simulacrum khi sương đạt 100%.",
+     "en": "25% chance an additional Simulacrum is transformed when Delirium Fog reaches 100% Deliriousness"
+    },
+    "needs": {
+     "vi": "xong một Simulacrum",
+     "en": "finish a Simulacrum"
+    }
+   }
+  }
+ }
 }

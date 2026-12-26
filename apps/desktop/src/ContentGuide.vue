@@ -9,14 +9,17 @@ import Icon from "./Icon.vue";
 import { iconFor, loadIcons } from "./icons";
 import { lang, t } from "./i18n";
 import { fmtDiv } from "./money";
-import type { ContentItem, ContentView, LocalText } from "./types";
+import NodePath from "./NodePath.vue";
+import type { ContentItem, ContentLink, ContentSetup, ContentView, LocalText } from "./types";
 
 const props = defineProps<{ compact?: boolean }>();
 const REFRESH_MS = 10 * 60 * 1000;
 const view = ref<ContentView | null>(null);
 const error = ref("");
-/** "start", "bosses", "selling" hoặc id content; null = danh sách (chỉ ở overlay). */
+/** "start", "atlas", "bosses", "selling" hoặc id content; null = danh sách (chỉ ở overlay). */
 const sel = ref<string | null>(props.compact ? null : "start");
+/** Phần đang xem của một content; giữ nguyên khi sang content khác. */
+const part = ref<"play" | "setup">("play");
 const box = ref<HTMLElement | null>(null);
 
 const tr = (x: LocalText) => x[lang.value];
@@ -24,6 +27,7 @@ const guide = computed(() => view.value?.guide ?? null);
 const content = computed(() => guide.value?.contents.find((c) => c.id === sel.value) ?? null);
 const pages = computed(() => [
   { id: "start", label: t.cgStart },
+  { id: "atlas", label: t.cgAtlas },
   { id: "bosses", label: t.cgBosses },
   { id: "selling", label: t.cgSelling },
 ]);
@@ -54,6 +58,18 @@ function headline(items: ContentItem[]) {
   const i = items.find((x) => !x.rare && priceOf(x) !== null);
   return i ? `${i.name} · ${money(priceOf(i)!)}` : "";
 }
+/** Phần chuẩn bị gom theo loại: Atlas, Master, Tablet, Waystone, nhân vật. */
+const setup = computed(() => {
+  const groups: { kind: ContentSetup["kind"]; rows: ContentSetup[] }[] = [];
+  for (const s of content.value?.setup ?? []) {
+    const last = groups[groups.length - 1];
+    if (last?.kind === s.kind) last.rows.push(s);
+    else groups.push({ kind: s.kind, rows: [s] });
+  }
+  return groups;
+});
+const names = (l: ContentLink[]) => l.map((x) => x.name).join(", ");
+const basisOf = (s: ContentSetup) => (s.basis === "guide" ? `${t.cgBasis.guide} ${names(s.sources)}` : t.cgBasis[s.basis]);
 const needed = computed(() => content.value?.cost.filter((i) => !i.optional) ?? []);
 const hourly = computed(() =>
   [...(guide.value?.contents ?? []), ...(guide.value?.bosses ?? [])].flatMap((c) => c.hourly).sort((a, b) => b.div - a.div),
@@ -106,10 +122,30 @@ onUnmounted(() => {
         <button v-if="compact" class="small back" @click="pick(null)">← {{ t.cgBack }}</button>
         <h3>{{ title }}<span v-if="content" :class="['lvl', content.level]">{{ t.cgLevels[content.level] }}</span></h3>
 
-        <template v-if="content">
+        <div v-if="content" class="parts" role="group" :aria-label="title">
+          <button :class="{ on: part === 'play' }" :aria-pressed="part === 'play'" @click="part = 'play'">{{ t.cgPlay }}</button>
+          <button :class="{ on: part === 'setup' }" :aria-pressed="part === 'setup'" @click="part = 'setup'">{{ t.cgSetup }}</button>
+        </div>
+
+        <template v-if="content && part === 'setup'">
+          <template v-for="g in setup" :key="g.kind">
+            <h4>{{ t.cgKinds[g.kind] }}</h4>
+            <div v-for="(s, i) in g.rows" :key="i" class="setup">
+              <p>{{ tr(s.text) }}</p>
+              <NodePath v-if="s.nodes.length" :path="s.nodes" :nodes="guide.atlas.nodes" />
+              <p v-if="basisOf(s)" :class="['small', s.basis === 'guess' ? 'accent' : 'quiet']">
+                {{ basisOf(s) }}
+                <template v-if="!compact"><button v-for="l in s.sources" :key="l.url" class="link" :title="l.name" :aria-label="l.name" @click="openUrl(l.url)"><Icon name="external" /></button></template>
+              </p>
+            </div>
+          </template>
+          <button class="small" @click="pick('atlas')">{{ t.cgAtlas }} <Icon name="next" /></button>
+        </template>
+
+        <template v-else-if="content">
           <h4>{{ t.cgEnter }}</h4>
           <p>{{ tr(content.start) }}</p>
-          <h4>{{ t.cgSteps }}</h4>
+          <h4>{{ t.cgPlay }}</h4>
           <ol><li v-for="(s, i) in content.steps" :key="i">{{ tr(s) }}</li></ol>
           <h4>{{ t.cgCost }}</h4>
           <p v-if="!needed.length">{{ content.costNote ? tr(content.costNote) : t.cgCostNone }}</p>
@@ -152,6 +188,37 @@ onUnmounted(() => {
           <h4>{{ t.cgHourly }}</h4>
           <p class="quiet small">{{ t.cgHourlyNote(guide.hourlyFrom.name, day(guide.hourlyFrom.date)) }}</p>
           <div v-for="h in hourly" :key="h.way.en" class="item"><span>{{ tr(h.way) }} <span class="quiet small">{{ t.cgHourlyCost(h.cost) }}</span></span><strong :class="{ down: h.div < 0 }">{{ t.cgPerHour(h.div) }}</strong></div>
+        </template>
+
+        <template v-else-if="sel === 'atlas'">
+          <h4>{{ t.cgKinds.atlas }}</h4>
+          <ul class="plain"><li v-for="b in guide.atlas.tree" :key="b.en">{{ tr(b) }}</li></ul>
+          <h4>{{ t.cgPath }}</h4>
+          <p class="quiet small">{{ t.cgPathNote }}</p>
+          <NodePath :path="guide.atlas.path" :nodes="guide.atlas.nodes" />
+          <h4>{{ t.cgLeagues }}</h4>
+          <div v-for="l in guide.atlas.leagues" :key="l.name.en" class="item"><span>{{ tr(l.name) }}</span><span class="quiet">{{ tr(l.where) }}</span></div>
+          <h4>{{ t.cgKinds.master }}</h4>
+          <ul class="plain"><li v-for="b in guide.atlas.masterRules" :key="b.en">{{ tr(b) }}</li></ul>
+          <section v-for="m in guide.atlas.masters" :key="m.name" class="boss">
+            <strong>{{ m.name }}</strong>
+            <p><span class="quiet">{{ t.cgGood }}</span> {{ tr(m.good) }}</p>
+            <p><span class="quiet">{{ t.cgUnlock }}</span> {{ tr(m.unlock) }}</p>
+            <p><span class="quiet">{{ t.cgQuests }}</span> {{ tr(m.steps) }}</p>
+            <ul class="plain"><li v-for="o in m.options" :key="o.name"><strong>{{ o.name }}</strong>: {{ tr(o.effect) }}</li></ul>
+          </section>
+          <h4>{{ t.cgKinds.tablet }}</h4>
+          <ul class="plain"><li v-for="b in guide.atlas.tabletRules" :key="b.en">{{ tr(b) }}</li></ul>
+          <h4>{{ t.cgLines }}</h4>
+          <div v-for="l in guide.atlas.tabletLines" :key="l.line" class="item"><span>{{ l.line }}</span><span class="quiet">{{ tr(l.want) }}</span></div>
+          <h4>{{ t.cgUniqueTablets }}</h4>
+          <div v-for="u in guide.atlas.uniqueTablets" :key="u.name" class="item">
+            <span>{{ u.name }} <span class="quiet small">{{ tr(u.effect) }}</span></span>
+            <strong v-if="view.prices[u.name]">{{ money(view.prices[u.name].value) }}</strong>
+          </div>
+          <h4>{{ t.cgKinds.waystone }}</h4>
+          <ul class="plain"><li v-for="b in guide.atlas.waystone" :key="b.en">{{ tr(b) }}</li></ul>
+          <p class="quiet small">{{ t.cgSources }} {{ names(guide.atlas.sources) }}</p>
         </template>
 
         <template v-else-if="sel === 'bosses'">
@@ -215,7 +282,15 @@ ul.plain { list-style: disc; }
 .item > strong { flex: none; font-weight: 500; font-variant-numeric: tabular-nums; }
 .item img { width: 20px; height: 20px; margin-right: 6px; vertical-align: -5px; object-fit: contain; }
 .boss { margin: 0 0 12px; }
+ul + .boss { margin-top: 12px; }
 .back { margin-bottom: 8px; }
+.parts { display: inline-flex; margin: 4px 0; padding: 2px; border-radius: var(--r); background: var(--panel); }
+.parts button { border: none; background: transparent; padding: 3px 12px; border-radius: var(--r-sm); color: var(--quiet); }
+.parts button.on { background: var(--hover); color: var(--ink); }
+.setup { margin-bottom: 12px; }
+.link { padding: 2px 4px; border: none; background: transparent; color: var(--quiet); line-height: 16px; }
+.link:hover:not(:disabled) { background: transparent; color: var(--ink); }
+strong { font-weight: 500; }
 .accent { color: var(--accent); }
 .down, .error { color: var(--bad); }
 .small { font-size: 12px; line-height: 18px; }
