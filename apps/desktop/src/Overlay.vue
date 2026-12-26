@@ -115,7 +115,6 @@ onMounted(async () => {
     danger.value = e.payload.danger;
     worth.value = e.payload.worth;
     result.value = null;
-    needPick.value = null;
     pane.value = "price";
     error.value = null;
     fitData.value = null;
@@ -192,11 +191,30 @@ const bestSlot = computed<FitSlot | null>(() => {
   return f && f.best !== null ? f.slots[f.best] ?? null : null;
 });
 const showFit = computed(() => !!item.value && fitApplies(item.value, isMap.value));
-/** Giá tham khảo, chưa có thì lấy món rẻ nhất vừa tìm được. */
+/** Giá trên trang trade là giá thật; chưa tìm thì mới dùng giá tham khảo. */
 const priceText = computed(() => {
-  if (ninja.value) return `${fmtPrice(ninja.value.value)} ${ninja.value.primary}`;
-  const l = result.value?.listings[0];
-  return l ? `${l.amount} ${l.currency}` : "";
+  if (sale.value) return sale.value.text;
+  return ninja.value ? `${fmtPrice(ninja.value.value)} ${ninja.value.primary}` : "";
+});
+/** Kết quả vừa tìm trên trade, nói bằng lời. Có giá thật thì nó thay kết luận theo dòng. */
+const sale = computed(() => {
+  const r = result.value;
+  if (!r) return null;
+  const l = r.listings[0];
+  if (!l) return { text: t.saNone, cls: "check", notes: [t.saNoneWhy] };
+  const e = r.estimate;
+  const middle = e && (e.value < 1 && e.secondary && e.rate ? `${fmtPrice(e.value * e.rate)} ${e.secondary}` : `${fmtPrice(e.value)} ${e.primary}`);
+  const cheapest = `${l.amount} ${l.currency}`;
+  return {
+    text: r.dropped.length ? t.saFloor(cheapest) : t.saFrom(cheapest),
+    cls: "price",
+    notes: [
+      r.dropped.length ? t.saDropped(r.dropped.join(", ")) : t.saExact(r.total),
+      r.listings.length > 1 && middle ? t.saMiddle(middle) : "",
+      r.total < 3 ? t.saFew : "",
+      item.value?.rarity === "unique" && searchedLines.value === 0 ? t.saUnique : "",
+    ].filter(Boolean),
+  };
 });
 const fitTile = computed(() => {
   if (fitBusy.value) return { text: t.fitRunning, cls: "quiet" };
@@ -253,18 +271,12 @@ async function equip(slot: string) {
   }
 }
 
-// Đồ rare: món cần khớp khoảng 2/3 số dòng đang bật, vì khớp hết thì gần như không có món nào.
-const needPick = ref<number | null>(null);
 const enabledCount = computed(() => filters.value.filter((f) => f.enabled).length);
-const need = computed(() => {
-  const n = enabledCount.value;
-  const auto = item.value?.rarity === "rare" ? n - Math.floor(n / 3) : n;
-  return Math.min(needPick.value ?? auto, n);
-});
 // Tìm giá chỉ chạy khi người dùng bấm nút: không có request nền tự động.
 // Bộ lọc của lần tìm gần nhất: đổi bộ lọc sau khi tìm thì nút chuyển thành "Tìm lại".
 const searchedKey = ref("");
-const filtersKey = computed(() => JSON.stringify([filters.value, need.value]));
+const searchedLines = ref(0);
+const filtersKey = computed(() => JSON.stringify(filters.value));
 const stale = computed(() => !!result.value && searchedKey.value !== filtersKey.value);
 // Số giây đang chờ theo giới hạn của trade API (đọc trạng thái trong app, không gọi mạng).
 const waitSecs = ref(0);
@@ -277,8 +289,11 @@ async function search() {
     waitSecs.value = await invoke<number>("trade_wait").catch(() => 0);
   }, 500);
   try {
-    result.value = await invoke<SearchResult>("search_prices", { item: item.value, filters: filters.value, need: need.value });
+    // Xoá trắng ô tối thiểu thì v-model.number trả về chuỗi rỗng.
+    const list = filters.value.map((f) => ({ ...f, min: typeof f.min === "number" ? f.min : null }));
+    result.value = await invoke<SearchResult>("search_prices", { item: item.value, filters: list });
     searchedKey.value = key;
+    searchedLines.value = enabledCount.value;
   } catch (e) {
     error.value = String(e);
   } finally {
@@ -295,14 +310,14 @@ async function openTrade() {
 
 // Bố cục kiểu bảng kiểm giá: mỗi bộ lọc gắn với dòng mod để hiện tier, roll và loại dòng.
 const league = computed(() => (item.value && settings.value ? (item.value.game === "poe1" ? settings.value.league_poe1 : settings.value.league_poe2) : ""));
-const KIND_TAGS: Record<string, string> = { explicit: "explicit", implicit: "implicit", pseudo: "pseudo", rune: "rune", enchant: "enchant", fractured: "fractured", crafted: "crafted", desecrated: "desecrated", sanctum: "sanctum" };
+const KIND_TAGS: Record<string, string> = { explicit: "explicit", implicit: "implicit", pseudo: "pseudo", rune: "rune", augment: "rune", enchant: "enchant", fractured: "fractured", crafted: "crafted", desecrated: "desecrated", sanctum: "sanctum" };
 const kindOf = (id: string) => KIND_TAGS[id.split(".")[0]] ?? "";
 const rows = computed(() =>
-  filters.value.map((f) => ({ f, mod: item.value?.mods.find((m) => m.text === f.label) ?? null, kind: kindOf(f.id) })),
+  filters.value.map((f) => ({ f, mod: item.value?.mods[f.lines[0] ?? -1] ?? null, kind: kindOf(f.id) })),
 );
 const otherMods = computed(() => {
-  const used = new Set(filters.value.map((f) => f.label));
-  return (item.value?.mods ?? []).filter((m) => !used.has(m.text));
+  const used = new Set(filters.value.flatMap((f) => f.lines));
+  return (item.value?.mods ?? []).filter((_, i) => !used.has(i));
 });
 const ago = (iso: string | null) => (iso ? t.ovAgo(Date.now() - new Date(iso).getTime()) : "");
 
@@ -340,9 +355,14 @@ window.addEventListener("keydown", (e) => {
         <span :class="{ error: item.corrupted }">{{ item.corrupted ? t.ovCorrupted : t.ovNotCorrupted }}</span>
       </div>
 
-      <div v-if="worth" class="worth">
+      <div v-if="sale" class="worth">
+        <strong :class="sale.cls">{{ sale.text }}</strong>
+        <p v-for="n in sale.notes" :key="n" class="small">{{ n }}</p>
+        <p v-if="bestSlot?.verdict === 'upgrade'" class="small up">{{ t.woWearWhy }}</p>
+      </div>
+      <div v-else-if="worth" class="worth">
         <strong :class="wear ? 'keep' : worth.verdict">{{ wear ? t.woWear : t.woVerdict[worth.verdict] }}</strong><Hint :text="t.woHint" />
-        <p class="small">{{ t.woGood(worth.good) }} {{ wear ? t.woWearWhy : t.woNext[worth.verdict] }}</p>
+        <p class="small">{{ t.woGood(worth.good) }} {{ wear ? `${t.woHard} ${t.woWearWhy}` : t.woNext[worth.verdict] }}</p>
         <p v-for="n in worthNotes" :key="n" class="small quiet">{{ n }}</p>
       </div>
 
@@ -388,7 +408,7 @@ window.addEventListener("keydown", (e) => {
               </span>
             </span>
           </span>
-          <input v-model.number="r.f.min" type="number" class="min" :placeholder="String(r.f.value)" />
+          <input v-if="!r.mod || r.mod.values.length" v-model.number="r.f.min" type="number" class="min" :placeholder="String(r.f.value)" />
         </label>
       </div>
       <div v-if="otherMods.length && !isMap" class="others">
@@ -414,7 +434,7 @@ window.addEventListener("keydown", (e) => {
                 <img v-if="iconFor(item.game, { id: l.currency })" :src="iconFor(item.game, { id: l.currency })" class="cur-icon" :alt="l.currency" />{{ l.amount }} {{ l.currency }}
               </td>
               <td>{{ l.item_level ?? "" }}</td>
-              <td><span v-if="l.online" class="dot" :title="t.ovOnline" />{{ ago(l.indexed) }}</td>
+              <td>{{ ago(l.indexed) }}</td>
             </tr>
           </tbody>
         </table>
@@ -502,16 +522,9 @@ window.addEventListener("keydown", (e) => {
       </div>
     </div>
     <div v-show="pane === 'price' || !showFit" class="dockbar">
-      <label v-if="enabledCount > 1" class="small need">
-        {{ t.ovNeed }}
-        <select :value="need" @change="needPick = Number(($event.target as HTMLSelectElement).value)">
-          <option v-for="n in enabledCount" :key="n" :value="n">{{ n }}</option>
-        </select>
-        {{ t.ovNeedOf(enabledCount) }}
-      </label>
       <div class="toolbar">
         <button class="primary" :class="{ stale }" :disabled="loading" @click="search">{{ loading ? (waitSecs > 0 ? t.ovWaiting(waitSecs) : t.searching) : stale ? t.ovSearchAgain : t.search }}</button>
-        <span v-if="result" class="quiet small caps">{{ t.ovMatched(result.total) }} · {{ t.ovOnline }}</span>
+        <span v-if="result" class="quiet small caps">{{ t.ovMatched(result.total) }} · {{ t.ovInstant }}</span>
         <button class="mini right" :disabled="loading" :title="t.gpOpenHint" @click="openTrade">Trade <Icon name="external" /></button>
       </div>
     </div>
@@ -539,7 +552,7 @@ window.addEventListener("keydown", (e) => {
 .worth strong { font-size: 16px; line-height: 24px; font-weight: 500; }
 .worth p { margin: 0; }
 .worth .keep, .mark.good { color: var(--good); }
-.worth .check, .mark.low { color: var(--accent); }
+.worth .check, .worth .price, .mark.low { color: var(--accent); }
 .worth .junk, .mark.junk { color: var(--bad); }
 .mark { font-size: 11px; font-weight: 600; }
 
@@ -574,7 +587,6 @@ window.addEventListener("keydown", (e) => {
 .listings th { text-align: left; font-size: 12px; color: var(--quiet); font-weight: 400; padding: 4px 0; border-bottom: 1px solid var(--line-strong); }
 .listings td { padding: 3px 0; border-bottom: 1px solid var(--line); }
 .listings th:not(:first-child), .listings td:not(:first-child) { text-align: right; color: var(--quiet); }
-.dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--good); margin-right: 8px; vertical-align: 1px; }
 .cur-icon { width: 18px; height: 18px; vertical-align: -4px; margin-right: 6px; }
 
 .tiles { display: grid; grid-template-columns: 1fr 1fr; margin: 0 -16px; border-block: 1px solid var(--line); }

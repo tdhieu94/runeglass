@@ -18,17 +18,35 @@ Thay đổi:
 
 ## Trang trade mở ra là đã lọc sẵn
 
-- Đồ rare và magic mặc được: bảng giá chọn sẵn các dòng mod chính. Kháng và máu gộp vào dòng tổng; implicit
-  và rune để tắt. Unique tìm theo tên, waystone tìm như cũ.
+- Đồ rare và magic mặc được: bảng giá chọn sẵn mọi dòng tạo nên giá, trừ dòng rác. Kháng nguyên tố gộp vào
+  dòng tổng; implicit và rune để tắt. Unique tìm theo tên và chỉ chọn sẵn dòng roll cao, waystone theo loại.
 - Truy vấn đồ rare có thêm loại đồ (cung, nhẫn...). Trước đây chỉ gửi các dòng nên ra lẫn loại khác.
 - Vũ khí và giáp dùng đúng bản "(Local)" của dòng mod. Dòng "Adds # to #" lọc theo trung bình hai số.
-- **Món cần khớp ít nhất N trong M dòng**: mặc định khoảng 2/3 với đồ rare.
+- Dòng nào đang chọn thì món tìm được phải có dòng đó.
 - Dòng không chọn vẫn được gửi ở trạng thái tắt, trên trang trade chỉ cần bấm bật.
 
 5. Ctrl+D lên một món rare, bấm ngay **Trade ↗** (không cần bấm Tìm giá trước): trang trade mở ra đúng loại
    đồ, các dòng đã chọn và giá trị tối thiểu đã điền.
 6. Trên trang trade, các dòng bạn bỏ chọn trong app có mặt nhưng đang tắt.
-7. Đổi số dòng cần khớp rồi bấm **Trade ↗**: trang trade mở theo số mới.
+7. Sửa một giá trị tối thiểu rồi bấm **Trade ↗**: trang trade mở theo số mới.
 8. Tab Tạo build hoặc Build, mục "Trang bị cần tìm": bấm **Mở trên trade** ở món chưa tra giá, trang trade mở
    ra có đúng từng dòng của thẻ (kháng không gộp thành tổng). App thử khớp đủ mọi dòng trước, không có món
    nào mới nới bớt một rồi hai dòng, và ghi trên thẻ đã khớp mấy dòng.
+
+## Giá phải khớp với trang trade
+
+- App tìm món **mua ngay** (Instant Buyout). Trước đây app chỉ tìm người bán gặp trực tiếp nên sót hết món mua ngay.
+- Lần tìm đầu đòi đủ mọi dòng đang chọn. Không có món nào thì bỏ dần dòng ít quan trọng nhất, tối đa bốn lần tìm;
+  khi đó giá ghi là **Ít nhất** và kể tên dòng đã bỏ.
+- Vũ khí đánh thường tìm theo DPS, giáp theo tổng Armour, Evasion, Energy Shield, đều quy về 20% quality (món
+  corrupt giữ nguyên). Gem tìm theo level, quality, số ổ. Đồ trắng và đồ xanh theo base và item level.
+- Món sạch không so với món corrupt hoặc mirror, và ngược lại.
+- Số từ 10 trở xuống (+3 level) tìm đúng số đó, số lớn hơn lấy 90%.
+- Dòng thường, fractured, crafted, desecrated cùng một chỉ số được coi là một.
+
+9. Lấy một món rare đang treo mua ngay trên trang trade, Ctrl+D rồi **Tìm giá**: giá rẻ nhất trong app trùng món đầu
+   tiên trên trang mở bằng nút **Trade ↗** (xếp theo giá tăng dần).
+10. Vũ khí: dòng đầu là Physical DPS, Elemental DPS hoặc DPS, gần bằng số trên trang trade.
+11. Món rất hiếm: bảng ghi **Ít nhất** kèm dòng thiếu, hoặc **Chưa có giá để so**. Không bao giờ ghi "Thường là rác"
+    sau khi đã tìm giá.
+12. Gem 20/20 năm ổ: ba dòng level, quality, ổ được chọn sẵn.

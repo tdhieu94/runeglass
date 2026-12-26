@@ -12,11 +12,15 @@ pub mod icons;
 pub mod shopping;
 pub mod worth;
 pub use ninja::{unit_name, PriceEntry, PriceRef, PriceTable, RateBoard, RateRow};
-pub use query::{build_search, default_filters, SearchOptions, StatFilter};
+pub use query::{build_search, default_filters, price_tries, relax, StatFilter};
 pub use ratelimit::{RateLimiter, RuleWindow};
 pub use stats::StatIndex;
 
 use runeglass_parser::Game;
+
+/// Trạng thái món đang bán: "Instant Buyout", mua được ngay. Bỏ "online" (chỉ gồm người bán gặp trực tiếp) vì nó
+/// sót mọi món bán ngay, và gồm cả giá nhử mà người bán không trả lời.
+pub const STATUS: &str = "securable";
 
 pub const BASE_URL: &str = "https://www.pathofexile.com";
 

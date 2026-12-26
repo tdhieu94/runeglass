@@ -119,7 +119,7 @@ fn elements(template: &str) -> f64 {
 }
 
 /// Dòng này trên món đó là chỉ số cục bộ (chỉ tác dụng lên chính món đồ)?
-fn local(category: &str, template: &str) -> bool {
+pub(crate) fn local(category: &str, template: &str) -> bool {
     match category.split('.').next() {
         Some("weapon") => true,
         Some("armour") => ["Armour", "Evasion", "Energy Shield", "Block"]
@@ -320,7 +320,7 @@ fn by_base(want: &Want) -> bool {
 
 fn search(want: &Want, groups: Vec<Value>, level: u32) -> Option<Value> {
     let mut query = json!({
-        "status": { "option": "online" },
+        "status": { "option": crate::STATUS },
         "filters": {
             "type_filters": { "filters": { "rarity": { "option": "nonunique" } } },
             "req_filters": { "filters": { "lvl": { "max": level } } }
@@ -349,6 +349,15 @@ pub fn to_primary(rates: &PriceTable, amount: f64, currency: &str) -> Option<f64
     }
     let r = rates.rates.get(currency).filter(|r| **r > 0.0)?;
     Some(amount / r)
+}
+
+/// Mỗi người bán chỉ giữ món rẻ nhất: một người treo nhiều món giá nhử thì không kéo lệch được giá.
+pub fn one_per_seller<T>(listings: &[T], seller: impl Fn(&T) -> Option<&str>) -> Vec<&T> {
+    let mut seen = std::collections::HashSet::new();
+    listings
+        .iter()
+        .filter(|l| seller(l).is_none_or(|s| seen.insert(s.to_string())))
+        .collect()
 }
 
 /// Giá nên chuẩn bị: trung vị của tối đa 5 món rẻ nhất, để một món đăng giá nhử không làm lệch.
@@ -665,6 +674,13 @@ mod tests {
         t.primary = "divine".into();
         t.rates = [("exalted".to_string(), 100.0)].into();
         t
+    }
+
+    #[test]
+    fn one_seller_counts_once() {
+        let l = [(1, Some("a")), (2, Some("a")), (3, Some("b")), (4, None)];
+        let kept: Vec<i32> = one_per_seller(&l, |x| x.1).iter().map(|x| x.0).collect();
+        assert_eq!(kept, [1, 3, 4]);
     }
 
     #[test]

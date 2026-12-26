@@ -67,6 +67,7 @@ impl WatchItem {
             unidentified: false,
             mirrored: false,
             influences: Vec::new(),
+            props: Default::default(),
             mods: Vec::new(),
         }
     }
