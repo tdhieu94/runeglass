@@ -11,9 +11,8 @@ Bản này đổi cách Ctrl+D hoạt động cho giống Exiled Exchange 2 (đ�
 2. **Focus như EE2**
    - Bảng giá hiện lên mà không lấy focus, nên túi đồ vẫn mở.
    - Khi chuột đi vào bảng, bảng mới lấy focus, nên click tick dòng không lọt xuống game làm nhân vật đi.
-   - Khi chuột rời bảng, focus trả lại cho game và bảng đóng (trừ chế độ ghim Ctrl+Alt+D).
-   - Chưa vào bảng mà rê chuột ra hướng khác quá khoảng hai ô túi đồ thì bảng đóng. Rê về phía bảng, hoặc giữ Ctrl, thì
-     bảng không đóng.
+   - Khi chuột rời bảng, focus trả lại cho game, bảng vẫn mở.
+   - Rê chuột không bao giờ đóng bảng (khác EE2, theo yêu cầu của Hieu 2026-12-26). Bấm chuột trái ra ngoài bảng thì đóng.
    - Esc đóng bảng khi chuột đang ở trong bảng.
 3. **Mọi dòng mod đều tick được**: khớp thêm dạng `(Local)` của giáp và vũ khí, bỏ dấu `+`, và "reduced" được tính là "increased" với số âm. Trước đây các dòng này rơi xuống mục "Dòng không lọc được".
 
@@ -24,12 +23,13 @@ Bản này đổi cách Ctrl+D hoạt động cho giống Exiled Exchange 2 (đ�
 3. Click tick một dòng mod trong bảng. Dòng được tick, nhân vật không đi, túi đồ vẫn mở.
 4. Gõ số vào ô min của một dòng. Gõ được (bảng có focus).
 5. Bấm "Tìm" hoặc "Tìm lại". Kết quả hiện ra.
-6. Rê chuột ra khỏi bảng. Bảng đóng, game nhận lại phím ngay (thử bấm I đóng/mở túi đồ).
-7. Bấm Ctrl+D lên món đồ khác rồi rê chuột đi chỗ khác mà không giữ Ctrl. Bảng tự đóng.
+6. Rê chuột ra khỏi bảng. Bảng vẫn mở, game nhận lại phím ngay (thử bấm I đóng/mở túi đồ).
+7. Bấm Ctrl+D lên món đồ khác khi bảng đang mở: bảng đổi sang món mới. Rê chuột đi đâu bảng cũng không đóng.
+   Bấm chuột trái ra ngoài bảng, bấm ✕, hoặc Esc khi chuột ở trong bảng: bảng đóng.
 8. Mũ hoặc giáp có dòng `+# to maximum Energy Shield`, `#% increased Armour`, hoặc `#% reduced Attribute Requirements`: các dòng này có ô tick, không còn nằm ở "Dòng không lọc được".
-9. Ctrl+Alt+D (ghim): rê chuột vào bảng rồi ra ngoài, bảng vẫn mở và game nhận lại phím. Bấm ✕ để đóng.
+9. Ctrl+Alt+D (ghim): bấm chuột ra ngoài, bảng vẫn mở. Bấm ✕ để đóng.
 10. Kiểm tra tier mod (số T trên dòng) với PoE2 khi chỉ gửi Ctrl+C. Nếu mất tier thì báo lại để bật lại Alt cho PoE2.
 11. Ctrl+D rồi để yên chuột 10 giây, kể cả khi món nằm giữa màn hình hoặc sát cạnh bảng: bảng vẫn mở và không che
     món đang trỏ.
 12. Giữ luôn Ctrl+D khoảng 2 giây: bảng mở một lần, không nháy, không tắt.
-13. Bảng tự đóng thì log có dòng "bảng giá: đóng vì ...", ghi rõ lý do và toạ độ.
+13. Bảng tự đóng thì log có dòng "bảng giá: đóng vì ...", ghi rõ toạ độ.

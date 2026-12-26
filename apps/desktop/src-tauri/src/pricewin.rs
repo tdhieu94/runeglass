@@ -1,12 +1,12 @@
-//! Bảng kiểm giá hoạt động như Exiled Exchange 2 (WidgetAreaTracker của EE2):
+//! Bảng kiểm giá hoạt động như Exiled Exchange 2 (WidgetAreaTracker của EE2), trừ lúc đóng:
 //! - Hiện lên mà không lấy focus, game vẫn nhận phím, túi đồ vẫn mở.
 //! - Chuột đi vào bảng: đưa bảng lên foreground để click tick dòng không lọt xuống game
 //!   (game ở foreground đọc chuột kiểu raw input nên click vào overlay vẫn làm nhân vật đi).
-//! - Chuột rời bảng: trả foreground lại cho game và đóng bảng (trừ chế độ ghim).
-//! - Chưa vào bảng mà chuột đi xa bảng, không giữ Ctrl: đóng bảng. Đi về phía bảng thì bảng chờ.
-//! - Chuột đứng yên thì không bao giờ đóng (luật ở `runeglass_gamewin::hover`).
+//! - Chuột rời bảng: trả foreground lại cho game, bảng vẫn mở.
+//! - Bảng đóng khi bấm ✕, Esc (chuột đang ở trong bảng) hoặc bấm chuột trái ra ngoài bảng (trừ chế độ
+//!   ghim). Rê chuột không bao giờ đóng bảng (luật ở `runeglass_gamewin::hover`).
 //!
-//! Chỉ đọc vị trí con trỏ và đổi cửa sổ foreground; không gửi phím/chuột nào vào game.
+//! Chỉ đọc vị trí con trỏ, nút chuột trái (lúc bảng đang mở) và đổi cửa sổ foreground; không gửi phím/chuột nào vào game.
 
 use crate::lazywin::raw_hwnd;
 use runeglass_gamewin::hover::{Hover, Step};
@@ -31,13 +31,10 @@ pub fn track(app: AppHandle, game_hwnd: isize, from: (i32, i32), pinned: bool) {
         return;
     };
     let scale = o.scale_factor().unwrap_or(1.0);
-    // Hơn hai ô túi đồ ở màn hình 1080p.
-    let threshold = 120.0 * crate::zoom(&o) * scale;
+    let still = 10.0 * scale;
     log::info!("bảng giá: theo dõi chuột (ghim: {pinned})");
     std::thread::spawn(move || {
-        let mut hover = Hover::new(from, threshold);
-        // Bảng đang giữ foreground.
-        let mut active = false;
+        let mut hover = Hover::new(from, still, runeglass_gamewin::left_button_down());
         // Chờ cửa sổ hiện xong trước khi đo.
         std::thread::sleep(Duration::from_millis(50));
         loop {
@@ -46,9 +43,7 @@ pub fn track(app: AppHandle, game_hwnd: isize, from: (i32, i32), pinned: bool) {
                 return;
             }
             if !runeglass_gamewin::window_visible(hwnd) {
-                if active {
-                    give_back_focus(hwnd);
-                }
+                give_back_focus(hwnd);
                 return;
             }
             // Đang kéo bảng: con trỏ có thể vượt ra ngoài một nhịp, không coi là rời bảng.
@@ -59,25 +54,19 @@ pub fn track(app: AppHandle, game_hwnd: isize, from: (i32, i32), pinned: bool) {
                 continue;
             };
             let rect = runeglass_gamewin::window_rect(hwnd);
-            let step = hover.step((cx, cy), rect, runeglass_gamewin::ctrl_down());
-            let why = match step {
-                Step::Stay => continue,
+            match hover.step((cx, cy), rect, runeglass_gamewin::left_button_down()) {
+                Step::Stay => {}
                 Step::Enter => {
-                    active = runeglass_gamewin::focus_window(hwnd);
-                    log::info!("bảng giá: chuột vào bảng, lấy focus: {active}");
-                    continue;
+                    let ok = runeglass_gamewin::focus_window(hwnd);
+                    log::info!("bảng giá: chuột vào bảng, lấy focus: {ok}");
                 }
-                Step::Leave => "chuột rời bảng",
-                Step::Away => "chuột rời chỗ bấm phím",
-            };
-            if active {
-                active = false;
-                give_back_focus(hwnd);
-            }
-            if !pinned {
-                log::info!("bảng giá: đóng vì {why}: từ {from:?} tới ({cx}, {cy}), bảng {rect:?}");
-                hide_if(&app, my);
-                return;
+                Step::Leave => give_back_focus(hwnd),
+                Step::ClickOutside if pinned => {}
+                Step::ClickOutside => {
+                    log::info!("bảng giá: đóng vì bấm ra ngoài ở ({cx}, {cy}), bảng {rect:?}");
+                    hide_if(&app, my);
+                    return;
+                }
             }
         }
     });

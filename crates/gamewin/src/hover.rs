@@ -1,5 +1,5 @@
-//! Khi nào bảng kiểm giá lấy focus, trả focus và tự đóng. Chỉ là phép tính trên vị trí con trỏ,
-//! không gọi Windows, nên kiểm được ở mọi máy.
+//! Khi nào bảng kiểm giá lấy focus, trả focus và tự đóng. Chỉ là phép tính trên vị trí con trỏ và
+//! nút chuột trái, không gọi Windows, nên kiểm được ở mọi máy.
 
 use crate::Rect;
 
@@ -8,77 +8,54 @@ pub enum Step {
     Stay,
     /// Con trỏ vừa đi vào bảng: đưa bảng lên trước.
     Enter,
-    /// Con trỏ đã rời bảng sau khi vào.
+    /// Con trỏ vừa rời bảng: trả focus cho game, bảng vẫn mở.
     Leave,
-    /// Chưa vào bảng mà con trỏ đã rời xa chỗ bấm phím.
-    Away,
+    /// Người chơi bấm chuột trái ra ngoài bảng.
+    ClickOutside,
 }
 
 #[derive(Debug, Clone)]
 pub struct Hover {
     from: (i32, i32),
-    /// Đi xa hơn chừng này (pixel) thì coi là bỏ qua bảng.
-    away: f64,
+    /// Phải đi xa hơn chừng này (pixel) mới tính là chủ động đưa chuột vào bảng.
+    still: f64,
     moved: bool,
-    entered: bool,
-    /// Khoảng cách ngang tới bảng: lúc đầu và gần nhất từng đạt.
-    gap: Option<(i32, i32)>,
+    inside: bool,
+    button: bool,
 }
 
 impl Hover {
-    pub fn new(from: (i32, i32), away: f64) -> Self {
+    /// `button`: nút trái đang được giữ sẵn lúc bảng hiện, lần giữ đó không tính là bấm.
+    pub fn new(from: (i32, i32), still: f64, button: bool) -> Self {
         Self {
             from,
-            away,
+            still,
             moved: false,
-            entered: false,
-            gap: None,
+            inside: false,
+            button,
         }
     }
 
-    pub fn step(&mut self, (x, y): (i32, i32), panel: Option<Rect>, ctrl: bool) -> Step {
+    pub fn step(&mut self, (x, y): (i32, i32), panel: Option<Rect>, button: bool) -> Step {
         let far = ((x - self.from.0) as f64).hypot((y - self.from.1) as f64);
-        // Rung tay hoặc bảng hiện ngay dưới con trỏ không tính là đã đi vào bảng.
-        self.moved |= far > self.away / 4.0;
-        let within = |edge: i32| {
-            panel.is_some_and(|r| {
-                x >= r.x - edge
-                    && y >= r.y - edge
-                    && x < r.x + r.width + edge
-                    && y < r.y + r.height + edge
-            })
-        };
-        if self.entered {
-            // Chừa một mép quanh bảng để con trỏ nằm sát cạnh không làm bảng đóng.
-            if within((self.away / 2.0) as i32) {
-                return Step::Stay;
-            }
-            self.entered = false;
-            return Step::Leave;
+        self.moved |= far > self.still;
+        let within =
+            panel.is_some_and(|r| x >= r.x && y >= r.y && x < r.x + r.width && y < r.y + r.height);
+        let pressed = button && !self.button;
+        self.button = button;
+        if pressed && !within {
+            return Step::ClickOutside;
         }
-        if within(0) {
-            if !self.moved {
-                return Step::Stay;
-            }
-            self.entered = true;
-            return Step::Enter;
+        let inside = within && (self.moved || self.inside);
+        if inside == self.inside {
+            return Step::Stay;
         }
-        // Đang đi về phía bảng thì chờ, không bắt giữ Ctrl.
-        let off = match panel {
-            Some(r) => {
-                let gap = (r.x - x).max(x - (r.x + r.width)).max(0);
-                let (start, best) = self.gap.unwrap_or((gap, gap));
-                let best = best.min(gap);
-                self.gap = Some((start, best));
-                let drift = (y - self.from.1).abs() - 2 * (start - gap).max(0);
-                ((gap - best) as f64).hypot(drift.max(0) as f64)
-            }
-            None => far,
-        };
-        if off > self.away && !ctrl {
-            return Step::Away;
+        self.inside = inside;
+        if inside {
+            Step::Enter
+        } else {
+            Step::Leave
         }
-        Step::Stay
     }
 }
 
@@ -102,55 +79,52 @@ mod tests {
     use super::*;
 
     const PANEL: Option<Rect> = Some(Rect {
-        x: 800,
+        x: 666,
         y: 0,
         width: 460,
         height: 1080,
     });
 
     #[test]
-    fn a_still_mouse_never_closes_the_panel() {
-        // Cả khi bảng hiện ngay dưới con trỏ hoặc con trỏ nằm sát cạnh bảng.
-        for x in [799, 800, 1000, 1259, 1260, 1500] {
-            let mut h = Hover::new((x, 500), 40.0);
-            for jitter in [0, 1, -2, 3, -3, 0] {
-                assert_eq!(h.step((x + jitter, 500), PANEL, false), Step::Stay, "{x}");
+    fn moving_the_mouse_never_closes_the_panel() {
+        // Đường chuột thật trong log ngày 2026-12-26: bản cũ đóng bảng ở điểm cuối.
+        for path in [
+            [(499, 484), (700, 500), (572, 526)],
+            [(496, 484), (498, 560), (501, 614)],
+            [(504, 513), (430, 540), (359, 565)],
+            [(502, 495), (900, 800), (1210, 1079)],
+        ] {
+            let mut h = Hover::new(path[0], 10.0, false);
+            for at in path {
+                assert_ne!(h.step(at, PANEL, false), Step::ClickOutside);
             }
         }
     }
 
     #[test]
-    fn enter_then_leave() {
-        let mut h = Hover::new((1500, 500), 40.0);
-        // Giữ Ctrl để đi vào bảng.
-        assert_eq!(h.step((1300, 500), PANEL, true), Step::Stay);
-        assert_eq!(h.step((1200, 500), PANEL, true), Step::Enter);
-        assert_eq!(h.step((1100, 500), PANEL, false), Step::Stay);
-        assert_eq!(h.step((1265, 500), PANEL, false), Step::Stay);
-        assert_eq!(h.step((1290, 500), PANEL, false), Step::Leave);
+    fn focus_follows_the_mouse() {
+        let mut h = Hover::new((499, 484), 10.0, false);
+        assert_eq!(h.step((600, 500), PANEL, false), Step::Stay);
+        assert_eq!(h.step((700, 500), PANEL, false), Step::Enter);
+        assert_eq!(h.step((720, 500), PANEL, true), Step::Stay);
+        assert_eq!(h.step((720, 500), PANEL, false), Step::Stay);
+        assert_eq!(h.step((600, 500), PANEL, false), Step::Leave);
+        assert_eq!(h.step((700, 500), PANEL, false), Step::Enter);
+        // Bảng hiện ngay dưới con trỏ, chuột chỉ rung nhẹ: không giành focus của game.
+        let mut h = Hover::new((700, 500), 10.0, false);
+        assert_eq!(h.step((703, 502), PANEL, false), Step::Stay);
     }
 
     #[test]
-    fn moving_away_closes_unless_ctrl_is_held() {
-        let mut h = Hover::new((1500, 500), 40.0);
-        assert_eq!(h.step((1500, 500), PANEL, false), Step::Stay);
-        assert_eq!(h.step((1530, 500), PANEL, false), Step::Stay);
-        assert_eq!(h.step((1600, 500), PANEL, true), Step::Stay);
-        assert_eq!(h.step((1600, 500), PANEL, false), Step::Away);
-    }
-
-    #[test]
-    fn heading_for_the_panel_needs_no_ctrl() {
-        let mut h = Hover::new((1500, 500), 40.0);
-        for (x, y) in [(1500, 500), (1440, 540), (1350, 620), (1270, 700)] {
-            assert_eq!(h.step((x, y), PANEL, false), Step::Stay, "{x}");
-        }
-        assert_eq!(h.step((1200, 720), PANEL, false), Step::Enter);
-        // Đi về phía bảng rồi quay lại: đóng.
-        let mut h = Hover::new((1500, 500), 40.0);
-        assert_eq!(h.step((1500, 500), PANEL, false), Step::Stay);
-        assert_eq!(h.step((1350, 500), PANEL, false), Step::Stay);
-        assert_eq!(h.step((1450, 500), PANEL, false), Step::Away);
+    fn a_new_click_outside_closes_it() {
+        let mut h = Hover::new((499, 484), 10.0, true);
+        // Nút đang giữ sẵn, hoặc bấm trong bảng rồi kéo ra ngoài: không tính.
+        assert_eq!(h.step((499, 484), PANEL, true), Step::Stay);
+        assert_eq!(h.step((499, 484), PANEL, false), Step::Stay);
+        assert_eq!(h.step((700, 500), PANEL, true), Step::Enter);
+        assert_eq!(h.step((600, 500), PANEL, true), Step::Leave);
+        assert_eq!(h.step((600, 500), PANEL, false), Step::Stay);
+        assert_eq!(h.step((600, 500), PANEL, true), Step::ClickOutside);
     }
 
     #[test]

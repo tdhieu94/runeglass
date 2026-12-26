@@ -105,7 +105,7 @@ pub mod usage;
 mod imp;
 #[cfg(windows)]
 pub use imp::{
-    clipboard_sequence, ctrl_down, cursor_pos, focus_window, foreground_game, foreground_hwnd,
+    clipboard_sequence, cursor_pos, focus_window, foreground_game, foreground_hwnd,
     foreground_is_own, hide_window, is_foreground, left_button_down, make_overlay_window,
     move_window, read_clipboard_text, send_copy, send_paste_line, set_click_through,
     show_no_activate, window_rect, window_visible, write_clipboard_text,
@@ -145,9 +145,6 @@ mod stub {
     }
     pub fn cursor_pos() -> Option<(i32, i32)> {
         None
-    }
-    pub fn ctrl_down() -> bool {
-        false
     }
     pub fn is_foreground(_hwnd: isize) -> bool {
         false

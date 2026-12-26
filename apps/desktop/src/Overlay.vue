@@ -325,7 +325,7 @@ function close() {
   invoke("hide_overlay");
 }
 
-// Đóng khi chuột rời bảng / rời chỗ bấm phím do app (Rust) theo dõi, như EE2.
+// Bấm chuột ra ngoài bảng để đóng: app (Rust) theo dõi. Rê chuột không đóng bảng.
 // Bảng đang có focus (chuột đã vào bảng) thì Esc cũng đóng.
 window.addEventListener("keydown", (e) => {
   if (e.key === "Escape") close();
