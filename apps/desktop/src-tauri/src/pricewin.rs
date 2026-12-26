@@ -3,10 +3,10 @@
 //! - Chuột đi vào bảng: đưa bảng lên foreground để click tick dòng không lọt xuống game
 //!   (game ở foreground đọc chuột kiểu raw input nên click vào overlay vẫn làm nhân vật đi).
 //! - Chuột rời bảng: trả foreground lại cho game, bảng vẫn mở.
-//! - Bảng đóng khi bấm ✕, Esc (chuột đang ở trong bảng) hoặc bấm chuột trái ra ngoài bảng (trừ chế độ
-//!   ghim). Rê chuột không bao giờ đóng bảng (luật ở `runeglass_gamewin::hover`).
+//! - Bảng chỉ đóng khi bấm ✕, hoặc bấm Esc hay Ctrl+D lúc chuột đang ở trong bảng. Rê chuột, bấm chuột vào
+//!   game hay đọc món bị lỗi đều không đóng bảng.
 //!
-//! Chỉ đọc vị trí con trỏ, nút chuột trái (lúc bảng đang mở) và đổi cửa sổ foreground; không gửi phím/chuột nào vào game.
+//! Chỉ đọc vị trí con trỏ và đổi cửa sổ foreground; không gửi phím/chuột nào vào game.
 
 use crate::lazywin::raw_hwnd;
 use runeglass_gamewin::hover::{Hover, Step};
@@ -19,7 +19,7 @@ static GEN: AtomicU64 = AtomicU64::new(0);
 /// Cửa sổ game của lần kiểm giá gần nhất (để trả focus khi bảng đóng).
 static GAME_HWND: AtomicIsize = AtomicIsize::new(0);
 
-pub fn track(app: AppHandle, game_hwnd: isize, from: (i32, i32), pinned: bool) {
+pub fn track(app: AppHandle, game_hwnd: isize, from: (i32, i32)) {
     let my = GEN.fetch_add(1, Ordering::SeqCst) + 1;
     GAME_HWND.store(game_hwnd, Ordering::SeqCst);
     // Đọc sẵn mọi thứ cần từ Tauri; vòng lặp bên dưới chỉ gọi Win32 trực tiếp, không bao giờ
@@ -32,9 +32,9 @@ pub fn track(app: AppHandle, game_hwnd: isize, from: (i32, i32), pinned: bool) {
     };
     let scale = o.scale_factor().unwrap_or(1.0);
     let still = 10.0 * scale;
-    log::info!("bảng giá: theo dõi chuột (ghim: {pinned})");
+    log::info!("bảng giá: theo dõi chuột");
     std::thread::spawn(move || {
-        let mut hover = Hover::new(from, still, runeglass_gamewin::left_button_down());
+        let mut hover = Hover::new(from, still);
         // Chờ cửa sổ hiện xong trước khi đo.
         std::thread::sleep(Duration::from_millis(50));
         loop {
@@ -54,19 +54,13 @@ pub fn track(app: AppHandle, game_hwnd: isize, from: (i32, i32), pinned: bool) {
                 continue;
             };
             let rect = runeglass_gamewin::window_rect(hwnd);
-            match hover.step((cx, cy), rect, runeglass_gamewin::left_button_down()) {
+            match hover.step((cx, cy), rect) {
                 Step::Stay => {}
                 Step::Enter => {
                     let ok = runeglass_gamewin::focus_window(hwnd);
                     log::info!("bảng giá: chuột vào bảng, lấy focus: {ok}");
                 }
                 Step::Leave => give_back_focus(hwnd),
-                Step::ClickOutside if pinned => {}
-                Step::ClickOutside => {
-                    log::info!("bảng giá: đóng vì bấm ra ngoài ở ({cx}, {cy}), bảng {rect:?}");
-                    hide_if(&app, my);
-                    return;
-                }
             }
         }
     });
@@ -97,25 +91,6 @@ pub fn hide(app: &AppHandle, why: &str) {
     log::info!("bảng giá: đóng vì {why}");
     // Luồng theo dõi cũ dừng luôn.
     pause();
-    hide_now(app);
-}
-
-/// Dừng theo dõi chuột nhưng giữ bảng đang hiện: lần kiểm giá mới sắp dùng lại nó.
-pub fn pause() {
-    GEN.fetch_add(1, Ordering::SeqCst);
-}
-
-/// Đóng bảng của lần kiểm giá `my`. Đã có lần mới hơn thì thôi, không đóng nhầm bảng vừa mở.
-fn hide_if(app: &AppHandle, my: u64) {
-    if GEN
-        .compare_exchange(my, my + 1, Ordering::SeqCst, Ordering::SeqCst)
-        .is_ok()
-    {
-        hide_now(app);
-    }
-}
-
-fn hide_now(app: &AppHandle) {
     let Some(o) = app.get_webview_window("overlay") else {
         return;
     };
@@ -132,6 +107,11 @@ fn hide_now(app: &AppHandle) {
     // (Windows tự chọn), game sẽ không nhận phím: đưa game lên lại.
     std::thread::sleep(Duration::from_millis(30));
     refocus_game_if_lost();
+}
+
+/// Dừng theo dõi chuột nhưng giữ bảng đang hiện: lần kiểm giá mới sắp dùng lại nó.
+pub fn pause() {
+    GEN.fetch_add(1, Ordering::SeqCst);
 }
 
 /// Foreground đang ở Runeglass (không phải cửa sổ chính) hoặc trống thì trả về game.

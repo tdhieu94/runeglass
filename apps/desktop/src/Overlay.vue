@@ -17,7 +17,6 @@ import type { Game, GuideState, FitSlot, ItemFit, ModLine, ParsedItem, PriceChec
 
 const item = ref<ParsedItem | null>(null);
 const filters = ref<StatFilter[]>([]);
-const pinned = ref(false);
 const result = ref<SearchResult | null>(null);
 const loading = ref(false);
 // Hợp build? PoB tính build khi thay món vào từng ô (tự chạy khi Ctrl+D nếu bật trong Cài đặt).
@@ -114,7 +113,6 @@ onMounted(async () => {
     notRead.value = false;
     item.value = e.payload.item;
     filters.value = e.payload.filters;
-    pinned.value = e.payload.pinned;
     isMap.value = e.payload.is_map;
     danger.value = e.payload.danger;
     worth.value = e.payload.worth;
@@ -329,7 +327,7 @@ function close() {
   invoke("hide_overlay");
 }
 
-// Bấm chuột ra ngoài bảng để đóng: app (Rust) theo dõi. Rê chuột không đóng bảng.
+// Bảng không tự đóng: chỉ đóng bằng ✕, Esc, hoặc Ctrl+D khi chuột ở trong bảng (app Rust lo).
 // Bảng đang có focus (chuột đã vào bảng) thì Esc cũng đóng.
 window.addEventListener("keydown", (e) => {
   if (e.key === "Escape") close();

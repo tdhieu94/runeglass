@@ -152,7 +152,7 @@ pub fn send_paste_line(release_vk: Option<u16>) -> Result<(), GameWinError> {
 }
 
 /// Nút chuột trái (theo nghĩa người dùng, kể cả khi Windows đảo hai nút) đang được giữ.
-/// Chỉ dùng khi người chơi kéo cửa sổ của Runeglass, và khi bảng giá đang mở để biết lúc bấm ra ngoài.
+/// Chỉ dùng khi người chơi kéo cửa sổ của Runeglass.
 pub fn left_button_down() -> bool {
     let swapped = unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0;
     is_down(if swapped { VK_RBUTTON } else { VK_LBUTTON })

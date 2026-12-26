@@ -128,8 +128,6 @@ pub struct Settings {
     pub ui_zoom: u32,
     /// Phím kiểm giá (ví dụ "Ctrl+D"). Người chơi PoE2 dùng WASD nên chọn phím không có W/A/S/D.
     pub price_key: String,
-    /// Phím kiểm giá giữ panel (ví dụ "Ctrl+Alt+D").
-    pub pinned_key: String,
     /// Phím về hideout (gửi một lệnh chat `/hideout`). Để trống = tắt.
     pub hideout_key: String,
     /// Phím mở trang wiki của món đồ dưới con trỏ. Để trống = tắt.
@@ -157,7 +155,6 @@ impl Default for Settings {
             pob_keep_warm: true,
             ui_zoom: 100,
             price_key: DEFAULT_PRICE_KEY.into(),
-            pinned_key: DEFAULT_PINNED_KEY.into(),
             hideout_key: "F5".into(),
             wiki_key: "Alt+W".into(),
         }
@@ -189,7 +186,6 @@ impl Settings {
 struct PriceCheckEvent {
     item: ParsedItem,
     filters: Vec<StatFilter>,
-    pinned: bool,
     /// Map/waystone: hiện danh sách mod và đánh dấu mod nguy hiểm.
     is_map: bool,
     danger: Vec<usize>,
@@ -203,7 +199,6 @@ struct GameStatusEvent {
 }
 
 const DEFAULT_PRICE_KEY: &str = "Ctrl+D";
-const DEFAULT_PINNED_KEY: &str = "Ctrl+Alt+D";
 
 /// Đọc phím tắt dạng "Ctrl+D", "Ctrl+Alt+D", "F2"...; sai thì dùng mặc định.
 fn parse_key(text: &str, default: &str) -> Shortcut {
@@ -239,12 +234,6 @@ fn price_check_shortcut(app: &AppHandle) -> Shortcut {
     parse_key(&key, DEFAULT_PRICE_KEY)
 }
 
-fn pinned_check_shortcut(app: &AppHandle) -> Shortcut {
-    let s = app.state::<AppState>();
-    let key = s.settings.lock().unwrap().pinned_key.clone();
-    parse_key(&key, DEFAULT_PINNED_KEY)
-}
-
 /// Phím tắt có thể để trống (tắt): về hideout, mở wiki.
 fn optional_shortcut(app: &AppHandle, pick: fn(&Settings) -> &String) -> Option<Shortcut> {
     let s = app.state::<AppState>();
@@ -265,7 +254,6 @@ fn check_keys(s: &Settings) -> Result<(), String> {
     let mut used = vec![guide_shortcut(), hub_shortcut(), tree_shortcut()];
     for (key, optional) in [
         (&s.price_key, false),
-        (&s.pinned_key, false),
         (&s.hideout_key, true),
         (&s.wiki_key, true),
     ] {
@@ -289,7 +277,6 @@ fn register_shortcuts(app: &AppHandle) {
     let gs = app.global_shortcut();
     for sc in [
         price_check_shortcut(app),
-        pinned_check_shortcut(app),
         guide_shortcut(),
         hub_shortcut(),
         tree_shortcut(),
@@ -407,7 +394,7 @@ fn key_repeated() -> bool {
 }
 
 /// Một lần nhấn phím = một lần Ctrl+C + một lần đọc clipboard (xem crate gamewin).
-fn run_price_check(app: AppHandle, pinned: bool) {
+fn run_price_check(app: AppHandle) {
     if key_repeated() {
         return;
     }
@@ -421,12 +408,7 @@ fn run_price_check(app: AppHandle, pinned: bool) {
         // PoE2: chỉ Ctrl+C như EE2 (game đã cho mô tả nâng cao); PoE1 cần Ctrl+Alt+C để có tier.
         let advanced =
             game == Some(Game::Poe1) && app.state::<AppState>().settings.lock().unwrap().mod_tiers;
-        let sc = if pinned {
-            pinned_check_shortcut(&app)
-        } else {
-            price_check_shortcut(&app)
-        };
-        let release = code_to_vk(sc.key);
+        let release = code_to_vk(price_check_shortcut(&app).key);
         let (win, text) = match runeglass_gamewin::copy_item_text(
             advanced,
             release,
@@ -454,12 +436,12 @@ fn run_price_check(app: AppHandle, pinned: bool) {
             let s = state.settings.lock().unwrap();
             mapwarn::danger_indexes(&item, s.map_danger(item.game))
         };
-        // Bảng của lần trước còn mở: thôi theo dõi chuột, kẻo nó đóng nhầm bảng sắp hiện.
+        // Bảng của lần trước còn mở: thôi theo dõi chuột, lần mới sẽ theo dõi lại.
         pricewin::pause();
         show_overlay_near_cursor(&app, &win);
         // Tính từ lúc bảng hiện: đọc món và bảng stat có khi mất vài giây.
         if let Some(from) = runeglass_gamewin::cursor_pos() {
-            pricewin::track(app.clone(), win.hwnd, from, pinned);
+            pricewin::track(app.clone(), win.hwnd, from);
         }
         record_history(&app, &item);
         let _ = app.emit_to(
@@ -469,7 +451,6 @@ fn run_price_check(app: AppHandle, pinned: bool) {
                 worth: worth(&item),
                 item,
                 filters,
-                pinned,
                 is_map,
                 danger,
             },
@@ -581,7 +562,6 @@ fn set_settings(
     let keys_changed = {
         let old = state.settings.lock().unwrap();
         old.price_key != settings.price_key
-            || old.pinned_key != settings.pinned_key
             || old.hideout_key != settings.hideout_key
             || old.wiki_key != settings.wiki_key
     };
@@ -1409,10 +1389,8 @@ fn main() {
                         guide::toggle(app);
                     } else if shortcut == &tree_shortcut() {
                         tree::toggle(app);
-                    } else if shortcut == &pinned_check_shortcut(app) {
-                        run_price_check(app.clone(), true);
                     } else if shortcut == &price_check_shortcut(app) {
-                        run_price_check(app.clone(), false);
+                        run_price_check(app.clone());
                     } else if hideout_shortcut(app).as_ref() == Some(shortcut) {
                         chatkeys::go_hideout(code_to_vk(shortcut.key));
                     } else if wiki_shortcut(app).as_ref() == Some(shortcut) {
@@ -1657,7 +1635,7 @@ mod key_tests {
             Shortcut::new(Some(Modifiers::CONTROL), Code::KeyD)
         );
         assert_eq!(
-            parse_key("ctrl+alt+d", DEFAULT_PINNED_KEY),
+            parse_key("ctrl+alt+d", DEFAULT_PRICE_KEY),
             Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyD)
         );
         assert_eq!(

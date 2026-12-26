@@ -100,7 +100,6 @@ const settings = ref<Settings>({
   pob_keep_warm: true,
   ui_zoom: 100,
   price_key: "Ctrl+D",
-  pinned_key: "Ctrl+Alt+D",
   hideout_key: "F5",
   wiki_key: "Alt+W",
 });
@@ -1596,7 +1595,6 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
         <h3>{{ t.hotkeys }}<Hint :text="`${t.keyHint} ${t.keyOffHint}`" /></h3>
         <div class="keys">
           <label class="key"><span>{{ t.hkCheck }}</span><input v-model.trim="settings.price_key" type="text" placeholder="Ctrl+D" /></label>
-          <label class="key"><span>{{ t.hkPinned }}</span><input v-model.trim="settings.pinned_key" type="text" placeholder="Ctrl+Alt+D" /></label>
           <label class="key"><span>{{ t.hkHideout }}</span><input v-model.trim="settings.hideout_key" type="text" placeholder="F5" /></label>
           <label class="key"><span>{{ t.hkWiki }}</span><input v-model.trim="settings.wiki_key" type="text" placeholder="Alt+W" /></label>
           <div v-for="[k, label] in [['G', t.guideTitle], ['H', t.hubKey], ['T', t.treeTitle]]" :key="k" class="key"><span>{{ label }}</span><span class="caps"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>{{ k }}</kbd></span></div>
