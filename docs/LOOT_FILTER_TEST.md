@@ -13,11 +13,14 @@ Chỉ ẩn khi chắc là rẻ. Các luật dưới đây đúng ở cả ba đ�
 
 - **Giá mỏng không dùng để ẩn.** Món đổi chưa tới 1 divine trong giờ đó có giá lệch hàng chục lần giữa các giờ, nên luôn hiện.
 - **Món chưa ai đổi giờ đó thì hiện màu vàng.** Thường là vì hiếm (ví dụ Bat Idol, các Omen of Chaotic).
+- **Orb chính luôn hiện rõ, mọi giai đoạn và độ gắt** (`BASICS` trong `loot.py`: Exalted, Chaos, Regal, Alchemy, Vaal...). Giá một món thấp vì rơi nhiều, nhưng gom lại là vốn.
+- **Bậc giá tính bằng Exalted và theo cả chồng.** Chồng 20 Exalted hiện như một món 20 exalted. Món từ 1 divine luôn ở bậc cao nhất.
+- **Món bán theo số lượng không bao giờ ẩn** (Breach Splinter, Verisium, rune, essence, omen...). Nhận ra từ dữ liệu của GGG: mỗi giờ đổi từ 1/30.000 số Exalted Orb được đổi, và lô 100 món đáng từ 2 exalted. Không có danh sách viết tay, nên món mới tự vào.
 - **Uncut gem xét giá từng cấp.** Cấp thấp có khi đắt hơn cấp cao, nên không ẩn theo cấp.
 - **Base hiếm luôn hiện, kể cả đồ trắng.** `rare_bases` lấy từ id của game: dòng ít hơn 8 base là đồ boss, league hoặc sự kiện. Base mới loại này tự vào danh sách.
 - Đồ corrupt hai lần, thừa ổ rune, rare chưa nhận dạng tier 2 trở lên ở map, magic tier 3 trở lên, quality từ 10%.
 
-Rà lại sau khi sửa luật (26/12/2026): so mọi base với NeverSink Strict 1.0.3b ở 8 mức khu, và chạy filter với giá của 24 mốc giờ trong 3 ngày. Mức Vừa không ẩn món nào NeverSink phát âm thanh. Currency bị ẩn đều có giá giữa dưới 0,0025 divine. Waystone chỉ bị ẩn ở mức Gắt, khi kém khu đang chơi hơn 3 tier và dưới tier 12.
+Rà lại sau khi sửa luật (26/12/2026): so mọi base với NeverSink Strict 1.0.3b ở 8 mức khu, và chạy filter với giá của 24 mốc giờ trong 3 ngày. Mức Vừa không ẩn món nào NeverSink phát âm thanh. Currency bị ẩn chỉ còn Scroll of Wisdom. Waystone chỉ bị ẩn ở mức Gắt, khi kém khu đang chơi hơn 3 tier và dưới tier 12.
 
 ## Theo kịp bản vá
 
