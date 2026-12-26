@@ -1,5 +1,6 @@
 use crate::{
     shopping::{class_category, stat_id},
+    worth::{worth, Mark},
     StatIndex,
 };
 use runeglass_parser::{pseudo_stats, ModKind, ParsedItem, Rarity};
@@ -77,7 +78,9 @@ pub fn default_filters(
     }
     let category = class_category(&item.item_class);
     let gear = matches!(item.rarity, Rarity::Rare | Rarity::Magic) && category.is_some();
-    for m in &item.mods {
+    // Dòng rác không làm nên giá: tìm kèm nó thì sót những món giống vậy đang bán.
+    let marks = worth(item).map(|w| w.marks).unwrap_or_default();
+    for (i, m) in item.mods.iter().enumerate() {
         if m.values.is_empty() {
             continue;
         }
@@ -103,6 +106,7 @@ pub fn default_filters(
                 min: (value >= 0.0).then(|| (value * opts.min_ratio).floor()),
                 enabled: gear
                     && value > 0.0
+                    && marks.get(i) != Some(&Some(Mark::Junk))
                     && !in_pseudo(&m.template)
                     && matches!(
                         m.kind,
@@ -189,6 +193,26 @@ pub fn build_search(item: &ParsedItem, filters: &[StatFilter], opts: &SearchOpti
 mod tests {
     use super::*;
     use runeglass_parser::{parse_item, Game};
+
+    #[test]
+    fn junk_lines_are_not_searched() {
+        let stats = StatIndex::from_json(
+            r##"{"result":[{"entries":[
+            {"id":"explicit.ms","text":"#% increased Movement Speed","type":"explicit"},
+            {"id":"explicit.stun","text":"+# to Stun Threshold","type":"explicit"}]}]}"##,
+        )
+        .unwrap();
+        let item = parse_item(
+            "Item Class: Boots\nRarity: Rare\nDoom Track\nRough Greaves\n--------\nItem Level: 81\n--------\n30% increased Movement Speed\n+90 to Stun Threshold\n",
+            Game::Poe2,
+        )
+        .unwrap();
+        let on: Vec<bool> = default_filters(&item, &stats, &SearchOptions::default())
+            .iter()
+            .map(|f| f.enabled)
+            .collect();
+        assert_eq!(on, [true, false]);
+    }
 
     const RING: &str = "Item Class: Rings\nRarity: Rare\nRapture Band\nAmethyst Ring\n--------\nItem Level: 81\n--------\n+38% to Fire Resistance\n+32% to Cold Resistance\n+68 to maximum Life\n";
 

@@ -13,7 +13,7 @@ import { setLang, t } from "./i18n";
 import { checkItem } from "./guideItem";
 import { clashText, goalGear, slotName } from "./guideBook";
 import { aimText, flaskWhy, gearSlot, itemDelta } from "./buildAim";
-import type { Game, GuideState, FitSlot, ItemFit, ModLine, ParsedItem, PriceCheckEvent, PriceRef, SearchResult, Settings, StatFilter } from "./types";
+import type { Game, GuideState, FitSlot, ItemFit, ModLine, ParsedItem, PriceCheckEvent, PriceRef, SearchResult, Settings, StatFilter, Worth } from "./types";
 
 const item = ref<ParsedItem | null>(null);
 const filters = ref<StatFilter[]>([]);
@@ -44,9 +44,10 @@ watch(item, (it) => {
 const watched = ref(false);
 const isMap = ref(false);
 const danger = ref<number[]>([]);
+const worth = ref<Worth | null>(null);
 let checkId = 0;
 
-// Tier và khoảng roll (bản mô tả nâng cao). PoE2: tier càng cao càng tốt; PoE1: T1 là tốt nhất.
+// Tier và khoảng roll (bản mô tả nâng cao). T1 là tốt nhất ở cả hai game.
 const hasAffix = computed(() => !!item.value?.mods.some((m) => m.affix || m.ranges?.length));
 const affixCount = computed(() => {
   const mods = item.value?.mods ?? [];
@@ -112,6 +113,7 @@ onMounted(async () => {
     pinned.value = e.payload.pinned;
     isMap.value = e.payload.is_map;
     danger.value = e.payload.danger;
+    worth.value = e.payload.worth;
     result.value = null;
     needPick.value = null;
     pane.value = "price";
@@ -202,6 +204,23 @@ const fitTile = computed(() => {
   if (!hasBuild.value && goalBest.value) return { text: t.gcHits(goalBest.value.hits, goalBest.value.lines.length), cls: "quiet" };
   return { text: t.seeAll, cls: "quiet" };
 });
+// Dòng ngon, dòng rác: chuyện bán được hay không. Món hợp build thì giữ để mặc dù khó bán.
+const wear = computed(() => worth.value?.verdict === "junk" && bestSlot.value?.verdict === "upgrade");
+const worthNotes = computed(() => {
+  const w = worth.value;
+  if (!w) return [];
+  return [
+    w.missing && t.woMissing[w.missing],
+    w.mixed && t.woMixed,
+    w.verdict !== "junk" && item.value?.corrupted && t.woCorrupted,
+    w.low_level && t.woLowLevel,
+  ].filter((x): x is string => !!x);
+});
+function markOf(m: ModLine | null) {
+  const mark = m && worth.value?.marks[item.value?.mods.indexOf(m) ?? -1];
+  if (!mark) return null;
+  return { kind: mark.kind, text: mark.kind === "low" ? t.woLow(mark.keep, m.values.length > 1) : t.woMark[mark.kind] };
+}
 function openFit() {
   pane.value = "fit";
   if (hasBuild.value && !fitData.value && !fitBusy.value) runFit();
@@ -321,6 +340,12 @@ window.addEventListener("keydown", (e) => {
         <span :class="{ error: item.corrupted }">{{ item.corrupted ? t.ovCorrupted : t.ovNotCorrupted }}</span>
       </div>
 
+      <div v-if="worth" class="worth">
+        <strong :class="wear ? 'keep' : worth.verdict">{{ wear ? t.woWear : t.woVerdict[worth.verdict] }}</strong><Hint :text="t.woHint" />
+        <p class="small">{{ t.woGood(worth.good) }} {{ wear ? t.woWearWhy : t.woNext[worth.verdict] }}</p>
+        <p v-for="n in worthNotes" :key="n" class="small quiet">{{ n }}</p>
+      </div>
+
       <div v-if="showFit" class="tiles" role="tablist">
         <button role="tab" :aria-selected="pane === 'price'" :class="{ on: pane === 'price' }" @click="pane = 'price'">
           <span>{{ t.ovTilePrice }}</span><strong :class="{ accent: priceText }">{{ priceText || t.ovUnpriced }}</strong>
@@ -355,6 +380,7 @@ window.addEventListener("keydown", (e) => {
           <span class="ftext">
             <span>{{ r.f.label }}</span>
             <span class="tags">
+              <span v-if="markOf(r.mod)" :class="['mark', markOf(r.mod)?.kind]">{{ markOf(r.mod)?.text }}</span>
               <span v-if="r.kind" :class="['tag', r.kind]">{{ r.kind }}</span>
               <span v-if="r.mod && badge(r.mod)" :class="['tag', 'tier', r.mod.affix?.kind]" :title="r.mod.affix?.name">{{ badge(r.mod) }}</span>
               <span v-if="r.mod && rollOf(r.mod) !== null" class="roll" :title="r.mod.ranges?.map((x) => `${x[0]}–${x[1]}`).join(', ')">
@@ -368,11 +394,12 @@ window.addEventListener("keydown", (e) => {
       <div v-if="otherMods.length && !isMap" class="others">
         <div class="quiet small caps">{{ t.ovOtherMods }}</div>
         <div v-for="(m, i) in otherMods" :key="i" class="mrow">
+          <span v-if="markOf(m)" :class="['mark', markOf(m)?.kind]">{{ markOf(m)?.text }}</span>
           <span v-if="badge(m)" :class="['tag', 'tier', m.affix?.kind]">{{ badge(m) }}</span>
           {{ m.text }}
         </div>
       </div>
-      <div v-if="hasAffix && !isMap" class="quiet small hint">{{ item.game === "poe2" ? t.tierHintPoe2 : t.tierHintPoe1 }}</div>
+      <div v-if="hasAffix && !isMap" class="quiet small hint">{{ t.tierHint }}</div>
 
       <p v-if="error" class="error small">{{ error }}</p>
       <template v-if="result">
@@ -507,6 +534,14 @@ window.addEventListener("keydown", (e) => {
 .item-icon { position: absolute; left: 12px; top: 50%; width: 44px; height: 44px; margin-top: -22px; object-fit: contain; }
 .facts { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 12px; padding: 8px 0; font-size: 12px; color: var(--quiet); }
 .facts b { font-weight: 500; color: var(--soft); font-variant-numeric: tabular-nums; }
+
+.worth { padding: 4px 0 12px; }
+.worth strong { font-size: 16px; line-height: 24px; font-weight: 500; }
+.worth p { margin: 0; }
+.worth .keep, .mark.good { color: var(--good); }
+.worth .check, .mark.low { color: var(--accent); }
+.worth .junk, .mark.junk { color: var(--bad); }
+.mark { font-size: 11px; font-weight: 600; }
 
 .ninja { display: flex; align-items: baseline; gap: 8px; padding: 8px 0; }
 .ninja .label { color: var(--quiet); font-size: 12px; }
