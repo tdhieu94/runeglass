@@ -149,7 +149,7 @@ cargo run -p runeglass-buildmind --example impale -- impale.json
 | Lớp | Ở đâu | Cập nhật khi có patch |
 | --- | --- | --- |
 | Luật: gem, support, passive, điều kiện | `runeglass_knowledge` trong `runeglass_pob.lua`, đọc bởi `crates/buildmind` | Tự theo bản PoB đang cài |
-| Bài học: lợi ích riêng và mức hợp nhau theo kỹ năng chính | `Memory` trong `crates/buildmind` | Khác bản thì xoá, học lại |
+| Bài học: support, node, skill phụ mà build tương tự từng dùng | `crates/buildgen/src/recall.rs`, rút từ `poe2_lab.json` | Dựng lại kho build thì bài học đổi theo |
 | Cây chung và bản riêng theo class | `poe2_graph.json`, tạo bởi `tools/datapack/tree.py` | Workflow `Data pack` |
 | Từ điển: mọi mục trong game và nghĩa từng dòng | `crates/buildgen/data/codex`, xem [GAME_CODEX.md](GAME_CODEX.md) | Workflow `Codex`, theo bản PoB mới |
 
@@ -177,6 +177,7 @@ Phần app tự tìm chỉ dùng dữ liệu game và phép tính của Path of 
 4. **Tối ưu cả bộ** (`runeglass_lab_build`, cũng dùng cho skill người chơi tự chọn trong app): Ascendancy, trang bị, support, aura trong phần Spirit còn trống, skill phụ, cây passive, rồi trang bị và support lần nữa vì cây đã đổi. Điều kiện build tạo được thì bật. Mục tiêu trừ điểm khi thiếu mana, thiếu Str/Dex/Int hoặc kháng nguyên tố dưới 75%.
    - **Điểm xuất phát** (`starts` trong `crates/pobengine/src/lab.rs`): cải thiện từng bước thì nơi bắt đầu quyết định nơi dừng, nên mỗi build được dựng từ kiểu phòng thủ của class, từ Evasion và từ Energy Shield, rồi giữ bản mạnh nhất. Đo 8 build mẫu với cả sáu kiểu, kiểu tốt nhất gần như luôn nằm trong ba kiểu này.
    - **Support được thử hết**, không cắt giờ. Trước đây mỗi lượt chỉ thử được khoảng một phần tư số support hợp với skill, có build vì vậy mất hơn nửa DPS. Cây passive mỗi vòng đổi nhiều node rồi mới đo lại cả cây.
+   - **Bài học từ build đã dựng** (`crates/buildgen/src/recall.rs`, dùng ở `LEARN` trong `runeglass_pob.lua`): xem mục dưới.
    - **Skill phụ** (`add_combo`): tối đa một curse, một mark, một buff hoặc warcry, hai skill mở đường và một skill di chuyển. Curse, mark, buff được đo trực tiếp. Skill mở đường chỉ được giữ khi tạo ra trạng thái (Shock, Blind...) mà skill chính chưa tự tạo và trạng thái đó có ích. Skill di chuyển chọn theo vũ khí và thuộc tính, vì PoB không đo được sự cơ động. Support của skill phụ là gợi ý của game, chưa đo.
    - **Trang bị** (`optimize_gear`): từng ô, thêm dần affix có ích nhất cho cả build, tối đa 3 prefix, 3 suffix và 5 affix mỗi món, chỉ lấy affix ra được trên base đó. Giày luôn có tốc độ chạy. Vũ khí, trang sức và đai được thử nhiều base; giáp theo hệ phòng thủ của build. Spell so gậy hai tay với wand kèm món tay trái. Affix trong danh sách xếp theo mức mất đi khi thiếu nó.
    - **Đóng góp của từng món** (`runeglass_lab_gains`): so với base trắng cùng loại, lấy trung bình của hai cách đo (lắp vào bộ đồ trắng, tháo khỏi bộ đồ đủ). App dùng số này cùng giá trên trade để xếp món nên mua trước (`crates/trade/src/shopping.rs`).
@@ -200,6 +201,21 @@ PoB chỉ cho DPS của một phần skill. Nhiều skill gồm nhiều phần: 
 PoB chuyển sang phần gây nhiều sát thương nhất của vòng, vì đó là phần cần tối ưu. Khi thử từng thay đổi, app giữ tỉ lệ giữa các phần và đo lại cả vòng sau các bước lớn. Build ghi sẵn một phần nằm ngoài vòng (danh mục, hoặc người chơi chọn trong PoB) thì giữ nguyên phần đó và app nói rõ. Skill có nhiều phần mà chưa có trong bảng: dùng số của một phần, app báo là chưa rõ cách ghép.
 
 Đây là ước lượng: boss đứng yên, mọi đòn đều trúng, số giây trễ và thời gian khoan của Perforate là số gần đúng. Chưa thử trong game.
+
+### Học từ các build đã dựng
+
+Phần lớn thời gian dựng build là đo những thứ không có tác dụng với skill đang xét, trong khi cây passive bị cắt giờ lúc mới được khoảng nửa mức tăng. Vì vậy bộ dựng xem trong kho build (`poe2_lab.json`) những build giống nhất, theo skill, cách đánh, hệ sát thương, vũ khí và class, rồi đo trước những thứ chúng từng dùng:
+
+- **Support**: ô đầu tiên đo hết. Các ô sau chỉ đo 30 support hay gặp ở build giống nhất và 15 support tốt nhất vừa thấy.
+- **Cây passive**: vòng đầu đo mọi node quanh cây. Các vòng sau đo node build tương tự từng lấy và node đã thấy có ích. Hết thứ để đổi thì đo rộng lại một lần, vì lối chơi ít build trong kho (bẫy, phép Physical) cần những node chưa build nào từng lấy.
+- **Skill mở đường**: đo những skill từng được giữ lại. Giờ còn dư dồn cho cây.
+- Một phần tám thứ lạ vẫn được đo ở mỗi build, để gem và node mới của game có cơ hội vào kho.
+
+Bài học chỉ chọn thứ đáng đo, không cho điểm: mọi lựa chọn vẫn do PoB chấm. Kho được dựng lại thì bài học đổi theo.
+
+Kiểm ngày 26/12/2026 bằng `learn -- <thư mục engine> /tmp/u.jsonl 2 21 12` (example trong `crates/pobengine`): 20 skill, mỗi skill bị giấu hẳn khỏi bài học, dựng từ ba điểm xuất phát, có và không có bài học. 17 skill mạnh hơn, 1 bằng, 2 kém dưới 0,03 điểm. Trung bình DPS tăng 20%, EHP tăng 7%, thời gian bằng 86%. Đây là số của PoB, chưa thử trong game.
+
+Hai cách khác đã thử và bỏ: xuất phát từ cây và support của build giống nhất (skill hơn, skill kém, không rõ lợi), và chỉ nhớ trong một lần dựng (gần như không khác bản cũ).
 
 ### Bốn lối chơi
 

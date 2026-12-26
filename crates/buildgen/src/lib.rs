@@ -19,6 +19,7 @@ pub mod dest;
 pub mod guidebook;
 pub mod guidetree;
 pub mod lab;
+pub mod recall;
 
 use data::{gems, graph, Gem, NodeKind};
 use serde::{Deserialize, Serialize};

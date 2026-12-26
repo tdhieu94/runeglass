@@ -1192,11 +1192,40 @@ local function known_path(path)
 	return true
 end
 
+-- ===== Bài học từ các build đã dựng (`crates/buildgen/src/recall.rs`) =====
+-- Chỉ quyết định thứ nào đáng đo, PoB vẫn chấm: thứ chưa build nào giống vậy từng dùng thì hầu như luôn đo ra 0.
+-- Một phần nhỏ thứ lạ vẫn được đo để bài học không khép kín.
+local LEARN = { now = nil, STRANGE = 8, FRESH = 15 }
+
+function LEARN.load(req)
+	local r = req.learned
+	LEARN.now = r and {
+		supports = set_of(r.supports or {}), extras = set_of(r.extras or {}), nodes = set_of(r.nodes or {}),
+		flat = {}, -- node đã đo mà không có ích trong lượt này
+		short = nil, -- support còn đáng đo sau ô đầu tiên
+		salt = #req.gems[1] + #(req.ascendancy_id or "") + #(req.defence or ""),
+	} or nil
+end
+
+-- Thứ lạ này có tới lượt được đo không: mỗi build một nhóm khác nhau.
+function LEARN.strange(id)
+	local h = LEARN.now.salt
+	for i = 1, #id do h = (h * 31 + id:byte(i)) % 1000003 end
+	return h % LEARN.STRANGE == 0
+end
+
+function LEARN.worth(kind, id)
+	return not LEARN.now or LEARN.now[kind][id] or LEARN.strange(tostring(id))
+end
+
 -- Chỉ số ghi vào từng bước; cố vấn thay bằng bản có thêm mức chịu đòn.
 local step_stats = stats
 local function optimize_tree(w, deadline, log, steps, maxSteps)
 	local spec = build.spec
 	local rounds, evals = 0, 0
+	-- Vòng đầu đo mọi node quanh cây, các vòng sau chỉ node đã học, hết thứ để đổi thì đo rộng lại: lối chơi ít build trong
+	-- kho (bẫy, phép Physical) cần những node chưa build nào từng lấy.
+	local wide = true
 	while os.clock() < deadline and not (steps and maxSteps and #steps >= maxSteps) do
 		rounds = rounds + 1
 		local calcFunc, base = build.calcsTab:GetMiscCalculator()
@@ -1216,7 +1245,14 @@ local function optimize_tree(w, deadline, log, steps, maxSteps)
 		local cands = {}
 		for _, n in ipairs(frontier(spec, 3)) do
 			if os.clock() >= deadline then break end
-			local g = known_path(n.path) and eval({ addNodes = set_of(n.path) }) - b or 0
+			local learn = LEARN.now
+			local worth = known_path(n.path) and (not learn or not learn.flat[n.id] and (wide or LEARN.worth("nodes", n.id)))
+			local g = worth and eval({ addNodes = set_of(n.path) }) - b or 0
+			if worth and learn then
+				-- Đo rồi mà không có ích thì các vòng sau của build này không đo lại; có ích thì coi như đã học.
+				learn.flat[n.id] = g <= 0 or nil
+				if g > 0 then learn.nodes[n.id] = true end
+			end
 			if g > 0 then
 				cands[#cands + 1] = { node = n, path = n.path, per = g / #n.path, gain = g }
 			end
@@ -1247,9 +1283,18 @@ local function optimize_tree(w, deadline, log, steps, maxSteps)
 			if #rlist == #c.path and still_attached(c.path, removed) then
 				local v = eval({ addNodes = set_of(c.path), removeNodes = removed })
 				if v > b + (guard and 0.005 or 1e-4) then
-					local undo, before = guard and spec:CreateUndoState(), spec:CountAllocNodes()
+					local undo, before, whole = spec:CreateUndoState(), spec:CountAllocNodes(), true
 					local real = objective(build.calcsTab.mainOutput, w)
-					for _, l in ipairs(rlist) do spec:DeallocNode(l) end
+					-- Hai lá trên cùng một vòng: bỏ lá này thì lá kia thành cầu nối, bỏ tiếp là rụng cả nhánh.
+					for _, l in ipairs(rlist) do
+						whole = whole and #l.depends == 1
+						if whole then spec:DeallocNode(l) end
+					end
+					if not whole then
+						spec:RestoreUndoState(undo)
+						rebuild()
+						goto next
+					end
 					spec:AllocNode(c.node)
 					rebuild()
 					-- Tính thử có khi khác tính thật: build của người chơi thì phải đo lại, không hơn thì trả về như cũ.
@@ -1273,7 +1318,8 @@ local function optimize_tree(w, deadline, log, steps, maxSteps)
 			end
 			::next::
 		end
-		if not done then break end
+		if not done and (wide or not LEARN.now) then break end
+		wide = not done
 	end
 	return rounds, evals
 end
@@ -1378,6 +1424,14 @@ local function optimize_supports(w, pool, deadline, log, group, steps)
 		end
 	end
 	local evals = 0
+	-- Có bài học thì chỉ ô đầu tiên đo hết; các ô sau đo support từng có ích và những support tốt nhất vừa thấy.
+	local learn, found = LEARN.now, {}
+	local function short_list()
+		table.sort(found, function(x, y) return x.v > y.v or (x.v == y.v and x.f.id < y.f.id) end)
+		learn.short = {}
+		for _, f in ipairs(fits) do if LEARN.worth("supports", f.id) then learn.short[f.id] = true end end
+		for i = 1, math.min(LEARN.FRESH, #found) do learn.short[found[i].f.id] = true end
+	end
 	for slot = 1, #group.gemList do
 		if os.clock() >= deadline then break end
 		local inst = group.gemList[slot]
@@ -1393,12 +1447,13 @@ local function optimize_supports(w, pool, deadline, log, group, steps)
 		for _, f in ipairs(fits) do
 			if os.clock() >= deadline then break end
 			-- Build của người chơi: chỉ tự thay bằng support cùng công dụng. Ô vừa thêm thì chọn tự do.
-			if not used[gem_family(f.id)] and f.gem ~= orig.gemData and (not guard or inst.rgFree or ROLE.same(orig.gemData, f.gem)) then
+			if not used[gem_family(f.id)] and f.gem ~= orig.gemData and (not learn or not learn.short or learn.short[f.id]) and (not guard or inst.rgFree or ROLE.same(orig.gemData, f.gem)) then
 				inst.gemData = f.gem
 				inst.level = 1
 				evals = evals + 1
 				local o = calcFunc(nil, false, nil, false)
 				local v = objective(o, w)
+				if learn and not learn.short then found[#found + 1] = { f = f, v = v } end
 				-- Tự đổi thì đòn không được yếu đi: bớt sát thương lấy mana là đánh đổi, xem `TRADE`.
 				if guard and not inst.rgFree and out_dps(o) < 0.999 * out_dps(base) then v = -math.huge end
 				if guard and v > bestV + 0.005 then better[#better + 1] = { f = f, v = v }
@@ -1429,6 +1484,7 @@ local function optimize_supports(w, pool, deadline, log, group, steps)
 			if close == nil then best = better[1].f else best = close or nil end
 		end
 		for k, v in pairs(orig) do inst[k] = v end
+		if learn and not learn.short then short_list() end
 		if best then
 			log("support " .. slot .. ": " .. tostring(orig.nameSpec) .. " -> " .. best.gem.name)
 			inst.gemData = best.gem
@@ -3074,10 +3130,12 @@ local function add_combo(w, req, pool, deadline, partners)
 	-- Mỗi skill mở đường tạo được điều kiện gì khi đi trong build này.
 	for _, c in ipairs(openers) do
 		if os.clock() >= deadline then break end
-		groups[#groups + 1] = c.group
-		local ok, found = pcall(detect_conditions, mode, #groups)
-		table.remove(groups)
-		c.conditions = ok and found or {}
+		if LEARN.worth("extras", c.gem.gameId) then
+			groups[#groups + 1] = c.group
+			local ok, found = pcall(detect_conditions, mode, #groups)
+			table.remove(groups)
+			c.conditions = ok and found or {}
+		end
 	end
 	rebuild()
 	for _ = 1, MAX_OPENERS do
@@ -3260,7 +3318,7 @@ end
 function runeglass_lab_run(json, body)
 	local ok, r = pcall(body, dkjson.decode(json))
 	minionCount, planGear, slowdown, attributeSlack, CYCLE.on, CYCLE.found = 1, false, 1, 30, nil, nil
-	knownNodes, aim, AMBUSH.on, PACK.on, GEAR.now = nil, nil, nil, false, GEAR.mid
+	knownNodes, aim, AMBUSH.on, PACK.on, GEAR.now, LEARN.now = nil, nil, nil, false, GEAR.mid, nil
 	if not ok then error(r, 0) end
 	return dkjson.encode(r)
 end
@@ -3345,6 +3403,7 @@ function runeglass_lab_build(json)
 		local lines = {}
 		local function log(s) lines[#lines + 1] = s end
 		knownNodes = req.known_nodes and set_ids(req.known_nodes)
+		LEARN.load(req)
 		local summoner = lab_load(req)
 		local before = lab_stats()
 		local conditions = detect_conditions(req.mode or "map")
@@ -3370,10 +3429,12 @@ function runeglass_lab_build(json)
 			-- Đệ dùng hết Spirit nên không chừa cho aura.
 			if not summoner then auras = add_auras(w, req.gem_level, set_ids(req.gems), within(0.07)) end
 			setmetatable(auras, { __jsontype = "array" })
+			-- Skill phụ xong sớm thì cây dùng nốt phần giờ đó: cây là phần còn tăng được nhiều nhất khi hết giờ.
+			local treeUntil = within(0.95)
 			combo = add_combo(w, req, req.extra_pool, within(0.6), partners)
 			setmetatable(combo, { __jsontype = "array" })
 			if aim then aim.clear = clear end
-			optimize_tree(w, within(0.35), log)
+			optimize_tree(w, math.max(within(0.35), treeUntil), log)
 			assign_attributes()
 			-- Support và cây đã đổi: điều kiện mới có thể bật được, support tốt nhất có thể khác.
 			local more = detect_conditions(req.mode or "map")

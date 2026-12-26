@@ -1,6 +1,6 @@
-//! Công cụ dev: xem kiến thức và bài học quanh một kỹ năng.
+//! Công cụ dev: xem kiến thức và mức hợp nhau quanh một kỹ năng.
 //! cargo run -p runeglass-buildmind --example explore -- <knowledge.json> <tên kỹ năng> [synergy.json…]
-use runeglass_buildmind::{links, Knowledge, Measured, Memory, Mod};
+use runeglass_buildmind::{links, Knowledge, Measured, Mod};
 use std::collections::HashMap;
 
 fn main() {
@@ -10,7 +10,6 @@ fn main() {
     let sup: Vec<_> = k.supports_for(s).collect();
     println!("{} ({:?}): {} support gắn được", s.name, s.types, sup.len());
 
-    let mut mem = Memory::default();
     let mut mods: HashMap<String, (&str, &[Mod])> = HashMap::new();
     mods.extend(
         k.skills
@@ -39,7 +38,6 @@ fn main() {
             "{f}: {} phép tính, {missing} support PoB nhận mà luật ở đây không nhận",
             m.evals
         );
-        mem.learn("dev", &m);
         for p in m.pairs.iter().take(8).chain(m.pairs.iter().rev().take(4)) {
             let (Some(x), Some(y)) = (mods.get(&p.a), mods.get(&p.b)) else {
                 continue;
