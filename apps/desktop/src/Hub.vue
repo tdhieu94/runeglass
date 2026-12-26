@@ -13,14 +13,16 @@ import { currentStage } from "./guideBook";
 import { guideView } from "./guidePlan";
 import { actOf } from "./actRoute";
 import QuestList from "./QuestList.vue";
+import ContentGuide from "./ContentGuide.vue";
 import type { Game, GuideState, MapsView, RateBoard, Settings, Sheet, Whisper } from "./types";
 
-type HubTab = "quest" | "rates" | "maps" | "trade" | "build" | "sheets";
+type HubTab = "quest" | "rates" | "maps" | "content" | "trade" | "build" | "sheets";
 const tab = ref<HubTab>("rates");
 const TABS: { id: HubTab; label: () => string; icon: IconName }[] = [
   { id: "quest", label: () => t.hubQuest, icon: "quest" },
   { id: "rates", label: () => t.hubRates, icon: "prices" },
   { id: "maps", label: () => t.hubMaps, icon: "map" },
+  { id: "content", label: () => t.cg, icon: "coin" },
   { id: "trade", label: () => t.hubTrade, icon: "trade" },
   { id: "build", label: () => t.hubBuild, icon: "build" },
   { id: "sheets", label: () => t.hubSheets, icon: "sheet" },
@@ -178,7 +180,7 @@ onUnmounted(() => {
     <div class="col">
     <header class="grab" :title="t.dragHint" @pointerdown="dragBar">
       <strong>{{ TABS.find((x) => x.id === tab)?.label() }}</strong>
-      <span class="quiet">{{ gameLabel(game) }}</span>
+      <span class="quiet">{{ gameLabel(tab === 'content' ? 'poe2' : game) }}</span>
       <button class="x" :title="t.hubClose" @click="close"><Icon name="close" /></button>
     </header>
 
@@ -220,6 +222,8 @@ onUnmounted(() => {
           <span>{{ r.name }}</span><span class="quiet">{{ fmtDur(maps?.active && r.seed === maps.active.seed && r.id === maps.active.id ? activeSecs : r.in_map) }}</span>
         </div>
       </template>
+
+      <ContentGuide v-else-if="tab === 'content'" compact />
 
       <template v-else-if="tab === 'trade'">
         <p v-if="!trades.length" class="quiet">{{ t.hubNoWhisper }}</p>
@@ -274,7 +278,7 @@ onUnmounted(() => {
         </template>
       </template>
     </div>
-    <footer class="quiet">{{ note || (tab === 'quest' ? t.questFoot : t.hubHint) }}</footer>
+    <footer v-if="note || tab !== 'content'" class="quiet">{{ note || (tab === 'quest' ? t.questFoot : t.hubHint) }}</footer>
     </div>
   </div>
 </template>

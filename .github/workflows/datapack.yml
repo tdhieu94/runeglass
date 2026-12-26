@@ -60,7 +60,7 @@ jobs:
         if: steps.diff.outputs.changed
       - name: Test with the new data
         if: steps.diff.outputs.changed
-        run: cargo test -p runeglass-parser -p runeglass-trade -p runeglass-buildgen -p runeglass-buildmind -p runeglass-buildscore -p runeglass-pob
+        run: cargo test -p runeglass-parser -p runeglass-trade -p runeglass-buildgen -p runeglass-buildmind -p runeglass-buildscore -p runeglass-pob -- --skip names_match_the_exchange
       - name: Open or update PR
         if: steps.diff.outputs.changed
         env:

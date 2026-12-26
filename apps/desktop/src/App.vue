@@ -10,6 +10,7 @@ import { currentStage, slotName, stageView } from "./guideBook";
 import { routeView } from "./actRoute";
 import Icon, { type IconName } from "./Icon.vue";
 import LootFilter from "./LootFilter.vue";
+import ContentGuide from "./ContentGuide.vue";
 import Hint from "./Hint.vue";
 import CycleNote from "./CycleNote.vue";
 import { fmtPrice } from "./money";
@@ -143,7 +144,7 @@ const views = computed<{ id: string; label: string }[]>(() => {
     case "prices":
       return [{ id: "rates", label: t.vRates }, { id: "filter", label: t.vLoot }];
     case "maps":
-      return [{ id: "session", label: t.msTitle }, { id: "warn", label: t.mapWarn }, { id: "regex", label: t.regex }];
+      return [{ id: "session", label: t.msTitle }, { id: "content", label: t.cg }, { id: "warn", label: t.mapWarn }, { id: "regex", label: t.regex }];
     case "settings":
       return [{ id: "general", label: t.secGeneral }, { id: "keys", label: t.hotkeys }, { id: "log", label: t.vLog }, { id: "pob", label: "Path of Building" }, { id: "data", label: t.vData }];
     default:
@@ -1148,6 +1149,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
         </div>
         </section>
       </div>
+      <ContentGuide v-if="at('maps', 'content')" />
       <div v-show="at('maps', 'warn')" class="solo">
         <section>
         <h3>{{ t.mapWarn }}<Hint :text="t.mapWarnHint" /></h3>
