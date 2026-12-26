@@ -19,9 +19,9 @@ Danh sách do người dùng đặt ra ngày 23/12/2026. "Có" nghĩa là Cố v
 | 7 | Sát thương | Một phần | PoB, `buildmind::impale` | Ambush, Darkness; tự bật đúng điều kiện của build |
 | 8 | Phòng thủ | Một phần | PoB: EHP, kháng, hồi phục | Phòng thử build giữ kháng nguyên tố 75%; chưa xét từng loại đòn của boss |
 | 9 | Đồ và affix | Có | `Engine::items`: 1609 loại đồ, 3199 affix, 507 unique | |
-| 10 | Currency, craft | Một phần | Giá; dòng đáng thêm và essence cho món Ctrl+D | Omen, desecration; tỉ lệ ra affix (dữ liệu PoB không có) |
+| 10 | Currency, craft | Một phần | Giá; dòng đáng thêm và essence cho món Ctrl+D; tác dụng của mọi currency và Omen (`currencies.json`) | Chưa gợi ý craft bằng Omen, desecration, Forgemark; tỉ lệ ra affix GGG không công bố |
 | 11 | Spirit, Mana | Một phần | Giá Spirit của gem, kiểm tra mana | Đường tăng Spirit từ đồ |
-| 12 | Quái, boss, endgame | Thiếu | Mod map nguy hiểm, theo dõi map | `Bosses.lua` và `ModMap.lua` của PoB 0.27.0 còn là dữ liệu PoE1, không dùng được |
+| 12 | Quái, boss, endgame | Một phần | Mod map nguy hiểm, theo dõi map; `map_mods.json`, `monster_mods.json`, `bosses.json` | Các file này mới là dữ liệu tra cứu, chưa vào phép tính. Đòn riêng của từng boss chưa có |
 
 ## Attributes
 
@@ -83,6 +83,90 @@ Hệ quả khi chọn đồ và passive:
 | Bleed | 30% | 8 giây |
 | Poison | 20% | 4 giây |
 | Ignite | 20% | 5 giây |
+
+## Luật lấy từ chữ trong game
+
+Đọc ngày 26/12/2026 trong `keywords.json` (nguyên văn của GGG, PoB 0.28.1, bản game 1.0.1). Đây là luật, chưa phải thứ app đã tính; phần
+app đang làm khác luật được ghi ở cột cuối.
+
+| Cơ chế | Luật trong game | App hiện nay |
+| --- | --- | --- |
+| Glory | Tích theo Power của quái, mỗi skill tối đa một lần mỗi 0,5 giây trên một quái. Quá 15 giây không tích thì mất 2 mỗi giây. Skill đang chạy thì không tích thêm cho chính nó (trừ banner). Mỗi skill có Glory riêng | Không tính bao lâu dùng lại được skill cần Glory |
+| Combo | Tích khi đánh trúng bằng đòn Strike (cận chiến, không tính Slam), bằng đúng vũ khí gắn với skill. 6 giây không tích thêm hoặc đổi vũ khí thì mất hết | Như trên |
+| Skill có điều kiện (Conditional) | Chỉ dùng được khi đủ điều kiện, ví dụ Glory hoặc Combo. Shade và Ancestral Spirit không lặp lại được | Đúng luật từ 26/12/2026 |
+| Monster Power | Thường 1, Magic nhân 2, Rare nhân 5, Unique 20 | PoB đặt 20 khi đánh boss; dọn quái chưa dùng số thấp |
+| Elemental Infusion | Nhặt Remnant mới có, giữ 20 giây, tối đa 3 mỗi loại. Skill lặp lại thì mỗi lần tiêu một cái | Phần cần Infusion được nêu là có điều kiện, không cộng |
+| Archon | 10 giây, sau đó 20 giây không nhận Archon nào. Tức là nhiều nhất khoảng một phần ba thời gian nếu không có dòng kéo dài hay rút ngắn | Chưa tính |
+| Corrupted Blood | Mất máu do sát thương thì mất gấp đôi, tới khi trừ hết Corrupted Blood. Tối đa nửa máu của mục tiêu. Đòn vừa gây ra nó thì không trừ nó | Chưa tính |
+| Freeze, Electrocute | Phải tích đầy thanh. Freeze giữ quái 4 giây, Electrocute 5 giây. Chỉ một số skill tích được Electrocute, sát thương Lightning thường thì không | Không biết bao lâu đóng băng được boss |
+| Shock | Quái chịu thêm 20% sát thương trong 8 giây. Cứ 4% Ailment Threshold cho 1% tỉ lệ gây Shock | PoB tính |
+| Chill | Làm chậm 30 đến 50%, 8 giây. Dưới 30% thì bị bỏ qua, nên đòn nhỏ có khi không làm chậm | PoB tính |
+| Heavy Stun | Sát thương Physical và đòn cận chiến của người chơi, mỗi thứ tích nhanh hơn 50%. Vừa bị choáng xong thì khó choáng lại. Daze làm quái tích thêm 50% trong 8 giây | Phần cần Primed được nêu là có điều kiện |
+| Leech | Hồi trong 1 giây, mỗi loại chỉ một lượt cùng lúc. Đòn trên 40.000 sát thương chỉ tính 40.000. Quái level cao cho leech ít hơn. Đầy máu thì mất leech | PoB cho lượng hồi, chưa cộng vào khả năng sống |
+| Guard | Chỉ có một lớp cùng lúc, tối đa 200% máu. Chỉ đỡ đòn đánh trúng | Phần lớn dòng chưa tính |
+| Block | Chặn hết sát thương nhưng vẫn bị choáng. Đang choáng hoặc đóng băng thì không chặn được. Đòn boss có ánh đỏ thì không chặn được | Chưa trừ phần không chặn được |
+| Accuracy | Trong 2 mét không bị trừ, quá 9 mét có thể mất tới 90% | PoB coi quái đứng cách 2 mét |
+| Trap | Nổ 0,4 giây sau khi chạm đất nếu quái trong 1,6 mét, tối đa 7 cái. Đang Stealth thì bẫy không nổ, nhưng ném bẫy không phá Stealth, và vào Stealth được trả một lượt bẫy | PoB tính sát thương từng cái |
+| Culling Strike | Giết quái thường từ 35% máu, Magic 20%, Rare 10%, Unique 5%. Quái còn Runic Ward thì không cull được | PoB tính |
+| Exposure, Curse, làm chậm | Trên quái Magic, Rare, Unique yếu đi 15%, 30%, 50% | PoB dùng 50% cho boss |
+
+### Riêng cho build Stealth
+
+- **Stealth**: quái chỉ thấy bạn khi bạn vào tầm phát hiện. Quái to có tầm rộng hơn, boss rất rộng; đang Sprint thì bị thấy ngay. **Blind làm
+  tầm này nhỏ đi nhiều**. Đánh trúng, bị đánh trúng, dùng skill, hoặc đệ và totem đánh trúng đều phá Stealth.
+- Shade tồn tại 6 giây. Đánh boss, Shroud hồi 9 giây một lần thì Shade lần trước đã hết giờ khi vào Stealth lần sau. Vì vậy mỗi lần Ambush
+  nhiều khả năng chỉ có một Shade, trừ khi còn nguồn Shade khác hoặc tăng Skill Effect Duration. **Đây là suy ra từ hai con số, chưa đo.**
+- **Purple Flame**: 7% sát thương thành Chaos mỗi ngọn, 8 giây, tối đa 10. Into the Breach level 17 cứ khoảng 1,24 giây hiện một ngọn. Nếu
+  ngọn cũ hết giờ riêng thì giữ được khoảng 6, nếu nhặt ngọn mới làm mới cả chồng thì giữ đủ 10. Chữ trong game không nói trường hợp nào.
+- **Engulfed in Darkness** cũng gây Blind. Impale quái đang dính cho 1 Darkness, tối đa 50 mỗi giây.
+- **Decay** (Herald of Chayula) tự nó không gây gì, phải có skill lấy nó đi mới thành sát thương.
+
+## Craft, ngoài affix thường
+
+Nguồn: `currencies.json` và `keywords.json`, bản game 1.0.1.
+
+- **Desecrate** (xương, đầu lâu): thêm một dòng chưa lộ, đủ dòng thì bỏ ngẫu nhiên một dòng. Mở ở Well of Souls. Mỗi món một lần, dòng này không
+  Fracture được.
+- **Fracturing Orb**: khoá vĩnh viễn một dòng ngẫu nhiên, món Rare phải có ít nhất 4 dòng khoá được.
+- **Forgemark** (kim loại và da của league Conquerors): thay một dòng **bạn chọn** bằng dòng Fractured mới khi đem Reforge. Bản Greater cho
+  dòng từ level 35, Perfect từ level 50. Món đã có dòng Fractured thì không dùng được.
+- **Sanctify** (Omen of Sanctification cùng Divine Orb): nhân riêng từng dòng với 78 đến 122%. Sau đó gần như không craft tiếp được.
+- **Crafted** (essence, alloy, liquid emotion): mỗi món chỉ một dòng.
+- **Omen**: 42 loại, phần lớn lái lần dùng currency kế tiếp. Các cặp Sinistral và Dextral chọn prefix hay suffix cho Chaos, Exalted, Regal, Annulment, Alchemy,
+  essence và Desecrate. Tám loại không thấy giá trên poe.ninja ngày 26/12/2026 (Alchemy, Coronation, Corruption, Greater Annulment,
+  Homogenising), có thể không còn rơi.
+
+## Waystone và quái Rare
+
+Nguồn: `map_mods.json`, `monster_mods.json`, bản game 1.0.1. Số ở bậc Waystone cao nhất.
+
+- Dòng hại người chơi: kháng tối đa trừ 8 đến 10%; hồi máu và Energy Shield chậm 36 đến 40%; hồi cooldown chậm 25 đến 30%; flask nhận ít
+  charge 30 đến 35%; quái xuyên 14 đến 16% kháng nguyên tố; bị Curse định kỳ (Enfeeble, Temporal Chains, Elemental Weakness).
+- Dòng làm yếu sát thương của bạn: quái thêm 35 đến 40% kháng nguyên tố; chí mạng gây ít hơn 26 đến 30%; Curse yếu đi 40 đến 50%.
+- Với build Stealth: dòng chậm cooldown làm Shroud lâu hồi hơn, dòng "Temporal Chains" cũng vậy.
+- Quái Rare đáng ngại nhất theo con số: đòn Physical phá giáp gấp 10 lần sát thương, chí mạng thêm 300%, không cho hồi quá 50% máu, vùng làm cooldown hồi
+  chậm 60%, hút charge flask, bất tử theo nhịp cho cả bầy. Dòng "50% kháng" còn nâng kháng tối đa thêm 10%.
+
+## Kháng của boss: PoB đặt cao hơn thật
+
+PoB coi mọi boss đỉnh có **50% kháng cả ba hệ nguyên tố và 0% chaos**. Chỉ số gốc trên poe2db (`bosses.json`, 19 boss, đọc 26/12/2026) khác
+hẳn: trung bình Fire 13%, Cold 9%, Lightning 11%, Chaos 0%. Không boss nào quá 45%. Ví dụ:
+
+| Boss | Fire | Cold | Lightning | Chaos |
+| --- | --- | --- | --- | --- |
+| Arbiter of Ash | 45 | -15 | 0 | 0 |
+| Arbiter of Divinity | -15 | 0 | 45 | 0 |
+| Xesht | 15 | 15 | 15 | 0 |
+| Sevira, Raven Trickster, Kulemak, Bodach | 0 | 0 | 0 | 0 |
+| Jamanra (Copper Citadel) | 45 | -15 | 45 | 0 |
+| Count Geonor (Iron Citadel) | 0 | 45 | 0 | 0 |
+| Doryani (Stone Citadel) | 45 | 0 | 45 | 0 |
+
+Hệ quả nếu số này đúng trong trận: theo phép tính, build nguyên tố không có xuyên kháng gây tới 1,8 lần số app hiện. Build do app dựng thì
+phần lớn đổi ít, vì nhiều build nguyên tố đã lấy khoảng 50% xuyên kháng trên cây passive: đo 259 build trong kho với đồ giữ nguyên,
+161 build đổi dưới 1%, 25 build tăng trên 10%, nhiều nhất là 47% (Fireball của Witch). Build Fire đổi nhiều nhất.
+
+Chưa sửa phép tính ở đây: chưa biết game có cộng thêm kháng cho từng trận hay không, và Waystone có thể cộng 35 đến 40%.
 
 ## Impale, PoB chưa tính
 
@@ -338,7 +422,7 @@ DPS của skill chính không nói hết giá trị một build, nên các bư�
 PoB không tính Ambush, Darkness, Shade và Impale, nên điểm 0 của chúng không có nghĩa là vô ích. Ambush, Darkness và Shade lặp lại đòn do app tính thêm, xem mục dưới. Luật trong game (nguồn: từ điển game, trang từ khoá trên poe2db):
 
 - **Darkness**: tối đa 30, tồn tại 30 giây. Đòn Ambush dùng hết Darkness, mỗi điểm thêm 2% sát thương. Darkness và Rage tranh chỗ nhau.
-- **Shade**: lặp lại đòn cận chiến Ambush, mỗi bóng gây 50% sát thương, tối đa 3 bóng, 6 giây.
+- **Shade**: lặp lại đòn cận chiến Ambush, mỗi bóng gây 50% sát thương, tối đa 3 bóng, 6 giây. Không lặp lại skill cần Glory, Combo hoặc điều kiện khác (Eviscerate, Tempest Bell...).
 - **Engulfed in Darkness**: 6 giây. Nổ khi quái chết, bị Immobilised hoặc bị Consume, để lại Remnant cho 3 Darkness. Quái Rare chịu thêm 1 lần Consume, Unique thêm 2 lần.
 - **Shroud, Bloodstalker**: vào Stealth. Giết quái thì hồi ngay, nếu đã hết lượt dùng và không đang trong Stealth.
 - **Stealth**: không có Presence, cooldown không hồi.
@@ -360,7 +444,15 @@ Vì vậy, với build người chơi nhập vào:
 - Shadow Extraction: khi build có skill gây Engulfed in Darkness, cộng đòn đâm lưng của Shade (`fed` trong `cycles.lua`), trừ một nhịp cho mỗi ba lần đánh.
 - Bộ dựng build chọn skill vào Stealth và skill gây Engulfed trước support, cây và đồ (`KIT.partners`). Skill vào Stealth lúc đầu chưa có ích thì dựng thêm một lượt dồn cho Ambush rồi giữ bản mạnh hơn khi đánh boss (`Entry::boss_dps`). Bộ dựng chưa chấm tốc độ dọn quái, là chỗ Ambush mạnh nhất.
 - Dọn quái: mỗi bầy mở đầu bằng một đòn Ambush nếu giết quái làm hồi skill vào Stealth. Đánh boss: mỗi lần hồi được một đòn, trừ đi 0,5 giây vào Stealth (ước lượng) và một nhịp đánh.
+- Mức mặc định của game là tối đa 3 Shade, cộng thêm các dòng "to Shade Limit". App nêu mức tối đa của build cạnh số Shade đang tính và ghi đó là giả định, vì chưa đo được trong trận có mấy Shade đánh theo.
 - Chưa tính: Shade tạo từ trước, dòng "with Shades", Corrupted Blood, Poison và Bleed từ đòn Ambush, dòng chỉ của một vũ khí (sát thương Lucky, phá giáp).
+
+**Giả định trong số đo** (`ASSUME` trong `runeglass_pob.lua`): thứ phụ thuộc cách chơi mà chưa đo được trong game. App không tự đặt số mới, chỉ ghi rõ đang tính ở mức nào.
+
+- Purple Flame của Into the Breach: Path of Building mặc định coi như luôn đủ 10 ngọn. App đo lại với 0 ngọn và ghi cả hai DPS. Người chơi nhập số khác trong Path of Building thì theo số đó.
+- Shade lặp lại đòn Ambush: xem mục trên.
+
+**Withered** (chữ trong game): mỗi lần tăng 5% sát thương theo thời gian phải chịu, tối đa 10 lần. Đòn đánh trúng không hưởng gì, trừ khi build có dòng "Withered you inflict also increases Chaos (hoặc Fire) Hit Damage Taken". Vì vậy cố vấn chỉ giữ node Wither cho build sát thương theo thời gian hoặc build có dòng đó (`AIM.withers`).
 
 ### Craft tiếp một món (Ctrl+D)
 

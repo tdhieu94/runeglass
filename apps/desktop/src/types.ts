@@ -427,6 +427,8 @@ export interface PobStats {
   cycle?: SkillCycle | null;
   /** Đòn Ambush mở đầu, chỉ với build app dựng. */
   ambush?: AmbushHit | null;
+  /** Chỉ với build app dựng. */
+  assumes?: Assumes | null;
 }
 
 export interface GemPick {
@@ -682,6 +684,7 @@ export interface ItemFit {
   best: number | null;
   /** Notable của dây chuyền đang đeo, đã tính như gắn lại lên dây mới. */
   instilled: string[];
+  assumes: Assumes;
   lines: { text: string; gain: number }[];
   craft: Craft | null;
   /** Cố vấn đã xem build này theo hướng đang chọn. */
@@ -703,7 +706,13 @@ export interface AmbushHit {
   dps: number;
 }
 
-export type AdviceStats = Omit<PobStats, "cycle" | "ambush"> & {
+/** Giả định trong số đo vì chưa đo được trong game (`Assumes` trong crates/pobengine/src/advise.rs). `without`: DPS khi không có Purple Flame nào. */
+export interface Assumes {
+  flames: { skill: string; count: number; dps: number; without: number } | null;
+  shades: { counted: number; limit: number } | null;
+}
+
+export type AdviceStats = Omit<PobStats, "cycle" | "ambush" | "assumes"> & {
   hit: number;
   uptime: number;
   attribute_lack: number;
@@ -877,6 +886,7 @@ export interface BuildAdvice {
   gem_next: { dps_gain: number; cost_from: number; cost_to: number; lack: number } | null;
   /** Đòn Ambush mở đầu, khi skill chính là đòn đánh và build có skill vào Stealth. */
   ambush: AmbushHit | null;
+  assumes: Assumes;
   /** Vòng đánh của skill chính trong build gốc. */
   cycle: SkillCycle | null;
   /** Dòng của skill chính và Ascendancy mà số đo chưa tính tới. */

@@ -21,6 +21,7 @@ LISTS = [
     ("Liquid emotion", "emotions"),
     ("Affinity, charm", "bonuses"),
     ("Đệ, spectre", "minions"),
+    ("Từ khoá", "keywords"),
 ]
 KEY = ("id", "name", "pool", "base", "on", "kind", "class", "from", "level", "mod")
 SHOWN = 20

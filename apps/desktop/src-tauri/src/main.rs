@@ -1440,10 +1440,12 @@ fn main() {
                 paths.history_file,
                 paths.cache_dir
             );
-            let settings: Settings = store::read_json(&paths.settings_file).unwrap_or_else(|| {
-                log::warn!("không đọc được settings.json, dùng mặc định");
-                Settings::default()
-            });
+            let mut settings: Settings =
+                store::read_json(&paths.settings_file).unwrap_or_else(|| {
+                    log::warn!("không đọc được settings.json, dùng mặc định");
+                    Settings::default()
+                });
+            mapwarn::repair_poe2(&mut settings.map_danger_poe2);
             let history: Vec<HistoryEntry> =
                 store::read_json(&paths.history_file).unwrap_or_default();
             let watchlist: Vec<watch::WatchItem> =

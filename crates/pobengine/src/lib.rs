@@ -76,6 +76,9 @@ pub struct Stats {
     /// Đòn Ambush mở đầu (chỉ với build tự tạo); không nằm trong `dps`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ambush: Option<advise::Ambush>,
+    /// Giả định trong các số trên (chỉ với build tự tạo).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assumes: Option<advise::Assumes>,
     /// Ước lượng số bầy quái dọn được mỗi phút (chỉ với build tự tạo), chỉ để so các build với nhau.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub packs: Option<f64>,

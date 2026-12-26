@@ -663,12 +663,19 @@ end
 -- có chủ ý, và PoB có thể không biết điều kiện để nó chạy.
 AIM.WORDS = {
 	Physical = { "Physical", "Bleed" }, Fire = { "Fire Damage", "Ignite", "Flammability" }, Cold = { "Cold Damage", "Freeze", "Chill" },
-	Lightning = { "Lightning Damage", "Shock" }, Chaos = { "Chaos Damage", "Poison", "Wither" },
+	Lightning = { "Lightning Damage", "Shock" }, Chaos = { "Chaos Damage", "Poison" },
 	crit = { "Critical" }, dot = { "Damage over Time", "Ailment", "Bleed", "Poison", "Ignite" },
+	-- Withered chỉ tăng sát thương theo thời gian (KeywordPopups.lua), nên đòn đánh trúng không hưởng gì.
+	Wither = { "Wither" },
 }
+-- Withered có ích cho build không: gây sát thương theo thời gian, hoặc có dòng nói Withered cũng tăng sát thương đánh trúng.
+function AIM.withers()
+	local db = build.calcsTab.mainEnv.player.modDB
+	return aim.style == "dot" or db:Flag(nil, "WitheredAddsChaosHitDamageTaken") or db:Flag(nil, "WitheredAddsFireHitDamageTaken")
+end
 function AIM.keeps(node)
 	if not aim then return false end
-	for _, k in ipairs({ aim.type or "", aim.style or "" }) do
+	for _, k in ipairs({ aim.type or "", aim.style or "", AIM.withers() and "Wither" or "" }) do
 		for _, word in ipairs(AIM.WORDS[k] or {}) do
 			for _, l in ipairs(node.sd or {}) do if l:find(word, 1, true) then return true end end
 		end
@@ -1045,8 +1052,8 @@ function AMBUSH.detect(inst)
 				end
 				if cooldown > 0 and (not best or cooldown < best) then
 					best = cooldown
-					-- Shade chỉ lặp lại đòn cận chiến, và không lặp lại skill Conditional.
-					local echo = e.skillTypes[SkillType.CreatesShades] and effect.skillTypes[SkillType.Melee] and not effect.skillTypes[SkillType.Conditional]
+					-- Shade chỉ lặp lại đòn cận chiến, và không lặp lại skill Conditional (cần Glory, Combo...; PoB gọi là HasUsageCondition).
+					local echo = e.skillTypes[SkillType.CreatesShades] and effect.skillTypes[SkillType.Melee] and not effect.skillTypes[SkillType.HasUsageCondition]
 					enter = { cooldown = cooldown, resets = resets, skill = gem.gemData.name, shades = echo and 1 or 0, gain = AMBUSH.gain(g) }
 				end
 			end
@@ -2494,6 +2501,20 @@ function runeglass_codex()
 		end
 	end
 	table.sort(out.minions, function(a, b) return a.from < b.from or (a.from == b.from and a.id < b.id) end)
+
+	-- Chữ game hiện khi trỏ vào một từ khoá. `see`: các từ khoá khác được nhắc tới.
+	out.keywords = CODEX.list()
+	for _, id in ipairs(sorted_keys(data.keywordPopups)) do
+		local k = data.keywordPopups[id]
+		if (k.description or "") ~= "" and not (k.name .. k.description):find("DNT") then
+			local see, seen = CODEX.list(), {}
+			for to in k.description:gmatch("%[([^%]|]+)") do
+				if to ~= id and not seen[to] and data.keywordPopups[to] then see[#see + 1], seen[to] = to, true end
+			end
+			local text = k.description:gsub("%[([^%]|]*)|?([^%]]*)%]", function(a, b) return b ~= "" and b or a end):gsub("%s*[\r\n]+%s*", "\n")
+			out.keywords[#out.keywords + 1] = { id = id, name = k.name, text = text, see = #see > 0 and see or nil }
+		end
+	end
 	return dkjson.encode(out)
 end
 
@@ -3333,6 +3354,7 @@ function runeglass_lab_calc(json)
 		KIT.cycle(req)
 		local s = lab_stats()
 		s.xml = build:SaveDB("runeglass")
+		s.assumes = ASSUME.list(out_dps)
 		return s
 	end)
 end
@@ -3903,11 +3925,11 @@ end
 local CHECK = {}
 local player_snapshot
 
--- Gọi `see(gem, group)` với mọi gem đang bật.
+-- Gọi `see(gem, group, inst)` với mọi gem đang bật.
 local function each_gem(see)
 	for _, g in ipairs(build.skillsTab.socketGroupList) do
 		for _, inst in ipairs(g.enabled and g.gemList or {}) do
-			if inst.enabled ~= false and inst.gemData and inst.gemData.grantedEffect then see(inst.gemData, g) end
+			if inst.enabled ~= false and inst.gemData and inst.gemData.grantedEffect then see(inst.gemData, g, inst) end
 		end
 	end
 end
@@ -3923,6 +3945,47 @@ local function each_line(see)
 			end
 		end
 	end
+end
+
+-- ===== Giả định trong số đo =====
+-- Thứ phụ thuộc cách chơi mà chưa ai đo được trong trận: số đo phải chọn một mức, và app phải nói đã chọn mức nào.
+-- Mọi nơi hiện số của build (cố vấn, "Hợp build?", tab Tạo build) đều lấy từ đây (`pobengine::advise::Assumes`).
+ASSUME = {
+	-- Giới hạn Shade mặc định của game (KeywordPopups.lua, mục Shade).
+	SHADES = 3,
+}
+
+-- Purple Flame của Into the Breach: PoB coi như luôn đủ 10 khi người chơi chưa tự nhập số khác.
+function ASSUME.flames(read)
+	local config, skill = build.configTab, nil
+	each_gem(function(gem) if gem.name == "Into the Breach" then skill = gem.name end end)
+	local count = config.input.purpleFlameStacks
+	if not skill or num(count) <= 0 then return nil end
+	local dps = read(build.calcsTab.mainOutput)
+	local function set(v)
+		config.input.purpleFlameStacks = v
+		config:BuildModList()
+		rebuild()
+	end
+	set(0)
+	local without = read(build.calcsTab.mainOutput)
+	set(count)
+	-- Support đổi ngọn lửa sang màu khác thì Purple Flame không có tác dụng gì.
+	if without >= 0.999 * dps then return nil end
+	return { skill = skill, count = math.min(10, count), dps = dps, without = without }
+end
+
+-- Shade lặp lại đòn Ambush: app chỉ tính số Shade do skill vào Stealth để lại, build có thể giữ được nhiều hơn.
+function ASSUME.shades()
+	local counted = AMBUSH.on and num(AMBUSH.on.shades) or 0
+	if counted <= 0 then return nil end
+	local limit = ASSUME.SHADES
+	each_line(function(l) limit = limit + (tonumber(l:match("^%+(%d+) to Shade Limit$")) or 0) end)
+	return { counted = counted, limit = limit }
+end
+
+function ASSUME.list(read)
+	return { flames = ASSUME.flames(read), shades = ASSUME.shades() }
 end
 
 -- Dòng nói đòn đánh gây Impale (khác với dòng chỉ làm Impale mạnh thêm).
@@ -4258,20 +4321,24 @@ function runeglass_lab_kit(json)
 	end)
 end
 
--- Mở build của người chơi (đã nạp) theo hướng trong `req` {damage, style, clear, archetypes}, chạy `body`, rồi trả mọi
--- cờ về như cũ. Cố vấn và "Hợp build?" đều đi qua đây nên luôn chấm theo cùng một mục tiêu.
--- Dòng của skill chính và của node Ascendancy đang cộng mà PoB lẫn app đều không tính. `pobengine::advise` bỏ bớt dòng không
--- ảnh hưởng sát thương hay sống sót.
-function CODEX.uncounted(inst)
-	local out = CODEX.list()
-	local spec = CYCLES[inst.gemData.grantedEffect.id]
-	local counted = set_of(spec and spec.counts or {})
-	for _, e in ipairs(inst.gemData.grantedEffectList) do
-		if not e.support then
-			local _, unknown = CODEX.gem_lines(e, inst.level, counted)
-			if unknown then out[#out + 1] = { name = e.name, kind = "skill", lines = unknown } end
+-- Dòng của mọi skill đang bật và của node Ascendancy đang cộng mà PoB lẫn app đều không tính. Skill chính đứng đầu.
+-- `pobengine::advise` bỏ bớt dòng không ảnh hưởng sát thương hay sống sót.
+function CODEX.uncounted(main)
+	local out, seen = CODEX.list(), {}
+	local function skill(inst)
+		local spec = CYCLES[inst.gemData.grantedEffect.id]
+		local counted = set_of(spec and spec.counts or {})
+		for _, e in ipairs(inst.gemData.grantedEffectList) do
+			if not e.support and not seen[e.name] then
+				seen[e.name] = true
+				local _, unknown = CODEX.gem_lines(e, inst.level, counted)
+				if unknown then out[#out + 1] = { name = e.name, kind = "skill", lines = unknown } end
+			end
 		end
 	end
+	skill(main)
+	-- PoB tự thêm đòn đánh thường của vũ khí vào mọi build, người chơi không chọn nó.
+	each_gem(function(_, group, inst) if group.source ~= "Default Attack" then skill(inst) end end)
 	for _, id in ipairs(sorted_keys(build.spec.allocNodes)) do
 		local node = build.spec.allocNodes[id]
 		if node.ascendancyName and node.type ~= "AscendClassStart" then
@@ -4282,6 +4349,8 @@ function CODEX.uncounted(inst)
 	return out
 end
 
+-- Mở build của người chơi (đã nạp) theo hướng trong `req` {damage, style, clear, archetypes}, chạy `body`, rồi trả mọi
+-- cờ về như cũ. Cố vấn và "Hợp build?" đều đi qua đây nên luôn chấm theo cùng một mục tiêu.
 local function with_player_build(req, body)
 	local group = build.mainSocketGroup and build.skillsTab.socketGroupList[build.mainSocketGroup]
 	local mainInst
@@ -4956,6 +5025,7 @@ function runeglass_advise(json)
 			guard.targets, guard.area = AIM.targets(now), AIM.area(now)
 		end
 		local before, cycle = snapshot(), CYCLE.found
+		local assumes = ASSUME.list(CYCLE.part_dps)
 		local notices = CHECK.notices()
 		resistPenalty, gearLater = 0.01, false
 		guard = nil
@@ -5318,7 +5388,7 @@ function runeglass_advise(json)
 			direction = direction, instil = instil, spare = spare,
 			report = report, before = before, after_free = afterFree, after = snapshot(), steps = steps, slots = slots, gear = gear,
 			runes = runes, runes_kept = runesKept, flasks = flasks, uniques = uniques, trades = trades,
-			toward = toward, unmeasured = unmeasured, notices = notices, runes_now = runesNow, gem_next = gemNext, ambush = ambush, kept_nodes = keptNodes, uncounted = CODEX.uncounted(mainInst), impale = uses_impale(),
+			toward = toward, unmeasured = unmeasured, notices = notices, runes_now = runesNow, gem_next = gemNext, ambush = ambush, assumes = assumes, kept_nodes = keptNodes, uncounted = CODEX.uncounted(mainInst), impale = uses_impale(),
 			unspent = unspent, ascendancy_spent = ascendancySpent, skill = mainInst.gemData.name, gem_level = mainInst.level, gem_level_max = best,
 			xml = #steps > 0 and xml or nil, xml_full = CYCLE.save(), cycle = cycle,
 		}
@@ -5507,6 +5577,7 @@ function runeglass_item_fit(json)
 	assert(item.base, "PoB không nhận ra món đồ này")
 	return with_player_build(req, function(_, _, direction)
 		local itemsTab = build.itemsTab
+		local assumes = ASSUME.list(CYCLE.part_dps)
 		local calcFunc, base = build.calcsTab:GetMiscCalculator()
 		local was = objective(base, w)
 		local carried
@@ -5568,7 +5639,7 @@ function runeglass_item_fit(json)
 			end)
 		end
 		return {
-			craft = craft, instilled = setmetatable(carried or {}, { __jsontype = "array" }), item = item.name, direction = direction, report = extended(base), base = player_snapshot(base),
+			craft = craft, assumes = assumes, instilled = setmetatable(carried or {}, { __jsontype = "array" }), item = item.name, direction = direction, report = extended(base), base = player_snapshot(base),
 			min_gain = SOCKET.min_gain(item), best = best and best - 1, slots = slots, lines = lines,
 		}
 	end)

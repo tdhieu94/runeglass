@@ -13,6 +13,10 @@ LISTS = [
     ("Base đồ PoE1", "crates/parser/data/poe1.json", "baseTypes", "name"),
     ("Gem PoE2", "crates/buildgen/data/poe2_gems.json", "gems", "id"),
     ("Node cây passive PoE2", "crates/buildgen/data/poe2_graph.json", "nodes", "h"),
+    ("Currency, Omen PoE2", "crates/buildgen/data/codex/currencies.json", "items", "id"),
+    ("Dòng Waystone PoE2", "crates/buildgen/data/codex/map_mods.json", "items", "id"),
+    ("Dòng Tablet PoE2", "crates/buildgen/data/codex/tablet_mods.json", "items", "id"),
+    ("Dòng của quái PoE2", "crates/buildgen/data/codex/monster_mods.json", "items", "id"),
 ]
 SHOWN = 15
 

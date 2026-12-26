@@ -1828,7 +1828,7 @@
 {"from":{"passives":1},"gain":["damage"],"line":"Attacks Gain #% of Damage as extra Chaos Damage"},
 {"from":{"uniques":1},"gain":["damage"],"line":"Attacks Gain #% of Physical Damage as extra Chaos Damage"},
 {"from":{"uniques":1},"gain":["limit","mana"],"line":"Attacks cost an additional #% of your maximum Mana","lose":["cost"]},
-{"from":{"skills":1},"gain":["duration","stealth"],"line":"Attacks count as being used from Stealth and expending maximum Darkness Shades' durations are paused After the first # seconds, drains # Darkness per second, increasing by #% each second","when":"After the first # seconds, drains # Darkness per second, increasing by #% each second"},
+{"from":{"skills":1},"gain":["damage","duration","stealth"],"line":"Attacks count as being used from Stealth and expending maximum Darkness Shades' durations are paused After the first # seconds, drains # Darkness per second, increasing by #% each second","when":"After the first # seconds, drains # Darkness per second, increasing by #% each second"},
 {"from":{"passives":1,"uniques":1},"gain":["damage"],"line":"Attacks gain added Physical damage equal to #% of their Life Cost","when":"equal to #% of their Life Cost"},
 {"from":{"bases":1,"passives":2},"gain":["control"],"line":"Attacks have #% chance to Maim on Hit"},
 {"from":{"affixes":1},"gain":["bleed"],"line":"Attacks have #% chance to inflict Bleeding"},

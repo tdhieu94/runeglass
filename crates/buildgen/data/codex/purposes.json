@@ -103,6 +103,7 @@
   {"find": "movement (speed|skills?)( penalty)?|sprint\\w*|dodge roll\\w*|leap distance|travel\\w* distance|\\bmove(ment)?\\b", "purpose": "move", "when": "sign"},
   {"find": "(attack|cast|skill|action|deployment|throwing|laying|placement|activation|weapon swap|warcry) (speed|time)|attacks? per second|\\bfaster\\b|\\bspeed\\b|\\bspeeds\\b", "purpose": "speed", "when": "sign"},
   {"find": "reload\\w*|ammunition|\\bammo\\b|clip size|\\bload(s|ed)?\\b|\\bbolts?\\b", "purpose": "ammo", "when": "sign"},
+  {"find": "counts? as being used from stealth", "purpose": "damage", "when": "good"},
   {"find": "stealth\\w*|darkness|\\bshades?\\b|ambush\\w*|invisib\\w+|phas(e|ing)\\b", "purpose": "stealth", "when": "sign"},
   {"find": "remnants?|infusions?|infused", "purpose": "remnant", "when": "sign"},
   {"find": "flasks?( \\w+)* charges?|charges per use|charges (gained|used)|# charges|flasks?( from \\w+)?", "purpose": "flask", "when": "sign"},
