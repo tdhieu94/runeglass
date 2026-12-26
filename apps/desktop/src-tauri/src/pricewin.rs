@@ -4,10 +4,12 @@
 //!   (game ở foreground đọc chuột kiểu raw input nên click vào overlay vẫn làm nhân vật đi).
 //! - Chuột rời bảng: trả foreground lại cho game và đóng bảng (trừ chế độ ghim).
 //! - Chưa vào bảng mà chuột rời chỗ bấm phím quá ~2.5em và không giữ Ctrl: đóng bảng.
+//! - Chuột đứng yên thì không bao giờ đóng (luật ở `runeglass_gamewin::hover`).
 //!
 //! Chỉ đọc vị trí con trỏ và đổi cửa sổ foreground; không gửi phím/chuột nào vào game.
 
 use crate::lazywin::raw_hwnd;
+use runeglass_gamewin::hover::{Hover, Step};
 use std::sync::atomic::{AtomicIsize, AtomicU64, Ordering};
 use std::time::Duration;
 use tauri::{AppHandle, Manager};
@@ -32,8 +34,9 @@ pub fn track(app: AppHandle, game_hwnd: isize, from: (i32, i32), pinned: bool) {
     let threshold = 40.0 * crate::zoom(&o) * scale;
     log::info!("bảng giá: theo dõi chuột (ghim: {pinned})");
     std::thread::spawn(move || {
-        // `active`: bảng đang giữ foreground; `tried`: đã thử lấy foreground cho lần chuột vào này.
-        let (mut active, mut tried) = (false, false);
+        let mut hover = Hover::new(from, threshold);
+        // Bảng đang giữ foreground.
+        let mut active = false;
         // Chờ cửa sổ hiện xong trước khi đo.
         std::thread::sleep(Duration::from_millis(50));
         loop {
@@ -54,34 +57,26 @@ pub fn track(app: AppHandle, game_hwnd: isize, from: (i32, i32), pinned: bool) {
             let Some((cx, cy)) = runeglass_gamewin::cursor_pos() else {
                 continue;
             };
-            let inside = runeglass_gamewin::window_rect(hwnd).is_some_and(|r| {
-                cx >= r.x && cy >= r.y && cx < r.x + r.width && cy < r.y + r.height
-            });
-            if inside {
-                if !active && !tried {
-                    tried = true;
+            let rect = runeglass_gamewin::window_rect(hwnd);
+            let step = hover.step((cx, cy), rect, runeglass_gamewin::ctrl_down());
+            let why = match step {
+                Step::Stay => continue,
+                Step::Enter => {
                     active = runeglass_gamewin::focus_window(hwnd);
                     log::info!("bảng giá: chuột vào bảng, lấy focus: {active}");
+                    continue;
                 }
-                continue;
-            }
-            tried = false;
+                Step::Leave => "chuột rời bảng",
+                Step::Away => "chuột rời chỗ bấm phím",
+            };
             if active {
                 active = false;
-                log::info!("bảng giá: chuột rời bảng, trả focus cho game");
                 give_back_focus(hwnd);
-                if !pinned {
-                    hide(&app);
-                    return;
-                }
-                continue;
             }
-            if !pinned && !runeglass_gamewin::ctrl_down() {
-                let d = ((cx - from.0) as f64).hypot((cy - from.1) as f64);
-                if d > threshold {
-                    hide(&app);
-                    return;
-                }
+            if !pinned {
+                log::info!("bảng giá: đóng vì {why}: từ {from:?} tới ({cx}, {cy}), bảng {rect:?}");
+                hide_if(&app, my);
+                return;
             }
         }
     });
@@ -91,7 +86,26 @@ pub fn track(app: AppHandle, game_hwnd: isize, from: (i32, i32), pinned: bool) {
 /// Không gọi từ luồng giao diện (lệnh `hide_overlay` là async).
 pub fn hide(app: &AppHandle) {
     // Luồng theo dõi cũ dừng luôn.
+    pause();
+    hide_now(app);
+}
+
+/// Dừng theo dõi chuột nhưng giữ bảng đang hiện: lần kiểm giá mới sắp dùng lại nó.
+pub fn pause() {
     GEN.fetch_add(1, Ordering::SeqCst);
+}
+
+/// Đóng bảng của lần kiểm giá `my`. Đã có lần mới hơn thì thôi, không đóng nhầm bảng vừa mở.
+fn hide_if(app: &AppHandle, my: u64) {
+    if GEN
+        .compare_exchange(my, my + 1, Ordering::SeqCst, Ordering::SeqCst)
+        .is_ok()
+    {
+        hide_now(app);
+    }
+}
+
+fn hide_now(app: &AppHandle) {
     let Some(o) = app.get_webview_window("overlay") else {
         return;
     };

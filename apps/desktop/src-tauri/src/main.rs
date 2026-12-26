@@ -394,8 +394,23 @@ fn load_stats_later(app: AppHandle, game: Game) {
     });
 }
 
+/// Phím đang được giữ chứ không phải bấm lại: app nhả giúp phím D nên Windows coi mỗi nhịp lặp phím là
+/// một lần bấm mới, và lần đó sẽ đóng bảng vừa mở.
+fn key_repeated() -> bool {
+    /// Dài hơn độ trễ lặp phím mặc định của Windows (nửa giây).
+    const HELD: Duration = Duration::from_millis(600);
+    type Press = (std::time::Instant, Option<(i32, i32)>);
+    static LAST: std::sync::Mutex<Option<Press>> = std::sync::Mutex::new(None);
+    let now = (std::time::Instant::now(), runeglass_gamewin::cursor_pos());
+    let last = LAST.lock().unwrap().replace(now);
+    last.is_some_and(|(at, pos)| at.elapsed() < HELD && pos == now.1)
+}
+
 /// Một lần nhấn phím = một lần Ctrl+C + một lần đọc clipboard (xem crate gamewin).
 fn run_price_check(app: AppHandle, pinned: bool) {
+    if key_repeated() {
+        return;
+    }
     std::thread::spawn(move || {
         // Bấm Ctrl+D khi bảng giá đang giữ focus: đóng bảng, trả focus cho game rồi mới copy.
         if runeglass_gamewin::foreground_game().is_none() && runeglass_gamewin::foreground_is_own()
@@ -403,7 +418,8 @@ fn run_price_check(app: AppHandle, pinned: bool) {
             pricewin::hide(&app);
             std::thread::sleep(Duration::from_millis(80));
         }
-        let from = runeglass_gamewin::cursor_pos().unwrap_or((0, 0));
+        // Bảng của lần trước còn mở: thôi theo dõi chuột, kẻo nó đóng nhầm bảng sắp hiện.
+        pricewin::pause();
         let game = runeglass_gamewin::foreground_game().map(|w| w.game);
         // PoE2: chỉ Ctrl+C như EE2 (game đã cho mô tả nâng cao); PoE1 cần Ctrl+Alt+C để có tier.
         let advanced =
@@ -423,6 +439,7 @@ fn run_price_check(app: AppHandle, pinned: bool) {
             Err(e) => {
                 log::warn!("copy item lỗi: {e}");
                 let _ = app.emit_to("main", "price-check-error", e.to_string());
+                pricewin::hide(&app);
                 return;
             }
         };
@@ -431,6 +448,7 @@ fn run_price_check(app: AppHandle, pinned: bool) {
             Ok(item) => item,
             Err(e) => {
                 let _ = app.emit_to("main", "price-check-error", e.to_string());
+                pricewin::hide(&app);
                 return;
             }
         };
@@ -443,7 +461,10 @@ fn run_price_check(app: AppHandle, pinned: bool) {
             mapwarn::danger_indexes(&item, s.map_danger(item.game))
         };
         show_overlay_near_cursor(&app, &win);
-        pricewin::track(app.clone(), win.hwnd, from, pinned);
+        // Tính từ lúc bảng hiện: đọc món và bảng stat có khi mất vài giây.
+        if let Some(from) = runeglass_gamewin::cursor_pos() {
+            pricewin::track(app.clone(), win.hwnd, from, pinned);
+        }
         record_history(&app, &item);
         let _ = app.emit_to(
             "overlay",
@@ -501,6 +522,8 @@ fn show_overlay_near_cursor(app: &AppHandle, win: &runeglass_gamewin::GameWindow
         c.x + panel
     };
     let x = x.clamp(c.x, (c.x + c.width - w).max(c.x));
+    let gap = (24.0 * scale) as i32;
+    let x = runeglass_gamewin::hover::beside_cursor(x, w, cx, gap, *c);
     let _ = overlay.set_size(PhysicalSize::new(w as u32, c.height.max(1) as u32));
     let _ = overlay.set_position(PhysicalPosition::new(x, c.y));
     perf::set_low_memory(&overlay, false);

@@ -28,3 +28,7 @@ Bản này đổi cách Ctrl+D hoạt động cho giống Exiled Exchange 2 (đ�
 8. Mũ hoặc giáp có dòng `+# to maximum Energy Shield`, `#% increased Armour`, hoặc `#% reduced Attribute Requirements`: các dòng này có ô tick, không còn nằm ở "Dòng không lọc được".
 9. Ctrl+Alt+D (ghim): rê chuột vào bảng rồi ra ngoài, bảng vẫn mở và game nhận lại phím. Bấm ✕ để đóng.
 10. Kiểm tra tier mod (số T trên dòng) với PoE2 khi chỉ gửi Ctrl+C. Nếu mất tier thì báo lại để bật lại Alt cho PoE2.
+11. Ctrl+D rồi để yên chuột 10 giây, kể cả khi món nằm giữa màn hình hoặc sát cạnh bảng: bảng vẫn mở và không che
+    món đang trỏ.
+12. Giữ luôn Ctrl+D khoảng 2 giây: bảng mở một lần, không nháy, không tắt.
+13. Bảng tự đóng thì log có dòng "bảng giá: đóng vì ...", ghi rõ lý do và toạ độ.

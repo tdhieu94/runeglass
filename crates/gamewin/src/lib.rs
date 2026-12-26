@@ -98,6 +98,7 @@ fn is_chat_command(s: &str) -> bool {
         .is_some_and(|c| !c.is_empty() && c.chars().all(|c| c.is_ascii_lowercase()))
 }
 
+pub mod hover;
 pub mod usage;
 
 #[cfg(windows)]
