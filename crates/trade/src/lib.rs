@@ -10,14 +10,30 @@ pub mod exchange;
 pub mod filter;
 pub mod icons;
 pub mod shopping;
+pub mod worth;
 pub use ninja::{unit_name, PriceEntry, PriceRef, PriceTable, RateBoard, RateRow};
-pub use query::{build_search, default_filters, SearchOptions, StatFilter};
+pub use query::{build_search, default_filters, price_tries, relax, StatFilter};
 pub use ratelimit::{RateLimiter, RuleWindow};
 pub use stats::StatIndex;
 
 use runeglass_parser::Game;
 
+/// Trạng thái món đang bán: "Instant Buyout", mua được ngay. Bỏ "online" (chỉ gồm người bán gặp trực tiếp) vì nó
+/// sót mọi món bán ngay, và gồm cả giá nhử mà người bán không trả lời.
+pub const STATUS: &str = "securable";
+
 pub const BASE_URL: &str = "https://www.pathofexile.com";
+
+/// Trang trade để người chơi mở kết quả. PoE2 có trang riêng (cần đăng nhập); API vẫn ở `BASE_URL`.
+pub fn site_url(game: Game, league: &str, query_id: &str) -> String {
+    let league = encode(league);
+    match game {
+        Game::Poe1 => format!("{BASE_URL}/trade/search/{league}/{query_id}"),
+        Game::Poe2 => {
+            format!("https://pathofexile2.com/trade/search/poe2/{league}/{query_id}")
+        }
+    }
+}
 
 /// Endpoint tìm kiếm theo game: PoE1 dùng `/api/trade`, PoE2 dùng `/api/trade2`.
 pub fn search_url(game: Game, league: &str) -> String {
@@ -121,6 +137,14 @@ mod tests {
         assert_eq!(
             search_url(Game::Poe1, "Standard"),
             "https://www.pathofexile.com/api/trade/search/Standard"
+        );
+        assert_eq!(
+            site_url(Game::Poe2, "Conquerors of Wraeclast", "H4sI_-x"),
+            "https://pathofexile2.com/trade/search/poe2/Conquerors%20of%20Wraeclast/H4sI_-x"
+        );
+        assert_eq!(
+            site_url(Game::Poe1, "Standard", "abc"),
+            "https://www.pathofexile.com/trade/search/Standard/abc"
         );
         let ids: Vec<String> = (0..12).map(|i| format!("id{i}")).collect();
         let url = fetch_url(Game::Poe2, &ids, "abc");

@@ -81,7 +81,52 @@ pub struct ParsedItem {
     /// Ảnh hưởng / dấu đặc biệt của PoE1: "Shaper", "Elder", "Synthesised", "Fractured"…
     #[serde(default)]
     pub influences: Vec<String>,
+    /// Chỉ số game đã tính sẵn cho món (gồm dòng cục bộ và quality).
+    #[serde(default)]
+    pub props: Props,
     pub mods: Vec<ModLine>,
+}
+
+/// Chỉ số ở đầu bản mô tả. Sát thương là trung bình mỗi đòn; 0 là món không có chỉ số đó.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Props {
+    pub physical: f64,
+    pub elemental: f64,
+    pub chaos: f64,
+    /// Số đòn mỗi giây.
+    pub speed: f64,
+    pub armour: f64,
+    pub evasion: f64,
+    pub energy_shield: f64,
+    /// Số ổ rune, hoặc số ổ support của gem.
+    pub sockets: u32,
+}
+
+impl Props {
+    fn read(&mut self, line: &str) {
+        let Some((key, text)) = line.split_once(':') else {
+            return;
+        };
+        let nums = ModLine::parse(&text.replace(',', "")).values;
+        // "10-20 (augmented), 1-50 (augmented)": mỗi cặp là một hệ.
+        let hit = nums.iter().sum::<f64>() / 2.0;
+        let one = nums.first().copied().unwrap_or(0.0);
+        match key.trim() {
+            "Physical Damage" => self.physical = hit,
+            "Elemental Damage" | "Fire Damage" | "Cold Damage" | "Lightning Damage" => {
+                self.elemental += hit
+            }
+            "Chaos Damage" => self.chaos = hit,
+            "Attacks per Second" => self.speed = one,
+            "Armour" => self.armour = one,
+            "Evasion Rating" => self.evasion = one,
+            "Energy Shield" => self.energy_shield = one,
+            "Sockets" => {
+                self.sockets = text.chars().filter(|c| c.is_ascii_alphabetic()).count() as u32
+            }
+            _ => {}
+        }
+    }
 }
 
 /// Dòng "<X> Item" đứng riêng một section (PoE1).
@@ -231,6 +276,7 @@ pub fn parse_item(text: &str, game: Game) -> Result<ParsedItem, ParseError> {
         unidentified: false,
         mirrored: false,
         influences: Vec::new(),
+        props: Props::default(),
         mods: Vec::new(),
     };
 
@@ -253,6 +299,7 @@ pub fn parse_item(text: &str, game: Game) -> Result<ParsedItem, ParseError> {
                 }
                 is_property_section = true;
             } else if PROPERTY_PREFIXES.iter().any(|p| line.starts_with(p)) {
+                item.props.read(line);
                 is_property_section = true;
             }
         }

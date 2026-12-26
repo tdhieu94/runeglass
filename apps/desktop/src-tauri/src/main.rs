@@ -27,8 +27,9 @@ mod winpos;
 
 use runeglass_parser::{mapwarn, parse_item, Game, ParsedItem};
 use runeglass_trade::{
-    default_filters, League, PriceRef, PriceTable, RateLimiter, SearchOptions, StatFilter,
-    StatIndex,
+    default_filters,
+    worth::{worth, Worth},
+    League, PriceRef, PriceTable, RateLimiter, StatFilter, StatIndex,
 };
 use serde::Serialize;
 use std::collections::HashMap;
@@ -192,6 +193,8 @@ struct PriceCheckEvent {
     /// Map/waystone: hiện danh sách mod và đánh dấu mod nguy hiểm.
     is_map: bool,
     danger: Vec<usize>,
+    /// Dòng nào đáng tiền, dòng nào là rác; None khi món không chấm theo dòng được.
+    worth: Option<Worth>,
 }
 
 #[derive(Clone, Serialize)]
@@ -376,7 +379,7 @@ fn load_stats_later(app: AppHandle, game: Game) {
             return;
         };
         if let Ok(item) = parse_item(&text, g) {
-            let filters = default_filters(&item, &idx, &SearchOptions::default());
+            let filters = default_filters(&item, &idx);
             let _ = app.emit_to(
                 "overlay",
                 "price-filters",
@@ -432,7 +435,7 @@ fn run_price_check(app: AppHandle, pinned: bool) {
             }
         };
         let stats = stat_index(&app, item.game);
-        let filters = default_filters(&item, &stats, &SearchOptions::default());
+        let filters = default_filters(&item, &stats);
         let is_map = mapwarn::is_map(&item);
         let danger = {
             let state = app.state::<AppState>();
@@ -446,6 +449,7 @@ fn run_price_check(app: AppHandle, pinned: bool) {
             "overlay",
             "price-check",
             PriceCheckEvent {
+                worth: worth(&item),
                 item,
                 filters,
                 pinned,
@@ -649,14 +653,41 @@ async fn search_prices(
     state: State<'_, AppState>,
     item: ParsedItem,
     filters: Vec<StatFilter>,
-    need: Option<usize>,
-) -> Result<trade_http::SearchResult, String> {
-    trade_http::search(&state, &item, &filters, need)
+) -> Result<PriceSearch, String> {
+    let result = trade_http::search(&state, &item, &filters)
         .await
         .map_err(|e| {
             log::error!("tìm giá lỗi: {e}");
             e.to_string()
+        })?;
+    // Không có tỷ giá thì vẫn hiện danh sách món đang bán.
+    let rates = prices::rates_for(&state, item.game).await.ok().flatten();
+    let estimate = rates.and_then(|r| {
+        Some(Estimate {
+            value: result.estimate(&r)?,
+            primary: r.primary.clone(),
+            secondary: r.secondary.clone(),
+            rate: r.secondary.as_ref().and_then(|s| r.rates.get(s)).copied(),
         })
+    });
+    Ok(PriceSearch { result, estimate })
+}
+
+#[derive(Serialize)]
+struct PriceSearch {
+    #[serde(flatten)]
+    result: trade_http::SearchResult,
+    estimate: Option<Estimate>,
+}
+
+/// Giá ước lượng từ các món đang bán, theo đơn vị chính.
+#[derive(Serialize)]
+struct Estimate {
+    value: f64,
+    primary: String,
+    secondary: Option<String>,
+    /// Số đơn vị phụ đổi được một đơn vị chính.
+    rate: Option<f64>,
 }
 
 /// Giá tham khảo poe.ninja (qua backend Runeglass) cho unique/currency PoE2.
@@ -1062,14 +1093,9 @@ async fn gear_price(
         }
     }
     let (r, loose) = found.ok_or("món này chưa tìm được trên trade")?;
-    let listings: Vec<(f64, String)> = r
-        .listings
-        .iter()
-        .map(|l| (l.amount, l.currency.clone()))
-        .collect();
     Ok(GearPrice {
         total: r.total,
-        price: shopping::estimate(&rates, &listings),
+        price: r.estimate(&rates),
         primary: rates.primary.clone(),
         rate: rates
             .secondary

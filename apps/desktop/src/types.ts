@@ -30,6 +30,8 @@ export interface ParsedItem {
   unidentified: boolean;
   mirrored: boolean;
   influences: string[];
+  /** Chỉ số game tính sẵn (DPS, giáp); chỉ gửi lại cho Rust. */
+  props: Record<string, number>;
   mods: ModLine[];
 }
 
@@ -39,6 +41,10 @@ export interface StatFilter {
   value: number;
   min: number | null;
   enabled: boolean;
+  also: string[];
+  /** Vị trí các dòng mod gộp vào bộ lọc này. */
+  lines: number[];
+  weight: number;
 }
 
 export interface PriceCheckEvent {
@@ -47,7 +53,21 @@ export interface PriceCheckEvent {
   pinned: boolean;
   is_map: boolean;
   danger: number[];
+  worth: Worth | null;
 }
+
+/** Dòng nào đáng tiền, dòng nào là rác (`crates/trade/src/worth.rs`). */
+export interface Worth {
+  verdict: "keep" | "check" | "junk";
+  good: number;
+  /** Cùng thứ tự với `ParsedItem.mods`. */
+  marks: (LineMark | null)[];
+  missing: "speed" | "damage" | null;
+  mixed: boolean;
+  low_level: boolean;
+}
+
+export type LineMark = { kind: "good" } | { kind: "low"; keep: number } | { kind: "junk" };
 
 export interface Listing {
   amount: number;
@@ -55,7 +75,7 @@ export interface Listing {
   indexed: string | null;
   icon: string | null;
   item_level: number | null;
-  online: boolean;
+  seller: string | null;
 }
 
 export interface SearchResult {
@@ -63,6 +83,9 @@ export interface SearchResult {
   listings: Listing[];
   icon: string | null;
   trade_url: string;
+  /** Dòng đã bỏ vì không có món nào đủ mọi dòng. */
+  dropped: string[];
+  estimate: { value: number; primary: string; secondary: string | null; rate: number | null } | null;
 }
 
 /** Hướng build người chơi chọn (crates/pobengine/src/advise.rs, `Aim`). */

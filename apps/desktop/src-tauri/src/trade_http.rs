@@ -3,7 +3,9 @@
 
 use crate::AppState;
 use runeglass_parser::{Game, ParsedItem};
-use runeglass_trade::{build_search, fetch_url, search_url, SearchOptions, StatFilter};
+use runeglass_trade::{
+    build_search, fetch_url, price_tries, relax, search_url, shopping, site_url, StatFilter,
+};
 use serde::{Deserialize, Serialize};
 use std::time::Instant;
 
@@ -19,8 +21,8 @@ pub struct Listing {
     pub icon: Option<String>,
     /// Item level của món đang bán.
     pub item_level: Option<u32>,
-    /// Người bán đang online.
-    pub online: bool,
+    /// Tài khoản người bán.
+    pub seller: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -31,6 +33,20 @@ pub struct SearchResult {
     pub icon: Option<String>,
     /// Link mở kết quả trên trade site chính thức.
     pub trade_url: String,
+    /// Dòng đã bỏ vì không có món nào đủ mọi dòng: giá tìm được là giá sàn.
+    pub dropped: Vec<String>,
+}
+
+impl SearchResult {
+    /// Giá ước lượng theo đơn vị chính, mỗi người bán tính một món.
+    pub fn estimate(&self, rates: &runeglass_trade::PriceTable) -> Option<f64> {
+        let list: Vec<(f64, String)> =
+            shopping::one_per_seller(&self.listings, |l| l.seller.as_deref())
+                .into_iter()
+                .map(|l| (l.amount, l.currency.clone()))
+                .collect();
+        shopping::estimate(rates, &list)
+    }
 }
 
 #[derive(Debug)]
@@ -87,9 +103,8 @@ struct FetchListing {
 
 #[derive(Deserialize)]
 struct FetchAccount {
-    /// Có (khác null) khi người bán đang online.
     #[serde(default)]
-    online: Option<serde_json::Value>,
+    name: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -132,26 +147,23 @@ fn update_limits(state: &AppState, resp: &reqwest::Response) {
         });
 }
 
-fn trade_site_url(game: Game, league: &str, query_id: &str) -> String {
-    let league = league.replace(' ', "%20");
-    match game {
-        Game::Poe1 => format!("https://www.pathofexile.com/trade/search/{league}/{query_id}"),
-        Game::Poe2 => format!("https://www.pathofexile.com/trade2/search/poe2/{league}/{query_id}"),
-    }
-}
-
 pub async fn search(
     state: &AppState,
     item: &ParsedItem,
     filters: &[StatFilter],
-    need: Option<usize>,
 ) -> Result<SearchResult, TradeError> {
-    let opts = SearchOptions {
-        need,
-        ..Default::default()
-    };
-    let body = build_search(item, filters, &opts);
-    search_listings(state, item.game, &body).await
+    let enabled = filters.iter().filter(|f| f.enabled).count();
+    let mut last = None;
+    for keep in price_tries(enabled) {
+        let (kept, dropped) = relax(filters, keep);
+        let r = search_listings(state, item.game, &build_search(item, &kept)).await?;
+        let found = !r.listings.is_empty();
+        last = Some(SearchResult { dropped, ..r });
+        if found {
+            break;
+        }
+    }
+    last.ok_or_else(|| TradeError("không có gì để tìm".into()))
 }
 
 /// Gửi truy vấn có sẵn rồi lấy giá của tối đa 10 món đầu.
@@ -174,13 +186,14 @@ pub async fn search_listings(
         return Err(TradeError(format!("trade API trả về {}", resp.status())));
     }
     let found: SearchResponse = resp.json().await?;
-    let trade_url = trade_site_url(game, &league, &found.id);
+    let trade_url = site_url(game, &league, &found.id);
     if found.result.is_empty() {
         return Ok(SearchResult {
             total: 0,
             listings: vec![],
             icon: None,
             trade_url,
+            dropped: vec![],
         });
     }
 
@@ -202,11 +215,7 @@ pub async fn search_listings(
         .flatten()
         .filter_map(|e| {
             let p = e.listing.price?;
-            let online = e
-                .listing
-                .account
-                .and_then(|a| a.online)
-                .is_some_and(|o| !o.is_null());
+            let seller = e.listing.account.and_then(|a| a.name);
             let (icon, item_level) = e.item.map(|i| (i.icon, i.ilvl)).unwrap_or((None, None));
             Some(Listing {
                 amount: p.amount,
@@ -214,7 +223,7 @@ pub async fn search_listings(
                 indexed: e.listing.indexed,
                 icon: icon.and_then(|u| runeglass_trade::icons::absolute(&u)),
                 item_level,
-                online,
+                seller,
             })
         })
         .collect();
@@ -223,6 +232,7 @@ pub async fn search_listings(
         icon: listings.iter().find_map(|l| l.icon.clone()),
         listings,
         trade_url,
+        dropped: vec![],
     })
 }
 
@@ -249,7 +259,7 @@ pub async fn search_query(
         return Err(TradeError(format!("trade API trả về {status}")));
     }
     let found: SearchResponse = resp.json().await?;
-    Ok((trade_site_url(game, &league, &found.id), found.total))
+    Ok((site_url(game, &league, &found.id), found.total))
 }
 
 const DATA_POLICY: &str = "trade-data-request-limit";
