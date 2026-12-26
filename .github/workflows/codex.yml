@@ -71,7 +71,7 @@ jobs:
           cp -r crates/buildgen/data/codex out/codex
       - name: Test with the new data
         run: cargo test -p runeglass-buildgen codex
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: codex
           path: out

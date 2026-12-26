@@ -59,7 +59,7 @@ jobs:
           else
             echo "parts=$(kit/lab.exe "$ENGINE" classes | python -I -c 'import json,sys;print(json.dumps(json.load(sys.stdin)+["plans"]))')" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: kit
           path: kit.tgz
@@ -108,7 +108,7 @@ jobs:
                 lab "out/$PART-$play.json 4 $PART" PLAY=$play SHORT=8 BUILDS=4 SECONDS=8
               done ;;
           esac
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: builds-${{ matrix.part }}
@@ -166,7 +166,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Test with the new data
         run: cargo test -p runeglass-buildgen -p runeglass-trade -p runeglass-buildmind
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: lab
           path: out
