@@ -7,9 +7,14 @@
 //! trên GitHub của NeverSink), app tải bản mới nhất từ GitHub vào AppData (KHÔNG ghi đè
 //! file của người dùng) và dùng nó làm nguồn. Mỗi lần mở app, bản Runeglass được tạo lại
 //! với lựa chọn lần trước, giá mới và NeverSink mới.
+//!
+//! Filter riêng của Runeglass (`Runeglass.filter`, chỉ PoE2, dựng bằng `runeglass_trade::loot`)
+//! không cần filter gốc: tạo lại mỗi lần mở app, sau khi đã tải dữ liệu game mới.
 
 use crate::{prices, AppState};
 use runeglass_parser::Game;
+use runeglass_trade::filter::Stage;
+use runeglass_trade::loot;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -35,7 +40,9 @@ pub fn list(app: &AppHandle, game: Game) -> Result<Vec<String>, String> {
     let mut names: Vec<String> = rd
         .filter_map(|e| e.ok())
         .filter_map(|e| e.file_name().into_string().ok())
-        .filter(|n| n.to_lowercase().ends_with(".filter") && !n.starts_with(PREFIX))
+        .filter(|n| {
+            n.to_lowercase().ends_with(".filter") && !n.starts_with(PREFIX) && n != loot::FILE_NAME
+        })
         .collect();
     names.sort_by_key(|n| n.to_lowercase());
     Ok(names)
@@ -61,6 +68,9 @@ pub struct LastBuild {
 struct LastFile {
     #[serde(default)]
     games: BTreeMap<String, LastBuild>,
+    /// Độ gắt từng giai đoạn của filter riêng; None khi chưa tạo lần nào.
+    #[serde(default)]
+    loot: Option<loot::Levels>,
 }
 
 fn game_key(game: Game) -> &'static str {
@@ -300,6 +310,110 @@ pub async fn build(
         },
     );
     Ok(target.display().to_string())
+}
+
+/// Dòng đầu file do Runeglass tạo; file trùng tên mà không có dòng này là của người chơi.
+const LOOT_HEAD: &str = "# ==== Runeglass";
+
+#[derive(Serialize)]
+pub struct StageAreas {
+    stage: Stage,
+    from: u32,
+    to: u32,
+}
+
+#[derive(Serialize)]
+pub struct LootView {
+    /// Lựa chọn lần trước; None khi chưa tạo lần nào.
+    levels: Option<loot::Levels>,
+    stages: Vec<StageAreas>,
+    legend: Vec<loot::Legend>,
+}
+
+pub fn loot_view(state: &AppState) -> LootView {
+    let last: LastFile = crate::store::read_json(&last_file(state)).unwrap_or_default();
+    let stages = Stage::ALL.into_iter().map(|stage| {
+        let (from, to) = stage.poe2_areas();
+        StageAreas { stage, from, to }
+    });
+    LootView {
+        levels: last.loot,
+        stages: stages.collect(),
+        legend: loot::legend(),
+    }
+}
+
+#[derive(Clone, Serialize)]
+pub struct LootBuilt {
+    pub path: String,
+    /// Phiên bản dữ liệu game đã dùng.
+    pub version: String,
+    /// League và giờ của bảng giá; None khi league không có Currency Exchange hoặc mất mạng.
+    pub league: Option<String>,
+    pub updated_at: Option<String>,
+}
+
+/// Tạo `Runeglass.filter`. `need_prices`: không có mạng thì báo lỗi thay vì ghi đè
+/// bản có giá bằng bản không giá (dùng khi tự cập nhật).
+pub async fn build_loot(
+    app: &AppHandle,
+    state: &AppState,
+    levels: loot::Levels,
+    need_prices: bool,
+) -> Result<LootBuilt, String> {
+    let table = match prices::exchange_for(state, Game::Poe2).await {
+        Ok(t) => t,
+        Err(e) if need_prices => return Err(e.to_string()),
+        Err(e) => {
+            log::warn!("tạo loot filter không có giá: {e}");
+            None
+        }
+    };
+    // Giá unique chỉ là phần thêm: chưa cấu hình backend thì unique hiện như nhau.
+    let uniques = prices::table_for(state, Game::Poe2)
+        .await
+        .unwrap_or_default();
+    let downloaded = std::fs::read_to_string(state.paths.datapack_dir.join("poe2_loot.json")).ok();
+    let data = loot::LootData::load(downloaded.as_deref());
+    let text = loot::build(&data, table.as_deref(), uniques.as_deref(), levels);
+
+    let dir = filter_dir(app, Game::Poe2)?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("không tạo được thư mục filter: {e}"))?;
+    let target = dir.join(loot::FILE_NAME);
+    if std::fs::read_to_string(&target).is_ok_and(|t| !t.starts_with(LOOT_HEAD)) {
+        return Err(format!(
+            "{} đã có sẵn và không phải do Runeglass tạo; hãy đổi tên file đó trước",
+            target.display()
+        ));
+    }
+    std::fs::write(&target, text).map_err(|e| format!("không ghi được filter: {e}"))?;
+    log::info!("đã tạo loot filter {target:?} từ dữ liệu {}", data.version);
+
+    let path = last_file(state);
+    let mut last: LastFile = crate::store::read_json(&path).unwrap_or_default();
+    last.loot = Some(levels);
+    let _ = crate::store::write_json(&path, &last);
+    Ok(LootBuilt {
+        path: target.display().to_string(),
+        version: data.version,
+        league: table.as_ref().map(|t| t.league.clone()),
+        updated_at: table.as_ref().map(|t| t.updated_at.clone()),
+    })
+}
+
+/// Tạo lại filter riêng với giá và dữ liệu game mới, nếu người chơi đã từng tạo.
+pub async fn update_loot(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let last: LastFile = crate::store::read_json(&last_file(&state)).unwrap_or_default();
+    let Some(levels) = last.loot else {
+        return;
+    };
+    match build_loot(app, &state, levels, true).await {
+        Ok(built) => {
+            let _ = tauri::Emitter::emit_to(app, "main", "loot-built", built);
+        }
+        Err(e) => log::warn!("không tự tạo lại loot filter: {e}"),
+    }
 }
 
 #[cfg(test)]

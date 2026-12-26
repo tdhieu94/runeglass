@@ -9,6 +9,7 @@ mod stats;
 pub mod exchange;
 pub mod filter;
 pub mod icons;
+pub mod loot;
 pub mod shopping;
 pub mod worth;
 pub use ninja::{unit_name, PriceEntry, PriceRef, PriceTable, RateBoard, RateRow};

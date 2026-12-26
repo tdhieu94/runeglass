@@ -55,6 +55,8 @@
     "allow-filter-build",
     "allow-filter-preset",
     "allow-filter-level-hint",
+    "allow-loot-view",
+    "allow-loot-build",
     "allow-pob-get",
     "allow-pob-clear",
     "allow-pob-engine-status",
