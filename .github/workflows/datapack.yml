@@ -41,6 +41,7 @@ jobs:
           python3 -I tools/datapack/item_art.py "$RUNNER_TEMP/poe2" crates/buildgen/data/poe2_item_art.json
           python3 -I tools/datapack/loot.py "$RUNNER_TEMP/poe2" crates/trade/data/poe2_loot.json
           python3 -I tools/datapack/regex.py "$RUNNER_TEMP/poe2" apps/desktop/src/data/poe2_regex.json
+          python3 -I tools/datapack/world.py "$RUNNER_TEMP/poe2" crates/buildgen/data/codex
           python3 -I tools/datapack/acts.py "$RUNNER_TEMP/poe2" apps/desktop/src/data/poe2_acts.json
           # Cây passive: bản xuất chính thức của GGG.
           version=$(git -C "$RUNNER_TEMP/tree" log -1 --format=%s)

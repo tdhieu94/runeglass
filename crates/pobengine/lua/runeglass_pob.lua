@@ -1052,8 +1052,8 @@ function AMBUSH.detect(inst)
 				end
 				if cooldown > 0 and (not best or cooldown < best) then
 					best = cooldown
-					-- Shade chỉ lặp lại đòn cận chiến, và không lặp lại skill Conditional.
-					local echo = e.skillTypes[SkillType.CreatesShades] and effect.skillTypes[SkillType.Melee] and not effect.skillTypes[SkillType.Conditional]
+					-- Shade chỉ lặp lại đòn cận chiến, và không lặp lại skill Conditional (cần Glory, Combo...; PoB gọi là HasUsageCondition).
+					local echo = e.skillTypes[SkillType.CreatesShades] and effect.skillTypes[SkillType.Melee] and not effect.skillTypes[SkillType.HasUsageCondition]
 					enter = { cooldown = cooldown, resets = resets, skill = gem.gemData.name, shades = echo and 1 or 0, gain = AMBUSH.gain(g) }
 				end
 			end
@@ -2501,6 +2501,20 @@ function runeglass_codex()
 		end
 	end
 	table.sort(out.minions, function(a, b) return a.from < b.from or (a.from == b.from and a.id < b.id) end)
+
+	-- Chữ game hiện khi trỏ vào một từ khoá. `see`: các từ khoá khác được nhắc tới.
+	out.keywords = CODEX.list()
+	for _, id in ipairs(sorted_keys(data.keywordPopups)) do
+		local k = data.keywordPopups[id]
+		if (k.description or "") ~= "" and not (k.name .. k.description):find("DNT") then
+			local see, seen = CODEX.list(), {}
+			for to in k.description:gmatch("%[([^%]|]+)") do
+				if to ~= id and not seen[to] and data.keywordPopups[to] then see[#see + 1], seen[to] = to, true end
+			end
+			local text = k.description:gsub("%[([^%]|]*)|?([^%]]*)%]", function(a, b) return b ~= "" and b or a end):gsub("%s*[\r\n]+%s*", "\n")
+			out.keywords[#out.keywords + 1] = { id = id, name = k.name, text = text, see = #see > 0 and see or nil }
+		end
+	end
 	return dkjson.encode(out)
 end
 

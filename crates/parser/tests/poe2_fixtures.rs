@@ -131,6 +131,22 @@ fn every_default_waystone_phrase_matches_the_game() {
     assert_eq!(mine, v(&["penetrates", "maximum player resistances"]));
 }
 
+/// Cụm từ cảnh báo mặc định phải khớp một dòng Waystone đang ra được trong game.
+#[test]
+fn default_map_warnings_exist_in_the_game() {
+    let data: serde_json::Value =
+        serde_json::from_str(include_str!("../../buildgen/data/codex/map_mods.json")).unwrap();
+    let mods = data["items"].as_array().unwrap();
+    assert!(mods.len() > 80);
+    for p in runeglass_parser::mapwarn::default_patterns(Game::Poe2) {
+        assert!(
+            mods.iter()
+                .any(|m| m["text"].as_str().unwrap().to_lowercase().contains(&p)),
+            "không dòng Waystone nào có chữ {p}"
+        );
+    }
+}
+
 #[test]
 fn rare_ring_advanced_matches_plain() {
     use runeglass_parser::AffixKind;

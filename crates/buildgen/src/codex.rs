@@ -511,4 +511,68 @@ mod tests {
             }
         }
     }
+
+    /// Từ khoá trỏ tới nhau bằng id; thiếu một cái là chép sót.
+    #[test]
+    fn keywords_point_at_each_other() {
+        let list: Vec<serde_json::Value> =
+            serde_json::from_str(include_str!("../data/codex/keywords.json")).unwrap();
+        assert!(list.len() > 800);
+        for k in &list {
+            assert!(
+                !k["text"].as_str().unwrap().is_empty(),
+                "{} không có chữ",
+                k["id"]
+            );
+        }
+        // Các từ khoá mà luật trong app dựa vào.
+        for name in [
+            "Stealth",
+            "Shade",
+            "Darkness",
+            "Echoing Skills",
+            "Glory",
+            "Combo",
+            "Monster Power",
+        ] {
+            assert!(list.iter().any(|k| k["name"] == name), "thiếu {name}");
+        }
+    }
+
+    /// Phần không đến từ PoB (tools/datapack/world.py, bosses.py): có đủ mục, id không trùng, không còn dấu liên kết từ khoá.
+    #[test]
+    fn world_data_is_whole() {
+        for (name, raw, least) in [
+            (
+                "currencies",
+                include_str!("../data/codex/currencies.json"),
+                150,
+            ),
+            ("map_mods", include_str!("../data/codex/map_mods.json"), 80),
+            (
+                "tablet_mods",
+                include_str!("../data/codex/tablet_mods.json"),
+                60,
+            ),
+            (
+                "monster_mods",
+                include_str!("../data/codex/monster_mods.json"),
+                50,
+            ),
+            ("bosses", include_str!("../data/codex/bosses.json"), 15),
+        ] {
+            let d: serde_json::Value = serde_json::from_str(raw).unwrap();
+            assert!(d["gameVersion"].as_str().is_some(), "{name}");
+            let items = d["items"].as_array().unwrap();
+            assert!(items.len() >= least, "{name}: {}", items.len());
+            let ids: BTreeSet<_> = items.iter().map(|i| i["id"].as_str().unwrap()).collect();
+            assert_eq!(ids.len(), items.len(), "{name}: id trùng");
+            for i in items {
+                assert!(
+                    !i["text"].as_str().unwrap_or_default().contains(['[', '|']),
+                    "{name}: {i}"
+                );
+            }
+        }
+    }
 }
