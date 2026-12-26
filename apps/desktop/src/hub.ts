@@ -1,5 +1,5 @@
-import { createApp } from "vue";
 import Hub from "./Hub.vue";
+import { mountWindow } from "./mount";
 import "./style.css";
 
-createApp(Hub).mount("#hub");
+mountWindow(Hub, "#hub");

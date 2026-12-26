@@ -543,7 +543,7 @@ fn game_status() -> Option<Game> {
 #[tauri::command]
 async fn hide_overlay(app: AppHandle) {
     // async: chạy ngoài luồng giao diện, đổi focus/ẩn cửa sổ không chặn vòng lặp sự kiện.
-    pricewin::hide(&app, "bấm ✕ hoặc Esc");
+    pricewin::hide(&app, "giao diện yêu cầu (✕, Esc, hoặc không vẽ được bảng)");
 }
 
 #[tauri::command]

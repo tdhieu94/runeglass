@@ -35,3 +35,5 @@ Bản này đổi cách Ctrl+D hoạt động cho giống Exiled Exchange 2 (đ�
 13. Bảng tự đóng thì log có dòng "bảng giá: đóng vì ...", ghi rõ lý do.
 14. Đang mở bảng, bấm Ctrl+D nhanh qua nhiều món rồi bấm vào chỗ trống: bảng vẫn mở. Lần nào không đọc được món thì đầu
     bảng có dòng đỏ "Chưa đọc được món vừa bấm", bảng giữ món trước. Đọc được món mới thì dòng đó mất.
+15. Bật "Hợp build?" tự chạy, Ctrl+D một món mặc được rồi chờ ô "Hợp build?" có kết quả: nội dung bảng vẫn còn, bấm ô đó
+    xem được chi tiết. Bảng mất nội dung thì log có dòng `[ui] #overlay`.
