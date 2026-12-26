@@ -12,14 +12,15 @@ Bản này đổi cách Ctrl+D hoạt động cho giống Exiled Exchange 2 (đ�
    - Bảng giá hiện lên mà không lấy focus, nên túi đồ vẫn mở.
    - Khi chuột đi vào bảng, bảng mới lấy focus, nên click tick dòng không lọt xuống game làm nhân vật đi.
    - Khi chuột rời bảng, focus trả lại cho game và bảng đóng (trừ chế độ ghim Ctrl+Alt+D).
-   - Chưa đưa chuột vào bảng mà rê chuột ra xa chỗ bấm thì bảng đóng. Giữ Ctrl trong lúc rê thì bảng không đóng.
+   - Chưa vào bảng mà rê chuột ra hướng khác quá khoảng hai ô túi đồ thì bảng đóng. Rê về phía bảng, hoặc giữ Ctrl, thì
+     bảng không đóng.
    - Esc đóng bảng khi chuột đang ở trong bảng.
 3. **Mọi dòng mod đều tick được**: khớp thêm dạng `(Local)` của giáp và vũ khí, bỏ dấu `+`, và "reduced" được tính là "increased" với số âm. Trước đây các dòng này rơi xuống mục "Dòng không lọc được".
 
 ## Danh sách test (PoE2, mở túi đồ)
 
 1. Rê chuột lên một món đồ trong túi rồi bấm Ctrl+D. Bảng giá hiện bên trái túi đồ, túi đồ vẫn mở, nhân vật đứng yên.
-2. Giữ Ctrl, rê chuột sang bảng giá rồi thả Ctrl. Bảng vẫn mở.
+2. Rê chuột sang bảng giá, không giữ Ctrl. Bảng vẫn mở.
 3. Click tick một dòng mod trong bảng. Dòng được tick, nhân vật không đi, túi đồ vẫn mở.
 4. Gõ số vào ô min của một dòng. Gõ được (bảng có focus).
 5. Bấm "Tìm" hoặc "Tìm lại". Kết quả hiện ra.

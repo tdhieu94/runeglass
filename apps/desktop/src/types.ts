@@ -41,7 +41,6 @@ export interface StatFilter {
   value: number;
   min: number | null;
   enabled: boolean;
-  also: string[];
   /** Vị trí các dòng mod gộp vào bộ lọc này. */
   lines: number[];
   weight: number;

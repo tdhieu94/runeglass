@@ -3,7 +3,7 @@
 //! - Chuột đi vào bảng: đưa bảng lên foreground để click tick dòng không lọt xuống game
 //!   (game ở foreground đọc chuột kiểu raw input nên click vào overlay vẫn làm nhân vật đi).
 //! - Chuột rời bảng: trả foreground lại cho game và đóng bảng (trừ chế độ ghim).
-//! - Chưa vào bảng mà chuột rời chỗ bấm phím quá ~2.5em và không giữ Ctrl: đóng bảng.
+//! - Chưa vào bảng mà chuột đi xa bảng, không giữ Ctrl: đóng bảng. Đi về phía bảng thì bảng chờ.
 //! - Chuột đứng yên thì không bao giờ đóng (luật ở `runeglass_gamewin::hover`).
 //!
 //! Chỉ đọc vị trí con trỏ và đổi cửa sổ foreground; không gửi phím/chuột nào vào game.
@@ -31,7 +31,8 @@ pub fn track(app: AppHandle, game_hwnd: isize, from: (i32, i32), pinned: bool) {
         return;
     };
     let scale = o.scale_factor().unwrap_or(1.0);
-    let threshold = 40.0 * crate::zoom(&o) * scale;
+    // Hơn hai ô túi đồ ở màn hình 1080p.
+    let threshold = 120.0 * crate::zoom(&o) * scale;
     log::info!("bảng giá: theo dõi chuột (ghim: {pinned})");
     std::thread::spawn(move || {
         let mut hover = Hover::new(from, threshold);

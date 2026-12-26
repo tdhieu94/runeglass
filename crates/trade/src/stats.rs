@@ -142,17 +142,10 @@ impl StatIndex {
         Some((id, value))
     }
 
-    /// Cùng một stat ở các loại dòng khác. Trang trade coi dòng thường, fractured, crafted và desecrated là
-    /// bốn stat riêng, nên chỉ tìm một loại thì sót những món giống vậy.
-    pub fn siblings(&self, id: &str) -> Vec<String> {
-        let Some((_, stat)) = id.split_once('.') else {
-            return Vec::new();
-        };
-        ["explicit", "fractured", "crafted", "desecrated"]
-            .iter()
-            .map(|k| format!("{k}.{stat}"))
-            .filter(|i| i != id && self.ids.contains(i))
-            .collect()
+    /// Id của cùng stat ở dòng thường (explicit), nếu trang trade có.
+    pub fn explicit(&self, id: &str) -> Option<String> {
+        let id = format!("explicit.{}", id.split_once('.')?.1);
+        self.ids.contains(&id).then_some(id)
     }
 
     pub fn len(&self) -> usize {
@@ -223,7 +216,10 @@ mod tests {
             Some(("explicit.bolt", Some(1.0)))
         );
         assert_eq!(find("Cannot be Frozen"), Some(("explicit.none", None)));
-        assert_eq!(idx.siblings("explicit.bolt"), ["fractured.bolt"]);
-        assert!(idx.siblings("explicit.none").is_empty());
+        assert_eq!(
+            idx.explicit("fractured.bolt").as_deref(),
+            Some("explicit.bolt")
+        );
+        assert_eq!(idx.explicit("fractured.other"), None);
     }
 }

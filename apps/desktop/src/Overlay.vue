@@ -313,7 +313,7 @@ const league = computed(() => (item.value && settings.value ? (item.value.game =
 const KIND_TAGS: Record<string, string> = { explicit: "explicit", implicit: "implicit", pseudo: "pseudo", rune: "rune", augment: "rune", enchant: "enchant", fractured: "fractured", crafted: "crafted", desecrated: "desecrated", sanctum: "sanctum" };
 const kindOf = (id: string) => KIND_TAGS[id.split(".")[0]] ?? "";
 const rows = computed(() =>
-  filters.value.map((f) => ({ f, mod: item.value?.mods[f.lines[0] ?? -1] ?? null, kind: kindOf(f.id) })),
+  filters.value.map((f) => ({ f, mod: item.value?.mods[f.lines[0] ?? -1] ?? null, kind: item.value?.mods[f.lines[0] ?? -1]?.kind ?? kindOf(f.id) })),
 );
 const otherMods = computed(() => {
   const used = new Set(filters.value.flatMap((f) => f.lines));

@@ -21,6 +21,8 @@ pub struct Hover {
     away: f64,
     moved: bool,
     entered: bool,
+    /// Khoảng cách ngang tới bảng: lúc đầu và gần nhất từng đạt.
+    gap: Option<(i32, i32)>,
 }
 
 impl Hover {
@@ -30,6 +32,7 @@ impl Hover {
             away,
             moved: false,
             entered: false,
+            gap: None,
         }
     }
 
@@ -60,7 +63,19 @@ impl Hover {
             self.entered = true;
             return Step::Enter;
         }
-        if far > self.away && !ctrl {
+        // Đang đi về phía bảng thì chờ, không bắt giữ Ctrl.
+        let off = match panel {
+            Some(r) => {
+                let gap = (r.x - x).max(x - (r.x + r.width)).max(0);
+                let (start, best) = self.gap.unwrap_or((gap, gap));
+                let best = best.min(gap);
+                self.gap = Some((start, best));
+                let drift = (y - self.from.1).abs() - 2 * (start - gap).max(0);
+                ((gap - best) as f64).hypot(drift.max(0) as f64)
+            }
+            None => far,
+        };
+        if off > self.away && !ctrl {
             return Step::Away;
         }
         Step::Stay
@@ -118,9 +133,24 @@ mod tests {
     #[test]
     fn moving_away_closes_unless_ctrl_is_held() {
         let mut h = Hover::new((1500, 500), 40.0);
+        assert_eq!(h.step((1500, 500), PANEL, false), Step::Stay);
         assert_eq!(h.step((1530, 500), PANEL, false), Step::Stay);
         assert_eq!(h.step((1600, 500), PANEL, true), Step::Stay);
         assert_eq!(h.step((1600, 500), PANEL, false), Step::Away);
+    }
+
+    #[test]
+    fn heading_for_the_panel_needs_no_ctrl() {
+        let mut h = Hover::new((1500, 500), 40.0);
+        for (x, y) in [(1500, 500), (1440, 540), (1350, 620), (1270, 700)] {
+            assert_eq!(h.step((x, y), PANEL, false), Step::Stay, "{x}");
+        }
+        assert_eq!(h.step((1200, 720), PANEL, false), Step::Enter);
+        // Đi về phía bảng rồi quay lại: đóng.
+        let mut h = Hover::new((1500, 500), 40.0);
+        assert_eq!(h.step((1500, 500), PANEL, false), Step::Stay);
+        assert_eq!(h.step((1350, 500), PANEL, false), Step::Stay);
+        assert_eq!(h.step((1450, 500), PANEL, false), Step::Away);
     }
 
     #[test]
