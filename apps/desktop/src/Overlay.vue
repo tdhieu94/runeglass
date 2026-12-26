@@ -31,6 +31,8 @@ let fitId = 0;
 // Hai phần của bảng: giá và hợp build. Ô ở đầu bảng ghi luôn kết quả của từng phần.
 const pane = ref<"price" | "fit">("price");
 const error = ref<string | null>(null);
+// Lần Ctrl+D gần nhất không đọc được món, bảng đang là món trước.
+const notRead = ref(false);
 const ninja = ref<PriceRef | null>(null);
 // Ảnh item: từ kết quả trade, nếu chưa có thì tra theo tên (currency, rune…).
 const headIcon = computed(() => {
@@ -107,7 +109,9 @@ onMounted(async () => {
     filters.value = e.payload.filters;
   });
   await listen<GuideState>("guide-state", (e) => (guideSt.value = e.payload));
+  await listen("price-check-error", () => (notRead.value = true));
   await listen<PriceCheckEvent>("price-check", (e) => {
+    notRead.value = false;
     item.value = e.payload.item;
     filters.value = e.payload.filters;
     pinned.value = e.payload.pinned;
@@ -339,6 +343,7 @@ window.addEventListener("keydown", (e) => {
       <button class="x" :title="t.close" @click="close"><Icon name="close" /></button>
     </div>
     <div class="body">
+      <p v-if="notRead" class="error small" role="status">{{ t.ovStale }}</p>
       <div :class="['plate', `q-${item.rarity}`]">
         <img v-if="headIcon" :src="headIcon" class="item-icon" alt="" />
         <div class="item-name">{{ item.name }}</div>

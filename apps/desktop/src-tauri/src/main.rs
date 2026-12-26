@@ -412,14 +412,11 @@ fn run_price_check(app: AppHandle, pinned: bool) {
         return;
     }
     std::thread::spawn(move || {
-        // Bấm Ctrl+D khi bảng giá đang giữ focus: đóng bảng, trả focus cho game rồi mới copy.
         if runeglass_gamewin::foreground_game().is_none() && runeglass_gamewin::foreground_is_own()
         {
-            pricewin::hide(&app);
+            pricewin::yield_to_game(&app);
             std::thread::sleep(Duration::from_millis(80));
         }
-        // Bảng của lần trước còn mở: thôi theo dõi chuột, kẻo nó đóng nhầm bảng sắp hiện.
-        pricewin::pause();
         let game = runeglass_gamewin::foreground_game().map(|w| w.game);
         // PoE2: chỉ Ctrl+C như EE2 (game đã cho mô tả nâng cao); PoE1 cần Ctrl+Alt+C để có tier.
         let advanced =
@@ -437,21 +434,18 @@ fn run_price_check(app: AppHandle, pinned: bool) {
         ) {
             Ok(v) => v,
             Err(e) => {
-                log::warn!("copy item lỗi: {e}");
-                let _ = app.emit_to("main", "price-check-error", e.to_string());
-                pricewin::hide(&app);
+                check_failed(&app, e.to_string());
                 return;
             }
         };
-        *app.state::<AppState>().last_item.lock().unwrap() = Some((win.game, text.clone()));
         let item = match parse_item(&text, win.game) {
             Ok(item) => item,
             Err(e) => {
-                let _ = app.emit_to("main", "price-check-error", e.to_string());
-                pricewin::hide(&app);
+                check_failed(&app, e.to_string());
                 return;
             }
         };
+        *app.state::<AppState>().last_item.lock().unwrap() = Some((win.game, text));
         let stats = stat_index(&app, item.game);
         let filters = default_filters(&item, &stats);
         let is_map = mapwarn::is_map(&item);
@@ -460,6 +454,8 @@ fn run_price_check(app: AppHandle, pinned: bool) {
             let s = state.settings.lock().unwrap();
             mapwarn::danger_indexes(&item, s.map_danger(item.game))
         };
+        // Bảng của lần trước còn mở: thôi theo dõi chuột, kẻo nó đóng nhầm bảng sắp hiện.
+        pricewin::pause();
         show_overlay_near_cursor(&app, &win);
         // Tính từ lúc bảng hiện: đọc món và bảng stat có khi mất vài giây.
         if let Some(from) = runeglass_gamewin::cursor_pos() {
@@ -479,6 +475,13 @@ fn run_price_check(app: AppHandle, pinned: bool) {
             },
         );
     });
+}
+
+/// Không đọc được món: bảng của lần trước (nếu đang mở) vẫn mở, và nói rõ nó đang là món cũ.
+fn check_failed(app: &AppHandle, why: String) {
+    log::warn!("copy item lỗi: {why}");
+    let _ = app.emit_to("overlay", "price-check-error", why.clone());
+    let _ = app.emit_to("main", "price-check-error", why);
 }
 
 fn record_history(app: &AppHandle, item: &ParsedItem) {
@@ -559,7 +562,7 @@ fn game_status() -> Option<Game> {
 #[tauri::command]
 async fn hide_overlay(app: AppHandle) {
     // async: chạy ngoài luồng giao diện, đổi focus/ẩn cửa sổ không chặn vòng lặp sự kiện.
-    pricewin::hide(&app);
+    pricewin::hide(&app, "bấm ✕ hoặc Esc");
 }
 
 #[tauri::command]

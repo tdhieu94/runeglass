@@ -33,3 +33,5 @@ Bản này đổi cách Ctrl+D hoạt động cho giống Exiled Exchange 2 (đ�
     món đang trỏ.
 12. Giữ luôn Ctrl+D khoảng 2 giây: bảng mở một lần, không nháy, không tắt.
 13. Bảng tự đóng thì log có dòng "bảng giá: đóng vì ...", ghi rõ toạ độ.
+14. Đang mở bảng, bấm Ctrl+D nhanh qua nhiều món rồi bấm vào chỗ trống: bảng vẫn mở. Lần nào không đọc được món thì đầu
+    bảng có dòng đỏ "Chưa đọc được món vừa bấm", bảng giữ món trước. Đọc được món mới thì dòng đó mất.

@@ -72,9 +72,29 @@ pub fn track(app: AppHandle, game_hwnd: isize, from: (i32, i32), pinned: bool) {
     });
 }
 
+/// Bấm Ctrl+D khi bảng đang giữ focus: game phải lên trước mới copy được. Chuột ở trong bảng thì
+/// đóng bảng (nó che món bên dưới), chuột ở ngoài thì chỉ trả focus, bảng vẫn mở.
+pub fn yield_to_game(app: &AppHandle) {
+    let Some(h) = app.get_webview_window("overlay").and_then(|o| raw_hwnd(&o)) else {
+        return;
+    };
+    let over = runeglass_gamewin::window_visible(h)
+        && runeglass_gamewin::cursor_pos()
+            .zip(runeglass_gamewin::window_rect(h))
+            .is_some_and(|((x, y), r)| {
+                x >= r.x && y >= r.y && x < r.x + r.width && y < r.y + r.height
+            });
+    if over {
+        hide(app, "Ctrl+D khi chuột ở trong bảng");
+    } else {
+        refocus_game_if_lost();
+    }
+}
+
 /// Ẩn bảng giá; nếu bảng đang giữ foreground thì trả lại cho game trước.
 /// Không gọi từ luồng giao diện (lệnh `hide_overlay` là async).
-pub fn hide(app: &AppHandle) {
+pub fn hide(app: &AppHandle, why: &str) {
+    log::info!("bảng giá: đóng vì {why}");
     // Luồng theo dõi cũ dừng luôn.
     pause();
     hide_now(app);
