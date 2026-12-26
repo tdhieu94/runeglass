@@ -1,6 +1,6 @@
 [package]
 name = "runeglass-buildmind"
-description = "Kiến thức game và bài học tự đo cho Cố vấn build của Runeglass"
+description = "Kiến thức game cho Cố vấn build của Runeglass"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

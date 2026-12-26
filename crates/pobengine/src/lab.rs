@@ -4,8 +4,10 @@
 use crate::{Engine, EngineError, LabBuild, LabStats};
 use runeglass_buildgen::{
     ascendancy_points, data, generate,
-    lab::{extra_pool, open, style, Entry, Extra, GearPiece, Plan, Play, UniqueTip},
-    pob_request, support_pool, Defence, Generated, Request,
+    lab::{catalog, extra_pool, open, style, Entry, Extra, GearPiece, Plan, Play, UniqueTip},
+    pob_request,
+    recall::recall,
+    support_pool, Defence, Generated, Request,
 };
 
 /// Cách chấm của lối chơi, gửi kèm mọi yêu cầu cho phòng thử.
@@ -20,7 +22,7 @@ fn bad(e: impl std::fmt::Display) -> EngineError {
 }
 
 /// Yêu cầu cho phòng thử: cây chưa có điểm Ascendancy, thứ tự gợi ý gửi riêng.
-/// `quick`: chỉ chọn Ascendancy, để so các Ascendancy với nhau.
+/// `quick`: chỉ chọn Ascendancy, để so các Ascendancy với nhau. Dựng đầy đủ thì kèm bài học từ kho build (`learned`).
 pub fn request(
     b: &Generated,
     seconds: usize,
@@ -40,6 +42,11 @@ pub fn request(
     aim(&mut r, play);
     r["seconds"] = seconds.into();
     r["quick"] = quick.into();
+    if !quick {
+        let builds: Vec<&Entry> = catalog().builds.iter().collect();
+        let known = recall(&builds, &b.class, &b.main_skill.id, b.weapon.as_deref());
+        r["learned"] = serde_json::to_value(known).map_err(bad)?;
+    }
     Ok(r.to_string())
 }
 
