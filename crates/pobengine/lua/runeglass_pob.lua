@@ -87,6 +87,11 @@ function AMBUSH.install()
 	data.skillStatMap["skill_buff_grants_skills_count_as_consuming_darkness_amount_+%"] = {
 		modLib.createMod("DarknessEffect", "INC", nil, "", 0, 0, { type = "GlobalEffect", effectType = "Buff" }),
 	}
+	-- Grim Bargain: hồi Darkness khi vừa chí mạng.
+	data.skillStatMap["skill_buff_grants_base_darkness_regeneration_per_minute_if_have_crit_recently"] = {
+		modLib.createMod("DarknessRegen", "BASE", nil, "", 0, 0, { type = "Condition", var = "CritRecently" }, { type = "GlobalEffect", effectType = "Buff" }),
+		div = 60,
+	}
 	local calcs = require("Modules.CalcBase")
 	local offence = calcs.offence
 	calcs.offence = function(env, actor, skill)
@@ -128,7 +133,47 @@ function AMBUSH.install()
 		finish()
 		out.AmbushDarkness = darkness
 		out.AmbushHit = hit * on.ratio * (1 + AMBUSH.PER_DARKNESS * darkness) * (1 + AMBUSH.ECHO * on.shades)
+		if on.eclipse then
+			-- Trong lúc Eclipse mọi đòn đều tính như dùng hết Darkness tối đa, dù ngoài đời đang có bao nhiêu.
+			local full = most * (1 + actor.modDB:Sum("INC", nil, "DarknessEffect") / 100)
+			out.EclipseHit = out.AmbushHit * (1 + AMBUSH.PER_DARKNESS * full) / (1 + AMBUSH.PER_DARKNESS * darkness)
+			out.EclipseSeconds = AMBUSH.eclipse_seconds(on.eclipse, most)
+			-- Darkness chắc chắn có mỗi giây khi đánh boss: tự hồi, và phần nhận mỗi lần vào Stealth. Remnant và Impale thì chưa tính.
+			out.DarknessPerSecond = actor.modDB:Sum("BASE", nil, "DarknessRegen") + on.gain / on.cooldown
+		end
 	end
+end
+
+-- Eclipse kéo dài bao lâu (giây) khi bật với `darkness` Darkness và không nhận thêm: `grace` giây đầu không mất gì, sau đó mỗi
+-- giây mất `drain`, giây sau nhiều hơn giây trước một lượng bằng `drain * more`.
+function AMBUSH.eclipse_seconds(e, darkness)
+	local seconds, rate = e.grace, e.drain
+	if rate <= 0 then return seconds end
+	while darkness > rate do
+		darkness, seconds, rate = darkness - rate, seconds + 1, rate + e.drain * e.more
+	end
+	return seconds + darkness / rate
+end
+
+-- Chỉ số của Eclipse nếu build có bật skill này (đọc từ dữ liệu gem, không đặt số nào ở đây).
+function AMBUSH.find_eclipse()
+	for _, active in ipairs(build.calcsTab.mainEnv.player.activeSkillList) do
+		local e = active.activeEffect
+		for _, set in ipairs(e.grantedEffect.statSets or {}) do
+			local v = {}
+			for _, s in ipairs(set.constantStats or {}) do v[s[1]] = s[2] end
+			local row = set.levels and (set.levels[e.level] or set.levels[1])
+			for i, name in ipairs(set.stats or {}) do v[name] = v[name] or row and row[i] end
+			local drain = v["eclipse_base_darkness_drain_per_minute"]
+			if drain then
+				return {
+					skill = e.grantedEffect.name, drain = drain / 60, more = num(v["eclipse_darkness_drain_+%"]) / 100,
+					grace = num(v["eclipse_duration_until_darkness_drain_starts_ms"]) / 1000, glory = num(v["active_skill_requires_X_glory"]),
+				}
+			end
+		end
+	end
+	return nil
 end
 
 -- Sát thương trung bình của một lần dùng skill.
@@ -1064,7 +1109,7 @@ function AMBUSH.detect(inst)
 	if not enter then return end
 	build.mainSocketGroup = mainGroup
 	rebuild()
-	enter.ratio, enter.filled = 1, AMBUSH.engulfs()
+	enter.ratio, enter.filled, enter.eclipse = 1, AMBUSH.engulfs(), AMBUSH.find_eclipse()
 	AMBUSH.on = enter
 end
 
@@ -1109,7 +1154,15 @@ end
 function AMBUSH.info(o)
 	local on = AMBUSH.on
 	if not on or num(o.AmbushHit) <= 0 then return nil end
-	return { skill = on.skill, cooldown = on.cooldown, resets = on.resets, hit = o.AmbushHit, normal = AMBUSH.per_use(o), darkness = o.AmbushDarkness, shades = on.shades, dps = AMBUSH.dps(o, out_dps(o)) }
+	return { skill = on.skill, cooldown = on.cooldown, resets = on.resets, hit = o.AmbushHit, normal = AMBUSH.per_use(o), darkness = o.AmbushDarkness, shades = on.shades, dps = AMBUSH.dps(o, out_dps(o)), eclipse = AMBUSH.eclipse_info(o) }
+end
+
+-- Eclipse để riêng, không cộng vào DPS: chưa biết đánh boss bao lâu thì đủ Glory để bật lại. `again` là lâu nhất bao nhiêu giây,
+-- nếu chỉ có phần Darkness chắc chắn; build không có nguồn nào như vậy thì bỏ trống.
+function AMBUSH.eclipse_info(o)
+	local e, hit = AMBUSH.on.eclipse, num(o.EclipseHit)
+	if not e or hit <= 0 then return nil end
+	return { skill = e.skill, seconds = o.EclipseSeconds, hit = hit, dps = hit * num(o.Speed), glory = e.glory, again = num(o.DarknessPerSecond) > 0 and e.glory / o.DarknessPerSecond or nil }
 end
 
 -- DPS tính cả đòn Ambush khi đánh boss: mỗi lần vào Stealth được một đòn, đổi lại mất thời gian vào Stealth và một nhịp đánh.
@@ -3955,6 +4008,8 @@ end
 ASSUME = {
 	-- Giới hạn Shade mặc định của game (KeywordPopups.lua, mục Shade).
 	SHADES = 3,
+	-- Purple Flame kéo dài bao lâu (giây): từ khoá FlamesOfChayula trong codex/keywords.json (có test giữ khớp).
+	FLAME_SECONDS = 8,
 	-- Kháng nguyên tố của boss đỉnh: trung bình chỉ số gốc của các boss trong crates/buildgen/data/codex/bosses.json (có test giữ
 	-- khớp). PoB mặc định 50%, cao hơn mọi boss trong đó. Chaos là 0% ở cả hai nơi. Chưa kiểm trong game.
 	BOSS_RESIST = 11,
@@ -4027,7 +4082,29 @@ function ASSUME.flames(read)
 	set(count)
 	-- Support đổi ngọn lửa sang màu khác thì Purple Flame không có tác dụng gì.
 	if without >= 0.999 * dps then return nil end
-	return { skill = skill, count = math.min(10, count), dps = dps, without = without }
+	return { skill = skill, count = math.min(10, count), dps = dps, without = without, kept = ASSUME.flames_kept() }
+end
+
+-- Trung bình giữ được mấy Purple Flame nếu nhặt hết ngay khi hiện và ngọn nào cũng màu tím: số ngọn hiện ra trong lúc một ngọn còn tác dụng.
+function ASSUME.flames_kept()
+	for _, active in ipairs(build.calcsTab.mainEnv.player.activeSkillList) do
+		local e = active.activeEffect
+		for _, set in ipairs(e.grantedEffect.statSets or {}) do
+			local row = set.levels and (set.levels[e.level] or set.levels[1])
+			for i, name in ipairs(set.stats or {}) do
+				if name == "breach_flame_spawn_rate_ms" and row and num(row[i]) > 0 then
+					local extra = 0
+					for _, support in ipairs(active.effectList) do
+						for _, s in ipairs(support.grantedEffect.support and support.grantedEffect.statSets or {}) do
+							for _, c in ipairs(s.constantStats or {}) do if c[1] == "chance_%_to_create_additional_remnant" then extra = extra + c[2] end end
+						end
+					end
+					return math.min(10, ASSUME.FLAME_SECONDS * 1000 / row[i] * (1 + extra / 100))
+				end
+			end
+		end
+	end
+	return nil
 end
 
 -- Shade lặp lại đòn Ambush: app chỉ tính số Shade do skill vào Stealth để lại, build có thể giữ được nhiều hơn.

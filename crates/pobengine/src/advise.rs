@@ -269,6 +269,22 @@ pub struct Ambush {
     /// DPS lên boss khi tính cả đòn Ambush mỗi lần vào Stealth.
     #[serde(default)]
     pub dps: f64,
+    /// Eclipse, khi build có. Không nằm trong `dps`.
+    #[serde(default)]
+    pub eclipse: Option<Eclipse>,
+}
+
+/// Lúc bật Eclipse, đòn nào cũng là Ambush với Darkness tối đa: kéo dài bao lâu nếu không nhận thêm Darkness, sát thương mỗi đòn, DPS
+/// trong lúc đó, và số Glory cần để bật lại. `again`: lâu nhất bao nhiêu giây thì đủ Glory, nếu chỉ kể Darkness tự hồi và nhận khi vào Stealth.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Eclipse {
+    pub skill: String,
+    pub seconds: f64,
+    pub hit: f64,
+    pub dps: f64,
+    pub glory: f64,
+    #[serde(default)]
+    pub again: Option<f64>,
 }
 
 /// Thứ phụ thuộc cách chơi mà chưa đo được trong game, số đo phải chọn một mức (`ASSUME` trong runeglass_pob.lua).
@@ -288,13 +304,15 @@ pub struct BossResist {
     pub pob: f64,
 }
 
-/// Purple Flame: số ngọn đang tính, DPS với số đó và DPS khi không nhặt ngọn nào.
+/// Purple Flame: số ngọn đang tính, DPS với số đó và DPS khi không nhặt ngọn nào. `kept`: trung bình giữ được nếu nhặt hết ngay khi hiện.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Flames {
     pub skill: String,
     pub count: f64,
     pub dps: f64,
     pub without: f64,
+    #[serde(default)]
+    pub kept: Option<f64>,
 }
 
 /// Số Shade lặp lại đòn đang tính, và số Shade tối đa build giữ được.
