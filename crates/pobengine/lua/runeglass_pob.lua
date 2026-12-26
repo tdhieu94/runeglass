@@ -1203,7 +1203,7 @@ function LEARN.load(req)
 		supports = set_of(r.supports or {}), extras = set_of(r.extras or {}), nodes = set_of(r.nodes or {}),
 		flat = {}, -- node đã đo mà không có ích trong lượt này
 		short = nil, -- support còn đáng đo sau ô đầu tiên
-		salt = #req.gems[1] + #(req.ascendancy_id or "") + #(req.defence or ""),
+		salt = #req.gems[1] + #(req.ascendancy_id or "") + #(req.defence or "") + (req.seed or 0),
 	} or nil
 end
 

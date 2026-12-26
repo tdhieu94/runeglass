@@ -21,6 +21,15 @@ fn bad(e: impl std::fmt::Display) -> EngineError {
     EngineError::Io(format!("build phòng thử lỗi: {e}"))
 }
 
+/// Số hạt giống của lượt dựng (RUNEGLASS_LAB_SEED). Mỗi số cho bộ dựng đo một nhóm thứ lạ khác, để lượt chạy định kỳ sau không
+/// lặp lại lượt trước. App không đặt nên luôn là 0.
+pub fn seed() -> u64 {
+    std::env::var("RUNEGLASS_LAB_SEED")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0)
+}
+
 /// Yêu cầu cho phòng thử: cây chưa có điểm Ascendancy, thứ tự gợi ý gửi riêng.
 /// `quick`: chỉ chọn Ascendancy, để so các Ascendancy với nhau. Dựng đầy đủ thì kèm bài học từ kho build (`learned`).
 pub fn request(
@@ -45,6 +54,7 @@ pub fn request(
     if !quick {
         let builds: Vec<&Entry> = catalog().builds.iter().collect();
         let known = recall(&builds, &b.class, &b.main_skill.id, b.weapon.as_deref());
+        r["seed"] = (seed() % 1000).into();
         r["learned"] = serde_json::to_value(known).map_err(bad)?;
     }
     Ok(r.to_string())
