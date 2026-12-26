@@ -1,17 +1,18 @@
 //! Kiến thức cho Cố vấn build.
 //!
-//! Ba lớp, xem `docs/POE2_MECHANICS.md`:
+//! Hai lớp, xem `docs/POE2_MECHANICS.md`:
 //! 1. **Luật** (`Knowledge`): kỹ năng, support, passive kèm mod và điều kiện, lấy từ dữ liệu của
 //!    Path of Building đang cài nên tự theo bản game mới.
 //! 2. **Liên hệ** (`links`): vì sao hai thứ có thể hợp nhau, suy ra từ mod. Dùng để chọn thứ đáng thử
 //!    và để giải thích, không dùng để ra số.
-//! 3. **Bài học** (`Memory`): mức hợp nhau đo bằng PoB, cộng dồn qua nhiều build.
+//!
+//! Bài học từ các build đã dựng nằm ở `crates/buildgen/src/recall.rs`.
 
 pub mod impale;
 pub mod items;
 
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashSet};
 
 /// Điều kiện hoặc chỉ số mà một mod phụ thuộc vào.
 #[derive(Debug, Clone, Deserialize)]
@@ -240,83 +241,6 @@ pub struct Pair {
     pub synergy: f64,
 }
 
-/// Trung bình cộng dồn, không giữ từng lần đo.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct Mean {
-    pub n: u32,
-    pub mean: f64,
-}
-
-impl Mean {
-    fn add(&mut self, x: f64) {
-        self.n += 1;
-        self.mean += (x - self.mean) / f64::from(self.n);
-    }
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct Lessons {
-    pub singles: BTreeMap<String, Mean>,
-    /// Khoá "a|b" với a < b.
-    pub pairs: BTreeMap<String, Mean>,
-}
-
-/// Bài học theo từng kỹ năng chính. Chỉ đúng cho một bản game: bản khác thì bỏ, học lại.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct Memory {
-    /// Dấu của bộ PoB đã dùng để đo.
-    pub version: String,
-    pub skills: BTreeMap<String, Lessons>,
-}
-
-fn pair_key(a: &str, b: &str) -> String {
-    if a < b {
-        format!("{a}|{b}")
-    } else {
-        format!("{b}|{a}")
-    }
-}
-
-impl Memory {
-    pub fn learn(&mut self, version: &str, m: &Measured) {
-        if self.version != version {
-            *self = Memory {
-                version: version.to_string(),
-                ..Memory::default()
-            };
-        }
-        let l = self.skills.entry(m.main.clone()).or_default();
-        for s in &m.singles {
-            l.singles.entry(s.id.clone()).or_default().add(s.gain);
-        }
-        for p in &m.pairs {
-            l.pairs
-                .entry(pair_key(&p.a, &p.b))
-                .or_default()
-                .add(p.synergy);
-        }
-    }
-
-    /// Mức hợp nhau đã học của một cặp với kỹ năng chính này.
-    pub fn synergy(&self, main: &str, a: &str, b: &str) -> Option<&Mean> {
-        self.skills.get(main)?.pairs.get(&pair_key(a, b))
-    }
-
-    /// Dự đoán lợi ích của một cụm từ bài học: tổng lợi ích riêng cộng mức hợp nhau của từng cặp.
-    /// `None` khi có món chưa từng đo; cặp chưa đo tính là 0. Chỉ để xếp thứ tự thử, PoB vẫn tính lại.
-    pub fn predict(&self, main: &str, set: &[&str]) -> Option<f64> {
-        let l = self.skills.get(main)?;
-        let mut sum = 0.0;
-        for (i, a) in set.iter().enumerate() {
-            sum += l.singles.get(*a)?.mean;
-            for b in &set[i + 1..] {
-                sum += l.pairs.get(&pair_key(a, b)).map_or(0.0, |m| m.mean);
-            }
-        }
-        Some(sum)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -368,36 +292,5 @@ mod tests {
                 stat: "Mana".into()
             }]
         );
-    }
-
-    #[test]
-    fn memory_averages_predicts_and_resets_on_new_version() {
-        let run = |gain: f64, syn: f64| Measured {
-            main: "spark".into(),
-            singles: ["b", "a"]
-                .map(|id| Single {
-                    kind: "aura".into(),
-                    id: id.into(),
-                    name: id.into(),
-                    gain,
-                })
-                .into(),
-            pairs: vec![Pair {
-                a: "b".into(),
-                b: "a".into(),
-                gain: 2.0 * gain + syn,
-                synergy: syn,
-            }],
-            evals: 3,
-        };
-        let mut m = Memory::default();
-        m.learn("v1", &run(0.1, 0.2));
-        m.learn("v1", &run(0.3, 0.4));
-        let s = m.synergy("spark", "a", "b").unwrap();
-        assert!(s.n == 2 && (s.mean - 0.3).abs() < 1e-9);
-        assert!((m.predict("spark", &["a", "b"]).unwrap() - 0.7).abs() < 1e-9);
-        assert_eq!(m.predict("spark", &["a", "x"]), None);
-        m.learn("v2", &run(0.1, 0.0));
-        assert_eq!(m.synergy("spark", "a", "b").unwrap().n, 1);
     }
 }

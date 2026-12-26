@@ -27,6 +27,7 @@ Chủ dự án yêu cầu (2026-12-24): các phần của app phải đồng b�
 | Craft tiếp một món: đếm affix, dòng đáng thêm, essence | `CRAFT` trong `runeglass_pob.lua` | "Hợp build?" |
 | Jewel, rune, anoint, flask và charm của build app dựng | `KIT` trong `runeglass_pob.lua` (chấm bằng `SOCKET`, `INSTIL`, `FLASK`), lưu ở `kit` trong `poe2_lab.json` | Tab Tạo build, Build Planner, mã PoB |
 | Dựng build đầy đủ, điểm xuất phát được thử; chọn skill nào cho danh sách | `build`, `starts` trong `crates/pobengine/src/lab.rs`; `choose_all` trong `crates/buildgen/src/lab.rs` | Danh sách build có sẵn, danh mục, tab Tạo build |
+| Bài học từ các build đã dựng: thứ nào đáng đo trước khi dựng build cho một skill | `recall` trong `crates/buildgen/src/recall.rs`, rút từ `poe2_lab.json`; `LEARN` trong `runeglass_pob.lua` dùng nó, PoB vẫn chấm | Danh sách build có sẵn, danh mục, tab Tạo build |
 | Lối chơi của build app dựng (đánh boss, dọn quái, trâu, đồ rẻ): cách chấm và mức đồ | `Play` trong `crates/buildgen/src/lab.rs`, `GEAR` trong `runeglass_pob.lua` | Danh sách build có sẵn, tab Tạo build |
 | Tên ô đồ | `scSlots` trong `i18n.ts`, đọc qua `gearSlot` trong `buildAim.ts` | Cố vấn, thẻ đồ, Ctrl+D, trang nhân vật |
 | Dòng đồ thế nào là đủ | `ENOUGH`, `coverage`, `open_tries` trong `crates/trade/src/shopping.rs` | Nút Mở trên trade, tra giá, "Hợp build?" |

@@ -105,3 +105,4 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 63. Mở build Dọn quái: có ô số bầy mỗi phút và dấu hỏi nói đây là ước lượng. Mở build Đồ rẻ: mỗi món tối đa ba dòng, không có anoint.
 64. Sang "Tự chọn skill", chọn lối chơi rồi dựng cùng một skill hai lần với hai lối chơi: "Build bạn đã dựng" giữ cả hai, mỗi build nằm ở đúng lối chơi của nó.
 65. Build đã dựng và lưu từ bản cũ vẫn còn, nằm ở Đánh boss, và danh sách đồ đã có không mất.
+66. Sang "Tự chọn skill", dựng lại một skill đã dựng từ bản trước: xong nhanh hơn một chút, build mới thường mạnh hơn. Bản cũ mạnh hơn hẳn thì gửi lại tên skill và class.
