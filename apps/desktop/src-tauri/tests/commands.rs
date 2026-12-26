@@ -94,3 +94,54 @@ fn every_command_is_declared_and_allowed() {
     }
     assert!(missing.is_empty(), "{}", missing.join("\n"));
 }
+
+/// Tên các trường bắt buộc (`tên: kiểu`) trong thân của một `interface` hoặc `struct`.
+fn fields(body: &str) -> Vec<&str> {
+    body.lines()
+        .filter_map(|l| {
+            let l = l.trim();
+            let name = l.strip_prefix("pub ").unwrap_or(l).split_once(':')?.0;
+            let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+            (!name.is_empty() && name.chars().all(word)).then_some(name)
+        })
+        .collect()
+}
+
+/// Giao diện đọc một trường mà Rust không gửi thì Vue lỗi lúc vẽ và cả cửa sổ trống trơn
+/// (`ItemFit.instilled`, 2026-12-26: bảng Ctrl+D biến mất ngay khi "Hợp build?" tính xong).
+#[test]
+fn the_ui_only_reads_fields_rust_sends() {
+    let types = read("../src/types.ts");
+    let mut compared = Vec::new();
+    let mut missing = Vec::new();
+    for f in std::fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("src")).unwrap() {
+        let path = f.unwrap().path();
+        if path.extension().is_none_or(|e| e != "rs") {
+            continue;
+        }
+        let code = std::fs::read_to_string(&path)
+            .unwrap()
+            .replace("\r\n", "\n");
+        for part in code.split("\npub struct ").skip(1) {
+            let Some((name, rest)) = part.split_once(" {\n") else {
+                continue;
+            };
+            let body = rest.split("\n}").next().unwrap();
+            let start = format!("\nexport interface {name} {{\n");
+            // Có trường gộp (flatten) thì không đọc được đủ tên. `SearchResult` được `PriceSearch` gộp
+            // thêm `estimate` trước khi gửi.
+            if body.contains("flatten") || name == "SearchResult" || !types.contains(&start) {
+                continue;
+            }
+            let sent = fields(body);
+            compared.push(name.to_string());
+            for want in fields(between(&types, &start, "\n}")) {
+                if !sent.contains(&want) {
+                    missing.push(format!("{name}.{want}"));
+                }
+            }
+        }
+    }
+    assert!(compared.iter().any(|n| n == "ItemFit"), "{compared:?}");
+    assert!(missing.is_empty(), "Rust không gửi: {missing:?}");
+}

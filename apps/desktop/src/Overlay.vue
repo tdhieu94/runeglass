@@ -17,7 +17,6 @@ import type { Game, GuideState, FitSlot, ItemFit, ModLine, ParsedItem, PriceChec
 
 const item = ref<ParsedItem | null>(null);
 const filters = ref<StatFilter[]>([]);
-const pinned = ref(false);
 const result = ref<SearchResult | null>(null);
 const loading = ref(false);
 // Hợp build? PoB tính build khi thay món vào từng ô (tự chạy khi Ctrl+D nếu bật trong Cài đặt).
@@ -31,6 +30,8 @@ let fitId = 0;
 // Hai phần của bảng: giá và hợp build. Ô ở đầu bảng ghi luôn kết quả của từng phần.
 const pane = ref<"price" | "fit">("price");
 const error = ref<string | null>(null);
+// Lần Ctrl+D gần nhất không đọc được món, bảng đang là món trước.
+const notRead = ref(false);
 const ninja = ref<PriceRef | null>(null);
 // Ảnh item: từ kết quả trade, nếu chưa có thì tra theo tên (currency, rune…).
 const headIcon = computed(() => {
@@ -107,10 +108,11 @@ onMounted(async () => {
     filters.value = e.payload.filters;
   });
   await listen<GuideState>("guide-state", (e) => (guideSt.value = e.payload));
+  await listen("price-check-error", () => (notRead.value = true));
   await listen<PriceCheckEvent>("price-check", (e) => {
+    notRead.value = false;
     item.value = e.payload.item;
     filters.value = e.payload.filters;
-    pinned.value = e.payload.pinned;
     isMap.value = e.payload.is_map;
     danger.value = e.payload.danger;
     worth.value = e.payload.worth;
@@ -313,7 +315,7 @@ const league = computed(() => (item.value && settings.value ? (item.value.game =
 const KIND_TAGS: Record<string, string> = { explicit: "explicit", implicit: "implicit", pseudo: "pseudo", rune: "rune", augment: "rune", enchant: "enchant", fractured: "fractured", crafted: "crafted", desecrated: "desecrated", sanctum: "sanctum" };
 const kindOf = (id: string) => KIND_TAGS[id.split(".")[0]] ?? "";
 const rows = computed(() =>
-  filters.value.map((f) => ({ f, mod: item.value?.mods[f.lines[0] ?? -1] ?? null, kind: kindOf(f.id) })),
+  filters.value.map((f) => ({ f, mod: item.value?.mods[f.lines[0] ?? -1] ?? null, kind: item.value?.mods[f.lines[0] ?? -1]?.kind ?? kindOf(f.id) })),
 );
 const otherMods = computed(() => {
   const used = new Set(filters.value.flatMap((f) => f.lines));
@@ -325,7 +327,7 @@ function close() {
   invoke("hide_overlay");
 }
 
-// Đóng khi chuột rời bảng / rời chỗ bấm phím do app (Rust) theo dõi, như EE2.
+// Bảng không tự đóng: chỉ đóng bằng ✕, Esc, hoặc Ctrl+D khi chuột ở trong bảng (app Rust lo).
 // Bảng đang có focus (chuột đã vào bảng) thì Esc cũng đóng.
 window.addEventListener("keydown", (e) => {
   if (e.key === "Escape") close();
@@ -339,6 +341,7 @@ window.addEventListener("keydown", (e) => {
       <button class="x" :title="t.close" @click="close"><Icon name="close" /></button>
     </div>
     <div class="body">
+      <p v-if="notRead" class="error small" role="status">{{ t.ovStale }}</p>
       <div :class="['plate', `q-${item.rarity}`]">
         <img v-if="headIcon" :src="headIcon" class="item-icon" alt="" />
         <div class="item-name">{{ item.name }}</div>

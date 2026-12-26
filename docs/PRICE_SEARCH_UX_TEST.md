@@ -36,13 +36,15 @@ Thay đổi:
 ## Giá phải khớp với trang trade
 
 - App tìm món **mua ngay** (Instant Buyout). Trước đây app chỉ tìm người bán gặp trực tiếp nên sót hết món mua ngay.
-- Lần tìm đầu đòi đủ mọi dòng đang chọn. Không có món nào thì bỏ dần dòng ít quan trọng nhất, tối đa bốn lần tìm;
+- Lần tìm đầu đòi đủ mọi dòng đang chọn. Không có món nào thì bỏ dần dòng ít quan trọng nhất, tối đa bốn mức;
   khi đó giá ghi là **Ít nhất** và kể tên dòng đã bỏ.
 - Vũ khí đánh thường tìm theo DPS, giáp theo tổng Armour, Evasion, Energy Shield, đều quy về 20% quality (món
   corrupt giữ nguyên). Gem tìm theo level, quality, số ổ. Đồ trắng và đồ xanh theo base và item level.
 - Món sạch không so với món corrupt hoặc mirror, và ngược lại.
 - Số từ 10 trở xuống (+3 level) tìm đúng số đó, số lớn hơn lấy 90%.
-- Dòng thường, fractured, crafted, desecrated cùng một chỉ số được coi là một.
+- Dòng fractured, crafted, desecrated tìm như dòng thường cùng chỉ số.
+- Trang trade báo truy vấn quá phức tạp (chưa đăng nhập thì giới hạn thấp hơn): app bỏ các dòng đang tắt rồi tìm lại.
+  Lời từ chối của trang trade được ghi nguyên văn vào log.
 
 9. Lấy một món rare đang treo mua ngay trên trang trade, Ctrl+D rồi **Tìm giá**: giá rẻ nhất trong app trùng món đầu
    tiên trên trang mở bằng nút **Trade ↗** (xếp theo giá tăng dần).

@@ -15,9 +15,6 @@ pub struct StatFilter {
     pub value: f64,
     pub min: Option<f64>,
     pub enabled: bool,
-    /// Cùng stat đó ở loại dòng khác (fractured, crafted, desecrated); món có một trong số này là khớp.
-    #[serde(default)]
-    pub also: Vec<String>,
     /// Các dòng của món (vị trí trong `ParsedItem::mods`) gộp vào bộ lọc này.
     #[serde(default)]
     pub lines: Vec<usize>,
@@ -276,6 +273,13 @@ pub fn default_filters(item: &ParsedItem, stats: &StatIndex) -> Vec<StatFilter> 
         let Some((id, value)) = find(category, stats, m) else {
             continue;
         };
+        // Dòng fractured, crafted, desecrated tìm như dòng thường cùng chỉ số: món đang bán có dòng thường
+        // nhiều nhất, và thêm nhóm "một trong các loại" thì trang trade báo truy vấn quá phức tạp.
+        let own = matches!(
+            m.kind,
+            ModKind::Explicit | ModKind::Crafted | ModKind::Fractured | ModKind::Desecrated
+        );
+        let id = own.then(|| stats.explicit(&id)).flatten().unwrap_or(id);
         let weight = weights.get(i).copied().unwrap_or(0);
         // Hai affix cùng một stat: trang trade cộng lại thành một.
         if let Some(f) = mods.iter_mut().find(|f| f.id == id) {
@@ -289,10 +293,6 @@ pub fn default_filters(item: &ParsedItem, stats: &StatIndex) -> Vec<StatFilter> 
             f.weight = f.weight.max(weight);
             continue;
         }
-        let own = matches!(
-            m.kind,
-            ModKind::Explicit | ModKind::Crafted | ModKind::Fractured | ModKind::Desecrated
-        );
         let property = item.game == Game::Poe2
             && category.is_some_and(|c| {
                 in_property(c, &m.template) && (c.starts_with("armour.") || attack_weapon(c, item))
@@ -315,7 +315,6 @@ pub fn default_filters(item: &ParsedItem, stats: &StatIndex) -> Vec<StatFilter> 
                 && !property
                 && marks.get(i) != Some(&Some(Mark::Junk))
                 && (gear || high_roll),
-            also: if own { stats.siblings(&id) } else { Vec::new() },
             lines: vec![i],
             weight,
             id,
@@ -402,35 +401,23 @@ pub fn relax(filters: &[StatFilter], keep: usize) -> (Vec<StatFilter>, Vec<Strin
 
 /// Dựng body JSON cho POST tìm kiếm. Mọi dòng đang bật đều bắt buộc. Dòng đang tắt vẫn được gửi ở
 /// trạng thái tắt, nên trên trang trade người chơi chỉ cần bấm bật, không phải tìm lại dòng đó.
-pub fn build_search(item: &ParsedItem, filters: &[StatFilter]) -> Value {
-    let one = |id: &str, f: &StatFilter, disabled: bool| {
+/// `lean`: bỏ các dòng đang tắt, dùng khi trang trade báo truy vấn quá phức tạp.
+pub fn build_search(item: &ParsedItem, filters: &[StatFilter], lean: bool) -> Value {
+    let one = |f: &StatFilter| {
         let mut value = serde_json::Map::new();
         if let Some(min) = f.min {
             value.insert("min".into(), json!(min));
         }
-        json!({ "id": id, "value": value, "disabled": disabled })
+        json!({ "id": f.id, "value": value, "disabled": !f.enabled })
     };
-    let lines: Vec<&StatFilter> = filters.iter().filter(|f| f.property().is_none()).collect();
-    let mut groups = vec![json!({
-        "type": "and",
-        "filters": lines
-            .iter()
-            .filter(|f| !f.enabled || f.also.is_empty())
-            .map(|f| one(&f.id, f, !f.enabled))
-            .collect::<Vec<_>>()
-    })];
-    // Có ở bất kỳ loại dòng nào cũng được: mỗi stat một nhóm "ít nhất 1".
-    for f in lines.iter().filter(|f| f.enabled && !f.also.is_empty()) {
-        let ids = std::iter::once(&f.id).chain(&f.also);
-        groups.push(json!({
-            "type": "count",
-            "value": { "min": 1 },
-            "filters": ids.map(|id| one(id, f, false)).collect::<Vec<_>>()
-        }));
-    }
+    let lines: Vec<Value> = filters
+        .iter()
+        .filter(|f| f.property().is_none() && (f.enabled || !lean))
+        .map(one)
+        .collect();
     let mut query = json!({
         "status": { "option": STATUS },
-        "stats": groups,
+        "stats": [{ "type": "and", "filters": lines }],
         "filters": {}
     });
     let category = class_category(&item.item_class);
@@ -571,7 +558,7 @@ mod tests {
         let filters = default_filters(&item, &StatIndex::default());
         assert_eq!(filters[0].id, "pseudo.pseudo_total_elemental_resistance");
         assert_eq!(filters[0].min, Some(63.0));
-        let q = &build_search(&item, &filters)["query"];
+        let q = &build_search(&item, &filters, false)["query"];
         assert_eq!(q["status"]["option"], "securable");
         assert!(q.get("name").is_none() && q.get("type").is_none());
         assert_eq!(q["stats"][0]["filters"][0]["value"]["min"], 63.0);
@@ -644,7 +631,7 @@ mod tests {
         let f = default_filters(&gear("Rare", "Bows", props, lines), &stats);
         assert_eq!(on(&f), ["equipment_filters.pdps", "explicit.crit"]);
         assert_eq!(f[0].value, 270.0);
-        let q = build_search(&gear("Rare", "Bows", props, lines), &f);
+        let q = build_search(&gear("Rare", "Bows", props, lines), &f, false);
         assert_eq!(
             q["query"]["filters"]["equipment_filters"]["filters"]["pdps"]["min"],
             243.0
@@ -658,10 +645,10 @@ mod tests {
         );
         let f = default_filters(&item, &stats);
         assert_eq!(f[0].value, 225.0);
-        let misc = &build_search(&item, &f)["query"]["filters"]["misc_filters"]["filters"];
+        let misc = &build_search(&item, &f, false)["query"]["filters"]["misc_filters"]["filters"];
         assert_eq!(misc["corrupted"]["option"], "true");
         // Dòng tắt vẫn được gửi để người chơi bật trên trang trade.
-        let sent = &build_search(&item, &f)["query"]["stats"][0]["filters"];
+        let sent = &build_search(&item, &f, false)["query"]["stats"][0]["filters"];
         assert!(sent
             .as_array()
             .unwrap()
@@ -670,24 +657,43 @@ mod tests {
     }
 
     #[test]
-    fn a_line_matches_in_any_kind_and_doubles_are_summed() {
+    fn other_kinds_are_searched_as_explicit_and_doubles_are_summed() {
         let stats = index(&[
             ("explicit.rarity", "#% increased Rarity of Items found"),
             ("fractured.rarity", "#% increased Rarity of Items found"),
             ("desecrated.rarity", "#% increased Rarity of Items found"),
         ]);
         let line = "15% increased Rarity of Items found";
-        let item = gear("Rare", "Rings", "Quality: +5%", &format!("{line}\n{line}"));
+        let item = gear(
+            "Rare",
+            "Rings",
+            "Quality: +5%",
+            &format!("{line} (fractured)\n{line} (desecrated)"),
+        );
         let f = default_filters(&item, &stats);
+        assert_eq!(f[0].id, "explicit.rarity");
         assert_eq!(f[0].value, 30.0);
         assert_eq!(f[0].label, "30% increased Rarity of Items found");
         assert_eq!(f[0].lines, [0, 1]);
-        let group = &build_search(&item, &f)["query"]["stats"][1];
-        assert_eq!(group["type"], "count");
-        assert_eq!(group["value"]["min"], 1);
-        assert_eq!(group["filters"].as_array().unwrap().len(), 3);
-        assert_eq!(group["filters"][1]["id"], "fractured.rarity");
-        assert_eq!(group["filters"][1]["value"]["min"], 27.0);
+        // Một nhóm duy nhất: nhiều nhóm thì trang trade từ chối.
+        let groups = &build_search(&item, &f, false)["query"]["stats"];
+        assert_eq!(groups.as_array().unwrap().len(), 1);
+        assert_eq!(groups[0]["filters"][0]["value"]["min"], 27.0);
+    }
+
+    #[test]
+    fn a_lean_search_leaves_out_unticked_lines() {
+        let item = gear("Rare", "Rings", "Quality: +5%", RING);
+        let f = default_filters(&item, &index(&[("explicit.life", "+# to maximum Life")]));
+        let count = |lean| {
+            build_search(&item, &f, lean)["query"]["stats"][0]["filters"]
+                .as_array()
+                .unwrap()
+                .len()
+        };
+        let on = f.iter().filter(|f| f.enabled).count();
+        assert_eq!(count(true), on);
+        assert!(count(false) > on);
     }
 
     /// Nới thì bỏ dòng ít quan trọng trước, dòng làm nên giá ở lại đến cuối.
@@ -715,7 +721,7 @@ mod tests {
     fn gems_are_searched_by_level_quality_and_sockets() {
         let text = "Item Class: Skill Gems\nRarity: Gem\nIce Nova\n--------\nLevel: 20 (Max)\nQuality: +20% (augmented)\nSockets: G G G G G \n";
         let gem = parse_item(text, Game::Poe2).unwrap();
-        let q = build_search(&gem, &default_filters(&gem, &StatIndex::default()));
+        let q = build_search(&gem, &default_filters(&gem, &StatIndex::default()), false);
         let f = &q["query"]["filters"];
         assert_eq!(q["query"]["type"], "Ice Nova");
         assert_eq!(f["misc_filters"]["filters"]["gem_level"]["min"], 20.0);
@@ -731,7 +737,7 @@ mod tests {
             Game::Poe2,
         )
         .unwrap();
-        let q = &build_search(&magic, &[])["query"];
+        let q = &build_search(&magic, &[], false)["query"];
         assert_eq!(q["type"], "Iron Ring");
         assert_eq!(
             q["filters"]["type_filters"]["filters"]["rarity"]["option"],
@@ -743,7 +749,7 @@ mod tests {
             Game::Poe1,
         )
         .unwrap();
-        let body = build_search(&rare, &[]);
+        let body = build_search(&rare, &[], false);
         let misc = &body["query"]["filters"]["misc_filters"]["filters"];
         assert_eq!(misc["shaper_item"]["option"], "true");
         assert_eq!(misc["corrupted"]["option"], "true");
@@ -755,12 +761,15 @@ mod tests {
         let mut item = gear("Unique", "Rings", "Quality: +5%", RING);
         let f = default_filters(&item, &StatIndex::default());
         assert!(on(&f).is_empty());
-        let q = &build_search(&item, &f)["query"];
+        let q = &build_search(&item, &f, false)["query"];
         assert_eq!(q["name"], "Doom Bite");
         assert_eq!(q["type"], "Warmonger Bow");
         item = gear("Rare", "Waystones", "Waystone Tier: 15", RING);
         let f = default_filters(&item, &StatIndex::default());
         assert!(on(&f).is_empty());
-        assert_eq!(build_search(&item, &f)["query"]["type"], "Warmonger Bow");
+        assert_eq!(
+            build_search(&item, &f, false)["query"]["type"],
+            "Warmonger Bow"
+        );
     }
 }

@@ -5,8 +5,8 @@ Hai lỗi Hieu báo:
 1. **Bấm Ctrl+D thì nhân vật đi và túi đồ đóng.** Nguyên nhân chính: overlay được hiện bằng `show()` của
    Tauri (SW_SHOW), nên nó lấy focus khỏi game. Game mất focus thì đóng túi đồ, phím đang giữ bị kẹt.
    Giờ overlay, hub, khung leveling và dock hiện bằng SW_SHOWNOACTIVATE như Exiled Exchange 2: game giữ
-   focus. Thêm vào đó, phím kiểm giá đổi được trong **Cài đặt → Phím kiểm giá** (mặc định vẫn Ctrl+D và
-   Ctrl+Alt+D), phòng khi chơi bằng WASD.
+   focus. Thêm vào đó, phím kiểm giá đổi được trong **Cài đặt → Phím kiểm giá** (mặc định vẫn Ctrl+D),
+   phòng khi chơi bằng WASD.
 2. **Không chọn được từng dòng để tìm giá.** Bảng stat của trang trade (dùng để biến từng dòng mod thành
    bộ lọc) chỉ được chờ 3 giây ở lần kiểm giá đầu. Quá 3 giây thì mọi dòng rơi vào "Dòng không lọc được"
    và lần sau cũng vậy, vì lần tải bị huỷ. Giờ app tải tiếp ở nền (một lần, rồi lưu cache 24 giờ), xong thì

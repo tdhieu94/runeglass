@@ -1,13 +1,15 @@
-//! Bảng kiểm giá hoạt động như Exiled Exchange 2 (WidgetAreaTracker của EE2):
+//! Bảng kiểm giá hoạt động như Exiled Exchange 2 (WidgetAreaTracker của EE2), trừ lúc đóng:
 //! - Hiện lên mà không lấy focus, game vẫn nhận phím, túi đồ vẫn mở.
 //! - Chuột đi vào bảng: đưa bảng lên foreground để click tick dòng không lọt xuống game
 //!   (game ở foreground đọc chuột kiểu raw input nên click vào overlay vẫn làm nhân vật đi).
-//! - Chuột rời bảng: trả foreground lại cho game và đóng bảng (trừ chế độ ghim).
-//! - Chưa vào bảng mà chuột rời chỗ bấm phím quá ~2.5em và không giữ Ctrl: đóng bảng.
+//! - Chuột rời bảng: trả foreground lại cho game, bảng vẫn mở.
+//! - Bảng chỉ đóng khi bấm ✕, hoặc bấm Esc hay Ctrl+D lúc chuột đang ở trong bảng. Rê chuột, bấm chuột vào
+//!   game hay đọc món bị lỗi đều không đóng bảng.
 //!
 //! Chỉ đọc vị trí con trỏ và đổi cửa sổ foreground; không gửi phím/chuột nào vào game.
 
 use crate::lazywin::raw_hwnd;
+use runeglass_gamewin::hover::{Hover, Step};
 use std::sync::atomic::{AtomicIsize, AtomicU64, Ordering};
 use std::time::Duration;
 use tauri::{AppHandle, Manager};
@@ -17,7 +19,7 @@ static GEN: AtomicU64 = AtomicU64::new(0);
 /// Cửa sổ game của lần kiểm giá gần nhất (để trả focus khi bảng đóng).
 static GAME_HWND: AtomicIsize = AtomicIsize::new(0);
 
-pub fn track(app: AppHandle, game_hwnd: isize, from: (i32, i32), pinned: bool) {
+pub fn track(app: AppHandle, game_hwnd: isize, from: (i32, i32)) {
     let my = GEN.fetch_add(1, Ordering::SeqCst) + 1;
     GAME_HWND.store(game_hwnd, Ordering::SeqCst);
     // Đọc sẵn mọi thứ cần từ Tauri; vòng lặp bên dưới chỉ gọi Win32 trực tiếp, không bao giờ
@@ -29,11 +31,10 @@ pub fn track(app: AppHandle, game_hwnd: isize, from: (i32, i32), pinned: bool) {
         return;
     };
     let scale = o.scale_factor().unwrap_or(1.0);
-    let threshold = 40.0 * crate::zoom(&o) * scale;
-    log::info!("bảng giá: theo dõi chuột (ghim: {pinned})");
+    let still = 10.0 * scale;
+    log::info!("bảng giá: theo dõi chuột");
     std::thread::spawn(move || {
-        // `active`: bảng đang giữ foreground; `tried`: đã thử lấy foreground cho lần chuột vào này.
-        let (mut active, mut tried) = (false, false);
+        let mut hover = Hover::new(from, still);
         // Chờ cửa sổ hiện xong trước khi đo.
         std::thread::sleep(Duration::from_millis(50));
         loop {
@@ -42,9 +43,7 @@ pub fn track(app: AppHandle, game_hwnd: isize, from: (i32, i32), pinned: bool) {
                 return;
             }
             if !runeglass_gamewin::window_visible(hwnd) {
-                if active {
-                    give_back_focus(hwnd);
-                }
+                give_back_focus(hwnd);
                 return;
             }
             // Đang kéo bảng: con trỏ có thể vượt ra ngoài một nhịp, không coi là rời bảng.
@@ -54,44 +53,44 @@ pub fn track(app: AppHandle, game_hwnd: isize, from: (i32, i32), pinned: bool) {
             let Some((cx, cy)) = runeglass_gamewin::cursor_pos() else {
                 continue;
             };
-            let inside = runeglass_gamewin::window_rect(hwnd).is_some_and(|r| {
-                cx >= r.x && cy >= r.y && cx < r.x + r.width && cy < r.y + r.height
-            });
-            if inside {
-                if !active && !tried {
-                    tried = true;
-                    active = runeglass_gamewin::focus_window(hwnd);
-                    log::info!("bảng giá: chuột vào bảng, lấy focus: {active}");
+            let rect = runeglass_gamewin::window_rect(hwnd);
+            match hover.step((cx, cy), rect) {
+                Step::Stay => {}
+                Step::Enter => {
+                    let ok = runeglass_gamewin::focus_window(hwnd);
+                    log::info!("bảng giá: chuột vào bảng, lấy focus: {ok}");
                 }
-                continue;
-            }
-            tried = false;
-            if active {
-                active = false;
-                log::info!("bảng giá: chuột rời bảng, trả focus cho game");
-                give_back_focus(hwnd);
-                if !pinned {
-                    hide(&app);
-                    return;
-                }
-                continue;
-            }
-            if !pinned && !runeglass_gamewin::ctrl_down() {
-                let d = ((cx - from.0) as f64).hypot((cy - from.1) as f64);
-                if d > threshold {
-                    hide(&app);
-                    return;
-                }
+                Step::Leave => give_back_focus(hwnd),
             }
         }
     });
 }
 
+/// Bấm Ctrl+D khi bảng đang giữ focus: game phải lên trước mới copy được. Chuột ở trong bảng thì
+/// đóng bảng (nó che món bên dưới), chuột ở ngoài thì chỉ trả focus, bảng vẫn mở.
+pub fn yield_to_game(app: &AppHandle) {
+    let Some(h) = app.get_webview_window("overlay").and_then(|o| raw_hwnd(&o)) else {
+        return;
+    };
+    let over = runeglass_gamewin::window_visible(h)
+        && runeglass_gamewin::cursor_pos()
+            .zip(runeglass_gamewin::window_rect(h))
+            .is_some_and(|((x, y), r)| {
+                x >= r.x && y >= r.y && x < r.x + r.width && y < r.y + r.height
+            });
+    if over {
+        hide(app, "Ctrl+D khi chuột ở trong bảng");
+    } else {
+        refocus_game_if_lost();
+    }
+}
+
 /// Ẩn bảng giá; nếu bảng đang giữ foreground thì trả lại cho game trước.
 /// Không gọi từ luồng giao diện (lệnh `hide_overlay` là async).
-pub fn hide(app: &AppHandle) {
+pub fn hide(app: &AppHandle, why: &str) {
+    log::info!("bảng giá: đóng vì {why}");
     // Luồng theo dõi cũ dừng luôn.
-    GEN.fetch_add(1, Ordering::SeqCst);
+    pause();
     let Some(o) = app.get_webview_window("overlay") else {
         return;
     };
@@ -108,6 +107,11 @@ pub fn hide(app: &AppHandle) {
     // (Windows tự chọn), game sẽ không nhận phím: đưa game lên lại.
     std::thread::sleep(Duration::from_millis(30));
     refocus_game_if_lost();
+}
+
+/// Dừng theo dõi chuột nhưng giữ bảng đang hiện: lần kiểm giá mới sắp dùng lại nó.
+pub fn pause() {
+    GEN.fetch_add(1, Ordering::SeqCst);
 }
 
 /// Foreground đang ở Runeglass (không phải cửa sổ chính) hoặc trống thì trả về game.

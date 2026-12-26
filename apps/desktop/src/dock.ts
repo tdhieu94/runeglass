@@ -1,5 +1,5 @@
-import { createApp } from "vue";
 import Dock from "./Dock.vue";
+import { mountWindow } from "./mount";
 import "./style.css";
 
-createApp(Dock).mount("#dock");
+mountWindow(Dock, "#dock");

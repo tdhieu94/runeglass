@@ -86,7 +86,7 @@ Trang tổng hợp [poe2k](https://poe2k.com/db/tools/overlays) liệt kê 34 ov
 
 Mã nguồn mở. Exiled Exchange 2 là bản cho PoE2, tách ra từ Awakened PoE Trade. Nguồn: [hướng dẫn](https://kvan7.github.io/Exiled-Exchange-2/quick-start), [các bản phát hành](https://github.com/Kvan7/Exiled-Exchange-2/releases).
 
-- Ctrl+D xem giá, Ctrl+Alt+D giữ bảng mở; tự gộp mod thành chỉ số tổng như tổng kháng.
+- Ctrl+D xem giá, bảng mở tới khi người chơi tự đóng; tự gộp mod thành chỉ số tổng như tổng kháng.
 - Item Editor: thử giá khi gắn thêm augment hoặc quality trước khi tốn currency.
 - [XP Tracker](https://kvan7.github.io/Exiled-Exchange-2/xp-tracker.html): so level với vùng để báo mức phạt kinh nghiệm.
 - F5 về hideout, F9 ra màn chọn nhân vật, Alt+W mở wiki, Ctrl+lăn chuột đổi tab stash.

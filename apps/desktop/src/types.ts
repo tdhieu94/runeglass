@@ -41,7 +41,6 @@ export interface StatFilter {
   value: number;
   min: number | null;
   enabled: boolean;
-  also: string[];
   /** Vị trí các dòng mod gộp vào bộ lọc này. */
   lines: number[];
   weight: number;
@@ -50,7 +49,6 @@ export interface StatFilter {
 export interface PriceCheckEvent {
   item: ParsedItem;
   filters: StatFilter[];
-  pinned: boolean;
   is_map: boolean;
   danger: number[];
   worth: Worth | null;
@@ -114,7 +112,6 @@ export interface Settings {
   pob_keep_warm: boolean;
   ui_zoom: number;
   price_key: string;
-  pinned_key: string;
   hideout_key: string;
   wiki_key: string;
   data_update: boolean;

@@ -2,7 +2,7 @@
 
 1. Mở inventory trong game, rê chuột lên một món rare, Ctrl+D: panel hiện **cao bằng cửa sổ game**, sát cạnh trái bảng inventory, không che món đang xem.
 2. Mở stash (bên trái), Ctrl+D một món trong stash: panel hiện sát cạnh phải bảng stash.
-3. Dòng trên cùng ghi league đang chọn; nút đóng ở góc phải đóng panel. Rê chuột vào panel rồi ra ngoài: panel tự đóng như trước (trừ khi mở bằng Ctrl+Alt+D).
+3. Dòng trên cùng ghi league đang chọn; nút đóng ở góc phải đóng panel. Rê chuột hoặc bấm chuột ra ngoài thì panel vẫn mở.
 4. Dưới bảng tên món: loại, item level, chất lượng, prefix/suffix, đã corrupt hay chưa.
 5. Mỗi dòng lọc có loại (explicit, pseudo, rune…), tier `P T#`/`S T#` và thanh roll ngay dưới dòng; ô số bên phải là giá trị tối thiểu khi tìm. Dòng "x/y dòng đang lọc" đổi ngay khi tích hoặc bỏ tích.
 6. **Tìm giá** và **Trade** nằm ở chân panel, luôn thấy khi cuộn. Tìm xong hiện "Khớp: N · Online" và bảng Giá / iLvl / Đăng, chấm xanh ở người bán đang online.

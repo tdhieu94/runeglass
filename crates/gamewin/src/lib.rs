@@ -47,7 +47,7 @@ pub fn game_from_title(title: &str) -> Option<Game> {
 }
 
 /// Toàn bộ luồng của một lần nhấn phím kiểm giá:
-/// kiểm tra foreground → gửi một Ctrl+C → chờ clipboard đổi → đọc clipboard một lần.
+/// kiểm tra foreground → gửi một Ctrl+C → chờ clipboard đổi → đọc clipboard.
 /// `release_vk`: mã phím ảo của phím chính trong phím tắt (D của Ctrl+D), được nhả trước.
 pub fn copy_item_text(
     advanced: bool,
@@ -67,8 +67,27 @@ pub fn copy_item_text(
         std::thread::sleep(step);
         waited += step;
     }
-    let text = read_clipboard_text().ok_or(GameWinError::ClipboardUnavailable)?;
+    let text = until_some(CLIPBOARD_WAIT, read_clipboard_text)
+        .ok_or(GameWinError::ClipboardUnavailable)?;
     Ok((win, text))
+}
+
+/// Số thứ tự clipboard tăng ngay khi game xoá nội dung cũ, lúc game còn đang giữ clipboard; app khác
+/// (lịch sử clipboard...) cũng có thể giữ nó một lúc. Đọc ngay hay bị hụt nên thử lại trong khoảng này.
+const CLIPBOARD_WAIT: Duration = Duration::from_millis(500);
+
+/// Gọi `read` mỗi 10 ms tới khi có kết quả hoặc hết `limit`.
+fn until_some<T>(limit: Duration, mut read: impl FnMut() -> Option<T>) -> Option<T> {
+    let start = std::time::Instant::now();
+    loop {
+        if let Some(v) = read() {
+            return Some(v);
+        }
+        if start.elapsed() >= limit {
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
 }
 
 /// Gửi MỘT lệnh chat vào game cho một lần nhấn phím: mở ô chat, dán lệnh, Enter.
@@ -98,13 +117,14 @@ fn is_chat_command(s: &str) -> bool {
         .is_some_and(|c| !c.is_empty() && c.chars().all(|c| c.is_ascii_lowercase()))
 }
 
+pub mod hover;
 pub mod usage;
 
 #[cfg(windows)]
 mod imp;
 #[cfg(windows)]
 pub use imp::{
-    clipboard_sequence, ctrl_down, cursor_pos, focus_window, foreground_game, foreground_hwnd,
+    clipboard_sequence, cursor_pos, focus_window, foreground_game, foreground_hwnd,
     foreground_is_own, hide_window, is_foreground, left_button_down, make_overlay_window,
     move_window, read_clipboard_text, send_copy, send_paste_line, set_click_through,
     show_no_activate, window_rect, window_visible, write_clipboard_text,
@@ -145,9 +165,6 @@ mod stub {
     pub fn cursor_pos() -> Option<(i32, i32)> {
         None
     }
-    pub fn ctrl_down() -> bool {
-        false
-    }
     pub fn is_foreground(_hwnd: isize) -> bool {
         false
     }
@@ -170,6 +187,17 @@ pub use stub::*;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_busy_clipboard_is_read_again() {
+        let mut busy = 3;
+        let got = until_some(Duration::from_secs(5), || {
+            busy -= 1;
+            (busy == 0).then_some("item")
+        });
+        assert_eq!(got, Some("item"));
+        assert_eq!(until_some(Duration::from_millis(20), || None::<()>), None);
+    }
 
     #[test]
     fn only_plain_slash_commands() {

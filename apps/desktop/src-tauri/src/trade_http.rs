@@ -52,6 +52,13 @@ impl SearchResult {
 #[derive(Debug)]
 pub struct TradeError(pub String);
 
+impl TradeError {
+    /// "Query is too complex. ... Logging in will increase this limit."
+    fn too_complex(&self) -> bool {
+        self.0.contains("too complex")
+    }
+}
+
 impl std::fmt::Display for TradeError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.0)
@@ -154,16 +161,47 @@ pub async fn search(
 ) -> Result<SearchResult, TradeError> {
     let enabled = filters.iter().filter(|f| f.enabled).count();
     let mut last = None;
+    let mut lean = false;
+    let mut refusal = TradeError("không có gì để tìm".into());
     for keep in price_tries(enabled) {
         let (kept, dropped) = relax(filters, keep);
-        let r = search_listings(state, item.game, &build_search(item, &kept)).await?;
+        let send = |lean| {
+            let body = build_search(item, &kept, lean);
+            async move { search_listings(state, item.game, &body).await }
+        };
+        let mut r = send(lean).await;
+        // Chưa đăng nhập thì trang trade cho ít bộ lọc hơn: bỏ các dòng đang tắt rồi thử lại.
+        if !lean && r.as_ref().is_err_and(TradeError::too_complex) {
+            lean = true;
+            r = send(lean).await;
+        }
+        let r = match r {
+            // Vẫn quá nhiều: bỏ bớt dòng ít quan trọng như khi không có món nào.
+            Err(e) if e.too_complex() => {
+                refusal = e;
+                continue;
+            }
+            r => r?,
+        };
         let found = !r.listings.is_empty();
         last = Some(SearchResult { dropped, ..r });
         if found {
             break;
         }
     }
-    last.ok_or_else(|| TradeError("không có gì để tìm".into()))
+    last.ok_or(refusal)
+}
+
+/// Trang trade từ chối: ghi log nguyên văn và giữ lời giải thích của họ cho người chơi đọc.
+async fn refused(resp: reqwest::Response) -> TradeError {
+    let status = resp.status();
+    let text = resp.text().await.unwrap_or_default();
+    log::warn!("trade API từ chối truy vấn: {status} {text}");
+    let why = serde_json::from_str::<serde_json::Value>(&text)
+        .ok()
+        .and_then(|v| v["error"]["message"].as_str().map(str::to_string))
+        .unwrap_or_default();
+    TradeError(format!("trade API trả về {status} {why}"))
 }
 
 /// Gửi truy vấn có sẵn rồi lấy giá của tối đa 10 món đầu.
@@ -183,7 +221,7 @@ pub async fn search_listings(
         .await?;
     update_limits(state, &resp);
     if !resp.status().is_success() {
-        return Err(TradeError(format!("trade API trả về {}", resp.status())));
+        return Err(refused(resp).await);
     }
     let found: SearchResponse = resp.json().await?;
     let trade_url = site_url(game, &league, &found.id);
@@ -253,10 +291,7 @@ pub async fn search_query(
         .await?;
     update_limits(state, &resp);
     if !resp.status().is_success() {
-        let status = resp.status();
-        let text = resp.text().await.unwrap_or_default();
-        log::warn!("trade API từ chối truy vấn: {status} {text}");
-        return Err(TradeError(format!("trade API trả về {status}")));
+        return Err(refused(resp).await);
     }
     let found: SearchResponse = resp.json().await?;
     Ok((site_url(game, &league, &found.id), found.total))

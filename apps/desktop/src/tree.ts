@@ -1,6 +1,6 @@
-import { createApp } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import Tree from "./Tree.vue";
+import { mountWindow } from "./mount";
 import { setRoute } from "./actRoute";
 import "./style.css";
 
@@ -8,4 +8,4 @@ import "./style.css";
 invoke<unknown>("datapack_acts")
   .then(setRoute)
   .catch(() => {})
-  .finally(() => createApp(Tree).mount("#tree"));
+  .finally(() => mountWindow(Tree, "#tree"));
