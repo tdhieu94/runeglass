@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { fmtPrice } from "./money";
+import AssumeNote from "./AssumeNote.vue";
 import Hint from "./Hint.vue";
 import Icon from "./Icon.vue";
 import { applyZoom } from "./zoom";
@@ -466,6 +467,7 @@ window.addEventListener("keydown", (e) => {
             <span v-if="!itemDelta(fitData.base, bestSlot.after).length" class="quiet small">{{ t.cmpSame }}</span>
           </div>
           <p v-if="fitData.instilled.length" class="small quiet">{{ t.fitInstilled(fitData.instilled.join(", ")) }}</p>
+          <AssumeNote v-if="!bestSlot.rule" :assumes="fitData.assumes" />
           <p v-if="bestSlot.off_aim" class="small down warn-line"><Icon name="warn" /> {{ t.fitOffAim }}</p>
           <p v-for="(w, i) in bestSlot.warnings" :key="i" class="small down warn-line"><Icon name="warn" /> {{ warnText(w) }}</p>
           <div v-if="modTags.length" class="fit-mods">

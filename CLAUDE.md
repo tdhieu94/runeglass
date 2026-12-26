@@ -19,7 +19,8 @@ Chủ dự án yêu cầu (2026-12-24): các phần của app phải đồng b�
 | Notable gắn lên dây chuyền (anoint), dây mới giữ notable cũ | `INSTIL` trong `runeglass_pob.lua` | Cố vấn, "Hợp build?" |
 | Spirit còn trống: giá trị và skill dùng được | `spare_spirit`, `CHECK.spare` trong `runeglass_pob.lua` | Cố vấn, "Hợp build?" |
 | Đòn Ambush, Darkness, Shade lặp lại đòn, nguồn Engulfed (PoB không tính): cách đọc dòng, sát thương, bao lâu một lần | `AMBUSH` trong `runeglass_pob.lua`, hiện bằng `CycleNote.vue`; bộ dựng build chọn skill đi kèm bằng `KIT.partners` | Cố vấn, "Hợp build?", dựng build |
-| Dòng của skill và Ascendancy mà cả PoB lẫn app chưa tính | `CODEX.uncounted` trong `runeglass_pob.lua`, lọc bằng `codex::matters` | Cố vấn |
+| Giả định trong số đo vì chưa đo được trong game (số Purple Flame, số Shade lặp lại đòn) | `ASSUME` trong `runeglass_pob.lua`, hiện bằng `AssumeNote.vue`; có số đo từ game thì sửa ở đây | Cố vấn, "Hợp build?", tab Tạo build |
+| Dòng của mọi skill đang bật và của Ascendancy mà cả PoB lẫn app chưa tính | `CODEX.uncounted` trong `runeglass_pob.lua`, lọc bằng `codex::matters` | Cố vấn |
 | Unique đáng thử cho một ô | `unique_tips` trong `runeglass_pob.lua` | Cố vấn, dựng build |
 | Flask và charm: quy tắc chấm, mức cần của từng charm (PoB không đo được) | `FLASK` trong `runeglass_pob.lua`; lý do viết ra chữ bằng `flaskWhy` trong `buildAim.ts` | Cố vấn, "Hợp build?" |
 | Mọi yếu tố của game và nghĩa từng dòng chỉ số (tra ở đây, không dựa vào trí nhớ) | `crates/buildgen/data/codex/`, đọc dòng bằng `crates/buildgen/src/codex.rs`; cách dùng và cập nhật: `docs/GAME_CODEX.md` | Cố vấn |

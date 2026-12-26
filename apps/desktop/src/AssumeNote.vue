@@ -1,0 +1,16 @@
+<script setup lang="ts">
+// Giả định trong các số của build (`ASSUME` trong runeglass_pob.lua): thứ phụ thuộc cách chơi mà chưa đo được trong game.
+import { t } from "./i18n";
+import type { Assumes } from "./types";
+defineProps<{ assumes: Assumes | null | undefined }>();
+const fmt = (n: number) => Math.round(n).toLocaleString();
+</script>
+
+<template>
+  <p v-if="assumes?.flames" class="small">{{ t.asFlames(assumes.flames.skill, assumes.flames.count, fmt(assumes.flames.dps), fmt(assumes.flames.without)) }}</p>
+  <p v-if="assumes?.shades" class="small">{{ t.asShades(assumes.shades.counted, assumes.shades.limit) }}</p>
+</template>
+
+<style scoped>
+p { margin: 4px 0; color: var(--accent); }
+</style>

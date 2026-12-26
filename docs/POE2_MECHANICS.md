@@ -360,7 +360,15 @@ Vì vậy, với build người chơi nhập vào:
 - Shadow Extraction: khi build có skill gây Engulfed in Darkness, cộng đòn đâm lưng của Shade (`fed` trong `cycles.lua`), trừ một nhịp cho mỗi ba lần đánh.
 - Bộ dựng build chọn skill vào Stealth và skill gây Engulfed trước support, cây và đồ (`KIT.partners`). Skill vào Stealth lúc đầu chưa có ích thì dựng thêm một lượt dồn cho Ambush rồi giữ bản mạnh hơn khi đánh boss (`Entry::boss_dps`). Bộ dựng chưa chấm tốc độ dọn quái, là chỗ Ambush mạnh nhất.
 - Dọn quái: mỗi bầy mở đầu bằng một đòn Ambush nếu giết quái làm hồi skill vào Stealth. Đánh boss: mỗi lần hồi được một đòn, trừ đi 0,5 giây vào Stealth (ước lượng) và một nhịp đánh.
+- Mức mặc định của game là tối đa 3 Shade, cộng thêm các dòng "to Shade Limit". App nêu mức tối đa của build cạnh số Shade đang tính và ghi đó là giả định, vì chưa đo được trong trận có mấy Shade đánh theo.
 - Chưa tính: Shade tạo từ trước, dòng "with Shades", Corrupted Blood, Poison và Bleed từ đòn Ambush, dòng chỉ của một vũ khí (sát thương Lucky, phá giáp).
+
+**Giả định trong số đo** (`ASSUME` trong `runeglass_pob.lua`): thứ phụ thuộc cách chơi mà chưa đo được trong game. App không tự đặt số mới, chỉ ghi rõ đang tính ở mức nào.
+
+- Purple Flame của Into the Breach: Path of Building mặc định coi như luôn đủ 10 ngọn. App đo lại với 0 ngọn và ghi cả hai DPS. Người chơi nhập số khác trong Path of Building thì theo số đó.
+- Shade lặp lại đòn Ambush: xem mục trên.
+
+**Withered** (chữ trong game): mỗi lần tăng 5% sát thương theo thời gian phải chịu, tối đa 10 lần. Đòn đánh trúng không hưởng gì, trừ khi build có dòng "Withered you inflict also increases Chaos (hoặc Fire) Hit Damage Taken". Vì vậy cố vấn chỉ giữ node Wither cho build sát thương theo thời gian hoặc build có dòng đó (`AIM.withers`).
 
 ### Craft tiếp một món (Ctrl+D)
 

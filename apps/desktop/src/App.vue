@@ -11,6 +11,7 @@ import { routeView } from "./actRoute";
 import Icon, { type IconName } from "./Icon.vue";
 import LootFilter from "./LootFilter.vue";
 import Hint from "./Hint.vue";
+import AssumeNote from "./AssumeNote.vue";
 import CycleNote from "./CycleNote.vue";
 import { fmtPrice } from "./money";
 import RegexTool from "./RegexTool.vue";
@@ -1427,6 +1428,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
               </div>
             </template>
             <CycleNote :cycle="genStats?.cycle" :ambush="genStats?.ambush" />
+            <AssumeNote :assumes="genStats?.assumes" />
             <p v-if="genStatsError" class="error small">{{ genStatsError }}</p>
             <ul v-if="labOpened" class="notes small">
               <li v-if="labOpened.plan?.note">{{ labOpened.plan.note[lang] }}</li>

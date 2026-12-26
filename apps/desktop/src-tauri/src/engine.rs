@@ -293,6 +293,8 @@ pub struct ItemFit {
     pub best: Option<usize>,
     /// Notable của dây chuyền đang đeo, đã tính như gắn lại lên dây mới.
     pub instilled: Vec<String>,
+    /// Giả định trong các số của build đang mặc.
+    pub assumes: runeglass_pobengine::advise::Assumes,
     pub lines: Vec<runeglass_pobengine::advise::FitLine>,
     pub craft: Option<runeglass_pobengine::advise::Craft>,
     /// Cố vấn đã xem build này theo hướng đang chọn.
@@ -386,6 +388,7 @@ pub async fn item_fit(app: &AppHandle) -> Result<ItemFit, String> {
         slots,
         best: raw.best,
         instilled: raw.instilled,
+        assumes: raw.assumes,
         lines: raw.lines,
         craft: raw.craft,
         advised: wants.is_some(),

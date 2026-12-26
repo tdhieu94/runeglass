@@ -469,6 +469,10 @@ mod tests {
         assert!(matters(
             "Minion deals 20% more Damage per different socketed Skill"
         ));
+        // Eclipse: mọi đòn đều là Ambush, nên đổi hẳn sát thương dù dòng không nhắc tới sát thương.
+        assert!(matters(
+            "Attacks count as being used from Stealth and expending maximum Darkness"
+        ));
         // Thông số riêng và cách di chuyển không làm số đo lệch.
         assert!(!matters("Shades have 1747 maximum Life"));
         assert!(!matters("Teleports 4.9 metres"));

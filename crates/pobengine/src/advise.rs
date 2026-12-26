@@ -271,6 +271,30 @@ pub struct Ambush {
     pub dps: f64,
 }
 
+/// Thứ phụ thuộc cách chơi mà chưa đo được trong game, số đo phải chọn một mức (`ASSUME` trong runeglass_pob.lua).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Assumes {
+    pub flames: Option<Flames>,
+    pub shades: Option<Shades>,
+}
+
+/// Purple Flame: số ngọn đang tính, DPS với số đó và DPS khi không nhặt ngọn nào.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Flames {
+    pub skill: String,
+    pub count: f64,
+    pub dps: f64,
+    pub without: f64,
+}
+
+/// Số Shade lặp lại đòn đang tính, và số Shade tối đa build giữ được.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Shades {
+    pub counted: u32,
+    pub limit: u32,
+}
+
 /// Skill hoặc node Ascendancy có dòng mà cả PoB lẫn app chưa tính (`CODEX.uncounted` trong runeglass_pob.lua).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Uncounted {
@@ -573,7 +597,9 @@ pub struct Advice {
     /// Notable có dòng PoB không đọc được, nên không đề nghị bỏ.
     #[serde(default)]
     pub kept_nodes: Vec<String>,
-    /// Dòng của skill chính và Ascendancy mà số đo chưa tính tới.
+    #[serde(default)]
+    pub assumes: Assumes,
+    /// Dòng của các skill đang bật và Ascendancy mà số đo chưa tính tới.
     #[serde(default)]
     pub uncounted: Vec<Uncounted>,
     /// Rune đang gắn mà PoB không hiểu, nên giữ nguyên.
@@ -761,6 +787,8 @@ pub struct ItemFit {
     /// Notable của dây chuyền đang đeo, đã tính như gắn lại lên dây mới.
     #[serde(default)]
     pub instilled: Vec<String>,
+    #[serde(default)]
+    pub assumes: Assumes,
     pub slots: Vec<FitSlot>,
     pub lines: Vec<FitLine>,
     /// Craft tiếp món này; None với đồ không craft được, flask và charm.

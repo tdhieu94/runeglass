@@ -8,6 +8,7 @@ import FollowPick from "./FollowPick.vue";
 import GearList from "./GearList.vue";
 import { cleanLine } from "./guideItem";
 import Hint from "./Hint.vue";
+import AssumeNote from "./AssumeNote.vue";
 import CycleNote from "./CycleNote.vue";
 import Icon from "./Icon.vue";
 import { fmtPrice } from "./money";
@@ -351,6 +352,7 @@ const summary = computed(() => {
         </tbody>
       </table>
       <CycleNote :cycle="advice.cycle" :ambush="advice.ambush" />
+      <AssumeNote :assumes="advice.assumes" />
       <details v-if="advice.uncounted.length" class="small">
         <summary>{{ t.adUncounted(advice.uncounted.length) }}<Hint :text="t.adUncountedHint" /></summary>
         <ul class="ad-list small"><li v-for="u in advice.uncounted" :key="u.kind + u.name">{{ u.name }}: <span class="quiet">{{ u.lines.join("; ") }}</span></li></ul>
