@@ -47,7 +47,21 @@ export interface PriceCheckEvent {
   pinned: boolean;
   is_map: boolean;
   danger: number[];
+  worth: Worth | null;
 }
+
+/** Dòng nào đáng tiền, dòng nào là rác (`crates/trade/src/worth.rs`). */
+export interface Worth {
+  verdict: "keep" | "check" | "junk";
+  good: number;
+  /** Cùng thứ tự với `ParsedItem.mods`. */
+  marks: (LineMark | null)[];
+  missing: "speed" | "damage" | null;
+  mixed: boolean;
+  low_level: boolean;
+}
+
+export type LineMark = { kind: "good" } | { kind: "low"; keep: number } | { kind: "junk" };
 
 export interface Listing {
   amount: number;

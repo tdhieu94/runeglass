@@ -30,6 +30,7 @@ Chủ dự án yêu cầu (2026-12-24): các phần của app phải đồng b�
 | Lối chơi của build app dựng (đánh boss, dọn quái, trâu, đồ rẻ): cách chấm và mức đồ | `Play` trong `crates/buildgen/src/lab.rs`, `GEAR` trong `runeglass_pob.lua` | Danh sách build có sẵn, tab Tạo build |
 | Tên ô đồ | `scSlots` trong `i18n.ts`, đọc qua `gearSlot` trong `buildAim.ts` | Cố vấn, thẻ đồ, Ctrl+D, trang nhân vật |
 | Dòng đồ thế nào là đủ | `ENOUGH`, `coverage`, `open_tries` trong `crates/trade/src/shopping.rs` | Nút Mở trên trade, tra giá, "Hợp build?" |
+| Dòng nào đáng tiền, dòng nào là rác, món có đáng tra giá không (chuyện bán, không phải chuyện mặc) | `crates/trade/data/line_worth.json`, tính bằng `worth` trong `crates/trade/src/worth.rs` | Bảng giá Ctrl+D, dòng chọn sẵn khi tìm giá |
 | Thẻ đồ cần tìm | `GearList.vue` | Tab Build, tab Tạo build |
 | Chữ về hướng và thay đổi chỉ số | `apps/desktop/src/buildAim.ts` | `Advisor.vue`, `Overlay.vue` |
 | Màn hình con của từng tab ở cửa sổ chính | `views` trong `App.vue`; mỗi màn hình một việc, giải thích dài để trong `Hint.vue` | Cửa sổ chính |
@@ -44,6 +45,6 @@ Không tạo cách tính hoặc bộ chọn thứ hai cho thứ đã có trong b
 2. Lệnh Tauri mới: khai báo ở `invoke_handler`, `build.rs` và `capabilities/<cửa sổ>.json`.
 3. Bỏ thứ không còn ai dùng: lệnh, hàm Lua, chữ dịch, kiểu TypeScript, file kiểm tra trong `docs/`. Không xoá dữ liệu người dùng đã lưu.
 4. Cả tiếng Việt lẫn tiếng Anh, cập nhật `docs/` liên quan.
-5. App không cho điểm build. Mỗi món đồ chỉ có một kết luận, lấy từ số đo của PoB (riêng flask và charm theo quy tắc `FLASK`, và app nói rõ điều đó); dòng guide cần chỉ là dấu đi kèm.
+5. App không cho điểm build. Mỗi món đồ chỉ có một kết luận, lấy từ số đo của PoB (riêng flask và charm theo quy tắc `FLASK`, và app nói rõ điều đó); dòng guide cần chỉ là dấu đi kèm. Kết luận "Đáng giữ / Nên tra giá thử / Thường là rác" chỉ nói về bán; món hợp build thì "Hợp build?" thắng (ghi "Giữ để mặc").
 
 Kiểm tự động: `apps/desktop/src-tauri/tests/commands.rs` (lệnh và chữ dịch không thiếu, không thừa), test trong `crates/pobengine/src/worker.rs` (lệnh PoB, hàm Lua và nơi gọi khớp nhau). Cần PoB trên máy: `cargo run --release -p runeglass-pobengine --example fit -- <thư mục engine> <build.xml>` đưa từng món Cố vấn đề nghị qua "Hợp build?" và báo nếu hai bên lệch.

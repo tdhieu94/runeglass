@@ -10,6 +10,7 @@ pub mod exchange;
 pub mod filter;
 pub mod icons;
 pub mod shopping;
+pub mod worth;
 pub use ninja::{unit_name, PriceEntry, PriceRef, PriceTable, RateBoard, RateRow};
 pub use query::{build_search, default_filters, SearchOptions, StatFilter};
 pub use ratelimit::{RateLimiter, RuleWindow};

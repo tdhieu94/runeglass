@@ -27,8 +27,9 @@ mod winpos;
 
 use runeglass_parser::{mapwarn, parse_item, Game, ParsedItem};
 use runeglass_trade::{
-    default_filters, League, PriceRef, PriceTable, RateLimiter, SearchOptions, StatFilter,
-    StatIndex,
+    default_filters,
+    worth::{worth, Worth},
+    League, PriceRef, PriceTable, RateLimiter, SearchOptions, StatFilter, StatIndex,
 };
 use serde::Serialize;
 use std::collections::HashMap;
@@ -192,6 +193,8 @@ struct PriceCheckEvent {
     /// Map/waystone: hiện danh sách mod và đánh dấu mod nguy hiểm.
     is_map: bool,
     danger: Vec<usize>,
+    /// Dòng nào đáng tiền, dòng nào là rác; None khi món không chấm theo dòng được.
+    worth: Option<Worth>,
 }
 
 #[derive(Clone, Serialize)]
@@ -446,6 +449,7 @@ fn run_price_check(app: AppHandle, pinned: bool) {
             "overlay",
             "price-check",
             PriceCheckEvent {
+                worth: worth(&item),
                 item,
                 filters,
                 pinned,

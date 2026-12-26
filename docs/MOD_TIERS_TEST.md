@@ -8,5 +8,5 @@ Chuẩn bị: tab **Cài đặt**, mục "Ctrl+D đọc tier và khoảng roll c
 4. Góc phải ghi "Prefix x/3 · Suffix y/3" đúng số affix của món đồ (đồ magic: /1).
 5. Bộ lọc và giá tham khảo vẫn như trước; bấm **Tìm giá** vẫn ra kết quả trade bình thường (giá trị trong bộ lọc không chứa khoảng roll).
 6. Thử với unique: dòng mod có thanh roll, nhãn `U`. Thử với waystone: mục cảnh báo mod nguy hiểm vẫn như cũ.
-7. Thử trong PoE1 (Ctrl+D trên đồ rare): nhãn tier hiện, dòng chú thích ghi "PoE1: T1 là tier tốt nhất".
+7. Thử trong PoE1 (Ctrl+D trên đồ rare): nhãn tier hiện, dòng chú thích ghi "T1 là tier tốt nhất".
 8. Tắt mục cài đặt ở bước chuẩn bị, Ctrl+D lại: overlay không còn mục tier (game sao chép bản thường).
