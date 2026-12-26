@@ -9,6 +9,7 @@ import { lang, setLang, t } from "./i18n";
 import { currentStage, slotName, stageView } from "./guideBook";
 import { routeView } from "./actRoute";
 import Icon, { type IconName } from "./Icon.vue";
+import LootFilter from "./LootFilter.vue";
 import Hint from "./Hint.vue";
 import CycleNote from "./CycleNote.vue";
 import { fmtPrice } from "./money";
@@ -19,7 +20,7 @@ import FollowPick from "./FollowPick.vue";
 import Advisor from "./Advisor.vue";
 import { DEFAULT_AIM, emotionText, flaskNotes, gearSlot } from "./buildAim";
 import GearList from "./GearList.vue";
-import type { EngineStatus, Game, GenBuild, GenClass, GenSkill, HistoryEntry, League, PerfStats, PlannerResult, PobBuild, PobStats, LabCard, LabPlay, RateBoard, Settings, UpdateInfo, WatchView, Whisper, GuideState, MapsView, MapRun, DataStatus, FilterAutoBuilt } from "./types";
+import type { EngineStatus, FilterStage, Game, GenBuild, GenClass, GenSkill, HistoryEntry, League, PerfStats, PlannerResult, PobBuild, PobStats, LabCard, LabPlay, RateBoard, Settings, UpdateInfo, WatchView, Whisper, GuideState, MapsView, MapRun, DataStatus, FilterAutoBuilt } from "./types";
 
 const game = ref<Game | null>(null);
 const history = ref<HistoryEntry[]>([]);
@@ -141,7 +142,7 @@ const views = computed<{ id: string; label: string }[]>(() => {
         { id: "export", label: t.vExport },
       ];
     case "prices":
-      return [{ id: "rates", label: t.vRates }, { id: "filter", label: t.lf }];
+      return [{ id: "rates", label: t.vRates }, { id: "filter", label: t.vLoot }];
     case "maps":
       return [{ id: "session", label: t.msTitle }, { id: "warn", label: t.mapWarn }, { id: "regex", label: t.regex }];
     case "settings":
@@ -665,7 +666,7 @@ const lf = ref({ source: "", min: 0.1, high: 1 });
 const lfBusy = ref(false);
 const lfResult = ref<string | null>(null);
 const lfError = ref<string | null>(null);
-type Stage = "leveling" | "early_maps" | "mid_maps" | "endgame";
+type Stage = FilterStage;
 const stages: Stage[] = ["leveling", "early_maps", "mid_maps", "endgame"];
 const lfStage = ref<Stage | "">("mid_maps");
 const lfLevel = ref<{ character: string; class: string; level: number; stage: Stage } | null>(null);
@@ -1224,6 +1225,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
         </aside>
       </div>
       <div v-show="at('prices', 'filter')" class="solo">
+        <LootFilter :current="lfGame === 'poe2' ? (lfLevel?.stage ?? null) : null" />
         <section>
         <div class="row">
           <h3>{{ t.lf }}<Hint :text="t.lfHint" /></h3>

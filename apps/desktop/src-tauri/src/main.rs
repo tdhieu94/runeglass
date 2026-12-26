@@ -1247,6 +1247,22 @@ async fn filter_build(
     filters::build(&app, &state, game, &source, min, high).await
 }
 
+/// Lựa chọn, giai đoạn và chú thích màu của loot filter riêng (PoE2).
+#[tauri::command]
+fn loot_view(state: State<'_, AppState>) -> filters::LootView {
+    filters::loot_view(&state)
+}
+
+/// Tạo loot filter riêng của Runeglass, không cần filter gốc.
+#[tauri::command]
+async fn loot_build(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    levels: runeglass_trade::loot::Levels,
+) -> Result<filters::LootBuilt, String> {
+    filters::build_loot(&app, &state, levels, false).await
+}
+
 /// RAM/CPU của Runeglass (gồm cả các tiến trình WebView2), để người dùng tự theo dõi.
 #[tauri::command]
 fn perf_stats(app: AppHandle, state: State<'_, AppState>) -> Option<perf::PerfStats> {
@@ -1553,6 +1569,8 @@ fn main() {
             filter_build,
             filter_preset,
             filter_level_hint,
+            loot_view,
+            loot_build,
             pob_get,
             pob_clear,
             pob_engine_status,

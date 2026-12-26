@@ -191,7 +191,7 @@ Phần Runeglass dựa trên mã nguồn nhánh main ngày 23/12/2026. Cột cô
 | Cố vấn chỉnh build đang chơi | ePOE | Có hoàn tác, tính trên máy |
 | Theo guide nhiều giai đoạn | Mobalytics, Exile Compass | Đọc thư mục .build tải về, tự chuyển theo act |
 | Theo dõi quest và phần thưởng | PoE Overlay II, Exile Compass | Tự nhận một phần, còn lại đánh dấu tay |
-| Loot filter theo giá | FilterBlade (trả phí để tự cập nhật) | Tự làm mới khi mở app, miễn phí |
+| Loot filter theo giá | FilterBlade (trả phí để tự cập nhật) | Filter riêng cho PoE2, 4 giai đoạn, giá của GGG; tự làm mới khi mở app, miễn phí |
 | Cảnh báo mod map, regex waystone | Sidekick, poe2.re | Dùng chung một danh sách mod nguy hiểm |
 | Trang nhân vật | poe.ninja | Từ mã PoB người chơi dán vào |
 | Cheat sheet, whisper, thống kê map | Exile UI, PoE Overlay II | Gộp trong overlay trung tâm |

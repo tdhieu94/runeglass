@@ -608,6 +608,23 @@ export interface DataVersion {
   next: string | null;
 }
 
+export type FilterStage = "leveling" | "early_maps" | "mid_maps" | "endgame";
+export type Strictness = "relaxed" | "normal" | "strict";
+
+/** Loot filter riêng của Runeglass (crates/trade/src/loot.rs). */
+export interface LootView {
+  levels: Strictness[] | null;
+  stages: { stage: FilterStage; from: number; to: number }[];
+  legend: { from: number; text: string; border: string; back: string }[];
+}
+
+export interface LootBuilt {
+  path: string;
+  version: string;
+  league: string | null;
+  updated_at: string | null;
+}
+
 export interface FilterAutoBuilt {
   game: Game;
   path: string;

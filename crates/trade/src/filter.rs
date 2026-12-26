@@ -58,7 +58,7 @@ fn tier(v: f64, min: f64, high: f64) -> Option<Tier> {
     }
 }
 
-fn quote_list(names: &BTreeSet<String>) -> String {
+pub(crate) fn quote_list(names: &BTreeSet<String>) -> String {
     names
         .iter()
         .map(|n| format!("\"{n}\""))
@@ -77,6 +77,24 @@ pub enum Stage {
 }
 
 impl Stage {
+    pub const ALL: [Stage; 4] = [
+        Stage::Leveling,
+        Stage::EarlyMaps,
+        Stage::MidMaps,
+        Stage::Endgame,
+    ];
+
+    /// Level khu vực (AreaLevel) đầu và cuối của giai đoạn trong PoE2.
+    /// Waystone tier 1 mở khu level 65, mỗi tier thêm 1 level.
+    pub fn poe2_areas(self) -> (u32, u32) {
+        match self {
+            Stage::Leveling => (1, 64),
+            Stage::EarlyMaps => (65, 71),
+            Stage::MidMaps => (72, 78),
+            Stage::Endgame => (79, 100),
+        }
+    }
+
     /// Ngưỡng (tối thiểu, rất đắt) tính theo divine.
     fn divine_thresholds(self) -> (f64, f64) {
         match self {
@@ -103,7 +121,7 @@ impl Stage {
 }
 
 /// Giá 1 Divine Orb theo đơn vị primary của bảng.
-fn divine_in_primary(table: &PriceTable) -> f64 {
+pub(crate) fn divine_in_primary(table: &PriceTable) -> f64 {
     if table.primary == "divine" {
         return 1.0;
     }
