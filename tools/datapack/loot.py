@@ -9,7 +9,9 @@ Cách chạy: python3 -I tools/datapack/loot.py <thư mục RePoE> <out.json>
 """
 
 import json
+import re
 import sys
+from collections import defaultdict
 from pathlib import Path
 
 # Lớp đồ đang rơi trong game: id của RePoE. Tên dùng trong filter lấy từ item_classes.json.
@@ -24,6 +26,12 @@ ARMOUR = {"Body Armour", "Boots", "Buckler", "CrestShield", "Focus", "Gloves", "
 FLASKS = ["LifeFlask", "ManaFlask"]
 # Đồ không có giá trên Currency Exchange nhưng luôn đáng nhặt.
 SPECIAL = ["Relic", "ItemisedSanctum", "ExpeditionLogbook", "Expedition2Logbooks", "UltimatumKey"]
+# Base hiếm nhận ra được từ id của game (xem `rare_bases`), trừ mấy base này mang id như base thường.
+RARE_BASES = ["Pearlescent Amulet", "Abyssal Signet", "Two-Stone Ring"]
+# Dòng base thường có ít nhất từng này base; dòng hiếm nhiều nhất là 6 (bản 1.0.1).
+COMMON_LINE = 8
+# Base trắng của unique đắt, dùng Orb of Chance để thử: Headhunter, Mageblood.
+CHANCE = ["Heavy Belt", "Utility Belt"]
 # Currency người mới dùng ngay khi chạy act, dù giá bán thấp.
 LEVELING = [
     "Orb of Transmutation", "Orb of Augmentation", "Orb of Alchemy", "Regal Orb", "Exalted Orb", "Chaos Orb",
@@ -70,19 +78,35 @@ def main() -> None:
             found.setdefault(name, [name, v["drop_level"], line(tags) if cls in ARMOUR else ""])
         return sorted(found.values(), key=lambda b: (b[1], b[0]))
 
+    def rare_bases(known: dict[str, list[list]]) -> list[str]:
+        """Base từ boss, league hay sự kiện: id thuộc dòng rất ít base (FourRingLake1, FourBodyStrIntUnique2)."""
+        lines = defaultdict(set)
+        for path, v in read("base_items.json").items():
+            name, cls = v["name"].strip(), classes.get(v["item_class"])
+            if v.get("release_state") == "released" and any(b[0] == name for b in known.get(cls, [])):
+                stem = re.sub(r"\d+[a-z]?(Cruel|Endgame)?$", "", path.split("/")[-1])
+                lines[cls, stem].add(name)
+        common = {n for names in lines.values() if len(names) >= COMMON_LINE for n in names}
+        return sorted({n for names in lines.values() for n in names} - common | set(RARE_BASES))
+
     names = {v["name"].strip() for v in items}
-    missing = [n for n in LEVELING + PRECIOUS if n not in names]
+    missing = [n for n in LEVELING + PRECIOUS + RARE_BASES + CHANCE if n not in names]
+    gear = {classes[c]: bases(c) for c in GEAR}
+    flasks = {classes[c]: bases(c) for c in FLASKS}
     pack = {
         "version": (root / "version.txt").read_text(encoding="utf-8").strip(),
-        "gear": {classes[c]: bases(c) for c in GEAR},
-        "flasks": {classes[c]: bases(c) for c in FLASKS},
+        "gear": gear,
+        "flasks": flasks,
         "special": sorted({b[0] for c in SPECIAL for b in bases(c)}),
+        "rare_bases": rare_bases(gear | flasks),
+        "chance": CHANCE,
         "leveling": LEVELING,
         "precious": PRECIOUS,
     }
     empty = [c for part in ("gear", "flasks") for c, b in pack[part].items() if len(b) < 5]
-    if missing or empty or len(pack["special"]) < 5:
-        sys.exit(f"dữ liệu loot bất thường, cần xem lại: thiếu tên {missing}, lớp đồ trống {empty}")
+    if missing or empty or len(pack["special"]) < 5 or not 30 <= len(pack["rare_bases"]) <= 120:
+        sys.exit(f"dữ liệu loot bất thường, cần xem lại: thiếu tên {missing}, lớp đồ trống {empty}, "
+                 f"{len(pack['rare_bases'])} base hiếm")
     known = {*GEAR, *NOT_YET}
     weapons = {v["item_class"] for v in items if {"weapon", "armour"} & set(v.get("tags", []))}
     if new := sorted(weapons - known - {"FishingRod", "Unarmed", "HiddenItem"}):

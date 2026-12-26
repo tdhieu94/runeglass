@@ -3,7 +3,7 @@
 //! - Một file dùng cho cả hành trình: mỗi luật kèm `AreaLevel`, nên qua giai đoạn mới thì game tự áp luật mới.
 //! - Currency, gem, rune xếp bậc theo giá Currency Exchange của GGG; unique theo giá tham khảo nếu có.
 //! - Base trang bị lấy từ `data/poe2_loot.json` (tools/datapack/loot.py), cập nhật theo bản vá.
-//! - Chỉ ẩn thứ đã biết chắc. Món mới mà dữ liệu chưa có luôn được hiện, nên filter cũ không làm mất đồ.
+//! - Chỉ ẩn thứ đã biết chắc là rẻ: giá ít giao dịch, base hiếm, base cuối game đều không ẩn. Món mới mà dữ liệu chưa có luôn được hiện, nên filter cũ không làm mất đồ.
 //!
 //! Game báo lỗi cả file nếu gặp tên lớp đồ hay base không tồn tại, vì vậy mọi tên đều lấy từ dữ liệu
 //! game hoặc từ giao dịch thật; tên viết tay chỉ có ở `OTHER` và `UNCUT`.
@@ -22,6 +22,10 @@ pub struct LootData {
     gear: BTreeMap<String, Vec<Base>>,
     flasks: BTreeMap<String, Vec<Base>>,
     special: BTreeSet<String>,
+    /// Base từ boss, league, sự kiện: trắng hay magic cũng có thể quý.
+    rare_bases: BTreeSet<String>,
+    /// Base trắng để dùng Orb of Chance.
+    chance: BTreeSet<String>,
     leveling: BTreeSet<String>,
     precious: BTreeSet<String>,
 }
@@ -52,17 +56,17 @@ use Strictness::*;
 /// Độ gắt theo thứ tự `Stage::ALL`.
 pub type Levels = [Strictness; 4];
 
-/// Lớp đồ khác trang bị. Tên theo item_classes.json của game.
-const OTHER: &[&str] = &[
+/// Lớp đồ khác trang bị, dùng khi món chưa có giá. Tên theo item_classes.json của game.
+/// Không ai đổi trong giờ đó thường là vì hiếm, nên phải hiện rõ.
+const SCARCE: &[&str] = &[
     "Stackable Currency",
     "Augment",
     "Omen",
     "Map Fragments",
     "Incubators",
     "Wombgifts",
-    "Skill Gems",
-    "Support Gems",
 ];
+const GEMS: &[&str] = &["Skill Gems", "Support Gems"];
 const QUESTS: &[&str] = &["Quest Items", "Instance Local Items"];
 const KEYS: &[&str] = &["Pinnacle Keys", "Vault Keys", "Tablet"];
 const UNCUT: [&str; 3] = ["Uncut Skill Gem", "Uncut Spirit Gem", "Uncut Support Gem"];
@@ -85,8 +89,15 @@ const TWO_SOCKETS: &[&str] = &[
 ];
 /// Hai base mới hơn thì base cũ mới bị coi là lỗi thời; base mới phải hơn ít nhất từng này level.
 const UPGRADE_GAP: u32 = 4;
-/// Giá của món đổi ít hơn từng này divine trong giờ đó dễ sai, nên không cho lên bậc cao.
+/// Base rơi từ level này trở lên vẫn dùng được ở cuối game (crit, tốc độ, dòng riêng), không bao giờ
+/// coi là lỗi thời.
+const LASTING_BASE: u32 = 50;
+/// Giá của món đổi ít hơn từng này divine trong giờ đó dễ sai cả chục lần: không cho lên bậc cao,
+/// cũng không dựa vào đó để ẩn.
 const THIN_TRADE: f64 = 1.0;
+
+/// Từ mức này thì tháo ra được kha khá nguyên liệu nâng quality.
+const SALVAGE: &str = "Quality >= 10";
 
 /// Cách hiện một món. Màu nói giá trị (đỏ > cam > vàng > xanh), hình trên minimap nói loại đồ.
 #[derive(Clone, Copy)]
@@ -329,6 +340,9 @@ macro_rules! conds {
 
 /// Level khu mà base này lỗi thời: khi đã có hai mốc base tốt hơn cùng dòng.
 fn outdated_from(b: &Base, all: &[Base]) -> Option<u32> {
+    if b.1 >= LASTING_BASE {
+        return None;
+    }
     let better: BTreeSet<u32> = all
         .iter()
         .filter(|o| o.2 == b.2 && o.1 >= b.1 + UPGRADE_GAP)
@@ -383,8 +397,15 @@ fn fragments(t: &PriceTable) -> BTreeSet<&str> {
     of.map(|e| e.name.as_str()).collect()
 }
 
-/// Tên -> giá một món theo divine. Giá ít giao dịch bị chặn trần.
-fn values(t: &PriceTable) -> BTreeMap<String, f64> {
+#[derive(Clone, Copy)]
+struct Price {
+    divine: f64,
+    /// Quá ít giao dịch để tin.
+    thin: bool,
+}
+
+/// Tên -> giá một món. Giá ít giao dịch bị chặn cả trần lẫn sàn.
+fn values(t: &PriceTable) -> BTreeMap<String, Price> {
     let d = divine_in_primary(t);
     t.entries
         .iter()
@@ -392,7 +413,8 @@ fn values(t: &PriceTable) -> BTreeMap<String, f64> {
         .map(|e| {
             let v = e.value / d;
             let thin = t.source == crate::exchange::SOURCE && e.confidence / d < THIN_TRADE;
-            (e.name.clone(), if thin { v.min(0.09) } else { v })
+            let divine = if thin { v.clamp(0.005, 0.09) } else { v };
+            (e.name.clone(), Price { divine, thin })
         })
         .collect()
 }
@@ -424,11 +446,17 @@ fn currency(o: &mut Out, data: &LootData, prices: Option<&PriceTable>, levels: L
         o.show(GOOD, "Star", "dùng ngay khi chạy act", basics);
         return;
     }
-    let plain: BTreeMap<&String, f64> = values
+    let plain: BTreeMap<&String, Price> = values
         .iter()
         .filter(|(n, _)| uncut(n).is_none())
         .map(|(n, v)| (n, *v))
         .collect();
+    let unsold = data.precious.iter().filter(|n| !values.contains_key(*n));
+    let unsold: BTreeSet<String> = unsold.cloned().collect();
+    if !unsold.is_empty() {
+        let why = "currency quý chưa có giá giờ này";
+        o.show(HIGH, "Star", why, conds![base(&unsold)]);
+    }
 
     let keep = prices.map(fragments).unwrap_or_default();
     // Chồng đủ lớn thì vẫn đáng nhặt dù một món rất rẻ.
@@ -437,9 +465,10 @@ fn currency(o: &mut Out, data: &LootData, prices: Option<&PriceTable>, levels: L
         let (lo, hi) = s.poe2_areas();
         let mut stacks: BTreeMap<u32, BTreeSet<String>> = BTreeMap::new();
         let mut cheap = BTreeSet::new();
-        let below = |(n, v): &(&&String, &f64)| **v < floor && !keep.contains(n.as_str());
-        for (n, v) in plain.iter().filter(below) {
-            let need = (floor / v).ceil();
+        let below =
+            |(n, p): &(&&String, &Price)| p.divine < floor && !p.thin && !keep.contains(n.as_str());
+        for (n, p) in plain.iter().filter(below) {
+            let need = (floor / p.divine).ceil();
             if let Some(k) = [2, 3, 5, 10, 20]
                 .into_iter()
                 .find(|k| f64::from(*k) >= need)
@@ -466,7 +495,7 @@ fn currency(o: &mut Out, data: &LootData, prices: Option<&PriceTable>, levels: L
         }
         let names: BTreeSet<String> = plain
             .iter()
-            .filter(|(_, v)| **v >= from && **v < upper)
+            .filter(|(_, p)| p.divine >= from && p.divine < upper)
             .map(|(n, _)| n.to_string())
             .collect();
         upper = from;
@@ -477,43 +506,42 @@ fn currency(o: &mut Out, data: &LootData, prices: Option<&PriceTable>, levels: L
 }
 
 fn gems(o: &mut Out, prices: Option<&PriceTable>, levels: Levels) {
-    o.title("Uncut gem");
+    o.title("Uncut gem: mỗi cấp một giá, cấp thấp chưa chắc rẻ");
+    let kinds = format!("BaseType {}", quote_list(&set(UNCUT)));
+    let values = prices.map(values).unwrap_or_default();
+    let priced: Vec<(String, Price)> = values
+        .iter()
+        .filter_map(|(n, p)| {
+            let (kind, level) = uncut(n)?;
+            let c = format!("GemLevel {level}\n    BaseType \"{kind}\"");
+            Some((c, *p))
+        })
+        .collect();
+    for (s, l) in Stage::ALL.into_iter().zip(levels) {
+        let floor = hide_below(s, l);
+        let (lo, hi) = s.poe2_areas();
+        for (c, _) in priced.iter().filter(|(_, p)| p.divine < floor && !p.thin) {
+            let why = format!("rẻ hơn {floor} divine một món");
+            o.hide(&why, conds![c, area(lo, hi)]);
+        }
+    }
     let mut upper = f64::INFINITY;
-    for (name, from, l) in TIERS.into_iter().take(3) {
-        for (n, v) in prices.map(values).unwrap_or_default() {
-            if let Some((kind, level)) = uncut(&n).filter(|_| v >= from && v < upper) {
-                let c = conds![format!("GemLevel {level}"), format!("BaseType \"{kind}\"")];
-                o.show(l, "Triangle", name, c);
-            }
+    for (name, from, l) in TIERS {
+        // Khi chạy act thì cấp nào cũng cần để dùng.
+        if from == 0.02 {
+            let (lo, hi) = Stage::Leveling.poe2_areas();
+            o.show(FAIR, "Triangle", "uncut gem", conds![kinds, area(lo, hi)]);
+        }
+        let l = if from == 0.0 { SMALL } else { l };
+        for (c, _) in priced
+            .iter()
+            .filter(|(_, p)| p.divine >= from && p.divine < upper)
+        {
+            o.show(l, "Triangle", name, conds![c]);
         }
         upper = from;
     }
-    for (s, l) in Stage::ALL.into_iter().zip(levels) {
-        let (lo, hi) = s.poe2_areas();
-        // Level thấp nhất còn đáng nhặt: (skill và spirit, support).
-        let (skill, support) = match (l, s) {
-            (Relaxed, _) | (_, Stage::Leveling) => (1, 1),
-            (Normal, Stage::EarlyMaps) => (14, 1),
-            (Normal, Stage::MidMaps) => (17, 2),
-            (Normal, Stage::Endgame) => (18, 3),
-            (Strict, Stage::EarlyMaps) => (15, 2),
-            (Strict, Stage::MidMaps) => (18, 4),
-            (Strict, Stage::Endgame) => (19, 5),
-        };
-        for (names, min) in [(&UNCUT[..2], skill), (&UNCUT[2..], support)] {
-            let kind = format!("BaseType {}", quote_list(&set(names.iter().copied())));
-            let level = if min > 1 {
-                format!("GemLevel >= {min}")
-            } else {
-                String::new()
-            };
-            let c = conds![level, kind, area(lo, hi)];
-            o.show(FAIR, "Triangle", "uncut gem", c);
-            if min > 1 {
-                o.hide("uncut gem level thấp", conds![kind, area(lo, hi)]);
-            }
-        }
-    }
+    o.show(FAIR, "Triangle", "uncut gem chưa có giá", conds![kinds]);
 }
 
 fn uniques(o: &mut Out, table: Option<&PriceTable>) {
@@ -567,24 +595,24 @@ fn waystones(o: &mut Out, levels: Levels) {
                 o.show(GOOD, "Square", "tier cao hơn map đang chơi", c);
             }
         }
-        let slack = match l {
-            Relaxed => 16,
-            Normal => 3,
-            Strict => 1,
-        };
         for tier in 1..=16 {
-            // Tier 15 trở lên luôn dùng được ở cuối game.
-            let to = if tier >= 15 {
+            // Tier 12 trở lên luôn dùng được ở cuối game; thấp hơn thì kém khu này tối đa 3 tier.
+            let to = if tier >= 12 {
                 hi
             } else {
-                hi.min(64 + tier + slack)
+                hi.min(64 + tier + 3)
             };
             if to >= lo {
                 let c = conds![format!("WaystoneTier >= {tier}"), cls, area(lo, to)];
                 o.show(FAIR, "Square", "tier còn dùng được", c);
             }
         }
-        o.hide("tier quá thấp", conds![cls, area(lo, hi)]);
+        let c = conds![cls, area(lo, hi)];
+        if l == Strict {
+            o.hide("tier quá thấp", c);
+        } else {
+            o.show(SMALL, "Square", "tier thấp, để ghép hoặc dự phòng", c);
+        }
     }
 }
 
@@ -595,8 +623,12 @@ fn flasks(o: &mut Out, data: &LootData, levels: Levels) {
     let plain = "Rarity Normal Magic";
     let old = outdated(&data.flasks);
     let both = class(data.flasks.keys().map(String::as_str).chain(["Charms"]));
-    let c = conds!["Quality >= 18", plain, both, area(65, 100)];
-    o.show(FAIR, "Raindrop", "quality cao", c);
+    let c = conds!["TwiceCorrupted True", plain, both];
+    o.show(HIGH, "Raindrop", "corrupt hai lần", c);
+    let c = conds![plain, flask, base(&data.rare_bases)];
+    o.show(HIGH, "Raindrop", "base hiếm, nên tra giá", c);
+    let c = conds![SALVAGE, plain, both];
+    o.show(FAIR, "Raindrop", "tháo lấy nguyên liệu", c);
     for (s, l) in Stage::ALL.into_iter().zip(levels) {
         let (lo, hi) = s.poe2_areas();
         for (from, names) in outdated_in(&old, lo, hi) {
@@ -643,6 +675,13 @@ fn gear(o: &mut Out, data: &LootData, levels: Levels) {
     let rare = "Rarity Rare";
     let clean = "Corrupted False";
 
+    let c = conds!["TwiceCorrupted True", any, all];
+    o.show(HIGH, "Diamond", "corrupt hai lần", c);
+    let c = conds![any, base(&data.rare_bases)];
+    o.show(HIGH, "Diamond", "base hiếm, nên tra giá", c);
+    let c = conds![clean, "Rarity Normal", base(&data.chance)];
+    o.show(GOOD, "Diamond", "base để dùng Orb of Chance", c);
+
     let why = "thừa ổ rune";
     o.show(
         HIGH,
@@ -666,10 +705,15 @@ fn gear(o: &mut Out, data: &LootData, levels: Levels) {
         (5, "Rarity Magic", GOOD),
         (3, rare, FAIR),
         (4, "Rarity Magic", FAIR),
+        (3, "Rarity Magic", MAGIC),
     ] {
+        // Khi chạy act, magic chưa nhận dạng đã hiện theo luật chung.
+        let maps = if r == rare { "" } else { maps.as_str() };
         let c = conds![format!("UnidentifiedItemTier >= {tier}"), r, all, maps];
         o.show(l, "Diamond", &format!("chưa nhận dạng, tier {tier}"), c);
     }
+    let c = conds!["UnidentifiedItemTier >= 2", "Rarity Magic", jewellery, maps];
+    o.show(MAGIC, "Diamond", "trang sức chưa nhận dạng, tier 2", c);
     let c = conds!["ItemLevel >= 82", rare, jewellery];
     o.show(GOOD, "Diamond", "trang sức rare item level 82", c);
     let c = conds![rare, jewellery];
@@ -682,6 +726,12 @@ fn gear(o: &mut Out, data: &LootData, levels: Levels) {
         let late = matches!(s, Stage::MidMaps | Stage::Endgame);
         let old = outdated_in(&old, lo, hi);
 
+        if s != Stage::Leveling {
+            let c = conds!["UnidentifiedItemTier >= 2", rare, all, here];
+            o.show(RARE, "Diamond", "rare chưa nhận dạng, tier 2", c);
+        }
+        let c = conds![SALVAGE, rare, all, here];
+        o.show(SMALL, "Diamond", "tháo lấy nguyên liệu", c);
         for (from, names) in &old {
             let c = conds![rare, base(names), area(*from, hi)];
             if l == Strict || (l == Normal && late) {
@@ -691,19 +741,21 @@ fn gear(o: &mut Out, data: &LootData, levels: Levels) {
             }
         }
         if l == Strict && s == Stage::Endgame {
-            let c = conds!["UnidentifiedItemTier >= 2", rare, all, here];
-            o.show(RARE, "Diamond", "rare chưa nhận dạng, tier 2", c);
+            let c = conds!["ItemLevel >= 82", rare, all, here];
+            o.show(RARE, "Diamond", "rare item level 82", c);
             o.hide("rare thường", conds![rare, all, here]);
         } else {
             o.show(RARE, "Diamond", "rare", conds![rare, all, here]);
         }
 
-        // Quality và ổ rune bán hoặc tháo ra được nguyên liệu cho người mới.
-        if l == Relaxed || (l == Normal && s != Stage::Endgame) || s == Stage::Leveling {
-            let why = "tháo lấy nguyên liệu";
+        // Quality và ổ rune tháo ra được nguyên liệu, bán hoặc tự dùng đều được.
+        let why = "tháo lấy nguyên liệu";
+        if l != Strict || s == Stage::Leveling {
             for more in ["Sockets >= 1", "Quality >= 1"] {
                 o.show(SMALL, "Diamond", why, conds![more, plain, all, here]);
             }
+        } else {
+            o.show(SMALL, "Diamond", why, conds![SALVAGE, plain, all, here]);
         }
         for (from, names) in &old {
             let c = conds![plain, base(names), area(*from, hi)];
@@ -729,9 +781,11 @@ fn gear(o: &mut Out, data: &LootData, levels: Levels) {
         }
         let c = conds![clean, "ItemLevel >= 82", "Rarity Normal", all, here];
         o.show(FAIR, "Diamond", "base trắng để chế đồ", c);
-        if s == Stage::EarlyMaps && l != Strict {
-            let c = conds!["Rarity Magic", jewellery, here];
-            o.show(MAGIC, "Diamond", "trang sức magic", c);
+        let c = conds![clean, "ItemLevel >= 82", "Rarity Magic", all, here];
+        o.show(MAGIC, "Diamond", "base magic để chế đồ", c);
+        if l != Strict {
+            let c = conds![plain, jewellery, here];
+            o.show(MAGIC, "Diamond", "trang sức để chế đồ", c);
         }
         if l == Relaxed {
             o.show(DIM, "Diamond", "normal, magic", conds![plain, all, here]);
@@ -793,8 +847,13 @@ pub fn build(
     gear(&mut o, data, levels);
 
     o.title("Còn lại");
-    let other = class(OTHER.iter().copied());
-    o.show(SMALL, "Star", "chưa có giá", conds![other]);
+    // Không có bảng giá thì món nào cũng "chưa có giá", không nói lên điều gì.
+    let scarce = if prices.is_some() { GOOD } else { FAIR };
+    let why = "chưa ai đổi giờ này, có thể vì hiếm: nên tra giá";
+    for (l, classes) in [(scarce, SCARCE), (SMALL, GEMS)] {
+        let c = conds![class(classes.iter().copied())];
+        o.show(l, "Star", why, c);
+    }
     let why = "Runeglass chưa biết món này, có thể là đồ của bản vá mới";
     o.show(UNKNOWN, "Kite", why, &[]);
     o.0
@@ -864,7 +923,7 @@ mod tests {
                     "BaseType" => Cond::BaseHas(names().collect()),
                     "Rarity" => Cond::Rarity(rest.split(' ').map(str::to_string).collect()),
                     // Các món thử đều chưa corrupt và không được game đánh dấu.
-                    "Corrupted" | "AlwaysShow" => Cond::Is(rest == "False"),
+                    "Corrupted" | "TwiceCorrupted" | "AlwaysShow" => Cond::Is(rest == "False"),
                     "AreaLevel"
                     | "ItemLevel"
                     | "StackSize"
@@ -920,6 +979,9 @@ mod tests {
             {"name":"Scroll of Wisdom","category":"Currency","value":0.00001,"confidence":900},
             {"name":"Weak Fragment","category":"Fragment","value":0.0001,"confidence":900},
             {"name":"Thin Rune","category":"Rune","value":50.0,"confidence":0.2},
+            {"name":"Thin Cheap Rune","category":"Rune","value":0.00001,"confidence":0.003},
+            {"name":"Uncut Skill Gem (Level 7)","category":"Gem","value":0.045,"confidence":900},
+            {"name":"Uncut Skill Gem (Level 18)","category":"Gem","value":0.0002,"confidence":900},
             {"name":"Uncut Skill Gem (Level 20)","category":"Gem","value":3.0,"confidence":900}]}"#,
         )
         .unwrap()
@@ -977,7 +1039,68 @@ mod tests {
         // Giá từ vài giao dịch lẻ không được lên bậc cao.
         assert_eq!(orb("Thin Rune", 80, 1).1, "từ 0.02 divine");
         // Orb mới chưa có giá vẫn hiện.
-        assert_eq!(orb("New Orb", 80, 1).1, "chưa có giá");
+        let why = "chưa ai đổi giờ này, có thể vì hiếm: nên tra giá";
+        assert_eq!(orb("New Orb", 80, 1).1, why);
+        assert_eq!(
+            orb("Hinekora's Lock", 80, 1).1,
+            "currency quý chưa có giá giờ này"
+        );
+        // Giá rẻ bất thường từ vài giao dịch lẻ không phải lý do để ẩn, kể cả ở mức gắt nhất.
+        let strict = filter(Strict);
+        for a in [66, 75, 80] {
+            let d = drop("Augment", "Thin Cheap Rune", "Normal", a, &[]);
+            assert!(judge(&strict, &d).0);
+        }
+    }
+
+    #[test]
+    fn valuable_gear_is_never_hidden() {
+        let data = LootData::load(None);
+        for l in [Relaxed, Normal, Strict] {
+            let f = filter(l);
+            for a in [1, 50, 68, 75, 81] {
+                for b in &data.rare_bases {
+                    let b: &'static str = Box::leak(b.clone().into_boxed_str());
+                    let cls = data
+                        .gear
+                        .iter()
+                        .chain(&data.flasks)
+                        .find(|(_, v)| v.iter().any(|x| x.0 == b));
+                    let cls: &'static str = Box::leak(cls.expect(b).0.clone().into_boxed_str());
+                    for rarity in ["Normal", "Magic", "Rare"] {
+                        assert!(
+                            judge(&f, &drop(cls, b, rarity, a, &[])).0,
+                            "{b} {rarity} {a}"
+                        );
+                    }
+                }
+                assert!(judge(&f, &drop("Belts", "Heavy Belt", "Normal", a, &[])).0);
+            }
+            assert!(judge(&f, &drop("Mana Flasks", "Anemic Flask", "Magic", 80, &[])).0);
+            let old = drop(
+                "Boots",
+                "Rough Greaves",
+                "Rare",
+                60,
+                &[("UnidentifiedItemTier", 3)],
+            );
+            assert!(judge(&f, &old).0);
+            // Chưa nhận dạng tier cao, item level cao, quality: base nào cũng hiện.
+            for (key, n, rarity) in [
+                ("UnidentifiedItemTier", 3, "Magic"),
+                ("UnidentifiedItemTier", 2, "Rare"),
+                ("Quality", 10, "Normal"),
+                ("ItemLevel", 82, "Rare"),
+            ] {
+                for a in [66, 75, 81] {
+                    let d = drop("Daggers", "Cinquedea", rarity, a, &[(key, n)]);
+                    assert!(judge(&f, &d).0, "{key} {n} {rarity} {a}");
+                }
+            }
+        }
+        // Dao găm level 61 có crit cao vẫn dùng ở cuối game, dù đã có nhiều base level cao hơn.
+        let f = filter(Normal);
+        assert!(judge(&f, &drop("Daggers", "Cinquedea", "Rare", 79, &[])).0);
     }
 
     #[test]
@@ -1034,15 +1157,23 @@ mod tests {
     #[test]
     fn waystones_and_gems_by_level() {
         let f = filter(Normal);
-        let map = |t, a| {
+        let strict = filter(Strict);
+        let see = |f: &Rules, t, a| {
             judge(
-                &f,
+                f,
                 &drop("Waystones", "Waystone", "Rare", a, &[("WaystoneTier", t)]),
             )
+            .0
+        };
+        let map = |t, a| {
+            let d = drop("Waystones", "Waystone", "Rare", a, &[("WaystoneTier", t)]);
+            judge(&f, &d)
         };
         assert_eq!(map(5, 68).1, "tier cao hơn map đang chơi");
         assert_eq!(map(4, 68).1, "tier còn dùng được");
-        assert!(!map(1, 75).0 && map(15, 80).0 && map(16, 81).0 && !map(8, 80).0);
+        assert!((1..=16).all(|t| see(&f, t, 75) && see(&f, t, 82)));
+        assert!(!see(&strict, 1, 75) && !see(&strict, 8, 80));
+        assert!((12..=16).all(|t| see(&strict, t, 82)));
         let gem = |n, a| {
             judge(
                 &f,
@@ -1056,7 +1187,10 @@ mod tests {
             )
         };
         assert_eq!(gem(20, 80).1, "từ 2 divine");
-        assert!(gem(3, 10).0 && !gem(10, 80).0 && gem(19, 80).0);
+        // Theo giá từng cấp: cấp thấp hiếm người bán có thể đắt hơn cấp cao.
+        assert!(gem(18, 10).0 && !gem(18, 80).0);
+        assert_eq!(gem(7, 80).1, "từ 0.02 divine");
+        assert_eq!(gem(9, 80).1, "uncut gem chưa có giá");
     }
 
     #[test]
