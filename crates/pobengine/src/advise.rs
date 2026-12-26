@@ -275,8 +275,17 @@ pub struct Ambush {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Assumes {
+    pub boss: Option<BossResist>,
     pub flames: Option<Flames>,
     pub shades: Option<Shades>,
+}
+
+/// Kháng nguyên tố của boss đang tính (%), DPS với mức đó và DPS với mức mặc định của PoB (50%).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct BossResist {
+    pub resist: f64,
+    pub dps: f64,
+    pub pob: f64,
 }
 
 /// Purple Flame: số ngọn đang tính, DPS với số đó và DPS khi không nhặt ngọn nào.
