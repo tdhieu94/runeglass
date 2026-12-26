@@ -90,6 +90,9 @@ pub struct Worth {
     pub verdict: Verdict,
     /// Số dòng ngon cùng phục vụ một kiểu build.
     pub good: usize,
+    /// Độ quan trọng của từng dòng khi tìm giá: 3 là dòng quyết định giá, 0 là dòng bình thường.
+    #[serde(skip)]
+    pub weights: Vec<u8>,
     /// Cùng thứ tự với `ParsedItem::mods`; None là dòng bình thường hoặc chưa có mốc.
     pub marks: Vec<Option<Mark>>,
     /// Dòng chủ lực đang thiếu.
@@ -133,6 +136,7 @@ pub fn worth(item: &ParsedItem) -> Option<Worth> {
         return None;
     }
     let mut marks = vec![None; item.mods.len()];
+    let mut weights = vec![0; item.mods.len()];
     let mut seen: Vec<&str> = Vec::new();
     let (mut neutral, mut styles) = (0, [0usize; 3]);
     let (mut alone, mut main) = (false, false);
@@ -157,9 +161,15 @@ pub fn worth(item: &ParsedItem) -> Option<Worth> {
         main |= rule.main.is_some();
         if total < rule.keep {
             marks[i] = Some(Mark::Low { keep: rule.keep });
+            weights[i] = 1;
             continue;
         }
         marks[i] = Some(Mark::Good);
+        weights[i] = if rule.alone || rule.main.is_some() {
+            3
+        } else {
+            2
+        };
         if seen.contains(&m.template.as_str()) {
             continue;
         }
@@ -181,6 +191,7 @@ pub fn worth(item: &ParsedItem) -> Option<Worth> {
     Some(Worth {
         verdict,
         good,
+        weights,
         marks,
         missing,
         mixed: styles.iter().filter(|n| **n > 0).count() > 1,
