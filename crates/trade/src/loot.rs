@@ -408,7 +408,15 @@ struct Price {
     ex: f64,
     /// Quá ít giao dịch để tin.
     thin: bool,
+    /// Bán theo số lượng: rẻ từng món nhưng người chơi gom lại bán cả lô.
+    bulk: bool,
 }
+
+/// Bán theo số lượng là khi mỗi giờ đổi ít nhất một phần từng này so với số Exalted Orb được đổi.
+/// So với Exalted để đúng cả lúc league đông lẫn lúc vắng.
+const BULK_SHARE: f64 = 30_000.0;
+/// Lô 100 món phải đáng ít nhất từng này exalted, để Scroll of Wisdom không lọt vào.
+const BULK_LOT: f64 = 2.0;
 
 /// Một Exalted Orb tính bằng đồng chính của bảng giá. Không có tỷ giá thì coi 300 đổi 1 divine.
 fn exalted_in_primary(t: &PriceTable) -> f64 {
@@ -422,12 +430,18 @@ fn exalted_in_primary(t: &PriceTable) -> f64 {
 /// Tên -> giá một món. Giá ít giao dịch bị chặn cả trần lẫn sàn.
 fn values(t: &PriceTable) -> BTreeMap<String, Price> {
     let (d, x) = (divine_in_primary(t), exalted_in_primary(t));
+    let official = t.source == crate::exchange::SOURCE;
+    // Bảng của GGG ghi tổng tiền đã trả trong giờ, chia cho giá thì ra số món đã đổi.
+    let sold = |e: &crate::PriceEntry| e.confidence / e.value;
+    let orb = t.entries.iter().find(|e| e.name == "Exalted Orb");
+    let many = orb.filter(|_| official).map(|e| sold(e) / BULK_SHARE);
     t.entries
         .iter()
         .filter(|e| e.base_type.is_none() && !e.name.contains('"') && e.value.is_finite())
         .map(|e| {
             let v = e.value / x;
-            let thin = t.source == crate::exchange::SOURCE && e.confidence / d < THIN_TRADE;
+            let thin = official && e.confidence / d < THIN_TRADE;
+            let bulk = !thin && v * 100.0 >= BULK_LOT && many.is_some_and(|m| sold(e) >= m);
             let ex = if thin {
                 v.clamp(1.0, 19.0)
             } else if e.value >= d {
@@ -436,7 +450,7 @@ fn values(t: &PriceTable) -> BTreeMap<String, Price> {
             } else {
                 v
             };
-            (e.name.clone(), Price { ex, thin })
+            (e.name.clone(), Price { ex, thin, bulk })
         })
         .collect()
 }
@@ -524,6 +538,13 @@ fn currency(o: &mut Out, data: &LootData, prices: Option<&PriceTable>, levels: L
         upper = *from;
     }
 
+    let bulk = plain.iter().filter(|(_, p)| p.bulk && p.ex < GOOD_FROM);
+    let bulk: BTreeSet<String> = bulk.map(|(n, _)| n.to_string()).collect();
+    if !bulk.is_empty() {
+        let why = "bán theo số lượng, gom lại là có giá";
+        o.show(FAIR, "Star", why, conds![base(&bulk)]);
+    }
+
     let keep = prices.map(fragments).unwrap_or_default();
     for (s, level) in Stage::ALL.into_iter().zip(levels) {
         let floor = hide_below(s, level);
@@ -539,7 +560,8 @@ fn currency(o: &mut Out, data: &LootData, prices: Option<&PriceTable>, levels: L
         }
         let cheap: BTreeSet<String> = plain
             .iter()
-            .filter(|(n, p)| p.ex < floor && !p.thin && !keep.contains(n.as_str()))
+            .filter(|(n, p)| p.ex < floor && !p.thin && !p.bulk && !keep.contains(n.as_str()))
+            .filter(|(n, _)| !data.basics.contains(n.as_str()))
             .map(|(n, _)| n.to_string())
             .collect();
         if !cheap.is_empty() {
@@ -571,7 +593,10 @@ fn gems(o: &mut Out, prices: Option<&PriceTable>, levels: Levels) {
     for (s, l) in Stage::ALL.into_iter().zip(levels) {
         let floor = hide_below(s, l);
         let (lo, hi) = s.poe2_areas();
-        for (c, _) in priced.iter().filter(|(_, p)| p.ex < floor && !p.thin) {
+        for (c, _) in priced
+            .iter()
+            .filter(|(_, p)| p.ex < floor && !p.thin && !p.bulk)
+        {
             let why = format!("rẻ hơn {floor} exalted một món");
             o.hide(&why, conds![c, area(lo, hi)]);
         }
@@ -583,8 +608,12 @@ fn gems(o: &mut Out, prices: Option<&PriceTable>, levels: Levels) {
             let (lo, hi) = Stage::Leveling.poe2_areas();
             o.show(FAIR, "Triangle", "uncut gem", conds![kinds, area(lo, hi)]);
         }
-        let l = if from == 0.0 { SMALL } else { l };
-        for (c, _) in priced.iter().filter(|(_, p)| p.ex >= from && p.ex < upper) {
+        for (c, p) in priced.iter().filter(|(_, p)| p.ex >= from && p.ex < upper) {
+            let l = match (p.bulk, from) {
+                (true, f) if f < FAIR_FROM => FAIR,
+                (false, 0.0) => SMALL,
+                _ => l,
+            };
             o.show(l, "Triangle", name, conds![c]);
         }
         upper = from;
@@ -1022,9 +1051,11 @@ mod tests {
             r#"{"league":"L","primary":"divine","secondary":null,"rates":{},"updatedAt":"now","source":"ggg","entries":[
             {"name":"Divine Orb","category":"Currency","value":1.0,"confidence":900},
             {"name":"Mirror of Kalandra","category":"Other","value":2000.0,"confidence":900},
-            {"name":"Exalted Orb","category":"Currency","value":0.003,"confidence":900},
+            {"name":"Exalted Orb","category":"Currency","value":0.003,"confidence":18000},
             {"name":"Orb of Alchemy","category":"Currency","value":0.004,"confidence":900},
-            {"name":"Cheap Catalyst","category":"Currency","value":0.0012,"confidence":900},
+            {"name":"Cheap Catalyst","category":"Currency","value":0.008,"confidence":1.2},
+            {"name":"Splinter","category":"Other","value":0.0025,"confidence":500},
+            {"name":"Uncut Skill Gem (Level 17)","category":"Gem","value":0.0008,"confidence":200},
             {"name":"Regal Orb","category":"Currency","value":0.003,"confidence":900},
             {"name":"Orb of Transmutation","category":"Currency","value":0.0007,"confidence":900},
             {"name":"Scroll of Wisdom","category":"Currency","value":0.00001,"confidence":900},
@@ -1032,7 +1063,7 @@ mod tests {
             {"name":"Thin Rune","category":"Rune","value":50.0,"confidence":0.2},
             {"name":"Thin Cheap Rune","category":"Rune","value":0.00001,"confidence":0.003},
             {"name":"Uncut Skill Gem (Level 7)","category":"Gem","value":0.045,"confidence":900},
-            {"name":"Uncut Skill Gem (Level 18)","category":"Gem","value":0.0002,"confidence":900},
+            {"name":"Uncut Skill Gem (Level 18)","category":"Gem","value":0.00001,"confidence":900},
             {"name":"Uncut Skill Gem (Level 20)","category":"Gem","value":3.0,"confidence":900}]}"#,
         )
         .unwrap()
@@ -1084,11 +1115,9 @@ mod tests {
             orb("Orb of Transmutation", 20, 1).1,
             "dùng ngay khi chạy act"
         );
-        assert!(orb("Orb of Transmutation", 75, 1).0);
-        assert!(!orb("Orb of Transmutation", 80, 1).0);
         assert_eq!(
-            orb("Orb of Transmutation", 80, 2).1,
-            "cả chồng từ 0.3 exalted"
+            orb("Orb of Transmutation", 80, 20).1,
+            "cả chồng từ 3 exalted"
         );
         // Orb chính hiện rõ ở mọi khu, mọi độ gắt; cả chồng thì lên bậc cao hơn.
         for l in [Relaxed, Normal, Strict] {
@@ -1113,7 +1142,22 @@ mod tests {
                 );
                 judge(&f, &d).0
             };
-            assert_eq!(few(3), l != Strict);
+            assert_eq!(few(1), l != Strict);
+            // Bán theo số lượng: rẻ từng món nhưng mỗi giờ đổi hàng nghìn món.
+            let bulk = "bán theo số lượng, gom lại là có giá";
+            for (cls, b, n) in [
+                ("Stackable Currency", "Splinter", 0),
+                ("Stackable Currency", "Orb of Transmutation", 0),
+                ("Uncut Skill Gems", "Uncut Skill Gem", 17),
+            ] {
+                for a in [68, 75, 82] {
+                    let d = drop(cls, b, "Normal", a, &[("GemLevel", n)]);
+                    let (show, why) = judge(&f, &d);
+                    assert!(show && (n > 0 || why == bulk), "{b} {a} {why}");
+                }
+            }
+            let scroll = drop("Stackable Currency", "Scroll of Wisdom", "Normal", 82, &[]);
+            assert_eq!(judge(&f, &scroll).0, l == Relaxed);
             assert!(few(10));
         }
         assert!(!orb("Scroll of Wisdom", 80, 20).0);
