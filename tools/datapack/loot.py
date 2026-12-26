@@ -32,6 +32,12 @@ RARE_BASES = ["Pearlescent Amulet", "Abyssal Signet", "Two-Stone Ring"]
 COMMON_LINE = 8
 # Base trắng của unique đắt, dùng Orb of Chance để thử: Headhunter, Mageblood.
 CHANCE = ["Heavy Belt", "Utility Belt"]
+# Orb chính của game: rơi nhiều nên giá một món thấp, nhưng gom lại là vốn, nên không bao giờ mờ hay ẩn.
+BASICS = [
+    "Divine Orb", "Chaos Orb", "Exalted Orb", "Greater Exalted Orb", "Regal Orb", "Greater Regal Orb",
+    "Orb of Alchemy", "Vaal Orb", "Orb of Chance", "Orb of Annulment", "Artificer's Orb", "Gemcutter's Prism",
+    "Greater Jeweller's Orb", "Armourer's Scrap", "Blacksmith's Whetstone", "Arcanist's Etcher", "Glassblower's Bauble",
+]
 # Currency người mới dùng ngay khi chạy act, dù giá bán thấp.
 LEVELING = [
     "Orb of Transmutation", "Orb of Augmentation", "Orb of Alchemy", "Regal Orb", "Exalted Orb", "Chaos Orb",
@@ -90,7 +96,7 @@ def main() -> None:
         return sorted({n for names in lines.values() for n in names} - common | set(RARE_BASES))
 
     names = {v["name"].strip() for v in items}
-    missing = [n for n in LEVELING + PRECIOUS + RARE_BASES + CHANCE if n not in names]
+    missing = [n for n in BASICS + LEVELING + PRECIOUS + RARE_BASES + CHANCE if n not in names]
     gear = {classes[c]: bases(c) for c in GEAR}
     flasks = {classes[c]: bases(c) for c in FLASKS}
     pack = {
@@ -100,6 +106,7 @@ def main() -> None:
         "special": sorted({b[0] for c in SPECIAL for b in bases(c)}),
         "rare_bases": rare_bases(gear | flasks),
         "chance": CHANCE,
+        "basics": BASICS,
         "leveling": LEVELING,
         "precious": PRECIOUS,
     }
