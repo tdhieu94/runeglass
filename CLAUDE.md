@@ -35,10 +35,11 @@ Chủ dự án yêu cầu (2026-12-24): các phần của app phải đồng b�
 | Dòng nào đáng tiền, dòng nào là rác, món có đáng tra giá không (chuyện bán, không phải chuyện mặc) | `crates/trade/data/line_worth.json`, tính bằng `worth` trong `crates/trade/src/worth.rs` | Bảng giá Ctrl+D, dòng chọn sẵn khi tìm giá |
 | Tìm giá một món: lọc theo gì, nới dòng nào trước, loại món đang bán, giá ước lượng | `default_filters`, `price_tries`, `relax`, `build_search` trong `crates/trade/src/query.rs`; `STATUS` trong `lib.rs`; `estimate` trong `shopping.rs` | Bảng giá Ctrl+D, nút Trade, tra giá đồ của build |
 | Loot filter riêng (PoE2): giai đoạn theo khu, độ gắt, màu, món nào hiện hay ẩn | `crates/trade/src/loot.rs`, giai đoạn ở `Stage` trong `filter.rs`, base đồ ở `crates/trade/data/poe2_loot.json` (dựng bằng `tools/datapack/loot.py`); chọn ở `LootFilter.vue` | Tab Giá → Loot filter, tự tạo lại khi mở app |
+| Content endgame: cách chơi, vốn, món bán, chìa khoá boss | `crates/trade/data/poe2_content.json`, giá ghép bằng `crates/trade/src/content.rs`; hiện bằng `ContentGuide.vue`; sửa theo bản vá: `docs/CONTENT_GUIDE.md` | Tab Map → Kiếm tiền, overlay trung tâm |
 | Thẻ đồ cần tìm | `GearList.vue` | Tab Build, tab Tạo build |
 | Chữ về hướng và thay đổi chỉ số | `apps/desktop/src/buildAim.ts` | `Advisor.vue`, `Overlay.vue` |
 | Màn hình con của từng tab ở cửa sổ chính | `views` trong `App.vue`; mỗi màn hình một việc, giải thích dài để trong `Hint.vue` | Cửa sổ chính |
-| Icon, cách viết giá | `Icon.vue`, `money.ts` | Mọi cửa sổ |
+| Icon, cách viết giá (`fmtPrice`; giá theo divine: `fmtDiv`) | `Icon.vue`, `money.ts` | Mọi cửa sổ |
 | Danh mục hướng build | `crates/buildgen/data/poe2_archetypes.json`, sửa xong chạy `tools/archetypes_doc.py` | Cố vấn, tab Tạo build, docs |
 
 Không tạo cách tính hoặc bộ chọn thứ hai cho thứ đã có trong bảng. Có nguồn chung mới thì thêm một dòng.

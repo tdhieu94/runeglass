@@ -42,6 +42,7 @@ const FILES: &[(&str, &str)] = &[
     ("poe1_exchange.json", "crates/trade/data/poe1_exchange.json"),
     ("poe2_exchange.json", "crates/trade/data/poe2_exchange.json"),
     ("poe2_loot.json", "crates/trade/data/poe2_loot.json"),
+    ("poe2_content.json", "crates/trade/data/poe2_content.json"),
 ];
 
 const ETAGS: &str = "etags.json";
@@ -69,7 +70,7 @@ pub struct DataStatus {
 
 #[derive(Clone, Serialize)]
 pub struct DataVersion {
-    /// poe2, poe1, gems, tree, acts, codex, loot, pob, neversink_poe2, neversink_poe1.
+    /// poe2, poe1, gems, tree, acts, codex, loot, content, pob, neversink_poe2, neversink_poe1.
     pub key: String,
     pub version: String,
     /// Đang dùng bản tải về (true) hay bản đóng gói trong app (false).
@@ -97,7 +98,7 @@ fn versions(state: &AppState) -> Vec<DataVersion> {
     } else {
         json_version(acts_bundled)
     };
-    let rows: [(&str, &str, Option<String>); 7] = [
+    let rows: [(&str, &str, Option<String>); 8] = [
         (
             "poe2",
             "poe2.json",
@@ -131,6 +132,11 @@ fn versions(state: &AppState) -> Vec<DataVersion> {
                 runeglass_trade::loot::LootData::load(read(dir, "poe2_loot.json").as_deref())
                     .version,
             ),
+        ),
+        (
+            "content",
+            "poe2_content.json",
+            Some(runeglass_trade::content::ContentGuide::load(content(state).as_deref()).version),
         ),
     ];
     let mut out: Vec<DataVersion> = rows
@@ -186,6 +192,11 @@ fn read(dir: &Path, name: &str) -> Option<String> {
     Some(s)
 }
 
+/// Trang Kiếm tiền tải về; dùng ngay khi có, không đợi mở lại app.
+pub fn content(state: &AppState) -> Option<String> {
+    read(&state.paths.datapack_dir, "poe2_content.json")
+}
+
 /// Gọi lúc khởi động, trước khi dùng dữ liệu: nạp các file đã tải về.
 /// Trả về tên các file đang dùng bản tải về.
 pub fn apply(dir: &Path) -> Vec<String> {
@@ -212,7 +223,8 @@ pub fn apply(dir: &Path) -> Vec<String> {
             "poe2_exchange.json" => {
                 exchange.insert(Game::Poe2, json);
             }
-            // Lộ trình act do giao diện đọc qua lệnh datapack_acts; poe2_loot.json đọc lúc tạo filter.
+            // Lộ trình act do giao diện đọc qua lệnh datapack_acts; poe2_loot.json đọc lúc tạo filter,
+            // poe2_content.json đọc lúc mở trang Kiếm tiền.
             _ => {}
         }
         active.push(name.to_string());

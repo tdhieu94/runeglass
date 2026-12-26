@@ -44,6 +44,7 @@ const COMMANDS: &[&str] = &[
     "watch_ids",
     "watch_list",
     "currency_rates",
+    "content_view",
     "build_stash_regex",
     "item_icons",
     "perf_stats",

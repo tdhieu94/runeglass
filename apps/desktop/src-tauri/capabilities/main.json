@@ -46,6 +46,7 @@
     "allow-watch-ids",
     "allow-watch-list",
     "allow-currency-rates",
+    "allow-content-view",
     "allow-build-stash-regex",
     "allow-item-icons",
     "allow-perf-stats",

@@ -31,6 +31,17 @@ def compare(old: list, new: list, key: str) -> tuple:
     return added, removed, changed
 
 
+def missing_names() -> list:
+    """Món trang Kiếm tiền nhắc tới mà bảng Currency Exchange mới không còn: đã đổi tên hoặc bị bỏ."""
+    with open("crates/trade/data/poe2_exchange.json", encoding="utf-8") as f:
+        known = {name for group in json.load(f)["groups"].values() for name in group.values()}
+    with open("crates/trade/data/poe2_content.json", encoding="utf-8") as f:
+        guide = json.load(f)
+    lists = [guide["easyToMiss"]] + [c[k] for c in guide["contents"] for k in ("cost", "sells")]
+    lists += [b[k] for b in guide["bosses"] for k in ("keys", "drops")]
+    return sorted({i["name"] for items in lists for i in items if "seen" not in i and i["name"] not in known})
+
+
 def main() -> None:
     base = sys.argv[1] if len(sys.argv) > 1 else "HEAD"
     for title, path, field, key in LISTS:
@@ -43,6 +54,9 @@ def main() -> None:
             if items:
                 print(f"- {label} {len(items)}: {names(items)}")
         print()
+    if lost := missing_names():
+        print("### Phải sửa trang Kiếm tiền\n")
+        print(f"`crates/trade/data/poe2_content.json` còn nhắc món không có trong dữ liệu mới: {', '.join(lost)}")
 
 
 if __name__ == "__main__":

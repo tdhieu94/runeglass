@@ -1,0 +1,1371 @@
+{
+ "version": "1.0.1 Hotfix 5",
+ "checked": "2026-12-26",
+ "hourlyFrom": {
+  "name": "Farm of Exile",
+  "url": "https://farmofexile.com/poe2/news/what-to-farm-in-path-of-exile-2",
+  "date": "2026-12-23"
+ },
+ "route": [
+  {
+   "title": {
+    "vi": "Mới vào map",
+    "en": "New to maps"
+   },
+   "text": {
+    "vi": "Đưa kháng nguyên tố lên 75%, chạy map đều tay và làm quest Atlas. Mở mọi Essence, Strongbox và Abyss gặp trên đường nếu đủ sức.",
+    "en": "Get elemental resistances to 75%, run maps steadily and do the Atlas quests. Open every Essence, Strongbox and Abyss you meet if you can handle it."
+   },
+   "contents": [
+    "essence",
+    "strongbox",
+    "abyss"
+   ]
+  },
+  {
+   "title": {
+    "vi": "Xong cốt truyện league",
+    "en": "League story done"
+   },
+   "text": {
+    "vi": "Mở Commander sớm và luôn giao Waystone thừa. Họ chạy cả khi bạn thoát game.",
+    "en": "Unlock Commanders early and always hand them spare Waystones. They work while you are offline."
+   },
+   "contents": [
+    "commander"
+   ]
+  },
+  {
+   "title": {
+    "vi": "Map Tier 11 đến 15 ổn định",
+    "en": "Comfortable in Tier 11 to 15 maps"
+   },
+   "text": {
+    "vi": "Chọn một content và lấy điểm cây Atlas của nó. Abyss phe Amanamu có vốn thấp nhất trong các cách farm lớn.",
+    "en": "Pick one content and take its Atlas tree points. Abyss with the Amanamu faction has the lowest cost of the big farming methods."
+   },
+   "contents": [
+    "abyss"
+   ]
+  },
+  {
+   "title": {
+    "vi": "Có vốn vài Divine",
+    "en": "A few Divines saved"
+   },
+   "text": {
+    "vi": "Chuyển sang Grand Expedition mở rương currency, hoặc Ritual săn Omen.",
+    "en": "Move to Grand Expedition for currency chests, or Ritual for Omens."
+   },
+   "contents": [
+    "expedition",
+    "ritual"
+   ]
+  },
+  {
+   "title": {
+    "vi": "Đủ mạnh để giết boss",
+    "en": "Strong enough for bosses"
+   },
+   "text": {
+    "vi": "Chạy Citadel, Tul và Esh, Simulacrum. Bán chìa khoá trước, chỉ tự đánh boss đỉnh khi đã quen.",
+    "en": "Run Citadels, Tul and Esh, Simulacrum. Sell the keys first and fight pinnacle bosses only once you know them."
+   },
+   "contents": [
+    "citadel",
+    "breach",
+    "delirium"
+   ]
+  }
+ ],
+ "basics": [
+  {
+   "vi": "Waystone mở một map trên Atlas. Tier càng cao, quái càng mạnh và đồ rơi càng tốt.",
+   "en": "A Waystone opens a map on the Atlas. Higher Tiers mean stronger monsters and better loot."
+  },
+  {
+   "vi": "Waystone đủ 6 dòng: chết một lần là mất map. Từ 5 dòng trở xuống vẫn còn lượt hồi sinh.",
+   "en": "With 6 modifiers on a Waystone, one death loses the map. With 5 or fewer you still have revives."
+  },
+  {
+   "vi": "Tablet thêm một content vào map, thường dùng được 10 lần. Waystone 0 đến 2 dòng lắp 1 Tablet, 3 đến 5 dòng lắp 2, từ 6 dòng lắp 3.",
+   "en": "A Tablet adds one content to a map and usually lasts 10 uses. Waystones with 0 to 2 modifiers take 1 Tablet, 3 to 5 take 2, 6 or more take 3."
+  },
+  {
+   "vi": "Mỗi content league có cây Atlas riêng, lấy điểm ở khu của nó trên Atlas.",
+   "en": "Each league content has its own Atlas tree. Earn its points in its area of the Atlas."
+  }
+ ],
+ "selling": [
+  {
+   "vi": "Currency Exchange bán mọi thứ xếp chồng: orb, omen, essence, rune, chìa khoá boss. Mở ở Act 4 sau quest Hostile Takeover, mỗi lệnh tốn Gold.",
+   "en": "The Currency Exchange sells everything that stacks: orbs, omens, essences, runes, boss keys. It opens in Act 4 after the quest Hostile Takeover, and each order costs Gold."
+  },
+  {
+   "vi": "Merchant’s Tab bán vũ khí, giáp, jewel, unique và Tablet, cả khi bạn không online. Tab này giá 40 điểm trong shop của game.",
+   "en": "A Merchant’s Tab sells weapons, armour, jewels, uniques and Tablets, even while you are offline. It costs 40 points in the game shop."
+  },
+  {
+   "vi": "Tính lời trên cả chục lượt, vì món đắt rơi rất thưa.",
+   "en": "Judge profit over ten runs or more, because the expensive drops are rare."
+  }
+ ],
+ "easyToMiss": [
+  {
+   "name": "Uncut Skill Gem (Level 20)"
+  },
+  {
+   "name": "Uncut Spirit Gem (Level 20)"
+  },
+  {
+   "name": "Perfect Chaos Orb"
+  },
+  {
+   "name": "Perfect Exalted Orb"
+  },
+  {
+   "name": "Orb of Annulment"
+  },
+  {
+   "name": "Azmeri Reliquary Key",
+   "rare": true
+  },
+  {
+   "name": "Tangmazu's Reliquary Key",
+   "rare": true
+  }
+ ],
+ "contents": [
+  {
+   "id": "essence",
+   "group": "map",
+   "level": "easy",
+   "name": {
+    "vi": "Essence",
+    "en": "Essence"
+   },
+   "start": {
+    "vi": "Gặp ngẫu nhiên trong map: quái bị nhốt trong khối tinh thể.",
+    "en": "Found at random in maps: monsters locked inside crystals."
+   },
+   "steps": [
+    {
+     "vi": "Bấm vào khối tinh thể vài lần để phá.",
+     "en": "Click the crystal a few times to break it."
+    },
+    {
+     "vi": "Giết quái vừa thoát ra.",
+     "en": "Kill the monster that breaks out."
+    },
+    {
+     "vi": "Nhặt essence, gom thành chồng rồi bán.",
+     "en": "Pick up the essences, stack them up, then sell."
+    }
+   ],
+   "cost": [
+    {
+     "name": "Vaal Orb",
+     "optional": true
+    }
+   ],
+   "sells": [
+    {
+     "name": "Essence of Horror"
+    },
+    {
+     "name": "Essence of Hysteria"
+    }
+   ],
+   "tip": {
+    "vi": "Dùng Vaal Orb lên khối trước khi phá: có thể thêm essence, nâng cấp, hoặc ra Essence hiếm. Kết quả là ngẫu nhiên.",
+    "en": "Use a Vaal Orb on the crystal before breaking it: it can add essences, upgrade them, or give a rare one. The result is random."
+   },
+   "risk": {
+    "vi": "Quái mang càng nhiều essence càng mạnh. Nhân vật còn yếu thì bỏ qua khối có nhiều loại.",
+    "en": "The more essences a monster holds, the stronger it is. Skip crowded crystals while your character is weak."
+   },
+   "hourly": [
+    {
+     "way": {
+      "vi": "Essence khi đang mở Atlas",
+      "en": "Essence while filling the Atlas"
+     },
+     "div": 9,
+     "cost": "1 chaos"
+    }
+   ],
+   "url": "https://poe2db.tw/us/Essence"
+  },
+  {
+   "id": "strongbox",
+   "group": "map",
+   "level": "easy",
+   "name": {
+    "vi": "Strongbox (rương phục kích)",
+    "en": "Strongbox"
+   },
+   "start": {
+    "vi": "Gặp ngẫu nhiên trong map.",
+    "en": "Found at random in maps."
+   },
+   "steps": [
+    {
+     "vi": "Đứng ở chỗ có đường lui rồi mới mở rương.",
+     "en": "Stand where you can back off, then open the box."
+    },
+    {
+     "vi": "Quái phục kích ngay. Dọn hết quái.",
+     "en": "Monsters ambush you at once. Clear them all."
+    },
+    {
+     "vi": "Nhặt đồ rơi ra từ rương.",
+     "en": "Pick up what the box drops."
+    }
+   ],
+   "cost": [],
+   "sells": [],
+   "tip": {
+    "vi": "Đáng mở nhất: Researcher’s Strongbox (currency), Cartographer’s (Waystone), Ornate (đồ hiếm hơn). Có thể dùng currency lên rương trước khi mở để thêm dòng.",
+    "en": "Best ones to open: Researcher’s Strongbox (currency), Cartographer’s (Waystones), Ornate (higher rarity). You can use currency on a box before opening it to add modifiers."
+   },
+   "url": "https://poe2db.tw/us/Strongbox"
+  },
+  {
+   "id": "exile",
+   "group": "map",
+   "level": "easy",
+   "name": {
+    "vi": "Rogue Exile",
+    "en": "Rogue Exile"
+   },
+   "start": {
+    "vi": "Gặp ngẫu nhiên trong map. Là kẻ địch giống người chơi, có tên riêng.",
+    "en": "Found at random in maps. A named enemy that looks and fights like a player."
+   },
+   "steps": [
+    {
+     "vi": "Đánh như một boss nhỏ: né đòn lớn, giữ khoảng cách.",
+     "en": "Fight it like a small boss: dodge the big hits, keep your distance."
+    },
+    {
+     "vi": "Nhặt trang bị và unique nó đánh rơi.",
+     "en": "Pick up the gear and uniques it drops."
+    }
+   ],
+   "cost": [],
+   "sells": []
+  },
+  {
+   "id": "azmeri",
+   "group": "map",
+   "level": "easy",
+   "name": {
+    "vi": "Azmeri Spirit",
+    "en": "Azmeri Spirit"
+   },
+   "start": {
+    "vi": "Một đốm sáng chạy trốn khi bạn lại gần, gặp ngẫu nhiên trong map.",
+    "en": "A light that runs from you, found at random in maps."
+   },
+   "steps": [
+    {
+     "vi": "Đuổi đốm sáng để nó lướt qua nhiều quái thường.",
+     "en": "Chase the light so it passes over many normal monsters."
+    },
+    {
+     "vi": "Nó sẽ nhập vào một quái Rare hoặc Unique.",
+     "en": "It then possesses a Rare or Unique monster."
+    },
+    {
+     "vi": "Giết con bị nhập sau cùng để được nhiều đồ nhất.",
+     "en": "Kill the possessed one last for the most loot."
+    }
+   ],
+   "cost": [],
+   "sells": [
+    {
+     "name": "Primate Idol"
+    },
+    {
+     "name": "Rabbit Idol"
+    }
+   ],
+   "url": "https://poe2db.tw/us/Azmeri_Spirit"
+  },
+  {
+   "id": "shrine",
+   "group": "map",
+   "level": "easy",
+   "name": {
+    "vi": "Shrine và Summoning Circle",
+    "en": "Shrine and Summoning Circle"
+   },
+   "start": {
+    "vi": "Gặp ngẫu nhiên trong map.",
+    "en": "Found at random in maps."
+   },
+   "steps": [
+    {
+     "vi": "Shrine: giết quái quanh cột đá để nhận buff tạm thời, dọn map nhanh hơn.",
+     "en": "Shrine: kill the monsters around the pillar for a temporary buff that speeds up clearing."
+    },
+    {
+     "vi": "Summoning Circle: kích hoạt để gọi một boss ra đánh ngay trong map.",
+     "en": "Summoning Circle: activate it to call a boss right there in the map."
+    }
+   ],
+   "cost": [],
+   "sells": [],
+   "url": "https://poe2db.tw/us/Shrine"
+  },
+  {
+   "id": "commander",
+   "group": "league",
+   "level": "easy",
+   "name": {
+    "vi": "Commander (lính tự chạy map)",
+    "en": "Commanders (troops that run maps)"
+   },
+   "start": {
+    "vi": "Xong cốt truyện league: nói chuyện với Varric, chiếm The Last Bastion, thắng lâu đài cốt truyện đầu tiên.",
+    "en": "Follow the league story: talk to Varric, take The Last Bastion, win the first story castle."
+   },
+   "steps": [
+    {
+     "vi": "Tuyển Commander, tối đa ba người.",
+     "en": "Recruit Commanders, up to three."
+    },
+    {
+     "vi": "Giao lính, Waystone và Tablet cho họ.",
+     "en": "Give them troops, a Waystone and Tablets."
+    },
+    {
+     "vi": "Họ tự chạy map cả khi bạn thoát game, rồi mang đồ về.",
+     "en": "They run the map even while you are offline and bring back the loot."
+    },
+    {
+     "vi": "Nhận đồ và giao Waystone mới.",
+     "en": "Collect the loot and hand over a new Waystone."
+    }
+   ],
+   "cost": [],
+   "sells": [],
+   "tip": {
+    "vi": "Mở càng sớm càng tốt, và luôn giao Waystone thừa cho họ.",
+    "en": "Unlock them as early as you can and always hand them your spare Waystones."
+   },
+   "risk": {
+    "vi": "Họ không mang Gold về.",
+    "en": "They do not bring back Gold."
+   },
+   "costNote": {
+    "vi": "Waystone thừa của bạn, thêm Tablet nếu có.",
+    "en": "Your spare Waystones, plus Tablets if you have some."
+   }
+  },
+  {
+   "id": "beacon",
+   "group": "map",
+   "level": "medium",
+   "name": {
+    "vi": "Hideout có Corrupted Precursor Beacon",
+    "en": "Hideout with a Corrupted Precursor Beacon"
+   },
+   "start": {
+    "vi": "Hideout gặp trên Atlas.",
+    "en": "A Hideout found on the Atlas."
+   },
+   "steps": [
+    {
+     "vi": "Vào Hideout, bấm Beacon để thêm dòng cho một map và các map quanh nó.",
+     "en": "Enter the Hideout and use the Beacon to add modifiers to a map and those around it."
+    },
+    {
+     "vi": "Chạy hết các map đó.",
+     "en": "Run all of those maps."
+    },
+    {
+     "vi": "Xong map cuối thì hiện rương thưởng.",
+     "en": "A reward chest appears after the last one."
+    }
+   ],
+   "cost": [],
+   "sells": [],
+   "url": "https://poe2db.tw/us/Corrupted_Precursor_Beacon"
+  },
+  {
+   "id": "abyss",
+   "group": "league",
+   "level": "medium",
+   "name": {
+    "vi": "Abyss",
+    "en": "Abyss"
+   },
+   "start": {
+    "vi": "Gặp khe nứt trong map, hoặc lắp Abyss Tablet để chắc chắn có.",
+    "en": "Cracks in the ground found in maps, or slot an Abyss Tablet to make sure you get them."
+   },
+   "steps": [
+    {
+     "vi": "Giết quái đang bị khe nứt hút sinh lực.",
+     "en": "Kill the monsters being drained by the crack."
+    },
+    {
+     "vi": "Quái Abyss trồi lên. Giết hết để đóng từng hố.",
+     "en": "Abyss monsters climb out. Kill them all to close each pit."
+    },
+    {
+     "vi": "Mở rương Abyssal Trove khi đóng xong.",
+     "en": "Open the Abyssal Trove once every pit is closed."
+    },
+    {
+     "vi": "Có lối xuống Abyssal Depths thì xuống đánh boss, nếu đủ sức.",
+     "en": "If a way down to the Abyssal Depths opens, go fight the boss if you are strong enough."
+    }
+   ],
+   "cost": [
+    {
+     "name": "Abyss Tablet",
+     "seen": 0.2,
+     "uses": 10
+    }
+   ],
+   "sells": [
+    {
+     "name": "Omen of Light"
+    },
+    {
+     "name": "Ancient Jawbone"
+    },
+    {
+     "name": "Kulemak's Invitation"
+    },
+    {
+     "name": "Ancient Collarbone"
+    },
+    {
+     "name": "Omen of Abyssal Echoes"
+    },
+    {
+     "name": "Tecrod's Gaze",
+     "rare": true
+    }
+   ],
+   "tip": {
+    "vi": "Phe Amanamu cho nhiều Omen nhất. Kéo quái Rare ra khỏi đám mây đen rồi mới giết.",
+    "en": "The Amanamu faction gives the most Omens. Pull Rare monsters out of the black cloud before killing them."
+   },
+   "risk": {
+    "vi": "Khu dưới level 65 không rơi Omen.",
+    "en": "Areas below level 65 do not drop Omens."
+   },
+   "hourly": [
+    {
+     "way": {
+      "vi": "Abyss phe Ulaman trong map thành phố",
+      "en": "Abyss, Ulaman faction, city maps"
+     },
+     "div": 21,
+     "cost": "2 chaos"
+    },
+    {
+     "way": {
+      "vi": "Abyss phe Amanamu, 3 Abyss Tablet",
+      "en": "Abyss, Amanamu faction, 3 Abyss Tablets"
+     },
+     "div": 20,
+     "cost": "1 chaos"
+    }
+   ]
+  },
+  {
+   "id": "expedition",
+   "group": "league",
+   "level": "medium",
+   "name": {
+    "vi": "Expedition và Grand Expedition",
+    "en": "Expedition and Grand Expedition"
+   },
+   "start": {
+    "vi": "Gặp trong map hoặc lắp Expedition Tablet. Bản lớn (Grand Expedition) mở bằng Expedition Logbook, cần Waystone Tier 6 trở lên.",
+    "en": "Found in maps or with an Expedition Tablet. The big version (Grand Expedition) opens with an Expedition Logbook and needs a Waystone of Tier 6 or higher."
+   },
+   "steps": [
+    {
+     "vi": "Xem các cột đá Remnant và rương trên khu đào.",
+     "en": "Look over the Remnants and chests on the dig site."
+    },
+    {
+     "vi": "Đặt chuỗi thuốc nổ đi qua chúng. Remnant có lợi đặt ở đầu chuỗi, vì nó áp lên mọi thứ nổ sau.",
+     "en": "Place the chain of explosives through them. Put good Remnants first, because they affect everything that blows up later."
+    },
+    {
+     "vi": "Kích nổ, dọn quái rồi mở rương.",
+     "en": "Detonate, clear the monsters, then open the chests."
+    },
+    {
+     "vi": "Mang Artifact tới Tujen, Rog, Gwennen hoặc Dannig để đổi đồ.",
+     "en": "Trade Artifacts with Tujen, Rog, Gwennen or Dannig."
+    }
+   ],
+   "cost": [
+    {
+     "name": "Expedition Logbook"
+    }
+   ],
+   "sells": [
+    {
+     "name": "Perfect Flux"
+    },
+    {
+     "name": "Greater Rune of Alacrity"
+    },
+    {
+     "name": "Aldur's Legacy",
+     "rare": true
+    }
+   ],
+   "tip": {
+    "vi": "Mới chơi thì chỉ nổ rương currency và bỏ Remnant khó. Cách này không cần Tablet.",
+    "en": "New players: only blow up currency chests and skip hard Remnants. No Tablet needed."
+   },
+   "risk": {
+    "vi": "Mỗi rune trên Remnant thêm một đợt quái. Đọc kỹ dòng làm quái miễn nhiễm loại sát thương của bạn.",
+    "en": "Each rune on a Remnant adds a wave. Watch for lines that make monsters immune to your damage type."
+   },
+   "hourly": [
+    {
+     "way": {
+      "vi": "Grand Expedition, Waystone 8 dòng",
+      "en": "Grand Expedition, 8-modifier Waystone"
+     },
+     "div": 45,
+     "cost": "1.2 div"
+    }
+   ]
+  },
+  {
+   "id": "mapboss",
+   "group": "map",
+   "level": "hard",
+   "name": {
+    "vi": "Powerful Map Boss và Anomaly Map",
+    "en": "Powerful Map Boss and Anomaly Maps"
+   },
+   "start": {
+    "vi": "Lắp Overseer Tablet để boss map thành bản mạnh. Anomaly Map là map ẩn, phải làm nhiệm vụ ở map gần đó mới mở được.",
+    "en": "Slot an Overseer Tablet to turn a map boss into the powerful version. Anomaly Maps are hidden and open through a task in a nearby map."
+   },
+   "steps": [
+    {
+     "vi": "Powerful Map Boss: đánh như boss map thường nhưng mạnh hơn, rơi đồ tốt hơn và giúp lên Tier Waystone.",
+     "en": "Powerful Map Boss: a stronger map boss that drops better loot and helps you climb Waystone Tiers."
+    },
+    {
+     "vi": "Mở Jade Isles: tìm Karui Beacon. Sacred Reservoir: kích hoạt Temporal Tether. Derelict Mansion: dẫn Draíocht Wisp về.",
+     "en": "Open Jade Isles by finding the Karui Beacon, Sacred Reservoir by activating the Temporal Tether, Derelict Mansion by leading the Draíocht Wisp home."
+    },
+    {
+     "vi": "Nhặt Unique và Lineage Support. Loại support này có món rất đắt nhưng rất hiếm.",
+     "en": "Pick up Uniques and Lineage Supports. Some of these supports are very expensive but very rare."
+    }
+   ],
+   "cost": [
+    {
+     "name": "Overseer Tablet",
+     "seen": 0.04,
+     "uses": 10
+    }
+   ],
+   "sells": [],
+   "risk": {
+    "vi": "Chết trong Anomaly Map là mất map đó.",
+    "en": "If you die in an Anomaly Map, the map is lost."
+   },
+   "url": "https://poe2db.tw/us/Anomaly_Map"
+  },
+  {
+   "id": "ritual",
+   "group": "league",
+   "level": "hard",
+   "name": {
+    "vi": "Ritual",
+    "en": "Ritual"
+   },
+   "start": {
+    "vi": "Gặp Ritual Altar trong map, hoặc lắp Ritual Tablet.",
+    "en": "Find a Ritual Altar in a map, or slot a Ritual Tablet."
+   },
+   "steps": [
+    {
+     "vi": "Giết quái trong vòng tròn quanh altar.",
+     "en": "Kill the monsters in the circle around the altar."
+    },
+    {
+     "vi": "Bấm altar: quái sống lại và bạn bị nhốt trong vòng. Giết hết để nhận Tribute.",
+     "en": "Click the altar: the monsters revive and you are locked in the circle. Kill them all to earn Tribute."
+    },
+    {
+     "vi": "Đi theo đàn châu chấu tới altar kế tiếp. Càng về sau quái càng đông.",
+     "en": "Follow the locusts to the next altar. Each one is more crowded than the last."
+    },
+    {
+     "vi": "Dùng Tribute mua Omen hoặc Unique trong cửa hàng Ritual.",
+     "en": "Spend Tribute on Omens or Uniques in the Ritual shop."
+    }
+   ],
+   "cost": [
+    {
+     "name": "Ritual Tablet",
+     "seen": 0.2,
+     "uses": 10
+    }
+   ],
+   "sells": [
+    {
+     "name": "Omen of Chance"
+    },
+    {
+     "name": "Omen of Sinistral Annulment"
+    },
+    {
+     "name": "Omen of Sinistral Erasure"
+    },
+    {
+     "name": "Omen of Dextral Annulment"
+    },
+    {
+     "name": "Omen of Whittling"
+    },
+    {
+     "name": "Head of the King"
+    },
+    {
+     "name": "An Audience with the King"
+    }
+   ],
+   "tip": {
+    "vi": "Thấy Omen đắt mà thiếu Tribute thì bấm giữ chỗ (defer) để mua ở lần sau.",
+    "en": "If an Omen is worth a lot and you lack Tribute, defer it and buy it next time."
+   },
+   "risk": {
+    "vi": "Vòng rất hẹp, nhân vật yếu phòng thủ dễ chết.",
+    "en": "The circle is tight. Characters with weak defences die easily here."
+   },
+   "hourly": [
+    {
+     "way": {
+      "vi": "Ritual, chuỗi Head of the King",
+      "en": "Ritual, Head of the King chain"
+     },
+     "div": 31,
+     "cost": "0.8 div"
+    },
+    {
+     "way": {
+      "vi": "Ritual trong map thành phố",
+      "en": "Ritual in city maps"
+     },
+     "div": 27,
+     "cost": "1.1 div"
+    }
+   ]
+  },
+  {
+   "id": "breach",
+   "group": "league",
+   "level": "hard",
+   "name": {
+    "vi": "Breach",
+    "en": "Breach"
+   },
+   "start": {
+    "vi": "Gặp vết nứt trong map, hoặc lắp Breach Tablet. Cần build dọn quái nhanh.",
+    "en": "Rifts found in maps, or slot a Breach Tablet. Needs a build that clears fast."
+   },
+   "steps": [
+    {
+     "vi": "Bước vào vết nứt để vòng Breach mở rộng.",
+     "en": "Step into the rift and the Breach circle expands."
+    },
+    {
+     "vi": "Giết quái thật nhanh: mỗi con thêm thời gian cho vòng.",
+     "en": "Kill fast: every kill adds time."
+    },
+    {
+     "vi": "Đầy thanh tiến độ thì quái mạnh hơn hiện ra ở điểm đầu.",
+     "en": "When the bar is full, stronger monsters appear where you started."
+    },
+    {
+     "vi": "Mang Hiveblood và Wombgift tới Genesis Tree để tạo trang sức và Catalyst.",
+     "en": "Take Hiveblood and Wombgifts to the Genesis Tree to make jewellery and Catalysts."
+    }
+   ],
+   "cost": [
+    {
+     "name": "Breach Tablet",
+     "seen": 0.08,
+     "uses": 10
+    }
+   ],
+   "sells": [
+    {
+     "name": "Breachlord Sac"
+    },
+    {
+     "name": "Breachstone"
+    },
+    {
+     "name": "Refined Necrotic Catalyst"
+    },
+    {
+     "name": "Reaver Catalyst"
+    }
+   ],
+   "tip": {
+    "vi": "Bán Catalyst là nguồn đều nhất. Cây chỉ chứa 100.000 Hiveblood, phần dư bị mất. Breachlord Sac chỉ có từ cặp boss Tul và Esh.",
+    "en": "Selling Catalysts is the steadiest income. The tree holds only 100,000 Hiveblood and the rest is lost. Breachlord Sacs come only from the bosses Tul and Esh."
+   }
+  },
+  {
+   "id": "chaos",
+   "group": "trial",
+   "level": "hard",
+   "name": {
+    "vi": "Trial of Chaos",
+    "en": "Trial of Chaos"
+   },
+   "start": {
+    "vi": "Mang Inscribed Ultimatum tới Temple of Chaos (Act 3). Vé khu level 75 trở lên cho đủ 10 phòng.",
+    "en": "Bring an Inscribed Ultimatum to the Temple of Chaos (Act 3). Area level 75 or higher gives all 10 rooms."
+   },
+   "steps": [
+    {
+     "vi": "Trước mỗi phòng, chọn 1 trong 3 điều bất lợi. Nó theo bạn đến hết lượt.",
+     "en": "Before each room, pick 1 of 3 penalties. It stays for the whole run."
+    },
+    {
+     "vi": "Làm nhiệm vụ của phòng: giết hết, sống sót, hộ tống tượng, gom Soul Core, hoặc đánh boss.",
+     "en": "Do the room’s task: kill all, survive, escort the statue, collect Soul Cores, or beat a boss."
+    },
+    {
+     "vi": "Sau mỗi phòng, chọn đi tiếp hoặc nhận thưởng rồi ra về.",
+     "en": "After each room, go on or take the rewards and leave."
+    }
+   ],
+   "cost": [
+    {
+     "name": "Inscribed Ultimatum"
+    }
+   ],
+   "sells": [
+    {
+     "name": "Soul Core of Azcapa"
+    },
+    {
+     "name": "Soul Core of Jiquani"
+    },
+    {
+     "name": "Victorious Fate"
+    },
+    {
+     "name": "Cowardly Fate"
+    },
+    {
+     "name": "Deadly Fate"
+    }
+   ],
+   "tip": {
+    "vi": "Tránh Reduced Resistances, Heart Tethers, Petrification Statues và Enraged Bosses.",
+    "en": "Avoid Reduced Resistances, Heart Tethers, Petrification Statues and Enraged Bosses."
+   },
+   "risk": {
+    "vi": "Chết là mất hết phần thưởng đang treo. Ba lựa chọn đều xấu thì nhận thưởng và về.",
+    "en": "If you die you lose every pending reward. When all three choices are bad, take the rewards and leave."
+   }
+  },
+  {
+   "id": "sekhemas",
+   "group": "trial",
+   "level": "hard",
+   "name": {
+    "vi": "Trial of the Sekhemas",
+    "en": "Trial of the Sekhemas"
+   },
+   "start": {
+    "vi": "Mang Djinn Barya tới Relic Altar (Act 2). Vé khu level 75 trở lên cho đủ bốn tầng.",
+    "en": "Bring a Djinn Barya to the Relic Altar (Act 2). Area level 75 or higher gives all four floors."
+   },
+   "steps": [
+    {
+     "vi": "Chọn đường đi, xem trước Affliction của từng phòng để tránh.",
+     "en": "Choose your path and check each room’s Affliction first."
+    },
+    {
+     "vi": "Qua các phòng bẫy và quái. Mỗi đòn trúng làm mất Honour, hết Honour là thua dù còn máu.",
+     "en": "Get through trap and monster rooms. Every hit costs Honour, and at zero you fail even with life left."
+    },
+    {
+     "vi": "Đánh boss cuối mỗi tầng.",
+     "en": "Beat the boss at the end of each floor."
+    },
+    {
+     "vi": "Mở rương bằng chìa Bronze, Silver, Gold để lấy jewel và currency.",
+     "en": "Open chests with Bronze, Silver and Gold keys for jewels and currency."
+    }
+   ],
+   "cost": [],
+   "sells": [
+    {
+     "name": "The Desperate Alliance",
+     "seen": 3.0
+    },
+    {
+     "name": "Grand Spectrum",
+     "seen": 5.0,
+     "rare": true
+    },
+    {
+     "name": "Temporalis",
+     "seen": 2700.0,
+     "rare": true
+    }
+   ],
+   "tip": {
+    "vi": "Lắp Relic có Honour Resistance và đứng xa quái. Minion trúng đòn không làm mất Honour.",
+    "en": "Use Relics with Honour Resistance and stay away from monsters. Hits on minions do not cost Honour."
+   },
+   "risk": {
+    "vi": "Temporalis chỉ có khi chạy cả lượt với Relic The Last Flame, tức là không trúng đòn nào.",
+    "en": "Temporalis needs a full run with The Last Flame relic, which means never being hit."
+   },
+   "costNote": {
+    "vi": "Một Djinn Barya mỗi lượt, nhặt được trong game hoặc mua trên trang trade. App chưa có giá món này.",
+    "en": "One Djinn Barya per run, found in game or bought on the trade site. The app has no price for it yet."
+   }
+  },
+  {
+   "id": "delirium",
+   "group": "league",
+   "level": "hard",
+   "name": {
+    "vi": "Delirium và Simulacrum",
+    "en": "Delirium and Simulacrum"
+   },
+   "start": {
+    "vi": "Chạm vào gương trong map, hoặc lắp Delirium Tablet.",
+    "en": "Touch the mirror in a map, or slot a Delirium Tablet."
+   },
+   "steps": [
+    {
+     "vi": "Luôn ở trong sương và đi theo hướng sương, vì nó dẫn tới boss map.",
+     "en": "Stay in the fog and follow it: it leads to the map boss."
+    },
+    {
+     "vi": "Càng vào sâu quái càng mạnh. Chạm vào các mảnh gương màu để mở trận phụ.",
+     "en": "The deeper you go, the stronger the monsters. Touch coloured shards for extra fights."
+    },
+    {
+     "vi": "Giết boss map.",
+     "en": "Kill the map boss."
+    },
+    {
+     "vi": "Gom đủ 300 Simulacrum Splinter thì ghép thành Simulacrum.",
+     "en": "Collect 300 Simulacrum Splinters to form a Simulacrum."
+    }
+   ],
+   "cost": [
+    {
+     "name": "Delirium Tablet",
+     "seen": 0.16,
+     "uses": 10
+    }
+   ],
+   "sells": [
+    {
+     "name": "Simulacrum"
+    },
+    {
+     "name": "Concentrated Liquid Isolation"
+    },
+    {
+     "name": "Potent Liquid Ferocity"
+    },
+    {
+     "name": "Concentrated Liquid Suffering"
+    },
+    {
+     "name": "Simulacrum Splinter"
+    }
+   ],
+   "tip": {
+    "vi": "Mới chơi thì bán nguyên Simulacrum: các đợt cuối rất khó.",
+    "en": "New players should sell the Simulacrum whole: its last waves are very hard."
+   },
+   "risk": {
+    "vi": "Trong Simulacrum, đồ chưa nhặt sẽ mất khi đợt sau bắt đầu.",
+    "en": "In a Simulacrum, loot left on the ground is lost when the next wave starts."
+   }
+  },
+  {
+   "id": "temple",
+   "group": "league",
+   "level": "hard",
+   "name": {
+    "vi": "Đền Atziri",
+    "en": "Atziri’s Temple"
+   },
+   "start": {
+    "vi": "Kích hoạt Vaal Beacon trong map để nạp Energised Crystal, hoặc lắp Temple Tablet.",
+    "en": "Activate Vaal Beacons in maps to charge Energised Crystals, or slot a Temple Tablet."
+   },
+   "steps": [
+    {
+     "vi": "Vào Vaal Ruins, dùng Crystal đặt phòng và đường đi.",
+     "en": "Enter the Vaal Ruins and spend Crystals to place rooms and paths."
+    },
+    {
+     "vi": "Mở cổng, dọn các phòng, giết Architect để đặt phòng dẫn tới Atziri.",
+     "en": "Open the gate, clear the rooms and kill the Architect to place rooms towards Atziri."
+    },
+    {
+     "vi": "Giết Atziri. Sau lượt này một số phòng bị phá, bạn xây lại cho lượt sau.",
+     "en": "Kill Atziri. Some rooms are destroyed afterwards and you rebuild for the next run."
+    }
+   ],
+   "cost": [
+    {
+     "name": "Temple Tablet",
+     "seen": 0.04,
+     "uses": 10
+    }
+   ],
+   "sells": [
+    {
+     "name": "Vaal Catalysing Infuser"
+    },
+    {
+     "name": "Architect's Orb"
+    },
+    {
+     "name": "Vaal Blacksmith's Infuser"
+    },
+    {
+     "name": "Vaal Cultivation Orb"
+    },
+    {
+     "name": "Guatelitzi's Thesis",
+     "rare": true
+    },
+    {
+     "name": "Jiquani's Thesis",
+     "rare": true
+    }
+   ],
+   "tip": {
+    "vi": "Cách đơn giản: 12 Crystal mỗi lượt, 6 cho Architect và 6 cho đường tới Atziri. Kho chứa tối đa 60 Crystal.",
+    "en": "Simple plan: 12 Crystals per run, 6 for the Architect and 6 for the path to Atziri. You can store up to 60."
+   }
+  },
+  {
+   "id": "castle",
+   "group": "league",
+   "level": "hard",
+   "name": {
+    "vi": "Lâu đài và Signet",
+    "en": "Castles and Signets"
+   },
+   "start": {
+    "vi": "Xong cốt truyện league. Đánh các trận có dấu hai kiếm chéo bằng Waystone Tier 15.",
+    "en": "Finish the league story. Enter battles marked with crossed swords using a Tier 15 Waystone."
+   },
+   "steps": [
+    {
+     "vi": "Tuyển lính bằng Gold, xây nhà bằng Supplies. Nhặt mọi rương Supplies trong map.",
+     "en": "Recruit troops with Gold and build with Supplies. Pick up every Supplies chest in maps."
+    },
+    {
+     "vi": "Xếp lính trước trận, so Army Power hai bên rồi đánh cùng lính.",
+     "en": "Set up your troops, compare Army Power, then fight alongside them."
+    },
+    {
+     "vi": "Thắng thì mở kho báu lâu đài.",
+     "en": "Win, then open the castle treasury."
+    },
+    {
+     "vi": "Có Beckon Warlord thì gọi lại Warlord để săn Signet.",
+     "en": "If you get a Beckon Warlord, call a Warlord back to hunt its Signet."
+    }
+   ],
+   "cost": [],
+   "sells": [
+    {
+     "name": "Sovereign Iron"
+    },
+    {
+     "name": "Eternal Gold"
+    },
+    {
+     "name": "Undying Hide"
+    },
+    {
+     "name": "Auric Gold"
+    },
+    {
+     "name": "Sanguine Iron"
+    },
+    {
+     "name": "Sevira's Second Signet"
+    },
+    {
+     "name": "Sevira's Third Signet"
+    },
+    {
+     "name": "Sevira's First Signet"
+    },
+    {
+     "name": "Bat Idol",
+     "rare": true
+    }
+   ],
+   "tip": {
+    "vi": "Eldra cho Signet thứ nhất, Rithva thứ hai, Laukoto thứ ba. Không phải lần nào cũng rơi.",
+    "en": "Eldra gives the first Signet, Rithva the second, Laukoto the third. They do not drop every time."
+   },
+   "costNote": {
+    "vi": "Gold để tuyển lính và Supplies để xây nhà, đều nhặt trong map.",
+    "en": "Gold for troops and Supplies for buildings, both picked up in maps."
+   }
+  },
+  {
+   "id": "corruption",
+   "group": "map",
+   "level": "hard",
+   "name": {
+    "vi": "Vùng Corruption và Cleansed Map",
+    "en": "Corruption and Cleansed Maps"
+   },
+   "start": {
+    "vi": "Vùng bị nhiễm Corruption trên Atlas, có map trung tâm là Corrupted Nexus.",
+    "en": "Corrupted zones on the Atlas, with a Corrupted Nexus map at the centre."
+   },
+   "steps": [
+    {
+     "vi": "Chạy các map bị nhiễm. Quái chết ở đây tụ thành quái mạnh hơn.",
+     "en": "Run the corrupted maps. Dead monsters there merge into stronger ones."
+    },
+    {
+     "vi": "Dọn Corrupted Nexus và giết boss của nó.",
+     "en": "Clear the Corrupted Nexus and kill its boss."
+    },
+    {
+     "vi": "Chạy các Cleansed Map quanh đó.",
+     "en": "Run the Cleansed Maps around it."
+    }
+   ],
+   "cost": [],
+   "sells": [
+    {
+     "name": "Fracturing Orb"
+    }
+   ],
+   "risk": {
+    "vi": "Phần thưởng Fracturing Orb lấy từ một trang trộn thông tin nhiều bản game, cần xem lại trong game.",
+    "en": "The Fracturing Orb reward comes from a page that mixes game versions, so check it in game."
+   },
+   "url": "https://poe2db.tw/us/Corrupted_Nexus"
+  },
+  {
+   "id": "citadel",
+   "group": "boss",
+   "level": "hard",
+   "name": {
+    "vi": "Citadel",
+    "en": "Citadel"
+   },
+   "start": {
+    "vi": "Map đặc biệt trên Atlas, cần Waystone Tier 15 trở lên: Copper (thành Faridun), Iron (thành Ezomyte), Stone (thành Vaal).",
+    "en": "Special Atlas maps that need a Waystone of Tier 15 or higher: Copper (Faridun city), Iron (Ezomyte city), Stone (Vaal city)."
+   },
+   "steps": [
+    {
+     "vi": "Tìm Citadel trên Atlas. Precursor Tower giúp mở tầm nhìn.",
+     "en": "Find a Citadel on the Atlas. Precursor Towers reveal the area around them."
+    },
+    {
+     "vi": "Đánh tới boss và giết nó.",
+     "en": "Fight your way to the boss and kill it."
+    },
+    {
+     "vi": "Nhặt Crisis Fragment. Mỗi Citadel cho một loại.",
+     "en": "Pick up the Crisis Fragment. Each Citadel gives a different one."
+    }
+   ],
+   "cost": [],
+   "sells": [
+    {
+     "name": "Ancient Crisis Fragment"
+    },
+    {
+     "name": "Faded Crisis Fragment"
+    },
+    {
+     "name": "Weathered Crisis Fragment"
+    }
+   ],
+   "tip": {
+    "vi": "Bán mảnh thay vì tự đánh Arbiter of Ash: trận đó được ước tính là lỗ.",
+    "en": "Sell the fragments instead of fighting the Arbiter of Ash: that fight is estimated to lose money."
+   },
+   "url": "https://poe2db.tw/us/Citadel"
+  }
+ ],
+ "bosses": [
+  {
+   "name": "Arbiter of Ash",
+   "keys": [
+    {
+     "name": "Faded Crisis Fragment"
+    },
+    {
+     "name": "Weathered Crisis Fragment"
+    },
+    {
+     "name": "Ancient Crisis Fragment"
+    }
+   ],
+   "from": {
+    "vi": "Mỗi Citadel cho một mảnh.",
+    "en": "One fragment from each Citadel."
+   },
+   "drops": [],
+   "hourly": [
+    {
+     "way": {
+      "vi": "Đánh Arbiter of Ash",
+      "en": "Fighting the Arbiter of Ash"
+     },
+     "div": -8,
+     "cost": "7.4 div"
+    }
+   ],
+   "url": "https://poe2db.tw/us/The_Arbiter_of_Ash"
+  },
+  {
+   "name": "Arbiter of Divinity",
+   "keys": [
+    {
+     "name": "Origin Core"
+    }
+   ],
+   "from": {
+    "vi": "Ghép từ Origin Spark (Patriarch Halls) và Origin Cradle (Matriarch Halls).",
+    "en": "Made from an Origin Spark (Patriarch Halls) and an Origin Cradle (Matriarch Halls)."
+   },
+   "drops": [
+    {
+     "name": "Her Declaration",
+     "rare": true
+    }
+   ],
+   "url": "https://poe2db.tw/us/The_Arbiter_of_Divinity"
+  },
+  {
+   "name": "Sevira",
+   "keys": [
+    {
+     "name": "Sevira's First Signet"
+    },
+    {
+     "name": "Sevira's Second Signet"
+    },
+    {
+     "name": "Sevira's Third Signet"
+    }
+   ],
+   "from": {
+    "vi": "Ba Warlord ở lâu đài, mỗi người một Signet.",
+    "en": "Three castle Warlords, one Signet each."
+   },
+   "drops": [
+    {
+     "name": "Pale Sovereign's Demand",
+     "seen": 27.0
+    },
+    {
+     "name": "Cradle of Blood",
+     "seen": 2.0
+    }
+   ]
+  },
+  {
+   "name": "Xesht (Breach)",
+   "keys": [
+    {
+     "name": "Breachlord Sac"
+    }
+   ],
+   "from": {
+    "vi": "Cặp boss Tul và Esh trong Breach Domain.",
+    "en": "The bosses Tul and Esh in the Breach Domain."
+   },
+   "drops": []
+  },
+  {
+   "name": "Raven Trickster (Delirium)",
+   "keys": [
+    {
+     "name": "Raven's Reflection"
+    }
+   ],
+   "from": {
+    "vi": "Chạy xong Simulacrum.",
+    "en": "Finish a Simulacrum."
+   },
+   "drops": [
+    {
+     "name": "Raven-Touched Shard",
+     "rare": true
+    }
+   ],
+   "hourly": [
+    {
+     "way": {
+      "vi": "Đánh Raven Trickster",
+      "en": "Fighting the Raven Trickster"
+     },
+     "div": -52,
+     "cost": "3.3 div"
+    }
+   ],
+   "url": "https://poe2db.tw/us/The_Raven_Trickster"
+  },
+  {
+   "name": "Vessel of Kulemak (Abyss)",
+   "keys": [
+    {
+     "name": "Kulemak's Invitation"
+    }
+   ],
+   "from": {
+    "vi": "Boss Abyssal Depths.",
+    "en": "The Abyssal Depths boss."
+   },
+   "drops": [
+    {
+     "name": "The Master's Reach",
+     "seen": 43.0,
+     "rare": true
+    }
+   ],
+   "hourly": [
+    {
+     "way": {
+      "vi": "Đánh Vessel of Kulemak",
+      "en": "Fighting the Vessel of Kulemak"
+     },
+     "div": 12,
+     "cost": "3.1 div"
+    }
+   ],
+   "url": "https://poe2db.tw/us/Vessel_of_Kulemak"
+  },
+  {
+   "name": "The Bodach (Ritual)",
+   "keys": [
+    {
+     "name": "Call of the Shadows",
+     "qty": 5
+    }
+   ],
+   "from": {
+    "vi": "Gom năm cái từ Ritual.",
+    "en": "Collect five from Rituals."
+   },
+   "drops": [
+    {
+     "name": "Carved Majesty",
+     "rare": true
+    }
+   ],
+   "hourly": [
+    {
+     "way": {
+      "vi": "Đánh The Bodach",
+      "en": "Fighting The Bodach"
+     },
+     "div": 5,
+     "cost": "3 chaos"
+    }
+   ],
+   "url": "https://poe2db.tw/us/The_Bodach"
+  },
+  {
+   "name": "The Aberration (Expedition)",
+   "keys": [
+    {
+     "name": "The Triskelion Reforged"
+    }
+   ],
+   "from": {
+    "vi": "Sửa Shattered Triskelion (rơi từ Olroth) ở Verisium Anvil.",
+    "en": "Repair a Shattered Triskelion (from Olroth) at the Verisium Anvil."
+   },
+   "drops": [
+    {
+     "name": "Twisted Empyrean",
+     "seen": 3.0
+    }
+   ],
+   "hourly": [
+    {
+     "way": {
+      "vi": "Đánh The Aberration",
+      "en": "Fighting The Aberration"
+     },
+     "div": 9,
+     "cost": "4 chaos"
+    }
+   ],
+   "url": "https://poe2db.tw/us/The_Aberration"
+  },
+  {
+   "name": "The Trialmaster",
+   "keys": [
+    {
+     "name": "Cowardly Fate"
+    },
+    {
+     "name": "Deadly Fate"
+    },
+    {
+     "name": "Victorious Fate"
+    }
+   ],
+   "from": {
+    "vi": "Ba Fate trong Trial of Chaos.",
+    "en": "Three Fates from the Trial of Chaos."
+   },
+   "drops": [
+    {
+     "name": "The Trialmaster's Reliquary Key",
+     "rare": true
+    }
+   ]
+  },
+  {
+   "name": "Zarokh",
+   "keys": [],
+   "from": {
+    "vi": "Xong tầng 4 Trial of the Sekhemas, không cần chìa.",
+    "en": "Finish floor 4 of the Trial of the Sekhemas. No key needed."
+   },
+   "drops": [
+    {
+     "name": "Against the Darkness",
+     "seen": 3.6
+    }
+   ]
+  }
+ ]
+}
