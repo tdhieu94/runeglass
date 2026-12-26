@@ -313,7 +313,7 @@ Lịch `Build lab` trên GitHub (`.github/workflows/lab.yml`) chạy rạng sán
 
 1. Cài bản Path of Building mới nhất, mỗi class một máy dựng đủ bốn lối chơi, một máy dựng danh mục soạn sẵn.
 2. Mỗi lượt có một số riêng (`RUNEGLASS_LAB_SEED`). Số đó xê dịch điểm đo nhanh tối đa 30% khi chọn skill để dựng, và đổi nhóm thứ lạ được đo, nên lượt sau không lặp lại lượt trước.
-3. `lab merge` đo lại mọi build, cũ lẫn mới, bằng cùng bản PoB rồi giữ bản mạnh hơn. Bản mới phải hơn ít nhất khoảng 1%. Build có gem mà game đã bỏ thì bị loại.
+3. `lab merge` đo lại mọi build, cũ lẫn mới, bằng cùng bản PoB rồi giữ bản mạnh hơn. Bản mới phải hơn ít nhất khoảng 1%. Build có gem mà game đã bỏ, hoặc không đạt điều kiện vào danh sách (`Entry::flaw`: thiếu thuộc tính, quá mỏng, thiếu phần hoàn thiện) thì bị loại trước khi chọn.
 4. Chạy kiểm thử với kho mới. Có build đổi thì mở PR trên nhánh `lab/auto`, ghi rõ build nào đổi và đổi bao nhiêu; không thì thôi.
 
 Người vẫn là bên quyết định gộp. PR chưa gộp thì lượt sau cộng tiếp vào nó, đóng PR là bỏ các build trong đó. Gộp xong thì app đã cài tự tải danh sách mới, và lượt dựng sau học từ danh sách mới. GitHub tự tắt lịch khi kho mã 60 ngày không có thay đổi nào; bật lại ở tab Actions.

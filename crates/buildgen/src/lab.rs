@@ -132,6 +132,8 @@ pub fn class_fit(class: [u32; 3], gem: [u32; 3]) -> f64 {
 
 /// Thiếu tối đa chừng này thuộc tính thì vài dòng trên đồ bù được.
 const MAX_SHORTAGE: f64 = 60.0;
+/// Mỏng hơn mức này thì không phải build chơi được ở endgame.
+const MIN_EHP: f64 = 5000.0;
 /// Yếu hơn mức này so với nhóm đầu thì không đáng đề xuất.
 const MIN_SHARE: f64 = 0.15;
 /// Cao hơn mức này so với nhóm đầu thì nghi PoB tính quá (giả định luôn đủ điều kiện).
@@ -667,6 +669,26 @@ impl Entry {
     pub fn strength(&self) -> f64 {
         self.play.strength(self.offence(), self.ehp)
     }
+
+    /// Vì sao build này không được vào danh sách: người chơi không mặc được đồ, quá mỏng, hoặc phần hoàn thiện thiếu.
+    pub fn flaw(&self) -> Option<String> {
+        // Đồ và cây phải để lại một nhân vật sống được, không chỉ có DPS.
+        if self.ehp < MIN_EHP {
+            return Some(format!("EHP {:.0}", self.ehp));
+        }
+        // Thiếu nhỏ hơn 5 thì một node thuộc tính bù được, thẻ có ghi số thiếu.
+        if self.shortage >= 5.0 {
+            return Some(format!("thiếu {:.0} thuộc tính", self.shortage));
+        }
+        let Some(k) = &self.kit else {
+            return Some("chưa có phần hoàn thiện".into());
+        };
+        if k.flasks.len() < 2 || k.runes.is_empty() {
+            return Some("thiếu flask hoặc rune".into());
+        }
+        // Phần hoàn thiện không được làm build yếu đi.
+        (k.dps < self.dps || k.ehp < self.ehp * 0.9).then(|| "phần hoàn thiện làm yếu đi".into())
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -1180,6 +1202,17 @@ mod tests {
     }
 
     #[test]
+    fn a_build_that_cannot_wear_its_gear_is_flawed() {
+        let mut e = catalog().builds[0].clone();
+        assert_eq!(e.flaw(), None);
+        e.shortage = 8.0;
+        assert!(e.flaw().is_some());
+        e.shortage = 0.0;
+        e.kit = None;
+        assert!(e.flaw().is_some());
+    }
+
+    #[test]
     fn catalog_builds_come_with_gear() {
         for e in &catalog().builds {
             let what = format!("{} {}", e.class, e.gems[0]);
@@ -1192,22 +1225,13 @@ mod tests {
                     g.slot
                 );
             }
-            // Đồ và cây phải để lại một nhân vật sống được, không chỉ có DPS.
-            assert!(e.ehp >= 5000.0, "{what} EHP {}", e.ehp);
-            // Thiếu nhỏ hơn 5 thì một node thuộc tính bù được, thẻ có ghi số thiếu.
-            assert!(e.shortage < 5.0, "{what} thiếu {}", e.shortage);
+            assert_eq!(e.flaw(), None, "{what}");
             let boots = e.gear.iter().find(|g| g.slot == "Boots").unwrap();
             assert!(boots.mods.iter().any(|m| m.contains("Movement Speed")));
 
             let b = open(e).unwrap();
             assert_eq!(crate::pob_request(&b).items, e.gear);
-            // Mỗi build có đủ flask và rune, và phần hoàn thiện không làm build yếu đi.
-            let k = e
-                .kit
-                .as_ref()
-                .unwrap_or_else(|| panic!("{what} chưa có kit"));
-            assert!(k.flasks.len() >= 2 && !k.runes.is_empty(), "{what}");
-            assert!(k.dps >= e.dps && k.ehp >= e.ehp * 0.9, "{what}");
+            let k = e.kit.as_ref().unwrap();
             for j in &k.jewels {
                 let node: u32 = j.piece.slot["Jewel ".len()..].parse().unwrap();
                 assert!(e.nodes.contains(&node), "{what} {}", j.piece.slot);

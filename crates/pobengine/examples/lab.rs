@@ -32,8 +32,6 @@ use std::{
 };
 
 const LEVEL: u32 = 90;
-/// Mỏng hơn mức này thì không phải build chơi được ở endgame.
-const MIN_EHP: f64 = 5000.0;
 
 fn gem_name(id: &str) -> String {
     data::gems().get(id).map_or(id, |g| &g.name).to_string()
@@ -207,7 +205,7 @@ fn merge_play(old: Vec<Entry>, new: Vec<Entry>, play: Play) -> Vec<Entry> {
         .map(|c| {
             let skills = skills_for(&c.name, Some(Stage::Endgame)).unwrap();
             all.iter()
-                .filter(|e| e.class == c.name && e.ehp >= MIN_EHP)
+                .filter(|e| e.class == c.name)
                 .filter_map(|e| {
                     let s = skills.iter().find(|s| s.id == e.gems[0])?;
                     Some((
@@ -239,15 +237,22 @@ fn merge_play(old: Vec<Entry>, new: Vec<Entry>, play: Play) -> Vec<Entry> {
         mark_odd(&mut picked);
         out.extend(picked);
     }
-    out.extend(old_plans.into_iter().map(|e| {
-        let id = &e.plan.as_ref().unwrap().id;
-        let better = new_plans
-            .iter()
-            .filter(|n| &n.plan.as_ref().unwrap().id == id)
-            .max_by(|a, b| a.strength().total_cmp(&b.strength()))
-            .filter(|n| n.strength() > e.strength());
-        better.cloned().unwrap_or(e)
-    }));
+    // Bản cũ của danh mục có thể vừa bị loại: khi đó lấy bản mới.
+    let id = |e: &Entry| e.plan.as_ref().map(|p| p.id.clone());
+    for p in plans() {
+        let find = |l: &[Entry]| {
+            l.iter()
+                .filter(|e| id(e).as_ref() == Some(&p.info.id))
+                .max_by(|a, b| a.strength().total_cmp(&b.strength()))
+                .cloned()
+        };
+        let best = match (find(&old_plans), find(&new_plans)) {
+            (Some(o), Some(n)) if n.strength() > o.strength() => Some(n),
+            (Some(o), _) => Some(o),
+            (None, n) => n,
+        };
+        out.extend(best);
+    }
     out
 }
 
@@ -331,7 +336,17 @@ fn main() {
             .flatten()
             .collect()
         };
-        let (old, mut new) = (measure(&old), measure(&new));
+        let (mut old, mut new) = (measure(&old), measure(&new));
+        // Build không đạt điều kiện vào danh sách thì loại trước khi chọn, để kho gộp xong luôn dùng được.
+        let sound = |b: &Entry| {
+            let flaw = b.flaw();
+            if let Some(x) = &flaw {
+                eprintln!("loại {} {}: {x}", b.class, gem_name(&b.gems[0]));
+            }
+            flaw.is_none()
+        };
+        old.retain(sound);
+        new.retain(sound);
         new.retain(|n| {
             !old.iter()
                 .any(|o| same(o, n) && n.strength() < o.strength() + MIN_GAIN)
