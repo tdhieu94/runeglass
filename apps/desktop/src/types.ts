@@ -704,12 +704,14 @@ export interface AmbushHit {
   darkness: number;
   shades: number;
   dps: number;
+  /** Lúc bật Eclipse (`Eclipse` trong crates/pobengine/src/advise.rs). Không nằm trong `dps`. */
+  eclipse?: { skill: string; seconds: number; hit: number; dps: number; glory: number; again?: number | null } | null;
 }
 
 /** Giả định trong số đo vì chưa đo được trong game (`Assumes` trong crates/pobengine/src/advise.rs). `without`: DPS khi không có Purple Flame nào. */
 export interface Assumes {
   boss?: { resist: number; dps: number; pob: number } | null;
-  flames: { skill: string; count: number; dps: number; without: number } | null;
+  flames: { skill: string; count: number; dps: number; without: number; kept?: number | null } | null;
   shades: { counted: number; limit: number } | null;
 }
 

@@ -239,4 +239,17 @@ mod tests {
             "trung bình trong bosses.json là {mean}"
         );
     }
+
+    /// Thời gian Purple Flame trong Lua là số ghi ở từ khoá của game.
+    #[test]
+    fn purple_flame_duration_matches_the_codex() {
+        let keywords = include_str!("../../buildgen/data/codex/keywords.json");
+        let line = keywords
+            .lines()
+            .find(|l| l.contains(r#""id":"FlamesOfChayula""#))
+            .unwrap();
+        let (_, rest) = line.split_once("extra Chaos damage for ").unwrap();
+        let seconds = rest.split(' ').next().unwrap();
+        assert!(super::SCRIPT.contains(&format!("FLAME_SECONDS = {seconds},")));
+    }
 }
