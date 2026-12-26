@@ -162,11 +162,11 @@ hẳn: trung bình Fire 13%, Cold 9%, Lightning 11%, Chaos 0%. Không boss nào 
 | Count Geonor (Iron Citadel) | 0 | 45 | 0 | 0 |
 | Doryani (Stone Citadel) | 45 | 0 | 45 | 0 |
 
-Hệ quả nếu số này đúng trong trận: sát thương nguyên tố lên boss cao hơn số app hiện khoảng 1,8 lần trước khi tính xuyên kháng, còn chaos và
-Physical không đổi. App đang **so thiệt cho build nguyên tố** khi đặt cạnh build chaos, và coi xuyên kháng, Exposure đáng giá hơn thật.
+Hệ quả nếu số này đúng trong trận: build nguyên tố không có xuyên kháng gây tới 1,8 lần số app hiện. Build do app dựng thì gần như không đổi
+DPS, vì chúng đã xếp 50 đến 70% xuyên kháng để bù cho mức 50% này: phần đó là lãng phí. Dựng lại 9 build nguyên tố với mức 11% (cùng thời
+gian dựng, đo cùng mức 11%) cho DPS cao hơn từ 4 đến 31%, trung bình khoảng 20%, còn EHP thấp hơn. Build chaos và Physical không đổi hoặc đổi ít.
 
-Chưa sửa phép tính, vì chưa biết game có cộng thêm kháng cho từng trận hay không, và Waystone có thể cộng 35 đến 40%. Đổi mức này là đổi mọi
-số DPS và thứ hạng build trong app, nên cần chủ dự án quyết.
+Chưa sửa phép tính ở đây: chưa biết game có cộng thêm kháng cho từng trận hay không, và Waystone có thể cộng 35 đến 40%.
 
 ## Impale, PoB chưa tính
 
