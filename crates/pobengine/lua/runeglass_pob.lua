@@ -5,6 +5,7 @@ local dkjson
 function runeglass_init()
 	dkjson = require "dkjson"
 	AMBUSH.install()
+	ASSUME.install()
 	return "ok"
 end
 
@@ -430,6 +431,7 @@ local function to_xml(req)
 	add(string.format('<Tree activeSpec="1"><Spec treeVersion="%s" classInternalId="%s" ascendancyInternalId="%s" nodes="%s"/></Tree>\n',
 		esc(build.spec.treeVersion), tostring(class.integerId), esc(req.ascendancy_id), table.concat(nodes, ",")))
 	add(string.format('<Items activeItemSet="1">\n%s\n<ItemSet id="1">%s</ItemSet></Items>\n', itemsXml, slotsXml))
+	add(ASSUME.config_xml())
 	add('</PathOfBuilding2>\n')
 	return table.concat(parts)
 end
@@ -3953,7 +3955,60 @@ end
 ASSUME = {
 	-- Giới hạn Shade mặc định của game (KeywordPopups.lua, mục Shade).
 	SHADES = 3,
+	-- Kháng nguyên tố của boss đỉnh: trung bình chỉ số gốc của các boss trong crates/buildgen/data/codex/bosses.json (có test giữ
+	-- khớp). PoB mặc định 50%, cao hơn mọi boss trong đó. Chaos là 0% ở cả hai nơi. Chưa kiểm trong game.
+	BOSS_RESIST = 11,
+	RESISTS = { "enemyFireResist", "enemyColdResist", "enemyLightningResist" },
 }
+
+-- Boss đỉnh (mặc định của PoB) mà người chơi chưa nhập kháng thì tính bằng BOSS_RESIST. Số người chơi nhập được giữ nguyên.
+function ASSUME.install()
+	local class = common.classes.ConfigTab
+	local original = class.BuildModList
+	class.BuildModList = function(self, ...)
+		local input, mine = self.configSets[self.activeConfigSetId].input, {}
+		if (input.enemyIsBoss or "Pinnacle") == "Pinnacle" then
+			for _, var in ipairs(ASSUME.RESISTS) do
+				if input[var] == nil then input[var], mine[#mine + 1] = ASSUME.BOSS_RESIST, var end
+			end
+		end
+		local r = original(self, ...)
+		for _, var in ipairs(mine) do input[var] = nil end
+		return r
+	end
+end
+
+-- Build do app dựng ghi sẵn mức kháng, để mở trong PoB vẫn ra cùng số.
+function ASSUME.config_xml()
+	local parts = { '<Config activeConfigSet="1"><ConfigSet id="1">' }
+	for _, var in ipairs(ASSUME.RESISTS) do
+		parts[#parts + 1] = string.format('<Input name="%s" number="%d"/>', var, ASSUME.BOSS_RESIST)
+	end
+	parts[#parts + 1] = "</ConfigSet></Config>\n"
+	return table.concat(parts)
+end
+
+-- Kháng của boss đang tính, và DPS nếu dùng mức mặc định của PoB. Build không gây sát thương nguyên tố thì không có gì để nói.
+function ASSUME.boss(read)
+	local config = build.configTab
+	if (config.input.enemyIsBoss or "Pinnacle") ~= "Pinnacle" then return nil end
+	local before = {}
+	for _, var in ipairs(ASSUME.RESISTS) do
+		before[var] = config.input[var]
+		if before[var] ~= nil and before[var] ~= ASSUME.BOSS_RESIST then return nil end
+	end
+	local function set(v)
+		for _, var in ipairs(ASSUME.RESISTS) do config.input[var] = v or before[var] end
+		config:BuildModList()
+		rebuild()
+	end
+	local dps = read(build.calcsTab.mainOutput)
+	set(50)
+	local pob = read(build.calcsTab.mainOutput)
+	set(nil)
+	if dps <= 0 or pob >= 0.99 * dps then return nil end
+	return { resist = ASSUME.BOSS_RESIST, dps = dps, pob = pob }
+end
 
 -- Purple Flame của Into the Breach: PoB coi như luôn đủ 10 khi người chơi chưa tự nhập số khác.
 function ASSUME.flames(read)
@@ -3985,7 +4040,7 @@ function ASSUME.shades()
 end
 
 function ASSUME.list(read)
-	return { flames = ASSUME.flames(read), shades = ASSUME.shades() }
+	return { boss = ASSUME.boss(read), flames = ASSUME.flames(read), shades = ASSUME.shades() }
 end
 
 -- Dòng nói đòn đánh gây Impale (khác với dòng chỉ làm Impale mạnh thêm).

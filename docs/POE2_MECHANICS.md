@@ -166,7 +166,13 @@ Hệ quả nếu số này đúng trong trận: theo phép tính, build nguyên 
 phần lớn đổi ít, vì nhiều build nguyên tố đã lấy khoảng 50% xuyên kháng trên cây passive: đo 259 build trong kho với đồ giữ nguyên,
 161 build đổi dưới 1%, 25 build tăng trên 10%, nhiều nhất là 47% (Fireball của Witch). Build Fire đổi nhiều nhất.
 
-Chưa sửa phép tính ở đây: chưa biết game có cộng thêm kháng cho từng trận hay không, và Waystone có thể cộng 35 đến 40%.
+Mức kháng cũng đổi cách app chọn đồ và node. Dựng 9 build nguyên tố hai lần ở mỗi mức: bản dựng ở mức 11% có DPS cao hơn trong cả 18 lần so
+sánh, thường 10 đến 30%, đổi lại EHP thấp hơn khoảng 10%. Hai lần dựng cùng ở mức 50% chỉ lệch nhau tối đa 8%. Lý do chưa rõ hết: nhiều bản vẫn
+lấy lượng xuyên kháng như cũ. Build có dòng đảo ngược kháng của quái (vài build Sorceress) thì giảm khoảng 5%.
+
+App tính boss đỉnh với mức trung bình 11% (`ASSUME.BOSS_RESIST` trong `runeglass_pob.lua`, có test giữ khớp với `bosses.json`), và ghi DPS theo
+mức 50% của PoB ngay cạnh khi hai số khác nhau. Người chơi tự nhập kháng trong Path of Building thì theo số đó. Chưa kiểm trong game: chưa biết
+từng trận có cộng thêm kháng hay không, và Waystone có thể cộng 35 đến 40%.
 
 ## Impale, PoB chưa tính
 
@@ -449,6 +455,7 @@ Vì vậy, với build người chơi nhập vào:
 
 **Giả định trong số đo** (`ASSUME` trong `runeglass_pob.lua`): thứ phụ thuộc cách chơi mà chưa đo được trong game. App không tự đặt số mới, chỉ ghi rõ đang tính ở mức nào.
 
+- Kháng của boss đỉnh: xem mục "Kháng của boss: PoB đặt cao hơn thật".
 - Purple Flame của Into the Breach: Path of Building mặc định coi như luôn đủ 10 ngọn. App đo lại với 0 ngọn và ghi cả hai DPS. Người chơi nhập số khác trong Path of Building thì theo số đó.
 - Shade lặp lại đòn Ambush: xem mục trên.
 

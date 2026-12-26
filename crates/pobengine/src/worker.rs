@@ -221,4 +221,22 @@ mod tests {
             }
         }
     }
+
+    /// Mức kháng boss trong Lua là trung bình của bosses.json: cập nhật file đó thì phải sửa số này theo.
+    #[test]
+    fn boss_resistance_matches_the_codex() {
+        let d: serde_json::Value =
+            serde_json::from_str(include_str!("../../buildgen/data/codex/bosses.json")).unwrap();
+        let all: Vec<f64> = d["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|b| ["fire", "cold", "lightning"].map(|e| b["resist"][e].as_f64().unwrap()))
+            .collect();
+        let mean = (all.iter().sum::<f64>() / all.len() as f64).round();
+        assert!(
+            super::SCRIPT.contains(&format!("BOSS_RESIST = {mean},")),
+            "trung bình trong bosses.json là {mean}"
+        );
+    }
 }
