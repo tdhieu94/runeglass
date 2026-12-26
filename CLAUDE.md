@@ -32,6 +32,7 @@ Chủ dự án yêu cầu (2026-12-24): các phần của app phải đồng b�
 | Dòng đồ thế nào là đủ | `ENOUGH`, `coverage`, `open_tries` trong `crates/trade/src/shopping.rs` | Nút Mở trên trade, tra giá, "Hợp build?" |
 | Dòng nào đáng tiền, dòng nào là rác, món có đáng tra giá không (chuyện bán, không phải chuyện mặc) | `crates/trade/data/line_worth.json`, tính bằng `worth` trong `crates/trade/src/worth.rs` | Bảng giá Ctrl+D, dòng chọn sẵn khi tìm giá |
 | Tìm giá một món: lọc theo gì, nới dòng nào trước, loại món đang bán, giá ước lượng | `default_filters`, `price_tries`, `relax`, `build_search` trong `crates/trade/src/query.rs`; `STATUS` trong `lib.rs`; `estimate` trong `shopping.rs` | Bảng giá Ctrl+D, nút Trade, tra giá đồ của build |
+| Loot filter riêng (PoE2): giai đoạn theo khu, độ gắt, màu, món nào hiện hay ẩn | `crates/trade/src/loot.rs`, giai đoạn ở `Stage` trong `filter.rs`, base đồ ở `crates/trade/data/poe2_loot.json` (dựng bằng `tools/datapack/loot.py`); chọn ở `LootFilter.vue` | Tab Giá → Loot filter, tự tạo lại khi mở app |
 | Thẻ đồ cần tìm | `GearList.vue` | Tab Build, tab Tạo build |
 | Chữ về hướng và thay đổi chỉ số | `apps/desktop/src/buildAim.ts` | `Advisor.vue`, `Overlay.vue` |
 | Màn hình con của từng tab ở cửa sổ chính | `views` trong `App.vue`; mỗi màn hình một việc, giải thích dài để trong `Hint.vue` | Cửa sổ chính |

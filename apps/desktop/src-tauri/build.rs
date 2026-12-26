@@ -53,6 +53,8 @@ const COMMANDS: &[&str] = &[
     "filter_build",
     "filter_preset",
     "filter_level_hint",
+    "loot_view",
+    "loot_build",
     "pob_get",
     "pob_clear",
     "pob_engine_status",
