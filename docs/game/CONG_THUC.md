@@ -2,9 +2,9 @@
 
 Bản game 1.0.1. Số trong trang này phải khớp từ điển (`crates/buildgen/data/codex/`); khác nhau thì từ điển đúng. Lúc soát sau bản vá, sửa `checked` của trang trong `tools/knowledge/sources.json`.
 
-Công thức lấy từ cách tính của Path of Building PoE2 0.28.1. Đây là kết quả cộng đồng đo và suy ra, không phải tài liệu GGG công bố. Hằng số, bảng quái 100 level và 52 ví dụ có đáp án để kiểm code nằm trong `codex/formulas.json`.
+Công thức lấy từ cách tính của Path of Building PoE2 0.28.1. Đây là kết quả cộng đồng đo và suy ra, không phải tài liệu GGG công bố. Hằng số, bảng quái 100 level và các ví dụ có đáp án để kiểm code nằm trong `codex/formulas.json`.
 
-Tệp đó có 14 công thức ở mục `formulas`, mỗi công thức có `id`, biểu thức chạy được, ý nghĩa từng đầu vào và một ví dụ. `tools/knowledge/check.py` tính lại mọi ví dụ.
+Tệp đó có 14 nhóm công thức ở mục `formulas`, mỗi công thức có `id`, biểu thức chạy được, ý nghĩa từng đầu vào và một ví dụ. `tools/knowledge/check.py` tính lại mọi ví dụ.
 
 App không tính theo trang này: app dùng thẳng Path of Building. Trang này để hiểu và để kiểm một con số lạ.
 
@@ -104,7 +104,15 @@ Block = (gốc của khiên + added) × (1 + tổng increased) × more, làm tr�
 ## Kháng
 
 - Trần mặc định 75%, tối đa 90%. Chaos không bị phạt.
-- Kháng nguyên tố bị phạt theo chặng: Act 1 là 0, Act 2 đến Act 6 lần lượt −10, −20, −30, −40, −50, endgame −60.
+- Fire, Cold và Lightning bị phạt theo level của khu:
+
+| Level khu từ | 1 | 16 | 33 | 45 | 54 | 60 | 65 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Phạt | 0 | −10 | −20 | −30 | −40 | −50 | −60 |
+| Chặng | Act 1 | Act 2 | Act 3 | Act 4 | Act 5 | Act 6 | endgame |
+
+- Bảy mức phạt lấy từ PoB (`resistancePenalty` trong `ConfigOptions.lua`, mức `pob`). Mốc level lấy từ trang [Resistances](https://conquestcapped.com/guides/path-of-exile-2/resistances/) của Conquest Capped, cập nhật 13/12/2026 (mức `community`), chưa thử trong game.
+- **Chưa rõ:** Act 3 có khu level 45 và 46 (The Black Chambers, Atziri's Temple), Act 5 có khu level 60 (Noble Terraces, Square of the Saviour…). Tính theo level và tính theo Act cho hai mức phạt khác nhau ở các khu này. Mở bảng nhân vật trong game mới biết bên nào đúng.
 - Penetration không kéo kháng của địch xuống dưới 0. Exposure và Curse thì có thể.
 
 ## Sát thương bạn nhận
@@ -136,7 +144,12 @@ Mana hồi 4% mỗi giây. ES bắt đầu hồi sau 4 giây, mỗi giây 12,5%.
 
 - Tính trên sát thương **trước** khi địch giảm trừ, nhưng DPS của ailment vẫn đi qua kháng của địch.
 - **Shock:** tăng 20% sát thương nhận, 8 giây (người chơi 4 giây). Cơ hội = 25% × Hit / ngưỡng ailment, tính sau giảm trừ.
-- **Ignite:** cơ hội = 20% × Hit / ngưỡng ailment, tính trước giảm trừ.
+- **Ignite:** 20% × Hit / ngưỡng ailment, tính trước giảm trừ, chỉ là phần của **một Hit**. Cơ hội thật cộng dồn qua Flammability (từ khóa `Flammability` trong `keywords.json`):
+  - Mỗi Hit Fire đặt một lớp Flammability, bằng 1% cho mỗi 5% ngưỡng ailment mà Hit đó gây ra. Dòng tăng cơ hội gây ailment làm lớp này lớn hơn.
+  - Các lớp cộng dồn tới 100%, mỗi lớp có thời gian riêng, mặc định 8 giây.
+  - Lớp của Hit hiện tại được đặt **trước** khi xét Hit đó có Ignite hay không. Vậy cơ hội của một Hit là tổng mọi lớp còn trên mục tiêu, kể cả lớp của chính nó.
+  - Ví dụ: Hit 20.000 Fire lên ngưỡng 71.303 (quái level 82) cho 5,61%. Đánh Hit thứ tư khi ba lớp trước còn hiệu lực thì cơ hội là 4 × 5,61% = 22,44%.
+  - Thứ gây Ignite mà không đánh trúng (như Ignited Ground) không quay số: chỉ Ignite khi tổng Flammability tới 50%.
 - **Freeze:** tích thanh, đầy thì đóng băng 4 giây (người chơi 2 giây).
 - DPS theo thời gian bị chặn ở 35.791.394.
 
@@ -184,7 +197,8 @@ Hit Critical bị Armour giảm ít hơn (23,8% thay vì 43,9%), nên phải tí
 - Cộng more như increased.
 - Dùng dòng tăng của loại sát thương cũ sau khi đã đổi loại.
 - Coi Penetration kéo kháng xuống âm.
-- Quên mức phạt kháng theo chặng.
+- Quên mức phạt kháng theo khu.
+- Coi cơ hội Ignite của một Hit là toàn bộ, quên các lớp Flammability trước đó.
 - Dùng Bleed 8 giây cho cả sát thương lên người chơi.
 
 ## Chưa có nguồn chắc
