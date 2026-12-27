@@ -11,6 +11,7 @@ import sys
 DIR = "crates/buildgen/data/codex/"
 LISTS = [
     ("Skill", "skills"),
+    ("Số theo level của skill", "skill_levels"),
     ("Support", "supports"),
     ("Node cây passive", "passives"),
     ("Loại đồ", "bases"),
@@ -32,7 +33,8 @@ BODY_LIMIT = 60000
 
 
 def index(items: list) -> dict:
-    return {json.dumps([i.get(k) for k in KEY]): i for i in items}
+    # `also` là chữ trong skill_levels.json (tên skill đi kèm), là danh sách trong skills.json.
+    return {json.dumps([i.get(k) for k in KEY] + ([i["also"]] if isinstance(i.get("also"), str) else [])): i for i in items}
 
 
 def bullets(title: str, lines: list) -> None:

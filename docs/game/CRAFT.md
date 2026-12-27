@@ -19,8 +19,8 @@ App nên chặn mọi gợi ý trái với các luật này.
 - **Số dòng:** Magic tối đa 1 prefix và 1 suffix. Rare tối đa 3 và 3.
 - **Crafted:** mỗi món chỉ có một dòng Crafted, tức dòng từ Essence hoặc Alloy. Rune Astrid’s Creativity cho thêm một dòng nữa.
 - **Desecrated:** mỗi món một lần. Nếu đã đủ dòng thì mất ngẫu nhiên một dòng. Muốn làm lại phải xóa dòng cũ bằng Orb of Annulment kèm Omen of Light.
-- **Fractured:** cần ít nhất 4 dòng khóa được. Dòng Desecrated không tính. Dòng đã khóa không xóa, không đổi được nữa.
-- **Forgemark:** không đánh dấu được món đã có dòng Fractured. Vì thế phải đánh dấu hết các dòng xấu rồi mới Reforge một lần.
+- **Fractured:** cần ít nhất 4 dòng khóa được, và món chưa có dòng Fractured nào (Fracturing Orb không dùng được trên món đã Fractured). Dòng Desecrated không tính. Dòng đã khóa không xóa, không đổi được nữa.
+- **Forgemark:** không đánh dấu được món đã có dòng Fractured. Vì thế phải đánh dấu hết các dòng xấu rồi mới Reforge một lần. Upgrading Forgemark (Sanguar Resin, Thread, Oil) nhiều khả năng theo cùng luật vì cũng là Forgemark, nhưng chữ trên ba món này không nói: mức suy luận.
 - **Bloodmark:** mỗi món một dấu, chỉ thay suffix.
 - **Corrupted và Sanctified:** gần như hết craft. Chỉ currency của đền Vaal còn dùng được trên đồ Corrupted.
 
@@ -34,7 +34,7 @@ Bản Greater và Perfect loại bỏ các dòng cấp thấp, nên dòng ra t�
 | Regal, Exalted, Chaos | không giới hạn | dòng từ level 35 | dòng từ level 50 |
 | Forgemark | không giới hạn | dòng từ level 35 | dòng từ level 50 |
 
-- **Item level của base quyết định trần.** Dòng cần item level bằng hoặc hơn level của nó. Với đồ endgame, chọn base từ 75 tới 82.
+- **Item level của base quyết định trần.** Dòng cần item level bằng hoặc hơn level của nó. Món định giữ tới cuối thì chọn base từ 75 tới 82: đếm trong `affixes.json`, item level 75 ra được tier cao nhất của khoảng một nửa số nhóm dòng, 82 thì ra được hết. Món mặc tạm lúc mới vào map thì từ 65 là đủ (quy trình 2).
 - **Xương Gnawed** chỉ dùng cho đồ item level tới 64. **Xương Ancient** ra dòng từ level 40.
 
 ### Vật liệu Forgemark
@@ -58,7 +58,7 @@ Bản Greater và Perfect loại bỏ các dòng cấp thấp, nên dòng ra t�
 
 ## Quy trình 2: vũ khí hoặc giáp vào endgame
 
-1. Chọn base item level từ 65.
+1. Chọn base item level từ 65 nếu chỉ mặc tạm lúc mới vào map. Định giữ tới cuối thì chọn từ 75 tới 82, xem mục Chọn cấp currency.
 2. Dùng Transmutation và Augmentation tới khi có một dòng tier cao.
 3. Dùng Essence hoặc Greater Essence để lên Rare với dòng định sẵn. Lúc này món có 2 tới 3 dòng.
 4. Dùng Exalted kèm Omen of Sinistral hoặc Dextral Exaltation để thêm đúng bên còn trống.

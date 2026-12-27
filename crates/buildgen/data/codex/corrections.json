@@ -1,0 +1,6 @@
+{
+ "note_vi": "Chữ chép từ file game mà game đã làm khác. Không sửa thẳng file chép vì lần dựng sau sẽ mất. look.py hiện mục này ngay dưới chữ gốc; check.py báo lỗi khi GGG sửa chữ gốc, lúc đó thì bỏ mục này. `old` phải chép đúng từng chữ.",
+ "items": [
+  {"file": "keywords", "id": "Charm", "old": "The maximum number of Charm slots is capped at 3.", "now_vi": "Số ô Charm tối đa là 6 từ bản 1.0. Chữ này còn từ trước 1.0.", "value": 6, "level": "pob", "source": "PoB 0.28.1 src/Modules/CalcPerform.lua, dòng tính charmLimit chặn ở 6; bài về Charm 1.0 của poe-vault.com ghi GGG nâng từ 3 lên 6 (cộng đồng)", "checked": "1.0.1"}
+ ]
+}

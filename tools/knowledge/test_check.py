@@ -5,6 +5,7 @@ import importlib.util
 import json
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -108,6 +109,83 @@ class Check(unittest.TestCase):
                 else:
                     self.assertEqual(check.new_numbers(self.root, "HEAD"), [])
                 self.git("reset", "-q", "--hard")
+
+    def test_links_out_of_date(self):
+        self.edit(check.CODEX + "crafting.json", '"currency": "Regal Orb"', '"currency": "Chaos Orb"')
+        self.fails(check.connections, "cũ hơn từ điển")
+
+    def test_link_to_nothing(self):
+        f = self.root / check.CODEX / "links.json"
+        d = json.loads(f.read_text(encoding="utf-8"))
+        d["links"][0]["to"].append("keywords:KhongCo")
+        d["links"][1]["from"].append("skills:KhongCo")
+        f.write_text(json.dumps(d), encoding="utf-8")
+        self.fails(check.connections, "keywords:KhongCo không có")
+        self.fails(check.connections, "skills:KhongCo không có")
+
+    def test_support_pairs_match_the_game(self):
+        self.edit("docs/game/GEM.md", "| 104 | Controlled Destruction,", "| 104 | Rapid Attacks I,")
+        self.fails(check.connections, "Rapid Attacks I không gắn được vào Fireball")
+
+    def test_old_text_fixed_by_the_game(self):
+        old = json.loads((self.root / check.CODEX / "corrections.json").read_text(encoding="utf-8"))["items"][0]["old"]
+        self.edit(check.CODEX + "keywords.json", old, "GGG đã sửa câu này")
+        self.fails(check.corrections, "GGG đã sửa")
+
+    def test_skill_lists(self):
+        doc = "docs/game/CO_CHE_CLASS.md"
+        self.edit(doc, "- **Skill vào Stealth:** ", "- **Skill vào Stealth:** Fireball, ")
+        self.fails(check.skill_lists, "có Fireball")
+        self.git("reset", "-q", "--hard")
+        self.edit(doc, "Spark (Cold)", "Spark (Fire)")
+        self.fails(check.skill_lists, "Spark ghi tiêu Fire")
+        self.git("reset", "-q", "--hard")
+        self.edit(doc, "Spark (Cold), ", "")
+        self.fails(check.skill_lists, "thiếu Spark")
+
+    def look(self, *args):
+        r = subprocess.run([sys.executable, "-I", str(HERE / "look.py"), *args, "--json"], cwd=self.root, capture_output=True, encoding="utf-8")
+        return r.returncode, json.loads(r.stdout)
+
+    def test_look_by_name(self):
+        code, d = self.look("fireball")
+        self.assertEqual((code, d["found"][0]["name"], d["found"][0]["level"]), (0, "Fireball", "game"))
+        self.assertTrue(d["found"][0]["file"].endswith("skills.json"))
+        self.assertIn("Controlled Destruction", [x["name"] for x in d["found"][0]["links"]])
+
+    def test_look_by_id(self):
+        id = next(x["id"] for x in check.items(check.load(self.root, check.CODEX + "skills.json")) if x["name"] == "Fireball")
+        code, d = self.look(id, "--sau", "0")
+        self.assertEqual((code, [x["name"] for x in d["found"]], d["found"][0]["links"]), (0, ["Fireball"], []))
+
+    def test_look_finds_nothing(self):
+        code, d = self.look("Firebal")
+        self.assertEqual((code, d["found"]), (1, []))
+        self.assertIn("Fireball", d["near"])
+        r = subprocess.run([sys.executable, "-I", str(HERE / "look.py"), "Không Có Thật"], cwd=self.root, capture_output=True, encoding="utf-8")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("chưa có dữ liệu", r.stdout)
+
+    def test_look_shows_correction(self):
+        c = json.loads((self.root / check.CODEX / "corrections.json").read_text(encoding="utf-8"))["items"][0]
+        _, d = self.look(c["id"], "--sau", "0")
+        self.assertIn(c, [x for e in d["found"] for x in e["corrections"]])
+
+    def test_look_at_level(self):
+        _, d = self.look("Blade of Night", "--level", "17", "--sau", "0")
+        self.assertEqual(d["found"][0]["at_level"]["rows"][0]["attack_damage"], 1.48)
+
+    def test_chain_is_as_sure_as_its_weakest_link(self):
+        look = check.tool("look")
+        order = look.links.LEVELS
+        found = look.Codex(self.root)
+        ref = found.find("Stealth")[0]
+        first = {x["ref"]: x["level"] for x in found.steps(ref, 1)}
+        second = [x for x in found.steps(ref, 2) if x["step"] == 2]
+        self.assertTrue(second)
+        for x in second:
+            self.assertGreaterEqual(order.index(x["level"]), order.index(first[x["path"][0]["to"]]))
+        self.assertEqual(look.last(["game", "inferred", "pob"]), "inferred")
 
     def test_pr_body(self):
         self.assertEqual(check.looked_up(self.root, "HEAD", ""), [])

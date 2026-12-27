@@ -1,6 +1,6 @@
 # Cơ chế PoE2 mà Cố vấn build dựa vào
 
-Kiểm tra ngày 23/12/2026 với Path of Building PoE2 0.27.0 (dữ liệu game 1.0) và bản xuất cây passive "1.0.0 preview" của GGG.
+Các phép đo làm ngày 23/12/2026 với Path of Building PoE2 0.27.0 (dữ liệu game 1.0); luật từ khoá soát lại ngày 27/12/2026 với bản 1.0.1 (PoB 0.28.1). Cây passive theo bản xuất "1.0.0 preview" của GGG.
 File này ghi những gì app cần biết để tính build như **một khối**. Số liệu lấy từ mã nguồn và dữ liệu của PoB; đó là cách
 cộng đồng tái dựng cơ chế game, không phải công thức GGG công bố.
 
@@ -13,8 +13,8 @@ Danh sách do người dùng đặt ra ngày 23/12/2026. "Có" nghĩa là Cố v
 | 1 | Class | Có | `poe2_graph.json`: 10 class, chỉ số gốc, điểm xuất phát, node riêng | Điểm mạnh/yếu phải rút ra từ kết quả đo |
 | 2 | Ascendancy | Có | `poe2_graph.json`, `Engine::knowledge` | Tác dụng đặc biệt mà PoB chưa tính |
 | 3 | Attributes | Có | PoB | Phòng thử build đã tính thiếu STR/DEX/INT; phần chấm build nhập vào thì chưa |
-| 4 | Skill gem | Có | `Engine::knowledge`: 587 kỹ năng, loại, mod | |
-| 5 | Support gem | Có | `Engine::knowledge`: 657 support, luật gắn | |
+| 4 | Skill gem | Có | `Engine::knowledge`: mọi kỹ năng, loại, mod | |
+| 5 | Support gem | Có | `Engine::knowledge`: mọi support, luật gắn | |
 | 6 | Passive tree | Có | `poe2_graph.json`, `Engine::knowledge` | |
 | 7 | Sát thương | Một phần | PoB, `buildmind::impale` | Ambush, Darkness; tự bật đúng điều kiện của build |
 | 8 | Phòng thủ | Một phần | PoB: EHP, kháng, hồi phục | Phòng thử build giữ kháng nguyên tố 75%; chưa xét từng loại đòn của boss |
@@ -48,7 +48,7 @@ Danh sách do người dùng đặt ra ngày 23/12/2026. "Có" nghĩa là Cố v
 
 ## Skill và support
 
-- Dữ liệu có 587 kỹ năng (247 attack, 143 spell, 54 minion, có thể trùng nhau) và 657 support thuộc 405 nhóm.
+- Số kỹ năng và support hiện có: bảng "Từng file có gì" trong [GAME_CODEX.md](GAME_CODEX.md).
 - Support gắn được hay không do **loại kỹ năng** quyết định: mỗi support có biểu thức "cần" và "cấm", ví dụ cần Projectile, cấm Persistent.
   Support có thể gắn thêm loại mới cho kỹ năng, mở đường cho support khác.
 - Các bậc I, II, III của cùng nhóm không dùng chung trên một kỹ năng, chỉ một bậc có tác dụng.
@@ -116,7 +116,8 @@ app đang làm khác luật được ghi ở cột cuối.
   tầm này nhỏ đi nhiều**. Đánh trúng, bị đánh trúng, dùng skill, hoặc đệ và totem đánh trúng đều phá Stealth.
 - Shade tồn tại 6 giây. Đánh boss, Shroud hồi 9 giây một lần thì Shade lần trước đã hết giờ khi vào Stealth lần sau. Vì vậy mỗi lần Ambush
   nhiều khả năng chỉ có một Shade, trừ khi còn nguồn Shade khác hoặc tăng Skill Effect Duration. **Đây là suy ra từ hai con số, chưa đo.**
-- **Purple Flame**: 7% sát thương thành Chaos mỗi ngọn, 8 giây, tối đa 10. Into the Breach level 17 cứ khoảng 1,24 giây hiện một ngọn. Nếu
+- **Purple Flame**: gốc 7% sát thương thành Chaos mỗi ngọn, 8 giây, tối đa 10. Into the Breach tăng hiệu lực ngọn lửa 42% ở level 17, 50% ở level 20;
+  PoB làm tròn xuống từng ngọn, nên là 9% và 10%. Into the Breach level 17 cứ khoảng 1,24 giây hiện một ngọn. Nếu
   ngọn cũ hết giờ riêng thì giữ được khoảng 6, nếu nhặt ngọn mới làm mới cả chồng thì giữ đủ 10. Chữ trong game không nói trường hợp nào.
 - **Engulfed in Darkness** cũng gây Blind. Impale quái đang dính cho 1 Darkness, tối đa 50 mỗi giây.
 - **Decay** (Herald of Chayula) tự nó không gây gì, phải có skill lấy nó đi mới thành sát thương.
@@ -127,12 +128,12 @@ Nguồn: `currencies.json` và `keywords.json`, bản game 1.0.1.
 
 - **Desecrate** (xương, đầu lâu): thêm một dòng chưa lộ, đủ dòng thì bỏ ngẫu nhiên một dòng. Mở ở Well of Souls. Mỗi món một lần, dòng này không
   Fracture được.
-- **Fracturing Orb**: khoá vĩnh viễn một dòng ngẫu nhiên, món Rare phải có ít nhất 4 dòng khoá được.
+- **Fracturing Orb**: khoá vĩnh viễn một dòng ngẫu nhiên, món Rare phải có ít nhất 4 dòng khoá được và chưa có dòng Fractured.
 - **Forgemark** (kim loại và da của league Conquerors): thay một dòng **bạn chọn** bằng dòng Fractured mới khi đem Reforge. Bản Greater cho
   dòng từ level 35, Perfect từ level 50. Món đã có dòng Fractured thì không dùng được.
 - **Sanctify** (Omen of Sanctification cùng Divine Orb): nhân riêng từng dòng với 78 đến 122%. Sau đó gần như không craft tiếp được.
 - **Crafted** (essence, alloy, liquid emotion): mỗi món chỉ một dòng.
-- **Omen**: 42 loại, phần lớn lái lần dùng currency kế tiếp. Các cặp Sinistral và Dextral chọn prefix hay suffix cho Chaos, Exalted, Regal, Annulment, Alchemy,
+- **Omen**: phần lớn lái lần dùng currency kế tiếp. Các cặp Sinistral và Dextral chọn prefix hay suffix cho Chaos, Exalted, Regal, Annulment, Alchemy,
   essence và Desecrate. Tám loại không thấy giá trên poe.ninja ngày 26/12/2026 (Alchemy, Coronation, Corruption, Greater Annulment,
   Homogenising), có thể không còn rơi.
 
@@ -427,7 +428,7 @@ DPS của skill chính không nói hết giá trị một build, nên các bư�
 
 PoB không tính Ambush, Darkness, Shade và Impale, nên điểm 0 của chúng không có nghĩa là vô ích. Ambush, Darkness và Shade lặp lại đòn do app tính thêm, xem mục dưới. Luật trong game (nguồn: từ điển game, trang từ khoá trên poe2db):
 
-- **Darkness**: tối đa 30, tồn tại 30 giây. Đòn Ambush dùng hết Darkness, mỗi điểm thêm 2% sát thương. Darkness và Rage tranh chỗ nhau.
+- **Darkness**: tối đa 30, chỉ bắt đầu giảm khi 30 giây không nhận thêm. Đòn Ambush dùng hết Darkness, mỗi điểm thêm 2% sát thương. Darkness và Rage tranh chỗ nhau.
 - **Shade**: lặp lại đòn cận chiến Ambush, mỗi bóng gây 50% sát thương, tối đa 3 bóng, 6 giây. Không lặp lại skill cần Glory, Combo hoặc điều kiện khác (Eviscerate, Tempest Bell...).
 - **Engulfed in Darkness**: 6 giây. Nổ khi quái chết, bị Immobilised hoặc bị Consume, để lại Remnant cho 3 Darkness. Quái Rare chịu thêm 1 lần Consume, Unique thêm 2 lần.
 - **Shroud, Bloodstalker**: vào Stealth. Giết quái thì hồi ngay, nếu đã hết lượt dùng và không đang trong Stealth.

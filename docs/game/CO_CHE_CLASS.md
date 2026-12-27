@@ -20,7 +20,7 @@ Mỗi cơ chế dưới đây là một “đồng hồ” riêng mà app phải
 | Volatility | Skill, đồ | 200 | Nổ sau 4 giây, mỗi điểm gây 100 Physical lên chính bạn | Sau khi nổ, mỗi điểm cho 1% sát thương thêm dạng Chaos trong 10 giây |
 | Tailwind | Gathering Winds của Deadeye | 10 | Mất hết khi bị đánh trúng | Mỗi điểm: +1% tốc chạy, +2% Skill Speed, +10% Evasion, Deflect chặn thêm 1% |
 | Dark Whispers | Skill nhóm Curse | 10 | 8 giây, hết thì mất 3% Life, Mana, ES mỗi điểm trong 4 giây | Mỗi điểm +4% độ mạnh của Curse |
-| Reaper’s Touch | Assassin giết quái Rare, Unique | 100 | Mất hết sau 15 giây không có thêm | Hit lên quái Normal, Magic là hạ ngay |
+| Reaper’s Touch | Assassin giết quái Rare, Unique | 100 | Mất 1 mỗi Hit lên quái Normal hoặc Magic; mất hết sau 15 giây không có thêm | Hit lên quái Normal, Magic là hạ ngay |
 
 **Ba thứ chiếm chỗ nhau:** Rage và Darkness tranh chung chỗ. Có Valour thì không nhận được Rage hay Darkness. App không nên gợi ý build cần cả hai cùng lúc.
 
@@ -64,7 +64,8 @@ Các skill hạ gục cho Charge theo độ hiếm: Normal, Magic 1, Rare 2, Uni
 
 ## Infusion và Archon
 
-- **Tiêu Infusion:** Fireball, Comet, Firestorm, Ball Lightning, Incinerate, Candlemaker’s Incinerate. Firestorm có thể tiêu cả ba loại.
+- **Tiêu Infusion:** Fireball (Fire), Comet (Fire), Ball Lightning (Fire), Incinerate (Fire), Candlemaker’s Incinerate (Fire), Arc (Lightning), Flame Wall (Lightning), Frost Wall (Lightning), Ember Fusillade (Lightning), Spark (Cold), Ice Nova (Cold), Frost Darts (Cold), Shard of Winter (Cold), Arohongui’s Bloodmoon (Cold), Firestorm (Fire, Cold, Lightning), Skyfall (Verisium).
+  Loại ghi theo chữ trên gem (`text`) và `hidden`. Loại Infusion thường khác hệ của skill: Comet tiêu Fire, Spark tiêu Cold.
 - **Tạo Remnant:** Siphon Elements, Living Bomb và các support Infusion.
 - **Archon:** buff 10 giây, xong phải chờ 20 giây mới nhận được Archon nào khác. Mỗi lúc chỉ có một Archon.
 - Skill lặp lại thì mỗi lần lặp phải tiêu một Infusion riêng.
@@ -84,7 +85,8 @@ Các skill hạ gục cho Charge theo độ hiếm: Normal, Magic 1, Rare 2, Uni
 - **Làm mất Stealth:** gây hoặc nhận Hit, dùng skill, Minion hoặc Totem đánh trúng địch. **Không làm mất:** ném Trap, dùng Mark, Whispers of the Damned, Ethereal Knives; Snipe và Perfect Draw chỉ mất khi thả.
 - **Ambush** là Attack làm bạn rời Stealth. Hit từ đòn đó tiêu hết Darkness.
 - **Shade:** bản sao đứng yên, 6 giây, tối đa 3. Khi bạn Ambush bằng Melee, Shade lặp lại đòn đó.
-- **Skill vào Stealth:** Shroud, Bloodstalker, Into The Shadows, Duplicity, Curtain Call.
+- **Skill vào Stealth:** Shroud, Bloodstalker, Into The Shadows, Duplicity, Curtain Call, Shadowstep.
+  Shadowstep mang loại `GrantsStealth` trong file game, nhưng chữ trên gem chỉ nói dịch chuyển, để lại một Shade và hồi nhanh hơn khi đang Stealth. Chưa rõ nó tự đưa vào Stealth hay cần thêm điều kiện, phải thử trong game.
 - **Eclipse:** mọi Attack tính là từ Stealth, Shade không hết giờ, nhận ít hơn 80% Darkness, và Darkness tụt nhanh dần sau 3 giây đầu.
 
 ## Trap và Grenade
@@ -149,7 +151,7 @@ Chỉ số gốc ghi theo thứ tự Str / Dex / Int. Cột cuối là thứ app
 | Sorceress | 7/7/15 | Disciple of Varashta | Ba Djinn chỉ hành động khi ra lệnh; 60% ES tính thành Armour; sát thương nguyên tố trừ vào Mana trước | Lệnh của từng Djinn; Mana là lớp thủ |
 | Monk | 7/11/11 | Martial Artist | Combo nhận thêm 1, giữ được khi đổi vũ khí và tính cả mọi Attack Hit; ô Rune trên cơ thể; Gloves đổi thành Fists of Stone | Luật Combo khác các class kia; 5 ô Rune thêm |
 | Monk | 7/11/11 | Invoker | 100 Unbound Fury thì vào Unbound, thêm 50% sát thương nguyên tố; Critical bỏ qua kháng nguyên tố dương; Spirit từ Evasion và ES của giáp thân | Unbound Fury; bỏ dòng Spirit trên đồ |
-| Monk | 7/11/11 | Acolyte of Chayula | Flame of Chayula ba màu; người bạn Keeper of the Flame; Archon of Chayula sau 100 Glory | Lửa tím: mỗi lớp 7% thêm dạng Chaos, tối đa 10, 8 giây |
+| Monk | 7/11/11 | Acolyte of Chayula | Flame of Chayula ba màu; người bạn Keeper of the Flame; Archon of Chayula sau 100 Glory | Lửa tím: gốc 7% thêm dạng Chaos mỗi ngọn, tối đa 10, 8 giây. Into the Breach tăng hiệu lực: 42% ở level 17, 50% ở level 20. PoB tính mỗi ngọn 7 × (1 + hiệu lực) rồi làm tròn xuống, thành 9% ở level 17 và 10% ở level 20 khi không có dòng tăng nào khác |
 | Druid | 11/7/11 | Oracle | Critical không thể tránh; địch đánh bạn kém may; học được passive gần Keystone mà không cần nối đường | Cây passive có điểm rời |
 | Druid | 11/7/11 | Shaman | Rage cho cả Spell (1% mỗi 2 Rage); Rage không tự mất, hồi 6% mỗi giây; +40 Spirit mỗi ô Charm trống; Bonded của Rune có hiệu lực | Ô Charm trống; dòng Bonded |
 | Duelist | 11/11/7 | Master at Arms | Chọn Warband, văn hóa và Weapon Mastery; thêm một bộ vũ khí thứ ba | Các lựa chọn phải lưu cùng build |
@@ -160,5 +162,10 @@ Chỉ số gốc ghi theo thứ tự Str / Dex / Int. Cột cuối là thứ app
 Marauder và Templar có trong dữ liệu cây passive nhưng chưa có ascendancy, nên app không nên cho chọn. Ranger, Druid, Duelist và Shadow mỗi class còn một ô ascendancy để trống tên.
 
 Chữ đầy đủ của node ascendancy: `passives.json`. Cách app tính Ambush, Darkness, Shade: [POE2_MECHANICS.md](../POE2_MECHANICS.md).
+
+## Chưa biết
+
+- **Unique có bị Blind không:** từ khóa `HighAlert` nói quái Unique đang High Alert không thể bị Blind, và vào Stealth là quái quanh đó có High Alert 8 giây. Từ khóa `EngulfedInDarkness` và mô tả Shroud lại nói có Blind mà không trừ Unique. Chưa rõ bên nào thắng.
+- **Shadowstep** có tự đưa vào Stealth không (xem mục Stealth).
 
 **Nguồn:** chữ giải thích và skill của bản 1.0.1 trong Path of Building PoE2 0.28.1, dữ liệu game RePoE 1.0.1.2.2, và cây passive GGG xuất ra. Chưa thử lại trong game.

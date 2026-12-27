@@ -8,7 +8,7 @@ Hieu yêu cầu (2026-12-27): app luôn đọc tài liệu game, và tài liệu
 trước, nên quy tắc nằm ở đây và được `tools/knowledge/check.py` kiểm trong CI.
 
 1. **Đọc `docs/GAME_CODEX.md` trước** khi viết, sửa hoặc trả lời bất cứ điều gì về luật, số, đồ, skill, quái của PoE2. Bảng "Hỏi gì thì mở file nào" ở đó
-   chỉ tới file trong từ điển hoặc `docs/game/`. **Không dùng trí nhớ** về Path of Exile: trí nhớ hay lẫn PoE1 và bản cũ.
+   chỉ tới file trong từ điển hoặc `docs/game/`. Tra một tên hay mã cụ thể bằng `python3 -I tools/knowledge/look.py "<tên>"` trước khi viết về nó. **Không dùng trí nhớ** về Path of Exile: trí nhớ hay lẫn PoE1 và bản cũ.
 2. **Không có trong tài liệu thì không đoán.** Tìm nguồn, thêm vào tài liệu kèm nguồn, rồi mới dùng. Không tìm được thì app ghi "chưa có dữ liệu".
 3. **Số mới trong code phải nói ở đâu ra**, bằng ghi chú cạnh nó: `nguồn: <file>`, `giả định: <id>` (id nằm ở `assumptions` trong
    `tools/knowledge/sources.json`, kèm lý do; người chơi phải thấy đó là giả định nếu nó đổi kết luận) hoặc `mức app chọn: <lý do>`.
@@ -44,6 +44,7 @@ Không tắt, nới hay lách bước kiểm này để CI xanh. Quy tắc sai t
 | Unique đáng thử cho một ô | `unique_tips` trong `runeglass_pob.lua` | Cố vấn, dựng build |
 | Flask và charm: quy tắc chấm, mức cần của từng charm (PoB không đo được) | `FLASK` trong `runeglass_pob.lua`; lý do viết ra chữ bằng `flaskWhy` trong `buildAim.ts` | Cố vấn, "Hợp build?" |
 | Mọi yếu tố của game, luật của từng từ khoá, dòng Waystone, quái, boss và nghĩa từng dòng chỉ số (tra ở đây, không dựa vào trí nhớ) | `crates/buildgen/data/codex/`, đọc dòng bằng `crates/buildgen/src/codex.rs`; phần ngoài PoB dựng bằng `tools/datapack/world.py` và `bosses.py`; cách dùng và cập nhật: `docs/GAME_CODEX.md` | Cố vấn |
+| Mục nào nối với mục nào (support gắn vào skill nào, từ khoá nằm ở đâu, đồ cho skill gì) | `codex/links.json`, dựng bằng `tools/knowledge/links.py`, tra bằng `tools/knowledge/look.py` | Người và Claude sửa app, CI (`knowledge.yml`) |
 | Nguồn, mức tin và bản game đã soát của từng file dữ liệu; các số giả định trong code | `tools/knowledge/sources.json`, kiểm bằng `tools/knowledge/check.py` | CI (`knowledge.yml`), nội dung PR của `Codex` và `Data pack` |
 | Cơ chế class, công thức, luật ghép support, quy trình craft viết thành trang | `docs/game/`; công thức và ví dụ để kiểm: `codex/formulas.json`; luật từng currency: `codex/crafting.json` | Người và Claude sửa app |
 | Hai support có thay nhau được không | `ROLE` trong `runeglass_pob.lua`, theo công dụng trong từ điển | Cố vấn |

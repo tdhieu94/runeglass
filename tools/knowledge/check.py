@@ -9,6 +9,7 @@ Cách chạy (ở thư mục gốc của repo):
 """
 
 import fnmatch
+import importlib.util
 import json
 import math
 import os
@@ -20,7 +21,7 @@ from pathlib import Path
 CODEX = "crates/buildgen/data/codex/"
 SOURCES = "tools/knowledge/sources.json"
 DOC = "docs/GAME_CODEX.md"
-DATA = ["crates/*/data/*.json", "crates/*/data/codex/*.json", "apps/desktop/src/data/*.json", "docs/game/*.md"]
+DATA = ["crates/*/data/*.json", "crates/*/data/codex/*.json", "apps/desktop/src/data/*.json", "docs/game/*.md", "docs/POE2_MECHANICS.md"]
 LEVELS = {"game", "pob", "community", "inferred", "app"}
 # Câu không được mất trong CLAUDE.md. Đổi quy tắc thì đổi cả ở đây, để không ai bỏ nó mà không ai biết.
 RULES = [
@@ -166,6 +167,82 @@ def links(root: Path) -> list:
     return bad
 
 
+def tool(name: str):
+    """Nạp một file cạnh file này; chạy với -I thì `import` thường không thấy nó."""
+    spec = importlib.util.spec_from_file_location(name, Path(__file__).resolve().parent / f"{name}.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def connections(root: Path) -> list:
+    """links.json khớp với từ điển đang có, trỏ tới mục có thật ở cả hai đầu, và không lệch với gợi ý support của game."""
+    t, codex = tool("links"), tool("look").Codex(root)
+    f = root / t.OUT
+    bad = []
+    if f.read_bytes().replace(b"\r\n", b"\n") != t.write(t.build(root)).encode():
+        bad.append("links.json: cũ hơn từ điển. Chạy python3 -I tools/knowledge/links.py")
+    links, tags = load(root, t.OUT)["links"], {x for a in items(load(root, CODEX + "affixes.json")) for x in a["on"]}
+    types = {b["type"] for b in items(load(root, CODEX + "bases.json"))}
+    real = {*codex.rows, *codex.line_refs, *(f"tags:{x}" for x in tags), *(f"types:{x}" for x in types)}
+    lost = sorted({r for x in links for r in x["from"] + x["to"]} - real)
+    bad += [f"links.json: {r} không có trong từ điển" for r in lost[:20]]
+    fit = {(a, b) for x in links if x["kind"] == "fits" for a in x["from"] for b in x["to"]}
+    named = {}
+    for r, n in codex.names.items():
+        if r.startswith(("skills:", "supports:")):
+            named.setdefault((r.split(":")[0], n), []).append(r)
+    # Bảng "Skill hay dùng" trong GEM.md: cột cuối là support game gợi ý.
+    text = (root / "docs/game/GEM.md").read_text(encoding="utf-8").replace("’", "'")
+    table = re.findall(r"^\| ([^|]+?) \|[^|]*\|[^|]*\|[^|]*\| ([^|]+?) \|$", text.split("## Skill hay dùng")[-1].split("\n## ")[0], re.M)
+    if len(table) < 10:
+        bad.append("GEM.md: không đọc được bảng \"Skill hay dùng\"")
+    for skill, supports in table:
+        if skill == "Skill" or set(skill) <= set("- "):
+            continue
+        for s in supports.split(", "):
+            if not any((a, b) in fit for a in named.get(("supports", s), []) for b in named.get(("skills", skill), [])):
+                bad.append(f"links.json: {s} không gắn được vào {skill}, nhưng GEM.md ghi game gợi ý cặp này")
+    return bad
+
+
+def corrections(root: Path) -> list:
+    """Ghi chú "chữ trong game đã cũ" còn khớp với chữ gốc. GGG sửa chữ rồi thì bỏ ghi chú."""
+    bad = []
+    for c in items(load(root, CODEX + "corrections.json")):
+        x = next((x for x in items(load(root, f"{CODEX}{c['file']}.json")) if x.get("id") == c["id"]), None)
+        if not x or c["old"] not in json.dumps(x, ensure_ascii=False):
+            bad.append(f"corrections.json: {c['file']} {c['id']} không còn câu \"{c['old']}\". GGG đã sửa thì bỏ mục này")
+        if c.get("level") not in LEVELS or not c.get("source") or not c.get("now_vi") or not c.get("checked"):
+            bad.append(f"corrections.json: {c['id']} thiếu now_vi, level, source hoặc checked")
+    return bad
+
+
+# Danh sách skill viết trong CO_CHE_CLASS.md và loại skill tương ứng trong skills.json.
+SKILL_LISTS = {"Tiêu Infusion": "ConsumesInfusion", "Skill vào Stealth": "GrantsStealth"}
+
+
+def skill_lists(root: Path) -> list:
+    """Danh sách trong CO_CHE_CLASS.md đủ và không thừa so với skills.json; loại Infusion khớp với chữ trên gem."""
+    bad, text = [], (root / "docs/game/CO_CHE_CLASS.md").read_text(encoding="utf-8").replace("’", "'")
+    skills = items(load(root, CODEX + "skills.json"))
+    for title, kind in SKILL_LISTS.items():
+        m = re.search(rf"^- \*\*{title}:\*\* (.+)\.$", text, re.M)
+        if not m:
+            bad.append(f"CO_CHE_CLASS.md: không thấy danh sách \"{title}\"")
+            continue
+        told = {n: set(filter(None, (e or "").split(", "))) for n, e in re.findall(r"([^,(]+?)(?: \(([^)]*)\))?(?:, |$)", m[1])}
+        real = {s["name"]: s for s in skills if kind in s["types"]}
+        bad += [f"CO_CHE_CLASS.md: danh sách \"{title}\" thiếu {n}" for n in sorted(set(real) - set(told))]
+        bad += [f"CO_CHE_CLASS.md: danh sách \"{title}\" có {n}, skills.json không ghi loại {kind}" for n in sorted(set(told) - set(real))]
+        for n in sorted(set(told) & set(real)) if kind == "ConsumesInfusion" else []:
+            says = set(re.findall(r"(\w+) Infusion(?! Remnant)", real[n]["text"])) & {"Fire", "Cold", "Lightning", "Verisium"}
+            says |= {h.split("_")[-2].capitalize() for h in real[n].get("hidden", []) if re.fullmatch(r"active_skill_consumes_a_\w+_infusion", h)}
+            if says != told[n]:
+                bad.append(f"CO_CHE_CLASS.md: {n} ghi tiêu {', '.join(sorted(told[n]))}, skills.json ghi {', '.join(sorted(says))}")
+    return bad
+
+
 def git(root: Path, *args: str) -> str:
     return subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, encoding="utf-8", check=True).stdout
 
@@ -261,7 +338,7 @@ def stale(root: Path) -> str:
 
 
 def always(root: Path) -> list:
-    return [b for step in (registry, reviewed, assumptions, rules, documented, formulas, links) for b in step(root)]
+    return [b for step in (registry, reviewed, assumptions, rules, documented, formulas, links, connections, corrections, skill_lists) for b in step(root)]
 
 
 def main() -> int:

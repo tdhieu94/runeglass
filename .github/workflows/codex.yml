@@ -12,6 +12,7 @@ on:
     paths:
       - .github/workflows/codex.yml
       - tools/datapack/codex_summary.py
+      - tools/knowledge/links.py
       - crates/buildgen/src/codex.rs
       - crates/pobengine/examples/codex.rs
       - crates/pobengine/lua/**
@@ -62,7 +63,9 @@ jobs:
       - name: Install Path of Building
         run: target/release/examples/install.exe "$RUNNER_TEMP/engine"
       - name: Build the codex
-        run: target/release/examples/codex.exe "$RUNNER_TEMP/engine" crates/buildgen/data/codex
+        run: |
+          target/release/examples/codex.exe "$RUNNER_TEMP/engine" crates/buildgen/data/codex
+          python -I -X utf8 tools/knowledge/links.py
       - name: Summary
         run: |
           mkdir -p out

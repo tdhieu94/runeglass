@@ -339,6 +339,7 @@ pub fn version() -> &'static str {
 pub fn build(raw: &str) -> serde_json::Result<BTreeMap<String, Vec<serde_json::Value>>> {
     use serde_json::Value;
     let mut files: BTreeMap<String, Vec<Value>> = serde_json::from_str(raw)?;
+    let by_level = files.remove("skill_levels").unwrap_or_default();
     let texts = |v: &Value| -> Vec<String> {
         v["lines"].as_array().map_or(Vec::new(), |a| {
             a.iter()
@@ -429,7 +430,106 @@ pub fn build(raw: &str) -> serde_json::Result<BTreeMap<String, Vec<serde_json::V
         })
         .collect::<serde_json::Result<_>>()?;
     files.insert("lines".into(), list);
+    files.insert(
+        "skill_levels".into(),
+        by_level.iter().filter_map(levels_of).collect(),
+    );
     Ok(files)
+}
+
+/// Các con số của một dòng, đúng thứ tự những dấu `#` trong [`normal`].
+fn numbers(line: &str) -> Vec<serde_json::Value> {
+    let r = reader();
+    let line = r.tag.replace_all(line, "");
+    let line = r.range.replace_all(&line, "$1");
+    r.number
+        .find_iter(&line)
+        .filter_map(|m| serde_json::from_str(m.as_str()).ok())
+        .collect()
+}
+
+/// Một skill ở mọi level: chỉ giữ thứ đổi theo level, mỗi thứ là một danh sách xếp từ level 1.
+/// `null` là ở level đó không có dòng hay con số ấy.
+fn levels_of(skill: &serde_json::Value) -> Option<serde_json::Value> {
+    use serde_json::{json, Map, Value};
+    let levels = skill["levels"].as_array()?;
+    let changes = |v: &[Value]| v.iter().any(|x| *x != v[0]);
+    let column = |at: &dyn Fn(&Value) -> Value| -> Vec<Value> { levels.iter().map(at).collect() };
+    let mut out = Map::new();
+    for field in ["attack_damage", "crit", "cooldown"] {
+        let v = column(&|l| l[field].clone());
+        if changes(&v) {
+            out.insert(field.into(), v.into());
+        }
+    }
+    // Hai phần có thể trùng tên, nên phân biệt bằng tên và lần xuất hiện thứ mấy.
+    fn nth(seen: &mut BTreeMap<String, usize>, key: String) -> (String, usize) {
+        let n = seen.entry(key.clone()).or_default();
+        *n += 1;
+        (key, *n - 1)
+    }
+    let mut parts: Vec<((String, usize), Vec<Value>)> = Vec::new();
+    let mut lines: Vec<((String, usize), Vec<Value>)> = Vec::new();
+    let put = |list: &mut Vec<((String, usize), Vec<Value>)>, key, level: usize, v| {
+        let i = list.iter().position(|(k, _)| *k == key).unwrap_or_else(|| {
+            list.push((key, vec![Value::Null; levels.len()]));
+            list.len() - 1
+        });
+        list[i].1[level] = v;
+    };
+    for (i, l) in levels.iter().enumerate() {
+        let mut seen = BTreeMap::new();
+        for p in l["attack_parts"].as_array().into_iter().flatten() {
+            let name = p["name"].as_str().unwrap_or_default().to_owned();
+            put(&mut parts, nth(&mut seen, name), i, p["damage"].clone());
+        }
+        let mut seen = BTreeMap::new();
+        for t in l["lines"].as_array().into_iter().flatten() {
+            let t = t.as_str().unwrap_or_default();
+            put(&mut lines, nth(&mut seen, normal(t)), i, numbers(t).into());
+        }
+    }
+    let list = |key: &str, value: &str, all: Vec<((String, usize), Vec<Value>)>| {
+        let mut out: Vec<Value> = Vec::new();
+        for ((name, _), v) in all.into_iter().filter(|(_, v)| changes(v)) {
+            let row = json!({ key: name, value: v });
+            if !out.contains(&row) {
+                out.push(row);
+            }
+        }
+        out
+    };
+    for (field, rows) in [
+        ("attack_parts", list("name", "damage", parts)),
+        ("lines", list("line", "values", lines)),
+    ] {
+        if !rows.is_empty() {
+            out.insert(field.into(), rows.into());
+        }
+    }
+    let kinds: BTreeSet<&String> = levels
+        .iter()
+        .filter_map(|l| l["cost"].as_object())
+        .flat_map(|c| c.keys())
+        .collect();
+    let cost: Map<String, Value> = kinds
+        .into_iter()
+        .map(|k| (k.clone(), column(&|l| l["cost"][k].clone())))
+        .filter(|(_, v)| changes(v))
+        .map(|(k, v)| (k, v.into()))
+        .collect();
+    if !cost.is_empty() {
+        out.insert("cost".into(), cost.into());
+    }
+    if out.is_empty() {
+        return None;
+    }
+    for k in ["id", "name", "also"] {
+        if !skill[k].is_null() {
+            out.insert(k.into(), skill[k].clone());
+        }
+    }
+    Some(out.into())
 }
 
 #[cfg(test)]
@@ -490,6 +590,33 @@ mod tests {
         assert!(!matters("Teleports 4.9 metres"));
         // Chưa ai đọc được thì phải nói ra.
         assert!(matters("Zzyzx qwv"));
+    }
+
+    #[test]
+    fn keeps_only_what_changes_by_level() {
+        let level = |deal: &str, damage: Option<f64>, mana: u32| {
+            serde_json::json!({
+                "lines": [deal, "Fires 3 Projectiles", "Deals 1 to 2 Fire Damage"], "cost": { "Mana": mana, "Life": 5 },
+                "attack_damage": damage, "attack_parts": [{ "name": "Explosion", "damage": 2 }],
+            })
+        };
+        let skill = serde_json::json!({ "id": "a", "name": "A", "levels": [
+            level("Deals 1 to 2 Fire Damage", Some(0.5), 6), level("Deals 4 to 9.5 Fire Damage", None, 7),
+        ]});
+        assert_eq!(
+            levels_of(&skill).unwrap(),
+            serde_json::json!({
+                "id": "a", "name": "A", "attack_damage": [0.5, null], "cost": { "Mana": [6, 7] },
+                "lines": [{ "line": "Deals # to # Fire Damage", "values": [[1, 2], [4, 9.5]] }],
+            })
+        );
+        let same =
+            serde_json::json!({ "id": "a", "levels": [skill["levels"][0], skill["levels"][0]] });
+        assert_eq!(levels_of(&same), None);
+        assert_eq!(
+            levels_of(&serde_json::json!({ "id": "a", "levels": null })),
+            None
+        );
     }
 
     #[test]
