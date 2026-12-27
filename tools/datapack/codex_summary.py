@@ -34,7 +34,7 @@ BODY_LIMIT = 60000
 
 def index(items: list) -> dict:
     # `also` là chữ trong skill_levels.json (tên skill đi kèm), là danh sách trong skills.json.
-    return {json.dumps([i.get(k) for k in KEY] + [i["also"]] * isinstance(i.get("also"), str)): i for i in items}
+    return {json.dumps([i.get(k) for k in KEY] + ([i["also"]] if isinstance(i.get("also"), str) else [])): i for i in items}
 
 
 def bullets(title: str, lines: list) -> None:
