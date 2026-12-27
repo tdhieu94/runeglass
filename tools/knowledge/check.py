@@ -219,6 +219,8 @@ def corrections(root: Path) -> list:
 
 
 # Danh sách skill viết trong CO_CHE_CLASS.md và loại skill tương ứng trong skills.json.
+# Bảng Charge ghi danh sách ở cột "Skill tiêu"; chỉ Frenzy có một loại skill khớp đúng cả danh sách.
+CHARGE_SPENDERS = {"Frenzy": "SkillConsumesFrenzyChargesOnUse"}
 SKILL_LISTS = {"Tiêu Infusion": "ConsumesInfusion", "Tạo Infusion": "GeneratesInfusion", "Skill vào Stealth": "GrantsStealth"}
 
 
@@ -226,8 +228,10 @@ def skill_lists(root: Path) -> list:
     """Danh sách trong CO_CHE_CLASS.md đủ và không thừa so với skills.json; loại Infusion khớp với chữ trên gem."""
     bad, text = [], (root / "docs/game/CO_CHE_CLASS.md").read_text(encoding="utf-8").replace("’", "'")
     skills = items(load(root, CODEX + "skills.json"))
-    for title, kind in SKILL_LISTS.items():
-        m = re.search(rf"^- \*\*{title}:\*\* (.+)\.$", text, re.M)
+    lists = [(t, k, rf"^- \*\*{t}:\*\* (.+)\.$") for t, k in SKILL_LISTS.items()]
+    lists += [(f"Tiêu {t} Charge", k, rf"^\| {t} \| [^|]+ \| ([^|]+) \|$") for t, k in CHARGE_SPENDERS.items()]
+    for title, kind, line in lists:
+        m = re.search(line, text, re.M)
         if not m:
             bad.append(f"CO_CHE_CLASS.md: không thấy danh sách \"{title}\"")
             continue

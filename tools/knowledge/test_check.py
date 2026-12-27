@@ -145,6 +145,12 @@ class Check(unittest.TestCase):
         self.git("reset", "-q", "--hard")
         self.edit(doc, "Orb of Storms (Lightning), ", "")
         self.fails(check.skill_lists, '"Tạo Infusion" thiếu Orb of Storms')
+        self.git("reset", "-q", "--hard")
+        self.edit(doc, "Sand Scour, ", "")
+        self.fails(check.skill_lists, '"Tiêu Frenzy Charge" thiếu Sand Scour')
+        self.git("reset", "-q", "--hard")
+        self.edit(doc, "| Barrage, Spiral Volley", "| Fireball, Barrage, Spiral Volley")
+        self.fails(check.skill_lists, '"Tiêu Frenzy Charge" có Fireball')
 
     def look(self, *args):
         r = subprocess.run([sys.executable, "-I", str(HERE / "look.py"), *args, "--json"], cwd=self.root, capture_output=True, encoding="utf-8")

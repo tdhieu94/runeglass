@@ -506,7 +506,8 @@ local function breaks(o)
 	return false
 end
 
--- Phòng thử build bật cờ này: đồ ở đó là giả định nên mục tiêu phải tự lo mana và thuộc tính.
+-- Bật cờ này thì điểm phòng thủ lấy 75% từ đòn lớn nhất chịu được và 25% từ EHP, sát thương nhân phần đủ mana, thiếu thuộc tính và kháng
+-- thì trừ điểm. Phòng thử build bật (đồ ở đó là giả định); Cố vấn và "Hợp build?" cũng bật, qua `with_player_build`.
 local planGear = false
 -- Đang xem build của người chơi (`with_player_build`): không tự bán thứ họ chọn mà PoB không đo được.
 local playing = false

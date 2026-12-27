@@ -134,6 +134,11 @@ Phần đổi loại (ví dụ “20% Physical taken as Fire”) tính trước,
 
 Mana hồi 4% mỗi giây. ES bắt đầu hồi sau 4 giây, mỗi giây 12,5%. Runic Ward hồi 5% mỗi giây.
 
+ES chịu sát thương thay cho Life. Hai luật riêng (từ khóa `EnergyShield`, `Bleeding`, `Poison`):
+
+- **Chaos** trừ ES gấp đôi: 1.000 sát thương Chaos lấy mất 2.000 ES.
+- **Bleed và Poison** đi qua ES, trừ thẳng vào Life. Vậy Poison tuy là Chaos nhưng không trừ ES.
+
 ## Ailment
 
 | Ailment | Từ Hit | Mỗi giây | Thời gian |
@@ -143,6 +148,7 @@ Mana hồi 4% mỗi giây. ES bắt đầu hồi sau 4 giây, mỗi giây 12,5%.
 | Ignite | Fire | 20% của Hit | 5 giây |
 
 - Tính trên sát thương **trước** khi địch giảm trừ, nhưng DPS của ailment vẫn đi qua kháng của địch.
+- **Bleed** gây thêm 100% sát thương khi mục tiêu đang di chuyển **hoặc** Bleed đó bị Aggravated (từ khóa `Bleeding`, `Aggravate`), tức 60% của Hit mỗi giây. Aggravated nghĩa là luôn coi như mục tiêu đang di chuyển, nên có cả hai cũng chỉ thêm 100% một lần. Đã Aggravated thì giữ tới khi Bleed đó hết giờ. Mỗi Bleed tính riêng: Bleed gây sau đó không tự bị Aggravated.
 - **Shock:** tăng 20% sát thương nhận, 8 giây (người chơi 4 giây). Cơ hội = 25% × Hit / ngưỡng ailment, tính sau giảm trừ.
 - **Ignite:** 20% × Hit / ngưỡng ailment, tính trước giảm trừ, chỉ là phần của **một Hit**. Cơ hội thật cộng dồn qua Flammability (từ khóa `Flammability` trong `keywords.json`):
   - Mỗi Hit Fire đặt một lớp Flammability, bằng 1% cho mỗi 5% ngưỡng ailment mà Hit đó gây ra. Dòng tăng cơ hội gây ailment làm lớp này lớn hơn.
@@ -200,6 +206,12 @@ Hit Critical bị Armour giảm ít hơn (23,8% thay vì 43,9%), nên phải tí
 - Quên mức phạt kháng theo khu.
 - Coi cơ hội Ignite của một Hit là toàn bộ, quên các lớp Flammability trước đó.
 - Dùng Bleed 8 giây cho cả sát thương lên người chơi.
+- Nhân đôi Bleed hai lần khi mục tiêu vừa di chuyển vừa bị Aggravated.
+- Cho ES đỡ Bleed và Poison, hoặc quên Chaos trừ ES gấp đôi.
+
+## Chưa biết
+
+- **Mức tối thiểu của Light Stun:** từ khóa `Stun` ghi cơ hội dưới 15% coi như 0%, còn từ khóa `StunThreshold` (ngưỡng Stun của người chơi) ghi dưới 10%. Hai chữ đều của game, chưa rõ trong trận tính theo số nào. PoB đang dùng 15 cho cả hai phía (`LightStunMinimumChance`, `LightStunMinimumChancePlayer` trong `Data/Misc.lua`); đó là cách PoB làm, không phải bằng chứng.
 
 ## Chưa có nguồn chắc
 

@@ -47,7 +47,7 @@ Bản Greater và Perfect loại bỏ các dòng cấp thấp, nên dòng ra t�
 | Weapon, Quiver | Crimson Iron | Sanguine Iron | Sovereign Iron | Sanguar Resin | Bloodvial of Komaki (Weapon; Quiver chưa rõ) |
 | Armour, Belt | Scarlet Hide | Incurable Hide | Undying Hide | Sanguar Thread | Bloodvial of Eldra (Armour; Belt chưa rõ) |
 | Amulet, Ring | Vermilion Gold | Auric Gold | Eternal Gold | Sanguar Oil | Bloodvial of Rithva; Bloodvial of Sevira (Amulet; Belt và Ring chưa rõ) |
-| Jewel | Raw Bloodstone |  |  |  |  |
+| Jewel (chỉ jewel Rare) | Raw Bloodstone |  |  |  |  |
 
 ## Quy trình 1: đồ mặc lúc lên level
 
