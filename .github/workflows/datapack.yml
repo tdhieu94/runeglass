@@ -74,6 +74,7 @@ jobs:
             echo "Gộp PR này thì app đã cài tự tải dữ liệu mới ở lần mở kế tiếp, không cần bản phát hành."
             echo
             python3 -I tools/datapack/summary.py
+            python3 -I tools/knowledge/check.py --stale
           } > "$RUNNER_TEMP/body.md"
           git config user.name "github-actions[bot]"
           git config user.email "41898729+github-actions[bot]@users.noreply.github.com"
