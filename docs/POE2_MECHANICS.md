@@ -17,7 +17,7 @@ Danh sách do người dùng đặt ra ngày 23/12/2026. "Có" nghĩa là Cố v
 | 5 | Support gem | Có | `Engine::knowledge`: mọi support, luật gắn | |
 | 6 | Passive tree | Có | `poe2_graph.json`, `Engine::knowledge` | |
 | 7 | Sát thương | Một phần | PoB, `CYCLE` và `AMBUSH` trong `runeglass_pob.lua`; `buildmind::impale` chỉ chạy bằng công cụ dòng lệnh | Impale chưa vào điểm của app. Ambush, Darkness và một Shade lặp lại đòn đã tính; phần còn thiếu của chúng ở cuối mục Đòn Ambush. Cố vấn và "Hợp build?" dùng điều kiện đặt sẵn trong PoB, chỉ bộ dựng build tự bật điều kiện build tạo được (Cố vấn chỉ bật cái mà skill mở đường nó đề nghị thêm tạo ra) |
-| 8 | Phòng thủ | Một phần | PoB: EHP, kháng, hồi phục | Phòng thử build giữ kháng nguyên tố 75%; chưa xét từng loại đòn của boss |
+| 8 | Phòng thủ | Một phần | PoB: EHP, kháng, hồi phục | Bộ dựng build, Cố vấn và "Hợp build?" đều trừ điểm khi kháng Fire, Cold, Lightning dưới 75%, mức trừ do app đặt (xem Giới hạn của danh mục build); chưa xét từng loại đòn của boss |
 | 9 | Đồ và affix | Có | `Engine::items`: 1618 loại đồ, 3201 affix, 507 unique | |
 | 10 | Currency, craft | Một phần | Giá; dòng đáng thêm và essence cho món Ctrl+D; tác dụng của mọi currency và Omen (`currencies.json`) | Chưa gợi ý craft bằng Omen, desecration, Forgemark; tỉ lệ ra affix GGG không công bố |
 | 11 | Spirit, Mana | Một phần | Giá Spirit của gem, kiểm tra mana | Đường tăng Spirit từ đồ |
@@ -33,7 +33,7 @@ Danh sách do người dùng đặt ra ngày 23/12/2026. "Có" nghĩa là Cố v
 - Rare tối đa 3 prefix và 3 suffix, jewel 2 và 2, Magic 1 và 1. Mỗi món chỉ có một affix của mỗi nhóm (`group`).
 - Item level quyết định bậc cao nhất ra được. `Items::best_affixes` trả lời "loại đồ này ở item level này ra được gì tốt nhất".
 - Trọng số trong dữ liệu chỉ là 1/0 (ra được hay không), không suy ra được tỉ lệ khi craft.
-- 227 affix và 271 unique có ít nhất một dòng PoB không hiểu (đếm bằng `Engine::items`; từ điển có thêm affix của jewel và của league nên số khác). `unknown` ghi lại các dòng đó để Cố vấn không coi chúng là vô dụng.
+- 227 affix và 271 unique có ít nhất một dòng PoB không hiểu (đếm bằng `Engine::items`, gồm affix của đồ, jewel, flask và charm; từ điển có thêm các nhóm Desecrated, Corruption, Prospero's Coin và Bloodmarked nên số lớn hơn). `unknown` ghi lại các dòng đó để Cố vấn không coi chúng là vô dụng.
 
 ## Cây passive
 
@@ -360,6 +360,8 @@ Giới hạn:
 - DPS gấp hơn 3 lần nhóm đầu của class bị gắn dấu ngờ (`doubtful`), không bị loại.
 - Phần đủ Mana (`mana_uptime`) = (hồi + leech + 40 mỗi giây từ bình) / tốn, tối đa 1, nhân vào phần sát thương của điểm. Cố vấn và "Hợp build?" cũng dùng. Số 40 là ước lượng.
 - Phạt thiếu thuộc tính trong điểm, cũng dùng chung cả ba nơi: khi đồ chưa chọn thì phòng thử bỏ qua 30 điểm đầu, mỗi điểm thiếu thêm trừ 0,004; khi đang chọn đồ thì không bỏ qua điểm nào, mỗi điểm trừ 0,02. Với build của người chơi, app không bỏ qua điểm nào; Cố vấn trừ 0,004 ở các bước trước bước trang bị, còn bước trang bị và "Hợp build?" trừ 0,02. Các mức này do app đặt.
+- Phạt thiếu kháng nguyên tố, cũng dùng chung cả ba nơi: mỗi điểm Fire, Cold, Lightning dưới 75% trừ 0,01, tính riêng từng hệ, không tính Chaos (`resistPenalty`). Riêng Cố vấn ở các bước trước bước trang bị chỉ trừ 0,002, vì đồ bù kháng rẻ hơn. Các mức này do app đặt.
+- Trước bước trang bị, Cố vấn có xét rune cho ổ rune đang trống; bước đó dùng mức trừ đủ (0,02 cho thuộc tính, 0,01 cho kháng) vì rune là đồ.
 - Mức thiếu thuộc tính tối đa khi thêm skill phụ hay aura: phòng thử 60 (ước lượng đồ bù được), build của người chơi thì không được thiếu hơn mức đang thiếu.
 
 ## Cố vấn cho build đang chơi
