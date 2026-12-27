@@ -1,0 +1,192 @@
+# Công thức tính sát thương và phòng thủ
+
+Bản game 1.0.1. Số trong trang này phải khớp từ điển (`crates/buildgen/data/codex/`); khác nhau thì từ điển đúng. Lúc soát sau bản vá, sửa `checked` của trang trong `tools/knowledge/sources.json`.
+
+Công thức lấy từ cách tính của Path of Building PoE2 0.28.1. Đây là kết quả cộng đồng đo và suy ra, không phải tài liệu GGG công bố. Hằng số, bảng quái 100 level và 52 ví dụ có đáp án để kiểm code nằm trong `codex/formulas.json`.
+
+Tệp đó có 14 công thức ở mục `formulas`, mỗi công thức có `id`, biểu thức chạy được, ý nghĩa từng đầu vào và một ví dụ. `tools/knowledge/check.py` tính lại mọi ví dụ.
+
+App không tính theo trang này: app dùng thẳng Path of Building. Trang này để hiểu và để kiểm một con số lạ.
+
+## Quy tắc cộng và nhân
+
+- **increased, reduced:** cộng tất cả lại với nhau, rồi nhân một lần.
+- **more, less:** mỗi dòng nhân riêng.
+- **added:** cộng vào số gốc trước khi nhân.
+
+```latex
+\text{Kết quả} = (\text{gốc} + \text{added}) \times \left(1 + \sum \text{increased}\right) \times \prod (1 + \text{more})
+```
+
+## Thứ tự tính một Hit
+
+1. Lấy sát thương gốc: vũ khí nhân % của skill (Attack), hoặc số của gem (Spell). Cộng added, nhân với hệ số added của skill.
+2. Đổi loại do skill (ví dụ 40% Physical thành Cold). Tổng quá 100% thì chia lại theo tỉ lệ.
+3. Đổi loại do nguồn khác: đồ, passive, support.
+4. “Gain as extra”: tính trên số sau bước 3, cộng thêm mà không trừ loại cũ.
+5. Nhân increased và more. Chỉ tính các dòng hợp với loại **cuối cùng**.
+6. Nhân Critical nếu có.
+7. Trừ Armour, kháng và các hiệu ứng nhận sát thương của địch.
+
+Bước 5 là chỗ dễ sai nhất: Physical đã đổi hẳn thành Fire thì dòng “tăng Physical” không còn tác dụng.
+
+## Critical
+
+```latex
+\text{Crit} = (\text{gốc} + \text{added}) \times (1 + \sum inc) \times \prod more
+```
+
+Sát thương thêm của Critical gốc là 100%, tức Hit Critical bằng 2 lần Hit thường. Quái là 30%. Dòng “increased Critical Damage Bonus” nhân trên số 100% này.
+
+## DPS
+
+```latex
+\text{DPS} = \left[ Hit \times (1 - Crit) + HitCrit \times Crit \right] \times \text{Tỉ lệ trúng} \times \text{Số lần mỗi giây}
+```
+
+```latex
+\text{Số lần mỗi giây} = \frac{1}{\dfrac{\text{thời gian gốc}}{(1 + inc) \times more} + \text{thời gian cộng thêm}}
+```
+
+Phần (1 + inc) × more của tốc độ được làm tròn hai chữ số. Server xử lý mỗi 0,033 giây, nên tốc độ rất cao có giới hạn thật.
+
+## Tỉ lệ trúng và né
+
+Bạn đánh quái:
+
+```latex
+\text{Trúng} = \frac{1.25 \times Acc}{Acc + 0.3 \times Eva}
+```
+
+Quái đánh bạn:
+
+```latex
+\text{Trúng} = 1 - \frac{0.95 \times Eva}{Eva + 4 \times Acc}
+```
+
+Cả hai không thấp hơn 5%, và tỉ lệ trúng của bạn không quá 100% (trừ Amazon có Critical Strike). Accuracy giảm dần theo khoảng cách, từ 2 mét tới 9 mét, thấp nhất còn 10%.
+
+## Armour
+
+```latex
+\text{Giảm} = \frac{Armour}{Armour + 10 \times \text{sát thương Hit}}
+```
+
+Trần 90% cho người chơi, 75% cho quái. Hit càng lớn thì Armour càng yếu.
+
+| Armour | Hit 500 | Hit 1.000 | Hit 3.000 |
+| --- | --- | --- | --- |
+| 5.000 | 50,0% | 33,3% | 14,3% |
+| 10.000 | 66,7% | 50,0% | 25,0% |
+| 30.000 | 85,7% | 75,0% | 50,0% |
+
+Armour âm thì đảo dấu: địch nhận thêm sát thương theo cùng công thức, tối đa 100%.
+
+## Evasion và Deflect trước quái level 82
+
+| Điểm | Né nếu là Evasion | Deflect nếu là Deflection |
+| --- | --- | --- |
+| 2.000 | 18% | 15% |
+| 5.000 | 35% | 33% |
+| 10.000 | 51% | 54% |
+| 20.000 | 67% | 80% |
+
+Hai cột là hai chỉ số khác nhau, không phải cùng một điểm. Deflect chặn 40% sát thương của Hit, tối đa 95% cơ hội.
+
+```latex
+\text{Deflect} = 100 - \left( \frac{Acc}{Acc + 0.12 \times Deflection} \times 150 - 50 \right)
+```
+
+## Block
+
+Block = (gốc của khiên + added) × (1 + tổng increased) × more, làm tròn, không quá trần. Trần mặc định 50%, nâng tối đa 90%.
+
+## Kháng
+
+- Trần mặc định 75%, tối đa 90%. Chaos không bị phạt.
+- Kháng nguyên tố bị phạt theo chặng: Act 1 là 0, Act 2 đến Act 6 lần lượt −10, −20, −30, −40, −50, endgame −60.
+- Penetration không kéo kháng của địch xuống dưới 0. Exposure và Curse thì có thể.
+
+## Sát thương bạn nhận
+
+```latex
+\text{Nhận} = \left[ Hit \times (1 - \text{giảm từ Armour}) \times (1 - \text{kháng}) + \text{cộng phẳng} \right] \times (1 + \sum \text{taken}) \times \prod \text{more taken}
+```
+
+Phần đổi loại (ví dụ “20% Physical taken as Fire”) tính trước, rồi mỗi loại đi qua lớp giảm riêng.
+
+## Life, Mana, ES
+
+| Chỉ số | Gốc | Mỗi level | Theo thuộc tính |
+| --- | --- | --- | --- |
+| Life | 16 | 12 | 2 mỗi Strength |
+| Mana | 30 | 4 | 2 mỗi Intelligence |
+| Accuracy | 0 (level 1) | 6 | 6 mỗi Dexterity |
+| Evasion | 7 | 0 | 0 |
+
+Mana hồi 4% mỗi giây. ES bắt đầu hồi sau 4 giây, mỗi giây 12,5%. Runic Ward hồi 5% mỗi giây.
+
+## Ailment
+
+| Ailment | Từ Hit | Mỗi giây | Thời gian |
+| --- | --- | --- | --- |
+| Bleed | Physical | 30% của Hit | 8 giây, trên người chơi 5 giây |
+| Poison | Physical, Chaos | 20% của Hit | 4 giây |
+| Ignite | Fire | 20% của Hit | 5 giây |
+
+- Tính trên sát thương **trước** khi địch giảm trừ, nhưng DPS của ailment vẫn đi qua kháng của địch.
+- **Shock:** tăng 20% sát thương nhận, 8 giây (người chơi 4 giây). Cơ hội = 25% × Hit / ngưỡng ailment, tính sau giảm trừ.
+- **Ignite:** cơ hội = 20% × Hit / ngưỡng ailment, tính trước giảm trừ.
+- **Freeze:** tích thanh, đầy thì đóng băng 4 giây (người chơi 2 giây).
+- DPS theo thời gian bị chặn ở 35.791.394.
+
+## Stun và các thanh tích
+
+Heavy Stun, Freeze, Electrocute, Pin tích theo Hit chia cho ngưỡng Poise của quái. Hệ số lần lượt 0,58; 2,1; 1,7; 4,2. Physical và Melee mỗi thứ nhân thêm 1,5 cho Heavy Stun, nên Melee Physical được 2,25.
+
+Ngưỡng ailment của bạn mặc định bằng nửa Life. Ngưỡng Stun mặc định bằng Life, và cao hơn 50% sau mỗi lần bị Stun trong 4 giây gần nhất.
+
+## Quái theo level
+
+| Level | Life | Damage | Accuracy | Evasion | Armour | Ngưỡng ailment | Ngưỡng Poise |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 20 | 249 | 37 | 140 | 160 | 89 | 275 | 542 |
+| 40 | 1.253 | 90 | 391 | 347 | 418 | 1.568 | 2.352 |
+| 60 | 4.834 | 181 | 914 | 591 | 1.500 | 6.959 | 8.386 |
+| 65 | 6.555 | 212 | 1.114 | 663 | 2.023 | 9.649 | 26.703 |
+| 70 | 11.148 | 248 | 1.351 | 738 | 2.712 | 18.272 | 53.405 |
+| 75 | 18.609 | 288 | 1.632 | 819 | 3.617 | 34.602 | 106.973 |
+| 79 | 24.852 | 324 | 1.893 | 887 | 4.540 | 43.685 | 140.949 |
+| 82 | 32.956 | 354 | 2.114 | 941 | 5.375 | 71.303 | 236.905 |
+
+Đây là số gốc của quái thường. Từng con nhân thêm hệ số riêng, rồi nhân theo độ hiếm. Mỗi người chơi thêm vào nhóm cho quái +50% Life và ES.
+
+## Ví dụ tính đủ từ đầu tới cuối
+
+Vũ khí 100 đến 150 Physical, skill 200%, thêm 30% dạng Fire. Có 120% increased Attack damage, 50% increased Fire damage, một support 25% more. Critical 10%, thưởng Critical 150%. Đánh 1,5 lần mỗi giây, Accuracy 3.000. Địch level 82, kháng Fire 40%, bạn xuyên 15%.
+
+| Bước | Physical | Fire |
+| --- | --- | --- |
+| Gốc 125 × 200% | 250 | 0 |
+| Thêm 30% dạng Fire | 250 | 75 |
+| Nhân increased | × 2,2 = 550 | × 2,7 = 202,5 |
+| Nhân more 1,25 | 687,5 | 253,1 |
+| Địch giảm trừ | Armour 43,9%, còn 385,8 | Kháng 25%, còn 189,8 |
+| Hit Critical × 2,5 sau giảm trừ | 1.309,3 | 474,6 |
+
+Hit thường 575,7; Hit Critical 1.783,9; trung bình 696,5. Tỉ lệ trúng 100%. **DPS = 696,5 × 1,5 = 1.044,8.**
+
+Hit Critical bị Armour giảm ít hơn (23,8% thay vì 43,9%), nên phải tính Armour riêng cho hai trường hợp.
+
+## Điểm app hay tính sai
+
+- Lấy trung bình Hit rồi mới trừ Armour.
+- Cộng more như increased.
+- Dùng dòng tăng của loại sát thương cũ sau khi đã đổi loại.
+- Coi Penetration kéo kháng xuống âm.
+- Quên mức phạt kháng theo chặng.
+- Dùng Bleed 8 giây cho cả sát thương lên người chơi.
+
+## Chưa có nguồn chắc
+
+Path of Building đặt giả định cho boss: boss thường 30% kháng nguyên tố; pinnacle 50% kháng; uber nhận ít hơn 70% sát thương. GGG không công bố các số này, nên app nên cho người dùng tự sửa.

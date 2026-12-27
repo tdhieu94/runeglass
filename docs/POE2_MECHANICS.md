@@ -80,7 +80,7 @@ Hệ quả khi chọn đồ và passive:
 
 | Ailment | Mỗi giây, so với sát thương đòn đánh | Kéo dài |
 | --- | --- | --- |
-| Bleed | 30% | 8 giây |
+| Bleed | 30% | 8 giây (lên người chơi: 5 giây) |
 | Poison | 20% | 4 giây |
 | Ignite | 20% | 5 giây |
 

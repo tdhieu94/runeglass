@@ -21,9 +21,12 @@ LISTS = [
     ("Liquid emotion", "emotions"),
     ("Affinity, charm", "bonuses"),
     ("Đệ, spectre", "minions"),
+    ("Skill của đệ", "minion_skills"),
+    ("Runeforge", "runeforge"),
+    ("Passive của Timeless Jewel", "timeless"),
     ("Từ khoá", "keywords"),
 ]
-KEY = ("id", "name", "pool", "base", "on", "kind", "class", "from", "level", "mod")
+KEY = ("id", "name", "pool", "base", "on", "kind", "class", "from", "level", "mod", "bonded")
 SHOWN = 20
 BODY_LIMIT = 60000
 

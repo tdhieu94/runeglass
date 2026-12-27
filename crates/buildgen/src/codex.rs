@@ -387,6 +387,18 @@ pub fn build(raw: &str) -> serde_json::Result<BTreeMap<String, Vec<serde_json::V
                 }
                 *e.1.entry(kind.clone()).or_default() += 1;
             }
+            // Dòng thuộc biến thể khác của Unique: vẫn phải có nghĩa, nhưng không tính vào công dụng của món.
+            for l in item["other"].as_array().into_iter().flatten() {
+                let l = l["line"].as_str().unwrap_or_default();
+                let mut m = read(l);
+                if m.is_empty() {
+                    m = named.get(l).cloned().unwrap_or_default();
+                }
+                let e = lines
+                    .entry(normal(l))
+                    .or_insert_with(|| (m, BTreeMap::new()));
+                *e.1.entry(kind.clone()).or_default() += 1;
+            }
             if kind == "supports" {
                 let s = |k: &str| item[k].as_str().unwrap_or_default().to_owned();
                 whole = read_support(&s("name"), &all, &s("text"));
@@ -560,6 +572,12 @@ mod tests {
                 50,
             ),
             ("bosses", include_str!("../data/codex/bosses.json"), 15),
+            (
+                "other_mods",
+                include_str!("../data/codex/other_mods.json"),
+                1000,
+            ),
+            ("areas", include_str!("../data/codex/areas.json"), 400),
         ] {
             let d: serde_json::Value = serde_json::from_str(raw).unwrap();
             assert!(d["gameVersion"].as_str().is_some(), "{name}");
