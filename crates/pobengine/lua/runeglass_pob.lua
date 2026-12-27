@@ -2388,6 +2388,8 @@ function CODEX.gems()
 			if e.support then
 				r.lineage, r.require, r.exclude, r.adds, r.spirit = e.isLineage or nil, type_names(e.requireSkillTypes), type_names(e.excludeSkillTypes), type_names(e.addSkillTypes), spirit_cost(e, 1)
 				r.ignore_minion_types = e.ignoreMinionTypes and true or nil
+				-- Hai support có chung một mã trong `family` thì không gắn chung một skill (`addBestSupport` trong CalcSetup.lua). `category` là chữ game hiện.
+				r.family, r.category = e.gemFamily, gem.gemFamily
 				supports[#supports + 1] = r
 			else
 				r.kind, r.types, r.weapons, r.cast = gem.gemType, CODEX.types(e.skillTypes), e.weaponTypes and sorted_keys(e.weaponTypes) or nil, e.castTime
