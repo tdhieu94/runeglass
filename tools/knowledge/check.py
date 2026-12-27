@@ -219,7 +219,7 @@ def corrections(root: Path) -> list:
 
 
 # Danh sách skill viết trong CO_CHE_CLASS.md và loại skill tương ứng trong skills.json.
-SKILL_LISTS = {"Tiêu Infusion": "ConsumesInfusion", "Skill vào Stealth": "GrantsStealth"}
+SKILL_LISTS = {"Tiêu Infusion": "ConsumesInfusion", "Tạo Infusion": "GeneratesInfusion", "Skill vào Stealth": "GrantsStealth"}
 
 
 def skill_lists(root: Path) -> list:

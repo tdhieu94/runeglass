@@ -16,8 +16,9 @@ flowchart LR
 
 App nên chặn mọi gợi ý trái với các luật này.
 
-- **Số dòng:** Magic tối đa 1 prefix và 1 suffix. Rare tối đa 3 và 3.
-- **Crafted:** mỗi món chỉ có một dòng Crafted, tức dòng từ Essence hoặc Alloy. Rune Astrid’s Creativity cho thêm một dòng nữa.
+- **Số dòng:** Magic tối đa 1 prefix và 1 suffix. Rare tối đa 3 và 3. Riêng **jewel Rare** tối đa 4 dòng: 2 và 2 (`affixLimit` trong `Item.lua` của PoB, mức `pob`). Jewel có dòng thêm ô của Liquid Contempt thì hơn mức đó.
+- **Crafted:** mỗi món chỉ có một dòng Crafted, tức dòng định sẵn từ Essence, Alloy, hoặc liquid emotion dùng lên jewel (loại Ancient cho Time-Lost Jewel). Chữ trên liquid emotion và Essence of the Breach ghi thẳng "Crafted"; Essence khác và Alloy chỉ ghi "guaranteed modifier", hiểu là Crafted theo từ khóa `Crafted`. Rune Astrid’s Creativity cho thêm một dòng nữa.
+- **Vừa Crafted vừa Fractured:** dòng từ Potent Liquid Contempt, Ancient Potent Liquid Contempt (jewel) và Essence of the Breach (Amulet, Ring). Dòng này chiếm chỗ Crafted duy nhất và khóa vĩnh viễn, nên sau đó món cũng không dùng được Fracturing Orb và Forgemark.
 - **Desecrated:** mỗi món một lần. Nếu đã đủ dòng thì mất ngẫu nhiên một dòng. Muốn làm lại phải xóa dòng cũ bằng Orb of Annulment kèm Omen of Light.
 - **Fractured:** cần ít nhất 4 dòng khóa được, và món chưa có dòng Fractured nào (Fracturing Orb không dùng được trên món đã Fractured). Dòng Desecrated không tính. Dòng đã khóa không xóa, không đổi được nữa.
 - **Forgemark:** không đánh dấu được món đã có dòng Fractured. Vì thế phải đánh dấu hết các dòng xấu rồi mới Reforge một lần. Upgrading Forgemark (Sanguar Resin, Thread, Oil) nhiều khả năng theo cùng luật vì cũng là Forgemark, nhưng chữ trên ba món này không nói: mức suy luận.
@@ -27,6 +28,8 @@ App nên chặn mọi gợi ý trái với các luật này.
 ## Chọn cấp currency
 
 Bản Greater và Perfect loại bỏ các dòng cấp thấp, nên dòng ra tốt hơn. Ba guide 1.0 ghi cùng số này.
+
+**Điều kiện** (từ khóa `BetterCurrencyMinimumLevel`): currency có Minimum Modifier Level không dùng được trên món có item level thấp hơn mức đó. Ví dụ Perfect Exalted Orb cần món item level từ 50. Ngoại lệ về dòng ra: nếu mức này làm một loại dòng bị loại hết, không còn tier nào, thì loại dòng đó vẫn ra được dù level thấp hơn.
 
 | Currency | Thường | Greater | Perfect |
 | --- | --- | --- | --- |
@@ -41,9 +44,9 @@ Bản Greater và Perfect loại bỏ các dòng cấp thấp, nên dòng ra t�
 
 | Món | Thường | Greater | Perfect | Nâng tier (item level tới 35) | Bloodmark |
 | --- | --- | --- | --- | --- | --- |
-| Weapon, Quiver | Crimson Iron | Sanguine Iron | Sovereign Iron | Sanguar Resin | Bloodvial of Komaki (Weapon) |
-| Armour, Belt | Scarlet Hide | Incurable Hide | Undying Hide | Sanguar Thread | Bloodvial of Eldra (Armour) |
-| Amulet, Ring | Vermilion Gold | Auric Gold | Eternal Gold | Sanguar Oil | Bloodvial of Rithva; Bloodvial of Sevira (Amulet, Belt) |
+| Weapon, Quiver | Crimson Iron | Sanguine Iron | Sovereign Iron | Sanguar Resin | Bloodvial of Komaki (Weapon; Quiver chưa rõ) |
+| Armour, Belt | Scarlet Hide | Incurable Hide | Undying Hide | Sanguar Thread | Bloodvial of Eldra (Armour; Belt chưa rõ) |
+| Amulet, Ring | Vermilion Gold | Auric Gold | Eternal Gold | Sanguar Oil | Bloodvial of Rithva; Bloodvial of Sevira (Amulet; Belt và Ring chưa rõ) |
 | Jewel | Raw Bloodstone |  |  |  |  |
 
 ## Quy trình 1: đồ mặc lúc lên level
@@ -128,5 +131,16 @@ App nên so chi phí craft tiếp với giá mua món tương đương.
 3. Nếu cao hơn giá mua món tương đương thì khuyên mua.
 4. Trước bước có thể làm mất dòng quý, luôn hiện cảnh báo và cơ hội mất.
 
+## Chưa biết
+
+- **Bloodvial dùng lên loại đồ nào:** phần tác dụng và phần cách dùng của cùng một món ghi khác nhau trong `currencies.json`. App chỉ nên chắc với loại đồ mà cả hai phần cùng ghi.
+
+| Món | Phần tác dụng | Phần cách dùng | Cả hai cùng ghi |
+| --- | --- | --- | --- |
+| Bloodvial of Komaki | Weapon | weapon, quiver | Weapon |
+| Bloodvial of Eldra | Armour | armour, belt | Armour |
+| Bloodvial of Sevira | Amulet, Belt | amulet, ring | Amulet |
+
+- **Vaal Orb trên món Sanctified:** từ khóa `Sanctified` chỉ nói "most methods" không dùng được, không kể tên Vaal Orb. PoB không cho corrupt món Sanctified (`corruptible` trong `Item.lua`), nhưng đó là cách PoB làm, chưa ai thử trong game.
 
 Nguồn chung cho quy trình là cộng đồng, nên app nhắc tới quy trình thì ghi "theo guide cộng đồng".

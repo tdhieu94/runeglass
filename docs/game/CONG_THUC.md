@@ -146,7 +146,7 @@ Mana hồi 4% mỗi giây. ES bắt đầu hồi sau 4 giây, mỗi giây 12,5%.
 - **Shock:** tăng 20% sát thương nhận, 8 giây (người chơi 4 giây). Cơ hội = 25% × Hit / ngưỡng ailment, tính sau giảm trừ.
 - **Ignite:** 20% × Hit / ngưỡng ailment, tính trước giảm trừ, chỉ là phần của **một Hit**. Cơ hội thật cộng dồn qua Flammability (từ khóa `Flammability` trong `keywords.json`):
   - Mỗi Hit Fire đặt một lớp Flammability, bằng 1% cho mỗi 5% ngưỡng ailment mà Hit đó gây ra. Dòng tăng cơ hội gây ailment làm lớp này lớn hơn.
-  - Các lớp cộng dồn tới 100%, mỗi lớp có thời gian riêng, mặc định 8 giây.
+  - Các lớp cộng dồn tới 100%, mỗi lớp có thời gian riêng, mặc định 8 giây, trên người chơi 4 giây (`BaseFlammabilityDurationPlayer` trong `Data/Misc.lua` của PoB, mức `pob`).
   - Lớp của Hit hiện tại được đặt **trước** khi xét Hit đó có Ignite hay không. Vậy cơ hội của một Hit là tổng mọi lớp còn trên mục tiêu, kể cả lớp của chính nó.
   - Ví dụ: Hit 20.000 Fire lên ngưỡng 71.303 (quái level 82) cho 5,61%. Đánh Hit thứ tư khi ba lớp trước còn hiệu lực thì cơ hội là 4 × 5,61% = 22,44%.
   - Thứ gây Ignite mà không đánh trúng (như Ignited Ground) không quay số: chỉ Ignite khi tổng Flammability tới 50%.

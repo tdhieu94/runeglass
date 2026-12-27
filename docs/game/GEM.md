@@ -8,12 +8,20 @@ Chữ và số của từng gem: `skills.json`, `supports.json` (số ở level 
 
 1. Support chỉ tác dụng lên skill mà nó gắn vào.
 2. Một skill mở tối đa 5 ô support. Lesser, Greater và Perfect Jeweller’s Orb đưa skill lên 3, 4 và 5 ô.
-3. Hai support **cùng Category** không gắn chung một skill. Ví dụ Brutality I và Brutality II. Gắn ở hai skill khác nhau thì được.
+3. Hai support **cùng Category** không gắn chung một skill. Ví dụ Brutality I và Brutality II. Gắn ở hai skill khác nhau thì được. Xem mục Category bên dưới.
 4. **Lineage Support** mỗi loại chỉ dùng một viên trên cả nhân vật.
 5. Support cho lợi ích chung lên skill duy trì (giữ Spirit) cũng không lặp lại ở nhiều skill.
 6. Mỗi support cộng thêm yêu cầu thuộc tính, thường 5 điểm của màu tương ứng.
 7. **Kalguuran Support** giới hạn theo level nhân vật: 1 viên từ level 1, 2 từ 17, 3 từ 33, 4 từ 45, 5 từ 65, 6 từ 80.
 8. Meta Gem nhận được cả skill lẫn support. Meta Gem không gắn vào Meta Gem khác.
+
+## Category của support
+
+`supports.json` ghi `family` (mã của PoB, `gemFamily`) và `category` (chữ game hiện), 395 nhóm. Hai support có chung **ít nhất một** mã trong `family` thì không gắn chung một skill: PoB chỉ tính viên gắn sau (`addBestSupport` trong `CalcSetup.lua`, mức `pob`). Đừng đoán nhóm bằng tên: Magnified Area và Expanse khác tên mà cùng nhóm.
+
+- Tám support thuộc hai nhóm, nên chặn cả hai phía: Tul’s Avalanche (Spell Echo, Seal), Vorana’s Siege (Increased Area of Effect, Concentrated Area), Alignment III (Alignment, Additional Projectiles), Burst Nova (Additional Projectiles, Nova Projectiles), Salvo (Additional Projectiles, Seal), Expand (Seal, Increased Area of Effect), Expanse (Grants Cooldown, Increased Area of Effect), Morgana’s Tempest (Advancing Storm, Overabundance).
+- Decay, Escalating Totems và Runeforged Blades: PoB không ghi nhóm. Game nói support nào cũng có Category, nên ba viên này là **chưa biết**, không phải gắn chung với viên nào cũng được.
+- Tra nhanh: `python3 -I tools/knowledge/look.py "Expanse"`, xem phần "cùng Category".
 
 ## Cách biết support nào hợp skill nào
 
@@ -24,7 +32,15 @@ Mỗi support có điều kiện viết bằng loại skill. App kiểm hai bư�
 
 Một gem có thể gồm nhiều phần, ví dụ Fireball có quả cầu, vụ nổ và mảnh lửa. Chỉ cần một phần khớp là gắn được.
 
-Mình đã chạy hai bước này cho mọi cặp và so với danh sách support mà game tự gợi ý: khớp 7.174 trên 7.182 cặp. 8 cặp lệch thì theo gợi ý của game.
+Mình đã chạy hai bước này cho mọi cặp và so với danh sách support mà game tự gợi ý: khớp 6.753 trên 6.763 cặp có đủ hai đầu trong từ điển. 10 cặp lệch thì theo gợi ý của game, `links.json` ghi chúng kèm `by`:
+
+- Culling Strike I và Execute III với Dominate
+- Defy I và Expanse với Herald of Chayula
+- Avowed Inexorable Critical và Mana Flare với Apocalypse
+- Deliberation với Skeletal Storm Mage
+- Frozen Spite với Ice-Tipped Arrows
+- Burst Nova với Ancestral Cry
+- Second Wind I với Scapegoat
 
 ## Skill hay dùng, số ở level 1 và 20
 
