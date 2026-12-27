@@ -56,7 +56,7 @@ Skill đang chạy thì không tích được Glory cho chính nó, trừ Banner
 
 | Charge | Skill tạo | Skill tiêu |
 | --- | --- | --- |
-| Frenzy | Combat Frenzy, Sniper’s Mark, Cull The Weak, Rending Dash, Engage, Disengage, Blood Rage, Mist Raven | Barrage, Spiral Volley, Rain of Arrows, Lightning Spear, Glacial Lance, Storm Lance, Whirlwind Lance, Explosive Spear, Spear Throw, Eviscerate, Echoing Strikes, Slicing Winds, Bloodied Blade, Wind Serpent’s Fury |
+| Frenzy | Combat Frenzy, Sniper’s Mark, Cull The Weak, Rending Dash, Engage, Disengage, Blood Rage, Mist Raven | Barrage, Spiral Volley, Rain of Arrows, Lightning Spear, Glacial Lance, Storm Lance, Whirlwind Lance, Explosive Spear, Spear Throw, Eviscerate, Echoing Strikes, Slicing Winds, Bloodied Blade, Wind Serpent’s Fury, Gladiator’s Prowess, Sand Scour, Ice-Tipped Arrows (dùng để bỏ qua thời gian hồi) |
 | Power | Killing Palm, Siphoning Strike, Power Siphon, Profane Ritual, Power Leylines, Devour, Lingering Illusion, Wing Blast | Falling Thunder, Flicker Strike, Charged Staff, Bonestorm, Pinnacle of Power, Raise Zombie, Hollow Form, Oil Barrage, Flame Breath, Rend, Moonbeams, Abyssal Apparition, Spell Totem |
 | Endurance | Boneshatter, Magma Barrier, dạng Bear (1 mỗi 15 Rage đã tiêu) | Ancestral Warrior Totem (3), Spell Totem, Crater, Ancestral Cry; Seismic, Infernal, Fortifying Cry, Intimidate, Ferocious Roar, Arctic Howl dùng để bỏ qua thời gian hồi |
 
