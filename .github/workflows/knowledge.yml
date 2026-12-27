@@ -1,0 +1,34 @@
+name: Game knowledge
+
+# Giữ quy tắc "tra trước, không đoán" trong CLAUDE.md: dữ liệu game có nguồn, đã soát với bản game đang có, số mới trong code nói ở đâu ra,
+# mô tả PR ghi đã tra file nào. Chạy lại khi sửa mô tả PR.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - run: python3 -I tools/knowledge/test_check.py
+      - name: Check
+        env:
+          NUMBER: ${{ github.event.pull_request.number }}
+          KIND: ${{ github.event.pull_request.user.type }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          # PR mở trước khi có quy tắc (tới số 117) và PR của bot chỉ qua các bước kiểm chung.
+          if [ "${NUMBER:-0}" -gt 117 ] && [ "$KIND" != Bot ]; then
+            PR_BODY="$BODY" python3 -I tools/knowledge/check.py --pr HEAD^1
+          else
+            python3 -I tools/knowledge/check.py
+          fi

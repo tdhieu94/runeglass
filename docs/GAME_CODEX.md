@@ -3,17 +3,54 @@
 Hieu yêu cầu ngày 24/12/2026: thay vì suy đoán, app và Claude phải tra trong một danh sách đủ mọi yếu tố của game.
 Dữ liệu nằm ở `crates/buildgen/data/codex/`, chép nguyên văn từ Path of Building PoE2 (bản ghi ở `version.json`, hiện 0.28.1, bản game 1.0.1), mỗi mục một
 dòng nên tìm bằng `grep` được. **Muốn biết một skill, support, node, món đồ làm gì thì tra ở đây trước, không dựa vào trí nhớ.**
+Quy tắc bắt buộc: mục "Kiến thức game" trong [CLAUDE.md](../CLAUDE.md). Nguồn và mức tin của từng file: `tools/knowledge/sources.json`.
+
+## Tra nhanh một tên
+
+```
+python3 -I tools/knowledge/look.py "Spell Echo"
+python3 -I tools/knowledge/look.py Stealth --sau 2
+python3 -I tools/knowledge/look.py "Blade of Night" --level 17
+```
+
+Lệnh nhận tên hoặc mã, in chữ gốc, ghi chú sửa chữ cũ, công thức, mức tin, file chứa nó và mọi mục nối với nó. `--sau 2` đi tiếp một
+bước nữa; mức tin của cả chuỗi là mức thấp nhất trong chuỗi. `--het` in hết danh sách dài, `--json` để máy đọc. Không thấy thì lệnh in
+"chưa có dữ liệu" kèm tên gần giống: khi đó không đoán, đi tìm nguồn.
+
+## Hỏi gì thì mở file nào
+
+| Câu hỏi | Mở |
+| --- | --- |
+| Skill, support làm gì, ghép với nhau được không | `skills.json`, `supports.json`; luật ghép: [game/GEM.md](game/GEM.md) |
+| Một mục nối với những mục nào | `look.py` ở trên, dữ liệu ở `links.json` |
+| Số của skill ở level khác 20 | `skill_levels.json` |
+| Chữ trong game có còn đúng không | `corrections.json` |
+| Một từ trong game nghĩa là gì (Stealth, Glory, Ambush…) | `keywords.json`, tiếng Việt ở `names_vi.json` |
+| Cơ chế riêng của một class, ascendancy | [game/CO_CHE_CLASS.md](game/CO_CHE_CLASS.md), chữ gốc ở `passives.json` |
+| Sát thương, giáp, né, ailment tính thế nào | [game/CONG_THUC.md](game/CONG_THUC.md), `formulas.json` |
+| App tính một skill thế nào, chỗ nào khác PoB | [POE2_MECHANICS.md](POE2_MECHANICS.md) |
+| Dòng này có trên đồ nào, level bao nhiêu | `affixes.json`; relic, Vaal Unique, corrupt nâng cấp: `other_mods.json` |
+| Dòng này làm gì | `lines.json` (công dụng), `meanings_vi.json` và mục `lines` của `purposes.json` (câu tiếng Việt) |
+| Unique có những dòng gì, bản cũ và biến thể ra sao | `uniques.json` (`other` là dòng của biến thể khác), `unlisted_uniques.json` |
+| Đồ gốc, đồ runeforge ra gì | `bases.json`, `runeforge.json` |
+| Currency dùng thế nào, craft theo thứ tự nào | `currencies.json`, `crafting.json`, [game/CRAFT.md](game/CRAFT.md) |
+| Đệ và spectre | `minions.json`, `minion_skills.json` |
+| Waystone, Tablet, dòng của quái, boss | `map_mods.json`, `tablet_mods.json`, `monster_mods.json`, `bosses.json` |
+| Khu nào nối khu nào, có boss gì | `areas.json` |
+
+## Từng file có gì
 
 | File | Có gì | Số mục |
 | --- | --- | --- |
 | `classes.json` | Class, chỉ số gốc, ascendancy | 10 |
-| `skills.json` | Skill gem: mô tả, tag, loại, vũ khí, chi phí, mọi dòng ở level 20 | 588 |
-| `supports.json` | Support: mô tả, mọi dòng, gắn được vào loại nào | 658 |
+| `skills.json` | Skill gem: mô tả, tag, loại, vũ khí, chi phí, mọi dòng ở level 20. `from_item` là skill chỉ có khi mặc món đồ, `internal` là phần game tự kích hoạt. `attack_damage` và các trường khác: xem "Số của skill" bên dưới | 597 |
+| `skill_levels.json` | Số của skill từ level 1 đến 40: % sát thương đòn đánh, crit, hồi chiêu, chi phí và số trong từng dòng. Chỉ ghi thứ đổi theo level | 632 |
+| `supports.json` | Support: mô tả, mọi dòng, gắn được vào loại nào. `ignore_minion_types`: không xét loại skill của đệ | 658 |
 | `passives.json` | Cây passive: node nhỏ, notable, keystone, ascendancy, bản riêng theo class, công thức anoint | 5164 |
-| `bases.json` | Loại đồ, vũ khí, jewel, flask, charm: implicit, chỉ số gốc, yêu cầu | 1618 |
+| `bases.json` | Loại đồ, vũ khí, jewel, flask, charm: implicit, chỉ số gốc, yêu cầu. `hidden` là base chỉ có trên Unique hoặc không rơi thường, phân biệt bằng `id` | 1937 |
 | `affixes.json` | Prefix, suffix của đồ, jewel, flask, charm; dòng corrupt, desecrated, bloodmarked: bậc, ra ở đâu | 4173 |
-| `uniques.json` | Unique, kể cả jewel unique | 507 |
-| `runes.json` | Rune, soul core, idol: tác dụng theo từng loại đồ | 702 |
+| `uniques.json` | Unique, kể cả jewel unique. `lines` là bản PoB đang chọn; `other` là dòng của biến thể, base hoặc phiên bản khác, ghi rõ thuộc cái nào | 507 |
+| `runes.json` | Rune, soul core, idol: tác dụng theo từng loại đồ. `bonded` là dòng Bonded, chỉ có hiệu lực khi nhân vật dùng được Bonded | 1255 |
 | `essences.json`, `emotions.json` | Essence và liquid emotion cho dòng gì trên loại đồ nào | 769, 96 |
 | `bonuses.json` | Affinity, thưởng thêm của charm | 122 |
 | `minions.json` | Đệ và spectre: máu, sát thương, kháng, Spirit | 1251 |
@@ -23,13 +60,34 @@ dòng nên tìm bằng `grep` được. **Muốn biết một skill, support, no
 | `tablet_mods.json` | Dòng của Tablet, `on` là loại Tablet | 86 |
 | `monster_mods.json` | Dòng của quái Magic và Rare: chỉ số gốc và con số. `rare_only` là chỉ quái Rare có. Dòng không có số nào là skill riêng, chỉ biết qua `id` | 76 |
 | `bosses.json` | Boss endgame: kháng, giáp, né, máu và sát thương gốc (% so với quái cùng level), gặp ở đâu | 19 |
-| `lines.json` | Mỗi dòng chỉ số khác nhau trong mọi file trên và nghĩa của nó | 6038 |
+| `lines.json` | Mỗi dòng chỉ số khác nhau trong mọi file trên và nghĩa của nó | 6890 |
+| `runeforge.json` | Base nào runeforge thành base nào, `id` trỏ tới base ẩn trong `bases.json` | 838 |
+| `timeless.json` | Passive mà Timeless Jewel đặt vào cây: Heroic Tragedy, Undying Hate | 77 |
+| `minion_skills.json` | Skill của đệ thường. Không ghi dòng "Deals …" vì sát thương nhân theo level của đệ | 309 |
+| `other_mods.json` | Dòng từ nguồn riêng, `source` là: `relic`, `unique_relic`, `unique_tablet`, `strongbox`, `logbook`, `remnant`, `ultimatum`, `corrupt_upgrade`, `vaal_unique`, `unique_pool` (Unique có dòng thay đổi theo từng viên), `hand_wraps` (Gloves Unique thành Fists of Stone), `affix` (PoB sót) | 1411 |
+| `areas.json` | Khu: act, level, nối tới đâu, boss | 540 |
+| `unlisted_uniques.json` | Unique có tên trong game mà chưa có dòng nào ở `uniques.json`. Gặp chúng thì app nói "chưa có dữ liệu" | 7 |
+| `formulas.json` | Công thức, hằng số, quái theo level, ví dụ có đáp án. Từ mã PoB, cộng đồng đo | 14 công thức |
+| `crafting.json` | Điều kiện, số dòng thêm và bớt của từng currency. `group` là tên của cả nhóm; `min_mod_level` là số của cộng đồng | 50 |
+| `meanings_vi.json` | Câu tiếng Việt cho từng dòng trong `lines.json` | 5745 |
+| `names_vi.json` | Tiếng Việt của currency, từ khoá; công dụng của vật phẩm khác (chìa boss, Uncut Gem, mảnh ghép) | |
+| `links.json` | Mục nào nối với mục nào, dựng từ các file trên. `kinds` nói nghĩa và mức tin của từng kiểu nối, `missing` là tên chưa tìm thấy mục tương ứng | 11 kiểu |
+| `corrections.json` | Chữ trong file game đã cũ: câu cũ, giá trị đúng, nguồn. Không sửa file gốc, vì lần dựng sau sẽ mất | 1 |
 | `purposes.json` | Danh sách công dụng, luật đọc dòng, phần ghi tay cho support và cho từng dòng | |
+
+## Số của skill
+
+- `attack_damage`: hệ số sát thương đòn đánh ở level 20, của phần chính (1.25 là 125%). `attack_parts` là số của từng phần khi skill có nhiều phần (Earthquake:
+  cú đập và dư chấn); phần không có trong danh sách thì dùng `attack_damage`. PoB không ghi số thì game hiểu là 100%.
+- `attack_damage_from`: skill loại Attack mà không có số. `also` là số nằm ở skill đi kèm trong `also` (đạn nỏ, bẫy). `none` là nguồn không ghi số.
+- `crit`: % crit gốc của phần chính. `types` trong `also`: loại của skill đi kèm. `minion_types`: loại skill mà đệ của nó dùng.
+  `unsupportable`: không gắn support được.
+- Support gắn được vào skill nào: kiểu nối `fits` trong `links.json`, tính bằng đúng luật ghép ở [game/GEM.md](game/GEM.md).
 
 ## Nghĩa của một dòng
 
 - `gain`, `lose`: công dụng được thêm và mất đi. `when`: điều kiện để dòng có tác dụng.
-- `vi`: lời giải thích viết tay cho 229 dòng mà luật không đọc được. Chủ dự án soạn ngày 24/12/2026, sau đó đối chiếu với
+- `vi`: lời giải thích viết tay cho 246 dòng mà luật không đọc được. Chủ dự án soạn ngày 24/12/2026, sau đó đối chiếu với
   dữ liệu PoB và chữ giải nghĩa từ khoá trên poe2db; chỗ nào khác game thì theo game. Nguồn là mục `lines` trong `purposes.json`.
 - `unsure: true`: lời giải thích chưa có gì trong game xác nhận (7 dòng: câu cá, máu me, Divine Flight).
 - `unread: true`: chưa ai giải thích. App coi là chưa biết, không đoán. Hiện không còn dòng nào; PR tự động liệt kê khi bản mới có thêm.
@@ -53,7 +111,23 @@ Khác việc thì đưa vào mục "Đánh đổi" kèm phần được và mấ
 
 - Đòn đánh của từng boss, và phần kháng hay giảm sát thương mà game cộng riêng cho một trận (nếu có). `bosses.json` chỉ là chỉ số gốc.
 - Tỉ lệ ra affix và tỉ lệ rơi đồ: GGG không công bố. Trọng số trong file game chỉ là ra được hay không, nên các file trên không ghi.
-- Level tối thiểu của dòng khi dùng currency Greater và Perfect: file game mô tả chúng giống bản thường. Riêng Forgemark có số trong `keywords.json` (35 và 50).
+- Level tối thiểu của dòng khi dùng currency Greater và Perfect: file game mô tả chúng giống bản thường. `crafting.json` ghi số mà ba guide cộng đồng cùng nêu. Riêng Forgemark có số trong `keywords.json` (35 và 50).
+- Dữ liệu chỉ thấy ở trang cộng đồng chưa cho phép dùng lại, nên không đưa vào repo công khai này: tỉ lệ ra affix (Craft of Exile), kháng và đòn của boss campaign và boss map (poe2db), dòng nào thuộc Vaal Unique nào, Alloy nào cho dòng nào, dòng của các Unique trong `unlisted_uniques.json`. Muốn dùng thì xin phép trang đó trước. `bosses.json` cũng từ poe2db (CC BY-NC-SA 3.0): phải ghi nguồn và không dùng cho mục đích thương mại.
+
+## Các file nối với nhau thế nào
+
+| Từ | Trường | Tới |
+| --- | --- | --- |
+| Mọi file có `lines` | chữ của dòng, đổi số thành `#` | `lines.json`, `meanings_vi.json`, `purposes.json` |
+| `supports.json` | `require`, `exclude` | `types` trong `skills.json` |
+| `affixes.json`, `other_mods.json` | `on` | loại đồ và tag của base |
+| `essences.json`, `emotions.json` | `mod` | `id` trong `affixes.json` hoặc dòng riêng của essence |
+| `uniques.json` | `base` | `name` trong `bases.json` |
+| `runeforge.json` | `from`, `id` | `name`, `id` trong `bases.json` |
+| `minions.json` | `skills` | `id` trong `minion_skills.json` (spectre thì chỉ có tên) |
+| `keywords.json` | `see` | `id` của từ khoá khác |
+| `crafting.json` | `currency` | `name` trong `currencies.json` |
+| `areas.json` | `to` | `id` của khu khác |
 - Impale, Ambush, Darkness, Shade: có chữ mô tả nhưng PoB không tính số. App tính thêm Ambush, Darkness và Shade lặp lại đòn, xem [POE2_MECHANICS.md](POE2_MECHANICS.md).
 
 ## Cập nhật theo game
@@ -71,18 +145,27 @@ GGG đổi game, Path of Building cập nhật theo (thường sau bản vá và
 Lời giải thích viết tay có chỗ nhắc con số của từ khoá (ví dụ Soul Eater 1%, tối đa 50) mà dòng gốc không ghi. GGG đổi con số đó
 thì PR liệt kê ở phần "Từ khoá": đọc lại các dòng nhắc tới từ khoá đó trong mục `lines`, và luật trong [POE2_MECHANICS.md](POE2_MECHANICS.md).
 
-Bốn file không đến từ PoB (`currencies`, `map_mods`, `tablet_mods`, `monster_mods`) lấy từ file game qua RePoE bằng
+Bảy file không đến từ PoB (`currencies`, `map_mods`, `tablet_mods`, `monster_mods`, `other_mods`, `areas`, `unlisted_uniques`) lấy từ file game qua RePoE bằng
 `tools/datapack/world.py`, do workflow `Data pack` chạy 6 giờ một lần; bản game ghi ở `gameVersion` trong từng file. `bosses.json` lấy từ
 poe2db bằng `tools/datapack/bosses.py`, **chạy tay sau mỗi bản vá lớn**.
 
 Dựng từ điển còn kiểm mọi `SkillType` mà mã Lua của app nhắc tới có thật trong PoB. Lua không báo lỗi khi gọi tên không tồn tại, nên trước
 đây luật "skill cần điều kiện thì Shade không lặp lại" đã không chạy mà không ai biết.
 
+Hai workflow đó chạy luôn `tools/knowledge/links.py`, nên `links.json` theo kịp dữ liệu. Sửa tay `crafting.json` hay `formulas.json` thì tự chạy
+lệnh này; quên thì `check.py` báo đỏ. Hai PR cùng đổi từ điển thì `links.json` và
+`skills.json` dễ xung đột: gộp `main` vào nhánh rồi dựng lại, không sửa tay từng dòng. GGG sửa câu nằm trong `corrections.json` thì `check.py` cũng báo để bỏ ghi chú.
+
 Dựng tay, sau khi sửa `purposes.json`:
 
 ```
 cargo run --release -p runeglass-pobengine --example install -- <thư mục engine>
 cargo run --release -p runeglass-pobengine --example codex -- <thư mục engine> crates/buildgen/data/codex
+python3 -I tools/knowledge/links.py
 python3 -I tools/datapack/codex_summary.py
 cargo test -p runeglass-buildgen codex
 ```
+
+File làm tay (`formulas`, `crafting`, `meanings_vi`, `names_vi`, `purposes`, `bosses`, `corrections`, [POE2_MECHANICS.md](POE2_MECHANICS.md), các trang trong `docs/game/`) không tự đổi theo game. `sources.json` ghi
+bản game mà mỗi file được soát lần cuối. App lên bản mới thì `check.py` báo đỏ cho tới khi có người soát lại. Danh sách cần soát:
+`python3 -I tools/knowledge/check.py --stale`, cũng có sẵn trong nội dung PR của `Codex` và `Data pack`.

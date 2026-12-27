@@ -2289,7 +2289,8 @@ end
 -- ===== Từ điển game: mọi class, skill, support, passive, món đồ và dòng chỉ số =====
 -- Chỉ chép nguyên văn từ dữ liệu của PoB; ý nghĩa từng dòng do crates/buildgen/src/codex.rs đọc. Ghi ra file bằng
 -- example `codex`, nên người và Claude tra được mà không cần mở PoB.
-local CODEX = { SKILL_LEVEL = 20 }
+-- `MAX_LEVEL`: level cao nhất PoB có số, gem 20 cộng dòng +level. nguồn: PoB src/Data/Skills/*.lua
+local CODEX = { SKILL_LEVEL = 20, MAX_LEVEL = 40 }
 
 function CODEX.list(t)
 	return setmetatable(t or {}, { __jsontype = "array" })
@@ -2327,8 +2328,8 @@ function CODEX.looks(stat)
 end
 
 -- Dòng chữ của một gem, kèm dòng PoB không tính (không có quy đổi chỉ số), và chỉ số ẩn: không có dòng chữ, PoB cũng không tính.
--- `counted`: chỉ số app đã tự tính (`counts` trong cycles.lua), không coi là còn thiếu.
-function CODEX.gem_lines(e, level, counted)
+-- `counted`: chỉ số app đã tự tính (`counts` trong cycles.lua), không coi là còn thiếu. `all`: giữ cả dòng trùng chữ của các phần khác nhau.
+function CODEX.gem_lines(e, level, counted, all)
 	local lines, unknown, seen = CODEX.list(), CODEX.list(), {}
 	local hidden = {}
 	for _, set in ipairs(e.statSets or {}) do
@@ -2346,7 +2347,7 @@ function CODEX.gem_lines(e, level, counted)
 		for _, l in ipairs(ok and text or {}) do
 			-- Một chỉ số là một câu, xuống dòng chỉ để vừa khung.
 			local line = l:gsub("%[([^%]|]*)|?([^%]]*)%]", function(a, b) return b ~= "" and b or a end):gsub("%s*\n%s*", " ")
-			if not seen[line] then
+			if all or not seen[line] then
 				seen[line] = true
 				lines[#lines + 1] = line
 				if not measured[from[l]] then unknown[#unknown + 1] = line end
@@ -2365,47 +2366,112 @@ function CODEX.text_lines(list)
 	return lines, #unknown > 0 and unknown or nil
 end
 
+-- % sát thương vũ khí của một skill ở một level, và số riêng của từng phần. Cách đọc như PoB (`grantedEffectLevel` trong CalcActiveSkill.lua):
+-- số ở phần đè số ở skill, phần không có số thì dùng số của skill. PoB bỏ trống đúng level nào là 100% (CalcOffence.lua coi thiếu là 1).
+function CODEX.attack_damage(e, level)
+	local function at(levels)
+		local own = levels and levels[level] and levels[level].baseMultiplier
+		if own then return own end
+		for _, l in pairs(levels and levels[level] and levels or {}) do if l.baseMultiplier then return 1 end end
+	end
+	local base, parts = at(e.levels), CODEX.list()
+	for i, set in ipairs(e.statSets or {}) do
+		local own = at(set.levels)
+		if own and i == 1 then base = own end
+		if own then parts[#parts + 1] = { name = set.label, damage = own } end
+	end
+	base = base or parts[1] and parts[1].damage
+	return base, #parts > 0 and parts or nil
+end
+
+-- Tỉ lệ chí mạng gốc của skill: số ở phần đầu đè số ở skill, như trên. Cả hai không có thì lấy phần đầu tiên có số.
+function CODEX.crit(e, level)
+	local crit = e.levels and e.levels[level] and e.levels[level].critChance
+	for i, set in ipairs(e.statSets or {}) do
+		local own = set.levels and set.levels[level] and set.levels[level].critChance
+		if own and (i == 1 or not crit) then crit = own end
+	end
+	return crit
+end
+
+function CODEX.types(set)
+	local types = CODEX.list()
+	for t, on in pairs(set or {}) do if on then types[#types + 1] = SkillTypeName[t] or tostring(t) end end
+	table.sort(types)
+	return types
+end
+
+-- Mọi level của một gem: dòng chữ, chi phí, % sát thương. codex.rs gộp lại, chỉ giữ thứ đổi theo level.
+function CODEX.by_level(e)
+	local out = CODEX.list()
+	for level = 1, CODEX.MAX_LEVEL do
+		local lv = e.levels and e.levels[level]
+		if not lv then break end
+		local damage, parts = CODEX.attack_damage(e, level)
+		out[level] = { lines = (CODEX.gem_lines(e, level, nil, true)), cost = lv.cost, cooldown = lv.cooldown, crit = CODEX.crit(e, level), attack_damage = damage, attack_parts = parts }
+	end
+	return #out > 1 and out or nil
+end
+
 function CODEX.gems()
-	local skills, supports = CODEX.list(), CODEX.list()
+	local skills, supports, by_level = CODEX.list(), CODEX.list(), CODEX.list()
+	local list, granted = {}, {}
 	for _, key in ipairs(sorted_keys(data.gems)) do
 		local gem = data.gems[key]
+		if gem.grantedEffect then
+			granted[gem.grantedEffect.id] = true
+			for _, x in ipairs(gem.additionalGrantedEffects or {}) do granted[x.id] = true end
+			list[#list + 1] = gem
+		end
+	end
+	-- Skill chỉ có khi mặc món đồ thì không có gem.
+	for _, id in ipairs(sorted_keys(data.skills)) do
+		local e = data.skills[id]
+		if e.fromItem and not e.support and not granted[id] then list[#list + 1] = { gameId = id, name = e.name, grantedEffect = e, from_item = true } end
+	end
+	for _, gem in ipairs(list) do
 		local e = gem.grantedEffect
-		if e and not e.hidden and not (gem.name or ""):find("DNT") then
+		if (gem.name or "") ~= "" and not gem.name:find("DNT") then
 			local lines, unknown, hidden = CODEX.gem_lines(e, e.support and 1 or CODEX.SKILL_LEVEL)
 			local r = {
 				id = gem.gameId, name = gem.name, text = e.description, tags = gem.tagString ~= "" and gem.tagString or nil,
 				lines = lines, unmeasured = unknown, str = gem.reqStr ~= 0 and gem.reqStr or nil, dex = gem.reqDex ~= 0 and gem.reqDex or nil,
-				int = gem.reqInt ~= 0 and gem.reqInt or nil,
+				int = gem.reqInt ~= 0 and gem.reqInt or nil, from_item = gem.from_item, internal = e.hidden and true or nil,
 			}
 			if e.support then
 				r.lineage, r.require, r.exclude, r.adds, r.spirit = e.isLineage or nil, type_names(e.requireSkillTypes), type_names(e.excludeSkillTypes), type_names(e.addSkillTypes), spirit_cost(e, 1)
+				r.ignore_minion_types = e.ignoreMinionTypes and true or nil
 				supports[#supports + 1] = r
 			else
-				local types = {}
-				for t, on in pairs(e.skillTypes or {}) do if on then types[#types + 1] = SkillTypeName[t] or tostring(t) end end
-				table.sort(types)
-				r.kind, r.types, r.weapons, r.cast = gem.gemType, types, e.weaponTypes and sorted_keys(e.weaponTypes) or nil, e.castTime
+				r.kind, r.types, r.weapons, r.cast = gem.gemType, CODEX.types(e.skillTypes), e.weaponTypes and sorted_keys(e.weaponTypes) or nil, e.castTime
 				r.spirit, r.tier = spirit_cost(e, CODEX.SKILL_LEVEL), gem.Tier
 				local lv = e.levels and e.levels[CODEX.SKILL_LEVEL] or {}
-				r.cost, r.cooldown = lv.cost, lv.cooldown
-				for _, set in ipairs(e.statSets or {}) do
-					local s = set.levels and set.levels[CODEX.SKILL_LEVEL] or {}
-					r.crit, r.attack_damage = r.crit or s.critChance, r.attack_damage or s.baseMultiplier
-				end
+				r.cost, r.cooldown, r.crit = lv.cost, lv.cooldown, CODEX.crit(e, CODEX.SKILL_LEVEL)
+				r.attack_damage, r.attack_parts = CODEX.attack_damage(e, CODEX.SKILL_LEVEL)
+				r.minion_types, r.unsupportable = e.minionSkillTypes and CODEX.types(e.minionSkillTypes) or nil, e.cannotBeSupported and true or nil
+				by_level[#by_level + 1] = { id = gem.gameId, name = gem.name, levels = CODEX.by_level(e) }
 				r.hidden = hidden
 				-- Skill đi kèm gem (vụ nổ, bóng, bẫy) không có gem riêng nên ghi cùng chỗ.
 				for _, x in ipairs(gem.additionalGrantedEffects or {}) do
 					if not x.support then
 						local l, u, h = CODEX.gem_lines(x, CODEX.SKILL_LEVEL)
 						r.also = r.also or CODEX.list()
-						r.also[#r.also + 1] = { name = x.name, text = x.description, lines = l, unmeasured = u, hidden = h }
+						local damage, parts = CODEX.attack_damage(x, CODEX.SKILL_LEVEL)
+						r.also[#r.also + 1] = {
+							name = x.name, text = x.description, lines = l, unmeasured = u, hidden = h, types = CODEX.types(x.skillTypes), attack_damage = damage, attack_parts = parts,
+							unsupportable = x.cannotBeSupported and true or nil,
+						}
+						by_level[#by_level + 1] = { id = gem.gameId, name = gem.name, also = x.name, levels = CODEX.by_level(x) }
+						if damage then r.attack_damage_from = r.attack_damage_from or "also" end
 					end
 				end
+				-- Attack không có số của chính nó: số nằm ở skill đi kèm (`also`), hoặc PoB không ghi số nào (`none`).
+				r.attack_damage_from = r.kind == "Attack" and not r.attack_damage and (r.attack_damage_from or "none") or nil
 				skills[#skills + 1] = r
 			end
 		end
 	end
-	return skills, supports
+	return skills, supports, by_level
 end
 
 function CODEX.tree()
@@ -2449,23 +2515,53 @@ function CODEX.mod(id)
 	end
 end
 
+CODEX.TIMELESS = { kalguur = "Heroic Tragedy", abyss = "Undying Hate" }
+
+-- Dòng của Unique mà bản PoB đang hiện không có: thuộc biến thể, base hoặc phiên bản khác. Mỗi dòng ghi nó thuộc cái nào.
+function CODEX.other_lines(item)
+	local out = CODEX.list()
+	local function names(set, list)
+		if not set then return nil end
+		local r = CODEX.list()
+		for _, i in ipairs(sorted_keys(set)) do r[#r + 1] = (list or {})[i] or tostring(i) end
+		return #r > 0 and r or nil
+	end
+	for _, list in ipairs({ item.implicitModLines or {}, item.explicitModLines or {} }) do
+		for _, l in ipairs(list) do
+			if l.line ~= "" and not item:CheckModLineVariant(l) then
+				local last = out[#out]
+				-- PoB cắt câu dài, nửa sau bắt đầu bằng dấu cách.
+				if last and l.line:sub(1, 1) == " " then
+					last.line = last.line .. l.line
+				else
+					out[#out + 1] = {
+						line = l.line, variants = names(l.variantList, item.variantList), versions = names(l.versionList, item.versionList),
+						bases = names(l.baseVariantList, item.baseList),
+					}
+				end
+			end
+		end
+	end
+	return #out > 0 and out or nil
+end
+
 function runeglass_codex()
 	newBuild()
 	local out = {}
-	out.skills, out.supports = CODEX.gems()
+	out.skills, out.supports, out.skill_levels = CODEX.gems()
 	out.classes, out.passives = CODEX.tree()
 
 	out.bases = CODEX.list()
 	for _, key in ipairs(sorted_keys(data.itemBases)) do
 		local b = data.itemBases[key]
-		if not b.hidden then
-			local lines, unknown = CODEX.text_lines(b.implicit and { b.implicit } or {})
-			local req = b.req or {}
-			out.bases[#out.bases + 1] = {
-				name = b.name or key, type = b.type, sub = b.subType, lines = lines, unmeasured = unknown, level = req.level or 1, str = req.str, dex = req.dex, int = req.int,
-				weapon = b.weapon, armour = b.armour, flask = b.flask, charm = b.charm, spirit = b.spirit, sockets = b.socketLimit, quality = b.quality,
-			}
-		end
+		local lines, unknown = CODEX.text_lines(b.implicit and { b.implicit } or {})
+		local req = b.req or {}
+		-- `hidden`: base chỉ có trên Unique hoặc không rơi thường. Trùng tên nhau nhiều nên phải kèm `id`.
+		out.bases[#out.bases + 1] = {
+			name = b.name or key, type = b.type, sub = b.subType, lines = lines, unmeasured = unknown, level = req.level or 1, str = req.str, dex = req.dex, int = req.int,
+			weapon = b.weapon, armour = b.armour, flask = b.flask, charm = b.charm, spirit = b.spirit, sockets = b.socketLimit, quality = b.quality,
+			hidden = b.hidden and true or nil, id = b.hidden and key or nil,
+		}
 	end
 
 	out.affixes = CODEX.list()
@@ -2500,7 +2596,7 @@ function runeglass_codex()
 				local lines, unknown = CODEX.text_lines(text)
 				out.uniques[#out.uniques + 1] = {
 					name = item.title or item.name, base = item.baseName, type = item.base.type, level = item.requirements and item.requirements.level,
-					lines = lines, unmeasured = unknown, variants = #(item.variantList or {}) > 1 and item.variantList or nil,
+					lines = lines, unmeasured = unknown, variants = #(item.variantList or {}) > 1 and item.variantList or nil, other = CODEX.other_lines(item),
 				}
 			end
 		end
@@ -2510,8 +2606,33 @@ function runeglass_codex()
 	for _, name in ipairs(sorted_keys(data.itemMods.Runes)) do
 		for _, slot in ipairs(sorted_keys(data.itemMods.Runes[name])) do
 			local m = data.itemMods.Runes[name][slot]
-			local lines, unknown = CODEX.text_lines(m)
-			out.runes[#out.runes + 1] = { name = name, on = slot, type = m.type, level = m.levelReq, limit = m.limit, lines = lines, unmeasured = unknown }
+			-- Dòng Bonded chỉ có hiệu lực khi nhân vật dùng được Bonded (ví dụ Shaman), nên để thành mục riêng.
+			for _, from in ipairs({ m, m.bonded }) do
+				local lines, unknown = CODEX.text_lines(from)
+				out.runes[#out.runes + 1] = { name = name, on = slot, type = m.type, level = m.levelReq, limit = m.limit, lines = lines, unmeasured = unknown, bonded = from == m.bonded or nil }
+			end
+		end
+	end
+
+	-- Base nào runeforge thành base nào. `id` trỏ tới base ẩn trong `bases`.
+	out.runeforge = CODEX.list()
+	for _, from in ipairs(sorted_keys(data.runeforgingCrafts)) do
+		for _, to in ipairs(data.runeforgingCrafts[from]) do
+			out.runeforge[#out.runeforge + 1] = { from = from, name = to.name, id = to.baseTypeId }
+		end
+	end
+
+	-- Passive mà Timeless Jewel của PoE2 đặt vào cây (kho của PoB còn cả jewel PoE1). Số trên jewel quyết định passive nào.
+	out.timeless = CODEX.list()
+	local legion = build.spec.tree.legion
+	for _, list in ipairs({ legion.nodes, legion.additions }) do
+		for _, k in ipairs(sorted_keys(list)) do
+			local node = list[k]
+			local jewel = CODEX.TIMELESS[tostring(node.id):match("^%a+")]
+			if jewel then
+				local lines, unknown = CODEX.text_lines(node.sd)
+				out.timeless[#out.timeless + 1] = { id = node.id, jewel = jewel, name = node.dn, lines = lines, unmeasured = unknown }
+			end
 		end
 	end
 
@@ -2556,6 +2677,20 @@ function runeglass_codex()
 		end
 	end
 	table.sort(out.minions, function(a, b) return a.from < b.from or (a.from == b.from and a.id < b.id) end)
+	-- Skill của đệ thường (không gồm spectre), `skills` ở trên trỏ tới `id`. Bỏ dòng "Deals …" vì sát thương của đệ
+	-- nhân theo level của đệ, đọc riêng dòng này sẽ ra số sai.
+	out.minion_skills = CODEX.list()
+	local used = {}
+	for _, m in pairs(data.minions) do for _, id in ipairs(m.skillList or {}) do used[id] = true end end
+	for _, id in ipairs(sorted_keys(used)) do
+		local e = data.skills[id]
+		if e then
+			local lines, unknown, hidden = CODEX.gem_lines(e, CODEX.SKILL_LEVEL)
+			local kept = CODEX.list()
+			for _, l in ipairs(lines) do if not l:find("^Deals ") then kept[#kept + 1] = l end end
+			out.minion_skills[#out.minion_skills + 1] = { id = id, name = e.name, text = e.description, lines = kept, unmeasured = unknown, hidden = hidden }
+		end
+	end
 
 	-- Chữ game hiện khi trỏ vào một từ khoá. `see`: các từ khoá khác được nhắc tới.
 	out.keywords = CODEX.list()
@@ -4008,7 +4143,7 @@ end
 ASSUME = {
 	-- Giới hạn Shade mặc định của game (KeywordPopups.lua, mục Shade).
 	SHADES = 3,
-	-- Purple Flame kéo dài bao lâu (giây): từ khoá FlamesOfChayula trong codex/keywords.json (có test giữ khớp).
+	-- Purple Flame kéo dài bao lâu (giây). nguồn: codex/keywords.json, từ khoá FlamesOfChayula (có test giữ khớp)
 	FLAME_SECONDS = 8,
 	-- Kháng nguyên tố của boss đỉnh: trung bình chỉ số gốc của các boss trong crates/buildgen/data/codex/bosses.json (có test giữ
 	-- khớp). PoB mặc định 50%, cao hơn mọi boss trong đó. Chaos là 0% ở cả hai nơi. Chưa kiểm trong game.
@@ -4086,6 +4221,7 @@ function ASSUME.flames(read)
 end
 
 -- Trung bình giữ được mấy Purple Flame nếu nhặt hết ngay khi hiện và ngọn nào cũng màu tím: số ngọn hiện ra trong lúc một ngọn còn tác dụng.
+-- giả định: flame_expiry
 function ASSUME.flames_kept()
 	for _, active in ipairs(build.calcsTab.mainEnv.player.activeSkillList) do
 		local e = active.activeEffect

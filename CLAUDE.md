@@ -2,6 +2,26 @@
 
 Chủ dự án yêu cầu (2026-12-24): các phần của app phải đồng bộ. Đổi một phần thì sửa luôn mọi phần liên quan trong cùng PR, và bỏ phần dư thừa.
 
+## Kiến thức game: tra trước, không đoán
+
+Hieu yêu cầu (2026-12-27): app luôn đọc tài liệu game, và tài liệu phải theo kịp bản game. Mỗi phiên Claude bắt đầu lại từ đầu, không nhớ phiên
+trước, nên quy tắc nằm ở đây và được `tools/knowledge/check.py` kiểm trong CI.
+
+1. **Đọc `docs/GAME_CODEX.md` trước** khi viết, sửa hoặc trả lời bất cứ điều gì về luật, số, đồ, skill, quái của PoE2. Bảng "Hỏi gì thì mở file nào" ở đó
+   chỉ tới file trong từ điển hoặc `docs/game/`. Tra một tên hay mã cụ thể bằng `python3 -I tools/knowledge/look.py "<tên>"` trước khi viết về nó. **Không dùng trí nhớ** về Path of Exile: trí nhớ hay lẫn PoE1 và bản cũ.
+2. **Không có trong tài liệu thì không đoán.** Tìm nguồn, thêm vào tài liệu kèm nguồn, rồi mới dùng. Không tìm được thì app ghi "chưa có dữ liệu".
+3. **Số mới trong code phải nói ở đâu ra**, bằng ghi chú cạnh nó: `nguồn: <file>`, `giả định: <id>` (id nằm ở `assumptions` trong
+   `tools/knowledge/sources.json`, kèm lý do; người chơi phải thấy đó là giả định nếu nó đổi kết luận) hoặc `mức app chọn: <lý do>`.
+4. **Mỗi file dữ liệu có một dòng trong `tools/knowledge/sources.json`**: nguồn, mức tin, cách cập nhật. Mức tin: `game`, `pob`, `community`, `inferred`,
+   `app`. Hai nguồn khác nhau thì tin theo thứ tự: đo trong game, file game, PoB, cộng đồng, suy luận; ghi lại chỗ khác nhau.
+5. **Mô tả PR có dòng `Đã tra:`** kể tên file đã đọc. PR không đụng luật game thì ghi `Đã tra: không liên quan: <lý do>`.
+6. **Bản game mới thì cập nhật tài liệu trước, làm tính năng sau.** File chép từ game tự cập nhật qua PR của workflow. File làm tay thì soát lại, sửa,
+   rồi đổi `checked` thành bản game đó; chưa soát thì CI báo đỏ. Không đổi `checked` khi chưa đọc lại.
+7. **Dữ liệu thay nguyên file hoặc nguyên nhóm**, dựng bằng script. Không sửa tay từng mục trong file tự dựng, vì lần dựng sau sẽ mất và dễ sót.
+8. Repo này công khai: không đưa vào dữ liệu của trang cộng đồng chưa rõ quyền dùng lại (danh sách ở `docs/GAME_CODEX.md`).
+
+Không tắt, nới hay lách bước kiểm này để CI xanh. Quy tắc sai thì sửa quy tắc và nói rõ trong PR.
+
 ## Mỗi thứ chỉ có một nguồn
 
 | Thứ | Nguồn duy nhất | Nơi dùng |
@@ -24,6 +44,9 @@ Chủ dự án yêu cầu (2026-12-24): các phần của app phải đồng b�
 | Unique đáng thử cho một ô | `unique_tips` trong `runeglass_pob.lua` | Cố vấn, dựng build |
 | Flask và charm: quy tắc chấm, mức cần của từng charm (PoB không đo được) | `FLASK` trong `runeglass_pob.lua`; lý do viết ra chữ bằng `flaskWhy` trong `buildAim.ts` | Cố vấn, "Hợp build?" |
 | Mọi yếu tố của game, luật của từng từ khoá, dòng Waystone, quái, boss và nghĩa từng dòng chỉ số (tra ở đây, không dựa vào trí nhớ) | `crates/buildgen/data/codex/`, đọc dòng bằng `crates/buildgen/src/codex.rs`; phần ngoài PoB dựng bằng `tools/datapack/world.py` và `bosses.py`; cách dùng và cập nhật: `docs/GAME_CODEX.md` | Cố vấn |
+| Mục nào nối với mục nào (support gắn vào skill nào, từ khoá nằm ở đâu, đồ cho skill gì) | `codex/links.json`, dựng bằng `tools/knowledge/links.py`, tra bằng `tools/knowledge/look.py` | Người và Claude sửa app, CI (`knowledge.yml`) |
+| Nguồn, mức tin và bản game đã soát của từng file dữ liệu; các số giả định trong code | `tools/knowledge/sources.json`, kiểm bằng `tools/knowledge/check.py` | CI (`knowledge.yml`), nội dung PR của `Codex` và `Data pack` |
+| Cơ chế class, công thức, luật ghép support, quy trình craft viết thành trang | `docs/game/`; công thức và ví dụ để kiểm: `codex/formulas.json`; luật từng currency: `codex/crafting.json` | Người và Claude sửa app |
 | Hai support có thay nhau được không | `ROLE` trong `runeglass_pob.lua`, theo công dụng trong từ điển | Cố vấn |
 | Craft tiếp một món: đếm affix, dòng đáng thêm, essence | `CRAFT` trong `runeglass_pob.lua` | "Hợp build?" |
 | Jewel, rune, anoint, flask và charm của build app dựng | `KIT` trong `runeglass_pob.lua` (chấm bằng `SOCKET`, `INSTIL`, `FLASK`), lưu ở `kit` trong `poe2_lab.json` | Tab Tạo build, Build Planner, mã PoB |
@@ -52,4 +75,4 @@ Không tạo cách tính hoặc bộ chọn thứ hai cho thứ đã có trong b
 4. Cả tiếng Việt lẫn tiếng Anh, cập nhật `docs/` liên quan.
 5. App không cho điểm build. Mỗi món đồ chỉ có một kết luận, lấy từ số đo của PoB (riêng flask và charm theo quy tắc `FLASK`, và app nói rõ điều đó); dòng guide cần chỉ là dấu đi kèm. Kết luận "Đáng giữ / Nên tra giá thử / Thường là rác" chỉ nói về bán; món hợp build thì "Hợp build?" thắng (ghi "Giữ để mặc").
 
-Kiểm tự động: `apps/desktop/src-tauri/tests/commands.rs` (lệnh và chữ dịch không thiếu, không thừa; giao diện không đọc trường mà Rust không gửi), test trong `crates/pobengine/src/worker.rs` (lệnh PoB, hàm Lua và nơi gọi khớp nhau). Cần PoB trên máy: `cargo run --release -p runeglass-pobengine --example fit -- <thư mục engine> <build.xml>` đưa từng món Cố vấn đề nghị qua "Hợp build?" và báo nếu hai bên lệch.
+Kiểm tự động: `apps/desktop/src-tauri/tests/commands.rs` (lệnh và chữ dịch không thiếu, không thừa; giao diện không đọc trường mà Rust không gửi), `tools/knowledge/check.py` (tài liệu game có nguồn, theo kịp bản game, số mới có chỗ dựa), test trong `crates/pobengine/src/worker.rs` (lệnh PoB, hàm Lua và nơi gọi khớp nhau). Cần PoB trên máy: `cargo run --release -p runeglass-pobengine --example fit -- <thư mục engine> <build.xml>` đưa từng món Cố vấn đề nghị qua "Hợp build?" và báo nếu hai bên lệch.
