@@ -47,6 +47,7 @@ Không tắt, nới hay lách bước kiểm này để CI xanh. Quy tắc sai t
 | Mục nào nối với mục nào (support gắn vào skill nào, từ khoá nằm ở đâu, đồ cho skill gì) | `codex/links.json`, dựng bằng `tools/knowledge/links.py`, tra bằng `tools/knowledge/look.py` | Người và Claude sửa app, CI (`knowledge.yml`) |
 | Nguồn, mức tin và bản game đã soát của từng file dữ liệu; các số giả định trong code | `tools/knowledge/sources.json`, kiểm bằng `tools/knowledge/check.py` | CI (`knowledge.yml`), nội dung PR của `Codex` và `Data pack` |
 | Cơ chế class, công thức, luật ghép support, quy trình craft viết thành trang | `docs/game/`; công thức và ví dụ để kiểm: `codex/formulas.json`; luật từng currency: `codex/crafting.json` | Người và Claude sửa app |
+| Hai support có gắn chung một skill được không (Category) | `family` trong `supports.json`: Rust đọc qua `codex::clash`, Lua đọc cùng dữ liệu đó từ PoB qua `FAMILY` trong `runeglass_pob.lua`; kiểm với PoB thật bằng `crates/pobengine/examples/supports.rs` | Cố vấn, dựng build, danh sách build có sẵn |
 | Hai support có thay nhau được không | `ROLE` trong `runeglass_pob.lua`, theo công dụng trong từ điển | Cố vấn |
 | Craft tiếp một món: đếm affix, dòng đáng thêm, essence | `CRAFT` trong `runeglass_pob.lua` | "Hợp build?" |
 | Jewel, rune, anoint, flask và charm của build app dựng | `KIT` trong `runeglass_pob.lua` (chấm bằng `SOCKET`, `INSTIL`, `FLASK`), lưu ở `kit` trong `poe2_lab.json` | Tab Tạo build, Build Planner, mã PoB |

@@ -134,6 +134,9 @@ fn full(e: &mut Engine, b: &Entry) -> Result<runeglass_pobengine::Stats, String>
 /// Đo lại một build đã lưu. Cách tính đã đổi với build này thì chọn lại phần hoàn thiện theo số mới.
 fn remeasure(e: &mut Engine, b: &Entry) -> Result<Entry, String> {
     let mut b = b.clone();
+    if let Some((x, y)) = b.clash() {
+        return Err(format!("{} và {} cùng nhóm", gem_name(x), gem_name(y)));
+    }
     if off(&b, &full(e, &b)?) > 0.01 {
         lab::complete(e, &mut b).map_err(|x| x.to_string())?;
     }

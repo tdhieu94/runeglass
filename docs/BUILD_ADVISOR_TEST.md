@@ -107,3 +107,8 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 64. Sang "Tự chọn skill", chọn lối chơi rồi dựng cùng một skill hai lần với hai lối chơi: "Build bạn đã dựng" giữ cả hai, mỗi build nằm ở đúng lối chơi của nó.
 65. Build đã dựng và lưu từ bản cũ vẫn còn, nằm ở Đánh boss, và danh sách đồ đã có không mất.
 66. Sang "Tự chọn skill", dựng lại một skill đã dựng từ bản trước: xong nhanh hơn một chút, build mới thường mạnh hơn. Bản cũ mạnh hơn hẳn thì gửi lại tên skill và class.
+
+## Support cùng Category
+
+67. Mọi support Cố vấn đề nghị (đổi, thêm, "Đánh đổi", skill phụ): xem dòng Category của gem trong game, không viên nào trùng Category với viên khác trên cùng skill.
+68. Theo guide dùng một support cùng Category với viên bạn đang gắn (ví dụ guide có Rage III, bạn có Bloodthirst): bước đổi ghi thay đúng viên đó, dù còn ô trống.
