@@ -62,6 +62,7 @@
  "assumptions": [
   {"id": "boss_resist", "file": "crates/pobengine/lua/runeglass_pob.lua", "find": "BOSS_RESIST = 11,", "why": "trung bình chỉ số gốc trong bosses.json; chưa đo trong game", "shown_to_player": true},
   {"id": "shades", "file": "crates/pobengine/lua/runeglass_pob.lua", "find": "SHADES = 3,", "why": "giới hạn Shade mặc định của game, app hiện làm mức tối đa. Số đo chỉ tính một Shade cho mỗi lần vào Stealth (`AMBUSH.detect`), vì chưa đo được trong trận có mấy Shade đánh theo", "shown_to_player": true},
+  {"id": "flame_expiry", "file": "crates/pobengine/lua/runeglass_pob.lua", "find": "ASSUME.FLAME_SECONDS * 1000 / every", "why": "số Purple Flame giữ được coi như mỗi ngọn hết giờ riêng; chữ trong game không nói nhặt ngọn mới có làm mới cả chồng không, và game không hiện số tầng", "shown_to_player": true},
   {"id": "stealth_enter", "file": "crates/pobengine/lua/runeglass_pob.lua", "find": "ENTER = 0.5,", "why": "thời gian bấm skill vào Stealth, ước lượng", "shown_to_player": false},
   {"id": "late_hit", "file": "crates/pobengine/lua/runeglass_pob.lua", "find": "LATE = 2,", "why": "đòn trễ hơn mức này coi như quái thường đã chạy, ước lượng", "shown_to_player": false},
   {"id": "mana_flask", "file": "crates/pobengine/lua/runeglass_pob.lua", "find": "MANA_FLASK = 40", "why": "mana bình hồi mỗi giây, ước lượng cho bình tầm trung", "shown_to_player": false},

@@ -91,8 +91,8 @@ app đang làm khác luật được ghi ở cột cuối.
 
 | Cơ chế | Luật trong game | App hiện nay |
 | --- | --- | --- |
-| Glory | Tích theo Power của quái, mỗi skill tối đa một lần mỗi 0,5 giây trên một quái. Quá 15 giây không tích thì mất 2 mỗi giây. Skill đang chạy thì không tích thêm cho chính nó (trừ banner). Mỗi skill có Glory riêng | Không tính bao lâu dùng lại được skill cần Glory |
-| Combo | Tích khi đánh trúng bằng đòn Strike (cận chiến, không tính Slam), bằng đúng vũ khí gắn với skill. 6 giây không tích thêm hoặc đổi vũ khí thì mất hết | Như trên |
+| Glory | Tích theo Power của quái, mỗi skill tối đa một lần mỗi 0,5 giây trên một quái. Quá 15 giây không tích thì mất 2 mỗi giây. Skill đang chạy thì không tích thêm cho chính nó (trừ banner). Mỗi skill có Glory riêng | Chỉ tính cho Eclipse: lâu nhất bao lâu thì bật lại được |
+| Combo | Tích khi đánh trúng bằng đòn Strike (cận chiến, không tính Slam), bằng đúng vũ khí gắn với skill. 6 giây không tích thêm hoặc đổi vũ khí thì mất hết | Không tính: app không biết bao lâu dùng lại được skill cần Combo |
 | Skill có điều kiện (Conditional) | Chỉ dùng được khi đủ điều kiện, ví dụ Glory hoặc Combo. Shade và Ancestral Spirit không lặp lại được | Shade: đúng với gem tự có điều kiện (loại `HasUsageCondition` của chính gem). Điều kiện do support thêm vào thì app chưa xem, nên vẫn cộng đòn của Shade dù game không cho lặp lại. Mười support như vậy: Ancestral Aid, Combo Finisher I và II, Culmination I và II, Dauntless, Echoing Cry, Garukhan's Resolve, Hit and Run, Vruun's Inevitability |
 | Monster Power | Thường 1, Magic nhân 2, Rare nhân 5, Unique 20 | PoB đặt 20 khi đánh boss; dọn quái chưa dùng số thấp |
 | Elemental Infusion | Nhặt Remnant mới có, giữ 20 giây, tối đa 3 mỗi loại. Skill lặp lại thì mỗi lần tiêu một cái | Phần cần Infusion được nêu là có điều kiện, không cộng |
@@ -118,7 +118,7 @@ app đang làm khác luật được ghi ở cột cuối.
   nhiều khả năng chỉ có một Shade, trừ khi còn nguồn Shade khác hoặc tăng Skill Effect Duration. **Đây là suy ra từ hai con số, chưa đo.**
 - **Purple Flame**: gốc 7% sát thương thành Chaos mỗi ngọn, 8 giây, tối đa 10. Into the Breach tăng hiệu lực ngọn lửa 42% ở level 17, 50% ở level 20;
   PoB làm tròn xuống từng ngọn, nên là 9% và 10%. Into the Breach level 17 cứ khoảng 1,24 giây hiện một ngọn. Nếu
-  ngọn cũ hết giờ riêng thì giữ được khoảng 6, nếu nhặt ngọn mới làm mới cả chồng thì giữ đủ 10. Chữ trong game không nói trường hợp nào.
+  ngọn cũ hết giờ riêng thì giữ được khoảng 6 (có Abundant Remnants II thì khoảng 8,7), nếu nhặt ngọn mới làm mới cả chồng thì giữ đủ 10. Chữ trong game không nói trường hợp nào.
 - **Engulfed in Darkness** cũng gây Blind. Impale quái đang dính cho 1 Darkness, tối đa 50 mỗi giây.
 - **Decay** (Herald of Chayula) tự nó không gây gì, phải có skill lấy nó đi mới thành sát thương.
 
@@ -457,12 +457,14 @@ Vì vậy, với build người chơi nhập vào:
 - Bộ dựng build chọn skill vào Stealth và skill gây Engulfed trước support, cây và đồ (`KIT.partners`). Skill vào Stealth lúc đầu chưa có ích thì dựng thêm một lượt dồn cho Ambush rồi giữ bản mạnh hơn khi đánh boss (`Entry::boss_dps`). Bộ dựng chưa chấm tốc độ dọn quái, là chỗ Ambush mạnh nhất.
 - Dọn quái: mỗi bầy mở đầu bằng một đòn Ambush nếu giết quái làm hồi skill vào Stealth. Đánh boss: mỗi lần hồi được một đòn, trừ đi 0,5 giây vào Stealth (ước lượng) và một nhịp đánh.
 - Mức mặc định của game là tối đa 3 Shade, cộng thêm các dòng "to Shade Limit". App nêu mức tối đa của build cạnh số Shade đang tính và ghi đó là giả định, vì chưa đo được trong trận có mấy Shade đánh theo.
+- **Eclipse** (`AMBUSH.find_eclipse`, chỉ số đọc từ gem): app tính một lần bật kéo dài bao lâu và mỗi đòn trong lúc đó mạnh cỡ nào, vì mọi đòn được coi là Ambush với Darkness tối đa. 3 giây đầu không mất Darkness, sau đó mỗi giây mất nhiều hơn giây trước. Coi như không nhận thêm Darkness, nên thời gian thật có thể dài hơn một chút. Gem ghi mức mất "increasing by 100% each second": app hiểu là cộng dồn đều (giây thứ nhất, hai, ba mất 1, 2, 3 lần mức gốc). Nếu game nhân đôi (1, 2, 4 lần) thì Eclipse ngắn hơn, khoảng 0,2 giây trên build Stealth của Hieu. Chữ trong game không nói rõ, và chưa đo trong game.
+- Bật lại Eclipse cần 100 Glory, mỗi Darkness nhận được cho 1 Glory. App ghi mức lâu nhất khi đánh boss, chỉ kể Darkness tự hồi (Grim Bargain hồi 3 mỗi giây khi vừa chí mạng) và Darkness nhận khi vào Stealth. Giữa hai lần vào Stealth, hai phần này cộng lại không vượt Darkness tối đa (`AMBUSH.refill`). Dòng hồi của Grim Bargain chỉ được cộng khi build bật "Have you Crit Recently?" trong Path of Building; chưa bật thì Cố vấn nêu dòng đó trong danh sách chưa tính. Remnant và Impale chưa tính, nên Eclipse để riêng, không cộng vào DPS và không dùng để chấm build.
 - Chưa tính: Shade tạo từ trước, dòng "with Shades", Corrupted Blood, Poison và Bleed từ đòn Ambush, dòng chỉ của một vũ khí (sát thương Lucky, phá giáp).
 
 **Giả định trong số đo** (`ASSUME` trong `runeglass_pob.lua`): thứ phụ thuộc cách chơi mà chưa đo được trong game. App không tự đặt số mới, chỉ ghi rõ đang tính ở mức nào.
 
 - Kháng của boss đỉnh: xem mục "Kháng của boss: PoB đặt cao hơn thật".
-- Purple Flame của Into the Breach: Path of Building mặc định coi như luôn đủ 10 ngọn. App đo lại với 0 ngọn và ghi cả hai DPS. Người chơi nhập số khác trong Path of Building thì theo số đó.
+- Purple Flame của Into the Breach: Path of Building mặc định coi như luôn đủ 10 ngọn. App đo lại với 0 ngọn và ghi cả hai DPS, kèm số ngọn giữ được trung bình nếu nhặt hết ngay (tốc độ lửa hiện ra, nhân 8 giây, coi như mỗi ngọn hết giờ riêng). Cơ hội tạo thêm Remnant của support, cây và đồ (Abundant Remnants, Remnant Attraction, affix "of Amanamu" trên dagger, rune) được cộng chung; cơ hội nhặt một tính là hai (nhóm affix `RemnantGrantEffectTwiceChance`) nhân riêng. Cách cộng và nhân này suy từ chữ trong game, chưa đo. "Remnants you create to grant their effects twice" (Empowering Remnants) chưa tính, vì chữ trong game không nói có cho hai tầng Purple Flame hay không. Hieu báo ngày 26/12/2026: game không hiện số tầng, nên không đo bằng mắt được. Người chơi nhập số khác trong Path of Building thì theo số đó.
 - Shade lặp lại đòn Ambush: xem mục trên.
 
 **Withered** (chữ của từ khóa; chữ trên skill Wither lại ghi khác, xem mục Chưa biết trong [CO_CHE_CLASS.md](game/CO_CHE_CLASS.md)): mỗi lần tăng 5% sát thương theo thời gian phải chịu, tối đa 10 lần. Đòn đánh trúng không hưởng gì, trừ khi build có dòng "Withered you inflict also increases Chaos (hoặc Fire) Hit Damage Taken". Vì vậy cố vấn chỉ giữ node Wither cho build sát thương theo thời gian hoặc build có dòng đó (`AIM.withers`).

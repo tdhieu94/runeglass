@@ -704,12 +704,14 @@ export interface AmbushHit {
   darkness: number;
   shades: number;
   dps: number;
+  /** Lúc bật Eclipse (`Eclipse` trong crates/pobengine/src/advise.rs). Không nằm trong `dps`. */
+  eclipse?: { skill: string; seconds: number; hit: number; dps: number; glory: number; again?: number | null } | null;
 }
 
 /** Giả định trong số đo vì chưa đo được trong game (`Assumes` trong crates/pobengine/src/advise.rs). `without`: DPS khi không có Purple Flame nào. */
 export interface Assumes {
   boss?: { resist: number; dps: number; pob: number } | null;
-  flames: { skill: string; count: number; dps: number; without: number } | null;
+  flames: { skill: string; count: number; dps: number; without: number; kept?: number | null } | null;
   shades: { counted: number; limit: number } | null;
 }
 
@@ -891,7 +893,7 @@ export interface BuildAdvice {
   /** Vòng đánh của skill chính trong build gốc. */
   cycle: SkillCycle | null;
   /** Dòng của skill chính và Ascendancy mà số đo chưa tính tới. */
-  uncounted: { name: string; kind: "skill" | "ascendancy"; lines: string[] }[];
+  uncounted: { name: string; kind: "skill" | "ascendancy"; lines: string[]; off: boolean }[];
   /** Notable có dòng PoB không đọc được, nên không đề nghị bỏ. */
   kept_nodes: string[];
   /** Rune PoB không hiểu nên giữ nguyên. */

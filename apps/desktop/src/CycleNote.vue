@@ -21,6 +21,7 @@ const fmt = (n: number) => Math.round(n).toLocaleString();
     </template>
   </div>
   <p v-if="ambush" class="small">{{ t.adAmbushInfo(ambush.skill, fmt(ambush.hit), fmt(ambush.normal), ambush.cooldown.toFixed(1), ambush.resets) }}<template v-if="ambush.dps > 1.005 * (cycle?.dps || 0)"> {{ t.adAmbushBoss(fmt(ambush.dps)) }}</template><Hint :text="t.adAmbushHint(Math.round(ambush.darkness), ambush.shades)" /></p>
+  <p v-if="ambush?.eclipse" class="small">{{ t.adEclipse(ambush.eclipse.skill, ambush.eclipse.seconds.toFixed(1), fmt(ambush.eclipse.hit), fmt(ambush.eclipse.dps)) }}<template v-if="ambush.eclipse.again"> {{ t.adEclipseAgain(fmt(ambush.eclipse.again)) }}</template><Hint :text="t.adEclipseHint(ambush.eclipse.glory)" /></p>
 </template>
 
 <style scoped>
