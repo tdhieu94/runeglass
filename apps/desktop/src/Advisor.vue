@@ -266,7 +266,7 @@ const instil = computed(() => {
     delta: itemDelta(i!.base, p.after),
   }));
 });
-const notices = computed(() => (advice.value?.notices ?? []).map((n) => n.kind === "idle" ? t.adIdle(n.name, n.need, Math.round(n.spirit)) : t.adRage(`${gearSlot(n.slot, n.place)}: ${n.name}`, n.line)));
+const notices = computed(() => (advice.value?.notices ?? []).map((n) => n.kind === "idle" ? t.adIdle(n.name, n.need, Math.round(n.spirit)) : t.adRage(n.from === "item" ? `${gearSlot(n.slot, n.place)}: ${n.name}` : (t.adRageFrom[n.from] ?? ((name: string) => name))(n.name, n.slot), n.line)));
 
 const uniqueNotes = computed(() => Object.fromEntries(
   (advice.value?.uniques ?? []).map((u) => [u.slot, [u.variants && t.adUniqueVariants, u.unmeasured.length && t.adUniqueUnknown(u.unmeasured.join("; "))].filter(Boolean).join(" ")]),

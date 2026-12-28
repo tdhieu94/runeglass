@@ -700,10 +700,14 @@ export interface ItemFit {
 export interface AmbushHit {
   skill: string;
   cooldown: number;
+  /** Đánh boss thì mấy giây một đòn (hồi chiêu và thời gian trong Stealth); 0 khi số đo lưu từ bản cũ. */
+  every: number;
   resets: boolean;
   hit: number;
   normal: number;
   darkness: number;
+  /** `darkness` là mức đầy, cao hơn phần chắc chắn có (`Assumes.darkness`). */
+  full: boolean;
   shades: number;
   dps: number;
   /** Lúc bật Eclipse (`Eclipse` trong crates/pobengine/src/advise.rs). Không nằm trong `dps`. */
@@ -724,6 +728,8 @@ export interface BossResist {
 /** Giả định trong số đo vì chưa đo được trong game (`Assumes` trong crates/pobengine/src/advise.rs). `without`: DPS khi không có Purple Flame nào. */
 export interface Assumes {
   boss?: BossResist | null;
+  /** Đòn Ambush coi như có `full` Darkness; chắc chắn có `sure`. */
+  darkness?: { by: string; full: number; sure: number; hit: number; sure_hit: number; dps: number; sure_dps: number } | null;
   flames: { skill: string; count: number; dps: number; without: number; kept?: number | null } | null;
   shades: { counted: number; limit: number; blocked?: string | null } | null;
   stealth?: { skill: string } | null;
@@ -820,7 +826,7 @@ export interface Toward {
 /** Chỗ nên xem lại mà Path of Building không báo (`Notice` trong crates/pobengine/src/advise.rs). */
 export type BuildNotice =
   | { kind: "idle"; name: string; need: string; spirit: number }
-  | { kind: "rage"; name: string; slot: string; place: string | null; line: string };
+  | { kind: "rage"; from: string; name: string; slot: string; place: string | null; line: string };
 
 /** Rune nên gắn vào một món; `now` và `runes` theo từng ô, "None" là ô trống. */
 export interface AdviceRunes {

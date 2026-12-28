@@ -43,7 +43,7 @@ pub struct Snapshot {
     /// DPS cả vòng đánh của skill chính; 0 khi skill chỉ có một phần hoặc chưa rõ cách ghép. `dps` vẫn là số của PoB.
     #[serde(default)]
     pub cycle: f64,
-    /// Sát thương đòn Ambush với Darkness đầy; 0 khi build không mở đầu bằng Ambush.
+    /// Sát thương đòn Ambush; 0 khi build không mở đầu bằng Ambush.
     #[serde(default)]
     pub ambush: f64,
     /// Tốc độ chạy so với gốc (1.3 = +30%).
@@ -241,14 +241,22 @@ pub enum Notice {
         #[serde(default)]
         spirit: f64,
     },
-    /// Dòng cho Rage trong build dùng Darkness: hai thứ tranh chỗ nhau.
+    /// Dòng cho Rage trong build dùng Darkness: hai thứ tranh chỗ nhau. `from`: "item", "passive", "support" (`slot` là skill nó gắn
+    /// vào) hoặc "skill".
     Rage {
+        #[serde(default = "from_item")]
+        from: String,
         name: String,
+        #[serde(default)]
         slot: String,
         #[serde(default)]
         place: Option<String>,
         line: String,
     },
+}
+
+fn from_item() -> String {
+    "item".into()
 }
 
 /// Level cao nhất gem chính dùng được mà cố vấn không tự đổi, và lý do.
@@ -267,11 +275,17 @@ pub struct Ambush {
     /// Skill dùng để vào Stealth, thời gian hồi (giây), và giết quái có hồi ngay không.
     pub skill: String,
     pub cooldown: f64,
+    /// Đánh boss thì bao nhiêu giây một đòn: hồi chiêu cộng thời gian ở trong Stealth. 0 khi số đo lưu từ bản cũ.
+    #[serde(default)]
+    pub every: f64,
     pub resets: bool,
-    /// Sát thương đòn Ambush với Darkness đầy, và của một đòn thường.
+    /// Sát thương đòn Ambush với `darkness`, và của một đòn thường.
     pub hit: f64,
     pub normal: f64,
     pub darkness: f64,
+    /// `darkness` là mức đầy, cao hơn phần chắc chắn có (`Assumes::darkness`).
+    #[serde(default)]
+    pub full: bool,
     /// Số Shade lặp lại đòn (đã nằm trong `hit`).
     #[serde(default)]
     pub shades: u32,
@@ -301,6 +315,7 @@ pub struct Eclipse {
 #[serde(default)]
 pub struct Assumes {
     pub boss: Option<BossResist>,
+    pub darkness: Option<Darkness>,
     pub flames: Option<Flames>,
     pub shades: Option<Shades>,
     pub stealth: Option<UnsureStealth>,
@@ -351,6 +366,19 @@ pub struct Flames {
     pub without: f64,
     #[serde(default)]
     pub kept: Option<f64>,
+}
+
+/// Đòn Ambush coi như có đủ Darkness tối đa. `by`: lấy từ quái bị Engulfed bằng cách nào ("impale" hoặc "consume"). `sure`: phần chắc
+/// chắn có mỗi lần (tự hồi, nhận khi vào Stealth), kèm sát thương đòn Ambush và DPS lên boss ở mức đó.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Darkness {
+    pub by: String,
+    pub full: f64,
+    pub sure: f64,
+    pub hit: f64,
+    pub sure_hit: f64,
+    pub dps: f64,
+    pub sure_dps: f64,
 }
 
 /// Số Shade lặp lại đòn đang tính, và số Shade tối đa build giữ được. `blocked`: support thêm điều kiện dùng vào skill chính, nên

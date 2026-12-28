@@ -16,6 +16,7 @@ on:
       - crates/buildgen/src/codex.rs
       - crates/pobengine/examples/boss.rs
       - crates/pobengine/examples/codex.rs
+      - crates/pobengine/examples/darkness.rs
       - crates/pobengine/examples/shade.rs
       - crates/pobengine/examples/supports.rs
       - crates/pobengine/lua/**
@@ -62,13 +63,15 @@ jobs:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release -p runeglass-pobengine --example install --example codex --example supports --example shade --example boss
+      - run: cargo build --release -p runeglass-pobengine --example install --example codex --example supports --example shade --example boss --example darkness
       - name: Install Path of Building
         run: target/release/examples/install.exe "$RUNNER_TEMP/engine"
       - name: Advice never puts two supports of one category together
         run: target/release/examples/supports.exe "$RUNNER_TEMP/engine"
       - name: Shades, ways into Stealth and usage conditions
         run: target/release/examples/shade.exe "$RUNNER_TEMP/engine"
+      - name: Darkness sources, Ambush timing and Rage warnings
+        run: target/release/examples/darkness.exe "$RUNNER_TEMP/engine"
       - name: Boss resistances
         run: target/release/examples/boss.exe "$RUNNER_TEMP/engine"
       - name: Build the codex
