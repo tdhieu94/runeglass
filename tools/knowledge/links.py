@@ -72,9 +72,11 @@ def matches(expression: list, types: set) -> bool:
 def fits(support: dict, skill: dict) -> bool:
     """Support gắn được khi một phần của gem (chính nó hoặc skill đi kèm) khớp, như `canGrantedEffectSupportActiveSkill` của PoB."""
     minion = set() if support.get("ignore_minion_types") else set(skill.get("minion_types", []))
+    # Vài support ghi không hỗ trợ skill có hồi chiêu mà `exclude` không có loại đó: theo chữ, như `can_support` của app. Xem corrections.json.
+    no_cooldown = re.search(r"Cannot Support[^.]*?Cooldown", support.get("text", ""))
     for part in [skill, *skill.get("also", [])]:
         own = set(part["types"])
-        if part.get("unsupportable") or matches(support.get("exclude", []), own):
+        if part.get("unsupportable") or no_cooldown and "Cooldown" in own or matches(support.get("exclude", []), own):
             continue
         if not support.get("require") or matches(support["require"], own | minion):
             return True

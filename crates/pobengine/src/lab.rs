@@ -108,9 +108,11 @@ fn measure(engine: &mut Engine, entry: &mut Entry) -> Result<(), EngineError> {
     weigh(engine, entry)
 }
 
-/// Ghi số bầy dọn được cho build đã lưu từ trước khi app đo nó.
-pub fn count_packs(engine: &mut Engine, entry: &mut Entry) -> Result<(), EngineError> {
-    entry.packs = round_packs(engine.calc_gen(&bare(entry)?.to_string())?.packs);
+/// Đo lại số bầy dọn được và đòn Ambush của build đã lưu từ trước khi app đo chúng, hoặc bằng cách tính cũ.
+pub fn count_extras(engine: &mut Engine, entry: &mut Entry) -> Result<(), EngineError> {
+    let s = engine.calc_gen(&bare(entry)?.to_string())?;
+    entry.opener_dps = s.ambush.as_ref().map_or(0.0, |a| a.dps.round());
+    entry.packs = round_packs(s.packs);
     let full = pob_request(&open(entry).map_err(bad)?);
     let s = engine.calc_gen(&serde_json::to_string(&full).map_err(bad)?)?;
     if let Some(k) = &mut entry.kit {

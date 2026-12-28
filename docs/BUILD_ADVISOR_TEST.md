@@ -97,6 +97,8 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
     - Shadow Assault: ba đòn một vòng, đòn 1 và đòn 3 trúng bằng cả hai dao, đòn 3 tạo Shade lướt qua quái.
     - Shadow Extraction: ba nhát mỗi lần bấm. Shade đâm lưng được cộng khi build có skill gây Engulfed in Darkness (như Blade of Night), và chỉ hiện trong game khi quái đang bị Engulfed.
 60. Build mở đầu bằng Ambush (có Shroud): dòng "Đòn Ambush sau Shroud" gồm cả một Shade lặp lại đòn. Đã thử trong game ngày 25/12/2026: Shade để lại có đánh theo khi quái đứng gần.
+60a. Thay một support của skill chính bằng Hit and Run hoặc Dauntless trong Path of Building rồi nhập lại: sát thương đòn Ambush giảm khoảng một phần ba, và có dòng "Giả định: không có Shade nào lặp lại đòn Ambush" nêu tên support. **Cần thử trong game:** gắn Hit and Run, vào Stealth bằng Shroud rồi đánh quái đứng cạnh Shade, xem Shade có đánh theo không.
+60b. Build chỉ vào Stealth bằng Shadowstep (từ Nightwalker): có dòng giả định về Shadowstep. **Cần thử trong game:** dùng Shadowstep xem có vào Stealth không.
 61. Mục "Chưa tính đủ ... skill hoặc node Ascendancy": mở ra thì đúng là các skill đang bật (cả skill phụ, aura) và node Ascendancy bạn đang cộng. Skill đã tắt không có trong danh sách.
 61a. Build có Into the Breach: dưới bảng số có dòng "Giả định: bạn luôn giữ 10 Purple Flame", kèm DPS khi không có ngọn nào. Đổi số Purple Flames trong Path of Building rồi nhập lại thì dòng này đổi theo. Build có đòn Ambush cận chiến: có thêm dòng giả định về Shade. Ctrl+D vào một món đồ cũng thấy hai dòng này.
 

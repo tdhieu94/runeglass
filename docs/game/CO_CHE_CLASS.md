@@ -86,9 +86,9 @@ Các skill hạ gục cho Charge theo độ hiếm: Normal, Magic 1, Rare 2, Uni
 - Trong Stealth, quái mất dấu bạn. Vào vùng phát hiện của quái thì có một hình nón vươn tới; chạm vào là lộ. Sprint trong vùng đó thì lộ ngay.
 - **Làm mất Stealth:** gây hoặc nhận Hit, dùng skill, Minion hoặc Totem đánh trúng địch. **Không làm mất:** ném Trap, dùng Mark, Whispers of the Damned, Ethereal Knives; Snipe và Perfect Draw chỉ mất khi thả.
 - **Ambush** là Attack làm bạn rời Stealth. Hit từ đòn đó tiêu hết Darkness.
-- **Shade:** bản sao đứng yên, 6 giây, tối đa 3. Khi bạn Ambush bằng Melee, Shade lặp lại đòn đó.
+- **Shade:** bản sao đứng yên, 6 giây, tối đa 3. Khi bạn Ambush bằng Melee, Shade lặp lại đòn đó, trừ skill có điều kiện dùng (Conditional).
 - **Skill vào Stealth:** Shroud, Bloodstalker, Into The Shadows, Duplicity, Curtain Call, Shadowstep.
-  Shadowstep mang loại `GrantsStealth` trong file game, nhưng chữ trên gem chỉ nói dịch chuyển, để lại một Shade và hồi nhanh hơn khi đang Stealth. Chưa rõ nó tự đưa vào Stealth hay cần thêm điều kiện, phải thử trong game.
+  Shadowstep mang loại `GrantsStealth` trong file game, nhưng chữ trên gem chỉ nói dịch chuyển, để lại một Shade và hồi nhanh hơn khi đang Stealth. Chưa rõ nó tự đưa vào Stealth hay cần thêm điều kiện, phải thử trong game. App chỉ tính nó là đường vào Stealth khi build không có skill nào khác, và ghi là giả định.
 - **Eclipse:** mọi Attack tính là từ Stealth, Shade không hết giờ, nhận ít hơn 80% Darkness, và Darkness tụt nhanh dần sau 3 giây đầu.
 
 ## Trap và Grenade
@@ -170,5 +170,6 @@ Chữ đầy đủ của node ascendancy: `passives.json`. Cách app tính Ambus
 - **Unique có bị Blind không:** từ khóa `HighAlert` nói quái Unique đang High Alert không thể bị Blind, và vào Stealth là quái quanh đó có High Alert 8 giây. Từ khóa `EngulfedInDarkness` và mô tả Shroud lại nói có Blind mà không trừ Unique. Chưa rõ bên nào thắng.
 - **Wither và Withered:** skill Wither ghi "6% increased Chaos Damage taken", còn từ khóa `Withered` ghi 5% increased Damage Over Time Taken, tối đa 10 lần. Hai chữ khác cả số lẫn loại sát thương. Chưa rõ trong game tính theo bên nào.
 - **Shadowstep** có tự đưa vào Stealth không (xem mục Stealth).
+- **Support thêm điều kiện dùng** (Hit and Run, Dauntless...) có làm Shade thôi lặp lại đòn không: từ khóa `Echo` chỉ nói "Conditional Skills cannot be Echoed".
 
 **Nguồn:** chữ giải thích và skill của bản 1.0.1 trong Path of Building PoE2 0.28.1, dữ liệu game RePoE 1.0.1.2.2, và cây passive GGG xuất ra. Chưa thử lại trong game.
