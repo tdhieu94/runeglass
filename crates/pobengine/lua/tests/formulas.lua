@@ -1,4 +1,4 @@
--- Kiểm các công thức thuần số trong runeglass_pob.lua mà không cần Path of Building. Chạy từ gốc repo, trong CI ở knowledge.yml:
+-- Kiểm các công thức thuần số và luật không cần đo trong runeglass_pob.lua mà không cần Path of Building. Chạy từ gốc repo, trong CI ở knowledge.yml:
 --   lua5.1 crates/pobengine/lua/tests/formulas.lua
 -- Hàm được cắt nguyên văn từ file thật rồi chạy, nên sửa công thức sai thì kiểm tra này đỏ.
 local file = assert(io.open("crates/pobengine/lua/runeglass_pob.lua"))
@@ -9,7 +9,7 @@ AMBUSH = {}
 ASSUME = { FLAME_SECONDS = tonumber((assert(source:match("\n\tFLAME_SECONDS = (%d+),"), "không thấy FLAME_SECONDS"))) }
 ASSUME.BOSS_RESIST = tonumber((assert(source:match("\n\tBOSS_RESIST = (%d+),"), "không thấy BOSS_RESIST")))
 ASSUME.RESISTS = assert(loadstring("return " .. assert(source:match("\n\tRESISTS = (%b{}),"), "không thấy RESISTS")))()
-for _, name in ipairs({ "AMBUSH.refill", "AMBUSH.eclipse_seconds", "ASSUME.flames_held", "ASSUME.enemy_resist", "ASSUME.typed" }) do
+for _, name in ipairs({ "AMBUSH.refill", "AMBUSH.eclipse_seconds", "AMBUSH.added_condition", "AMBUSH.echoes", "AMBUSH.better", "ASSUME.flames_held", "ASSUME.enemy_resist", "ASSUME.typed" }) do
 	local code = source:match("\n(function " .. name:gsub("%.", "%%.") .. "%(.-\nend)\n")
 	assert(loadstring(assert(code, "không thấy hàm " .. name), name))()
 end
@@ -74,6 +74,26 @@ same("Lửa, không có gì thêm", ASSUME.flames_held(1600, 0, 0), 5)
 same("Lửa, 35% từ support và 20% từ cây", ASSUME.flames_held(1600, 55, 0), 7.75)
 same("Lửa, 20% nhặt một tính hai", ASSUME.flames_held(1600, 0, 20), 6)
 same("Lửa, tối đa 10 ngọn", ASSUME.flames_held(800, 50, 20), 10)
+
+-- Shade lặp lại đòn Ambush, trừ khi support gắn vào skill chính thêm điều kiện dùng. `effectList` giả đúng hình của PoB.
+SkillType = { HasUsageCondition = 1, Melee = 2 }
+local inst = { gemData = { grantedEffect = { id = "Assault" } } }
+local function support(name, adds) return { grantedEffect = { name = name, support = true, addSkillTypes = adds } } end
+local function shades(count, supports, owner)
+	local main = { srcInstance = owner or inst, grantedEffect = { id = "Assault", skillTypes = {} } }
+	return AMBUSH.echoes({ player = { activeSkillList = { { activeEffect = main, effectList = { main, unpack(supports) } } } } }, { shades = count, inst = inst })
+end
+same("Shade, support thường", shades(1, { support("Rapid Attacks", { 2 }) }), 1)
+same("Shade, Hit and Run đứng sau support thường", shades(1, { support("Rapid Attacks", {}), support("Hit and Run", { 1 }) }), 0)
+same("Shade, Hit and Run gắn ở skill khác", shades(1, { support("Hit and Run", { 1 }) }, {}), 1)
+same("Shade, skill vào Stealth không để lại Shade", shades(0, {}), 0)
+
+-- Đường chắc chắn vào Stealth đứng trước, rồi mới tới hồi chiêu ngắn hơn.
+local function first(a, b) return AMBUSH.better(a, b) and 1 or 0 end
+local shroud, step, stalker = { cooldown = 9, unsure = false }, { cooldown = 4, unsure = true }, { cooldown = 7, unsure = false }
+same("Shroud trước Shadowstep", first(shroud, step), 1)
+same("Shadowstep không thay Shroud", first(step, shroud), 0)
+same("Hai đường chắc chắn thì hồi chiêu ngắn hơn", first(stalker, shroud), 1)
 
 if failed > 0 then os.exit(1) end
 print("Công thức Lua: đạt")

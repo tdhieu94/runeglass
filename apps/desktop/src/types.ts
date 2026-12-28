@@ -725,7 +725,8 @@ export interface BossResist {
 export interface Assumes {
   boss?: BossResist | null;
   flames: { skill: string; count: number; dps: number; without: number; kept?: number | null } | null;
-  shades: { counted: number; limit: number } | null;
+  shades: { counted: number; limit: number; blocked?: string | null } | null;
+  stealth?: { skill: string } | null;
   /** Support chưa biết nhóm (Category), coi như gắn chung được với viên khác. */
   category?: string[];
 }

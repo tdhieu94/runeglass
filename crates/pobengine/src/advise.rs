@@ -303,6 +303,7 @@ pub struct Assumes {
     pub boss: Option<BossResist>,
     pub flames: Option<Flames>,
     pub shades: Option<Shades>,
+    pub stealth: Option<UnsureStealth>,
     /// Support chưa biết nhóm (Category) mà build hoặc lời khuyên đang dùng, coi như gắn chung được với viên khác.
     pub category: Vec<String>,
 }
@@ -352,11 +353,20 @@ pub struct Flames {
     pub kept: Option<f64>,
 }
 
-/// Số Shade lặp lại đòn đang tính, và số Shade tối đa build giữ được.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+/// Số Shade lặp lại đòn đang tính, và số Shade tối đa build giữ được. `blocked`: support thêm điều kiện dùng vào skill chính, nên
+/// `counted` là 0.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Shades {
     pub counted: u32,
     pub limit: u32,
+    #[serde(default)]
+    pub blocked: Option<String>,
+}
+
+/// Build chỉ có một đường vào Stealth, và chưa chắc skill đó đưa vào Stealth (`AMBUSH.UNSURE` trong runeglass_pob.lua).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UnsureStealth {
+    pub skill: String,
 }
 
 /// Skill hoặc node Ascendancy có dòng mà cả PoB lẫn app chưa tính (`CODEX.uncounted` trong runeglass_pob.lua).
