@@ -9,6 +9,7 @@ use std::time::Instant;
 
 /// Rộng tới mức không lượt nào chạm.
 const NO_LIMIT: usize = 3600;
+const LEVEL: u32 = 100;
 
 fn main() {
     let a: Vec<String> = std::env::args().collect();
@@ -19,7 +20,8 @@ fn main() {
     }
     let exe = std::env::current_exe().unwrap();
     let mut e = Engine::spawn(&exe, std::path::Path::new(&a[1])).unwrap();
-    // Build chưa cộng điểm passive nào, thiếu support và skill phụ: bước nào của Cố vấn cũng có nhiều thứ để thử.
+    // Build đủ support mà chưa cộng điểm passive nào: gần hết thời gian tìm nằm ở phần cộng điểm dư, nên chia giờ đều cho các bước
+    // thì phần đó thiếu giờ và bài kiểm này đỏ.
     let (xml, level) = match a.get(2) {
         Some(path) => {
             let xml = std::fs::read_to_string(path).unwrap();
@@ -28,18 +30,26 @@ fn main() {
         }
         None => {
             let r = json!({
-                "class": "Shadow", "ascendancy_id": "Shadow1", "level": 40, "defence": "Evasion", "nodes": [], "weapon": "Dagger",
-                "gems": ["Metadata/Items/Gem/SkillGemShadowAssault", "Metadata/Items/Gems/SupportGemMartialTempoTwo"],
+                "class": "Shadow", "ascendancy_id": "Shadow1", "level": LEVEL, "defence": "Evasion", "nodes": [], "weapon": "Dagger",
+                "gems": [
+                    "Metadata/Items/Gem/SkillGemShadowAssault",
+                    "Metadata/Items/Gems/SupportGemMartialTempoTwo",
+                    "Metadata/Items/Gems/SupportGemCloseCombatTwo",
+                    "Metadata/Items/Gems/SupportGemBrutalityTwo",
+                    "Metadata/Items/Gems/SupportGemBullseyeTwo",
+                    "Metadata/Items/Gem/SupportGemHeft",
+                ],
                 "extras": [], "gear": "rare",
             });
-            (e.calc_gen(&r.to_string()).unwrap().xml.unwrap(), 40)
+            (e.calc_gen(&r.to_string()).unwrap().xml.unwrap(), LEVEL)
         }
     };
-    let mut ask = |what: &str, seconds: usize| -> (Advice, usize) {
+    let mut ask = |what: &str, seconds: usize| -> Advice {
         let t = Instant::now();
         let r = advise(&mut e, &xml, level, &Aim::default(), None, seconds).unwrap();
         println!(
-            "{what}: {:.1} giây, {} bước, DPS {:.0} -> {:.0} -> {:.0}, dở {:?}",
+            "{what}: tìm {:.1} trong {:.1} giây, {} bước, DPS {:.0} -> {:.0} -> {:.0}, dở {:?}",
+            r.searched,
             t.elapsed().as_secs_f64(),
             r.steps.len(),
             r.before.stats.dps,
@@ -47,7 +57,7 @@ fn main() {
             r.after.stats.dps,
             r.cut,
         );
-        (r, t.elapsed().as_secs() as usize + 1)
+        r
     };
     let mut wrong = 0;
     let mut check = |ok: bool, what: &str| {
@@ -55,13 +65,18 @@ fn main() {
         wrong += i32::from(!ok);
     };
     let same = |x: &Advice, y: &Advice| {
-        serde_json::to_string(x).unwrap() == serde_json::to_string(y).unwrap()
+        let all = |a: &Advice| {
+            let mut v = serde_json::to_value(a).unwrap();
+            v.as_object_mut().unwrap().remove("searched");
+            v
+        };
+        all(x) == all(y)
     };
 
-    let (free, took) = ask("máy rảnh", NO_LIMIT);
+    let free = ask("máy rảnh", NO_LIMIT);
     check(free.cut.is_empty(), "không chạm mức trần thì không báo dở");
-    // Phần tìm nằm gọn trong cả lượt xem, nên mức trần bằng cả lượt là vừa đủ. Chia giờ cho từng bước thì ở đây sẽ thiếu.
-    let (tight, _) = ask("mức trần vừa đủ", took);
+    // Gấp đôi thời gian đã cần thì thừa cho cả phần tìm, nhưng chia ra từng bước thì bước lâu nhất sẽ thiếu.
+    let tight = ask("mức trần vừa đủ", 2 * free.searched.ceil() as usize);
     check(same(&free, &tight), "mức trần vừa đủ ra đúng lời khuyên đó");
     let stop = AtomicBool::new(false);
     let busy = std::thread::scope(|s| {
@@ -72,12 +87,12 @@ fn main() {
                 }
             });
         }
-        let r = ask("máy bận", NO_LIMIT).0;
+        let r = ask("máy bận", NO_LIMIT);
         stop.store(true, Ordering::Relaxed);
         r
     });
     check(same(&free, &busy), "lúc máy bận ra đúng lời khuyên đó");
-    let (none, _) = ask("không có giờ", 0);
+    let none = ask("không có giờ", 0);
     check(
         ["support", "passive", "aura", "skill"]
             .iter()

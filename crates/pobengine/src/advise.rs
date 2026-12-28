@@ -772,6 +772,9 @@ pub struct Advice {
     /// Bước chưa thử hết vì chạm mức trần thời gian: "support", "passive", "aura", "skill". Trống: đã tìm hết.
     #[serde(default)]
     pub cut: Vec<String>,
+    /// Số giây đã tìm ở phần có mức trần.
+    #[serde(default)]
+    pub searched: f64,
     /// Support PoB không đo được tác dụng, nên giữ nguyên.
     pub unmeasured: Vec<String>,
     /// Build dựa vào Impale mà PoB chưa tính.
@@ -881,6 +884,8 @@ pub fn advise(
         a.kept_nodes = o.kept_nodes;
         a.off_dest = o.steps;
         a.off_from = Some(o.before);
+        // Mỗi lượt có mức trần riêng, nên ghi lượt lâu hơn.
+        a.searched = a.searched.max(o.searched);
         for stage in o.cut {
             if !a.cut.contains(&stage) {
                 a.cut.push(stage);

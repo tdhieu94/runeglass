@@ -5950,7 +5950,9 @@ end
 LIMIT = {}
 
 function LIMIT.new(seconds)
-	local limit, seen = { at = os.clock() + seconds, cut = {} }, {}
+	local start = os.clock()
+	local limit, seen = { at = start + seconds, cut = {} }, {}
+	function limit.spent() return os.clock() - start end
 	function limit.over(stage)
 		if os.clock() < limit.at then return false end
 		if not seen[stage] then limit.cut[#limit.cut + 1] = stage end
@@ -5969,7 +5971,7 @@ end
 -- `dest` (tuỳ chọn): build đang theo. Có nó thì gem và passive đi theo đích, không tự tìm phương án khác.
 -- `free_only`: chỉ tìm thay đổi gem và passive trên build không có điểm dư (dùng để tìm chỗ PoB thấy hơn đích).
 -- {xml, weight, seconds: mức trần, support_pool[], extra_pool[], known_nodes[]} -> {
---   cut[]: bước bị dừng vì chạm mức trần, report: chỉ số mở rộng, before, after_free, after: chỉ số trước, sau phần không cần mua đồ, sau tất cả,
+--   cut[]: bước bị dừng vì chạm mức trần, searched: số giây đã tìm (phần có mức trần), report: chỉ số mở rộng, before, after_free, after: chỉ số trước, sau phần không cần mua đồ, sau tất cả,
 --   steps[]: thay đổi gem, passive, aura, skill phụ theo thứ tự làm, mỗi bước có chỉ số sau đó,
 --   slots[]: từng ô đang mặc gì và món rare tầm trung tốt nhất hơn bao nhiêu,
 --   gear[]: món nên thay, theo thứ tự có ích, unspent: số điểm passive chắc chắn còn dư, ascendancy_spent,
@@ -6199,6 +6201,7 @@ local function advise(req)
 			if role and not has[role] then pool[#pool + 1] = id end
 		end
 		for _, c in ipairs(req.dest and {} or limit.run("skill", add_combo, w, mini, pool, limit.at)) do step({ kind = "skill", to = c.name, role = c.role }) end
+		local searched = limit.spent()
 		playing.spare = spare_spirit(build.calcsTab.mainOutput)
 		local spare = not req.dest and not req.free_only and CHECK.spare(used, gemLevel) or nil
 		-- Support và cây đã đổi: tỉ lệ giữa các phần của vòng đánh cũng đổi, đo lại trước khi chấm đồ.
@@ -6370,7 +6373,7 @@ local function advise(req)
 			direction = direction, instil = instil, spare = spare,
 			report = report, before = before, after_free = afterFree, after = snapshot(), steps = steps, slots = slots, gear = gear,
 			runes = runes, runes_kept = runesKept, flasks = flasks, uniques = uniques, trades = trades,
-			toward = toward, cut = array(limit.cut), unmeasured = unmeasured, notices = notices, runes_now = runesNow, gem_next = gemNext, ambush = ambush, assumes = assumes, kept_nodes = keptNodes, uncounted = CODEX.uncounted(mainInst), impale = AMBUSH.impales(build.calcsTab.mainEnv),
+			toward = toward, cut = array(limit.cut), searched = searched, unmeasured = unmeasured, notices = notices, runes_now = runesNow, gem_next = gemNext, ambush = ambush, assumes = assumes, kept_nodes = keptNodes, uncounted = CODEX.uncounted(mainInst), impale = AMBUSH.impales(build.calcsTab.mainEnv),
 			unspent = unspent, ascendancy_spent = ascendancySpent, skill = mainInst.gemData.name, gem_level = mainInst.level, gem_level_max = best,
 			xml = #steps > 0 and xml or nil, xml_full = CYCLE.save(), cycle = cycle,
 		}

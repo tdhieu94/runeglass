@@ -590,10 +590,11 @@ pub async fn advise(app: &AppHandle, stage: Option<usize>) -> Result<BuildAdvice
     })
     .await?;
     log::info!(
-        "cố vấn build {:?}: {} bước, {} món, {:?}",
+        "cố vấn build {:?}: {} bước, {} món, tìm {:.0} giây, cả lượt {:?}",
         aim,
         advice.steps.len(),
         advice.gear.len(),
+        advice.searched,
         t.elapsed(),
     );
     if !advice.cut.is_empty() {
