@@ -105,13 +105,10 @@ pub struct LabStats {
 }
 
 impl LabStats {
-    /// Sức tấn công theo lối chơi, đã trừ lúc hết mana.
+    /// Sức tấn công theo lối chơi. DPS lên boss trừ lúc hết mana; bầy mỗi phút thì không, vì chạy giữa hai bầy vẫn hồi mana (`RESULT.packs`).
     pub fn offence(&self, play: runeglass_buildgen::lab::Play) -> f64 {
         let s = &self.stats;
-        play.offence(
-            s.boss_dps() * self.mana_uptime,
-            s.packs.unwrap_or(0.0) * self.mana_uptime,
-        )
+        play.offence(s.boss_dps() * self.mana_uptime, s.packs.unwrap_or(0.0))
     }
 }
 

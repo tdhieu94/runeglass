@@ -10,10 +10,10 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 2. Bảng "Path of Building", dòng "Hiện tại" khớp DPS, EHP, kháng trong Path of Building của bạn.
 3. "Chỗ yếu" đúng với nhân vật: kháng thiếu, thiếu Str/Dex/Int, hết mana, điểm passive chưa cộng.
 4. "Nên đổi, không cần mua đồ" có ba nhóm: gem và support, cây passive, aura và skill phụ. Mỗi dòng ghi ba kết quả trước và sau (xem mục Ba kết quả của build). Ghi lại dòng nào bạn thấy vô lý.
-5. Đổi mục tiêu (cân bằng, sát thương, phòng thủ): lời khuyên đổi theo.
+5. Đổi mục tiêu (cân bằng, sát thương, phòng thủ): app thử thứ khác trước nên lời khuyên đổi theo. Chọn mục tiêu nào thì cũng không có lời khuyên nào làm một trong ba kết quả giảm quá 1%.
 6. Bấm **Chép mã PoB của build sau khi đổi**, dán vào Path of Building: build mở được, có cả đồ gợi ý tên "Runeglass".
 7. Bấm **Áp dụng phần không cần mua đồ**: build đã lưu đổi gem và passive, trang bị giữ nguyên; phần "Trang bị nên thay" vẫn còn. Bấm hoàn tác: build về như cũ.
-8. "Trang bị nên thay": món đứng đầu là ô yếu nhất. **Xem giá**, **Tra giá cả bộ** và danh sách nên mua chạy như ở tab Tạo build.
+8. "Trang bị nên thay": món đứng đầu giúp nhiều nhất theo mục tiêu đang chọn. **Xem giá**, **Tra giá cả bộ** và danh sách nên mua chạy như ở tab Tạo build.
 9. "Giữ nguyên": unique không bao giờ bị đề nghị bỏ, chỉ có ghi chú.
 10. Build dùng Impale: có dòng cảnh báo Path of Building chưa tính Impale.
 11. Tab Build không còn thẻ chấm điểm.
@@ -54,15 +54,15 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 
 ## Unique
 
-34. "Trang bị nên thay" có mục **Unique đáng thử** khi có unique hơn món rare đề nghị: ghi tên, base, các dòng, mức tăng, và dòng Path of Building không đo được (nếu có).
+34. "Trang bị nên thay" có mục **Unique đáng thử** khi có unique hơn món rare đề nghị: ghi tên, base, các dòng, ba kết quả trước và sau, và dòng Path of Building không đo được (nếu có).
 35. Bấm **Xem giá** và **Mở trên trade** ở thẻ unique: ra đúng unique đó theo tên.
-36. Ctrl+D vào đúng unique đó trong game: "Hợp build?" thường ghi **Nâng cấp**; chỉ số thật của món thấp hơn mức giữa thì có thể khác.
+36. Ctrl+D vào đúng unique đó trong game: "Hợp build?" thường ghi **Nâng cấp**, hoặc **Đánh đổi** khi món rare Cố vấn đề nghị chưa mặc nên kháng bị tụt; chỉ số thật của món thấp hơn mức giữa thì có thể khác.
 
 ## Đánh đổi
 
-37. Build cận chiến dùng Close Combat II, "Đánh" để **Cả hai** hoặc **Diệt nhanh quái**: Cố vấn không khuyên đổi sang Concentrated Area. Chọn **Boss** thì có thể khuyên, nhưng phải ghi rõ vùng ảnh hưởng giảm bao nhiêu.
+37. Build cận chiến dùng Close Combat II, "Đánh" để **Cả hai** hoặc **Diệt nhanh quái**: Cố vấn không khuyên đổi sang Concentrated Area. Chọn **Boss** cũng không khuyên khi bầy mỗi phút giảm quá 1%; nó nằm ở **Đánh đổi**.
 38. Mục **Đánh đổi** có phần **Build đang dựa vào**: các support, node, unique, jewel quan trọng của build nằm ở đây.
-39. Mỗi dòng đánh đổi ghi mặt được và mặt mất. Thử một dòng trong Path of Building trên máy: DPS thay đổi gần đúng với số app ghi.
+39. Mỗi dòng đánh đổi ghi mặt được và mặt mất. Món rare tăng nhiều một mặt nhưng làm mặt khác giảm (ví dụ găng tay thêm DPS mà đòn lớn nhất giảm) nằm ở đây, không nằm ở "Trang bị nên thay"; mục "Giữ nguyên" của ô đó bảo xem Đánh đổi. Thử một dòng trong Path of Building trên máy: DPS thay đổi gần đúng với số app ghi.
 40. Mục **Gem và passive** không đổi một support sang support khác công dụng. Đổi khác công dụng chỉ nằm ở **Đánh đổi**, có ghi **Được** và **Mất**.
 41. Có skill phụ gây sát thương: nếu app thấy support hợp hơn thì ghi ở **Support của skill phụ**, cuối mục **Đánh đổi**.
 
@@ -155,4 +155,5 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 85. Mỗi bước, món đồ, rune, anoint, dòng Đánh đổi và "Build đang dựa vào" đều có ba số trước và sau. Số nào không đổi chỉ ghi một lần. Số "sau" của một bước là số "trước" của bước kế.
 86. Ctrl+D vào một món: "Hợp build?" hiện cùng ba số, và chữ vừa trong khung nhỏ.
 87. Build minion: nhãn ghi "DPS lên boss, một đệ".
+88a. Lấy bất kỳ bước, món đồ, rune hay anoint nào được khuyên: ít nhất một số tăng, không số nào giảm quá 1%.
 88. **Cần thử trong game:** đánh một boss ít nhất một phút, uống flask mana đều, rồi so thời gian giết với DPS lên boss. Dọn một map quen, đếm số bầy trong một phút ở đoạn liền nhau rồi so với bầy mỗi phút.

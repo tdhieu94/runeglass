@@ -116,7 +116,7 @@ fn candidate(
         dps: s.offence(play),
         mark: play.mark(
             s.stats.boss_dps() * s.mana_uptime,
-            s.stats.packs.unwrap_or(0.0) * s.mana_uptime,
+            s.stats.packs.unwrap_or(0.0),
             s.stats.ehp,
         ),
         ehp: s.stats.ehp,
@@ -228,13 +228,8 @@ fn merge_play(old: Vec<Entry>, new: Vec<Entry>, play: Play) -> Vec<Entry> {
                             ascendancy: e.ascendancy.clone(),
                             style: e.style,
                             weapon: e.weapon.clone(),
-                            mark: play.mark(
-                                e.boss_dps() * e.mana_uptime,
-                                e.packs * e.mana_uptime,
-                                e.ehp,
-                            ),
-                            dps: play
-                                .offence(e.boss_dps() * e.mana_uptime, e.packs * e.mana_uptime),
+                            mark: play.mark(e.boss_dps() * e.mana_uptime, e.packs, e.ehp),
+                            dps: play.offence(e.boss_dps() * e.mana_uptime, e.packs),
                             ehp: e.ehp,
                             shortage: e.shortage,
                             fit: s.fit,

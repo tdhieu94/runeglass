@@ -81,7 +81,7 @@ fn changes(a: &Advice) -> Vec<(String, &Outcome, &Outcome)> {
         for p in &t.picks {
             out.push((
                 format!("đánh đổi {}", p.name),
-                &t.base.result,
+                &p.before.as_ref().unwrap_or(&t.base).result,
                 &p.after.result,
             ));
         }

@@ -285,7 +285,8 @@ const AXES: BuildAxis[] = ["dps", "clear", "hit"];
 function tradeText(x: Trade): string {
   if (x.kind === "support") return t.trSupport(x.from!, x.name);
   if (x.kind === "pair") return `${gearSlot(x.slot!, x.place)}: ${x.name} + ${t.trNode(t.trKinds.keystone, x.with!, x.points, names(x.remove))}`;
-  if (x.kind === "unique") return `${gearSlot(x.slot!, x.place)}: ${x.name}${x.from ? ` (${t.trReplaces(x.from)})` : ""}`;
+  if (x.kind === "unique" || x.kind === "rare") return `${gearSlot(x.slot!, x.place)}: ${x.name}${x.from ? ` (${t.trReplaces(x.from)})` : ""}`;
+  if (x.kind === "anoint") return t.trAnoint(x.name);
   return t.trNode(t.trKinds[x.kind], x.name, x.points, names(x.remove));
 }
 const trades = computed(() => {
@@ -296,14 +297,14 @@ const trades = computed(() => {
   return AXES.map((axis) => ({
     axis,
     rows: picks.filter((x) => x.axis === axis && !listed.has(x.name)).map((x) => ({
-      a: (x.kind === "support" ? close_base ?? base : base).result,
+      a: (x.before ?? (x.kind === "support" ? close_base ?? base : base)).result,
       b: x.after.result,
       name: `${x.kind}${x.name}${x.with ?? ""}`,
       text: tradeText(x),
       lines: [...x.lines, ...x.with_lines].join("; "),
       swap: [x.gets.length && t.trGets(purposeNames(x.gets)), x.gives.length && t.trGives(purposeNames(x.gives))].filter(Boolean).join(" "),
       note: [x.variants && t.adUniqueVariants, x.unmeasured.length && t.adUniqueUnknown(x.unmeasured.join("; "))].filter(Boolean).join(" "),
-      delta: x.kind === "support" ? statDelta(close_base ?? base, x.after) : itemDelta(base, x.after),
+      delta: x.kind === "support" ? statDelta(close_base ?? base, x.after) : itemDelta(x.before ?? base, x.after),
     })),
   })).filter((g) => g.rows.length);
 });
@@ -325,9 +326,10 @@ const kept = computed(() => {
   const a = advice.value;
   if (!a) return [];
   const change = new Set(a.gear.map((g) => g.slot));
+  const mixed = new Set(a.trades?.picks.filter((x) => x.kind === "rare").map((x) => x.slot));
   return a.slots
     .filter((s) => !change.has(s.slot) && s.item)
-    .map((s) => ({ ...s, note: s.rarity === "UNIQUE" ? (s.gain > 0.1 ? t.adUniqueWeak : t.adUnique) : t.adFine }));
+    .map((s) => ({ ...s, note: s.rarity === "UNIQUE" ? (s.better ? t.adUniqueWeak : t.adUnique) : mixed.has(s.slot) ? t.adFineTrade : t.adFine }));
 });
 const summary = computed(() => {
   const a = advice.value;
