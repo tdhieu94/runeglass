@@ -344,13 +344,17 @@ do
 	JUDGE.ref = was
 	local mark = JUDGE.mark
 	JUDGE.mark = function(m) return m end
+	-- mức app chọn: mỗi lần mất 80% mức cho phép, hai lần cộng lại thì quá.
 	JUDGE.accept(build({ boss = 1, Chaos = -0.8 * JUDGE.DOWN }))
 	was = JUDGE.ref
+	-- mức app chọn: như trên
 	says("lần sau mất thêm một chút nữa thì cộng dồn", { packs = 1, Chaos = -1.6 * JUDGE.DOWN, boss = 1 }, "trade")
 	same("Mốc giữ DPS cao nhất", JUDGE.ref.boss, 1)
 	same("Mốc không hạ theo đòn chịu được", JUDGE.ref.Chaos, 0)
 	-- Thứ bỏ đi mà build không kém (hay còn tốt lên) thì lo việc PoB không đo, không được gọi là yếu.
+	-- mức app chọn: số ví dụ, chỉ cần lớn hơn `JUDGE.UP.seen`.
 	same("Bỏ đi thì DPS giảm", JUDGE.helps(build(), build({ boss = -0.1 })) and 1 or 0, 1)
+	-- mức app chọn: như trên
 	same("Bỏ đi thì DPS tăng", JUDGE.helps(build(), build({ boss = 0.1 })) and 1 or 0, 0)
 	JUDGE.mark, JUDGE.ref = mark, nil
 	same("Mức giảm cho phép không quá mức tăng nhỏ nhất khi đổi thứ khác", JUDGE.DOWN <= JUDGE.UP.swap and 1 or 0, 1)

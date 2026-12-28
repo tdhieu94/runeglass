@@ -6380,7 +6380,7 @@ local function advise(req)
 			end
 		end
 		local gemLevel = math.min(20, math.max(1, math.floor(level / 5)))
-		-- Dùng Spirit trống cho aura không phải là mất.
+		-- Dùng Spirit trống cho aura không phải là mất. mức app chọn: 0 là tạm bỏ mốc, bước aura xong thì đo lại.
 		playing.spare, JUDGE.ref.spare = 0, 0
 		for _, a in ipairs(req.dest and {} or limit.run("aura", add_auras, w, gemLevel, used, limit.at)) do step({ kind = "aura", to = a.name, spirit = a.spirit }) end
 		local weaponSlot = itemsTab.slots["Weapon 1"]
@@ -6609,6 +6609,7 @@ end
 
 -- ===== Craft: thêm dòng nào vào món đồ thì lợi nhất cho build =====
 -- Chỉ đo cái được và cái mất. Tỉ lệ ra từng dòng không có trong dữ liệu (trọng số chỉ là 0 hoặc 1) nên không nói tỉ lệ.
+-- mức app chọn: nêu tối đa mấy dòng và mấy essence, cho vừa khung nhỏ của overlay.
 local CRAFT = { LINES = 4, ESSENCES = 2 }
 
 -- "+(20-30) to maximum Life" -> "+# to maximum Life", {{20, 30}}.
@@ -6875,6 +6876,7 @@ local function item_fit(req)
 		if carried then raw = item:BuildRaw() end
 		local weaponSet = build.calcsTab.mainEnv and build.calcsTab.mainEnv.weaponSet or itemsTab.activeItemSet.weaponSet
 		local slots, best = setmetatable({}, { __jsontype = "array" }), nil
+		-- mức app chọn: chỉ là thứ tự của bốn kết luận, để lấy ô lợi nhất.
 		local RANK = { better = 3, trade = 2, same = 1, worse = 0 }
 		local function add(s)
 			slots[#slots + 1] = s
