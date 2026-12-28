@@ -10,7 +10,8 @@ use runeglass_buildgen::{
 };
 use serde::{Deserialize, Serialize};
 
-/// Chỉ số sau một thay đổi; `hit` là mức chịu đòn (chỉ để so với nhau), `uptime` là phần thời gian đủ mana (0 đến 1).
+/// Chỉ số sau một thay đổi; `hit` là mức chịu đòn (chỉ để so với nhau), `uptime` là phần thời gian đủ mana (0 đến 1) khi uống flask đều,
+/// `uptime_bare` là khi không uống flask (`MANA` trong runeglass_pob.lua).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Snapshot {
     #[serde(flatten)]
@@ -19,6 +20,8 @@ pub struct Snapshot {
     pub hit: f64,
     #[serde(default)]
     pub uptime: f64,
+    #[serde(default)]
+    pub uptime_bare: f64,
     /// Tổng số điểm thuộc tính còn thiếu so với yêu cầu của gem và đồ.
     #[serde(default)]
     pub attribute_lack: f64,
@@ -314,11 +317,13 @@ pub struct Eclipse {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Assumes {
+    pub mana: Option<runeglass_buildscore::Mana>,
     pub boss: Option<BossResist>,
     pub darkness: Option<Darkness>,
     pub flames: Option<Flames>,
     pub shades: Option<Shades>,
     pub stealth: Option<UnsureStealth>,
+    pub empowered: Option<EmpoweredLines>,
     /// Support chưa biết nhóm (Category) mà build hoặc lời khuyên đang dùng, coi như gắn chung được với viên khác.
     pub category: Vec<String>,
 }
@@ -395,6 +400,14 @@ pub struct Shades {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UnsureStealth {
     pub skill: String,
+}
+
+/// Support hoặc node có dòng "if Empowered" trong khi skill chính chỉ Empowered một phần số đòn (`EMPOWER` trong runeglass_pob.lua).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EmpoweredLines {
+    pub names: Vec<String>,
+    /// Phần số đòn là Empowered (0 đến 1). 0: chưa tính được tỉ lệ nên không cộng dòng đó.
+    pub share: f64,
 }
 
 /// Skill hoặc node Ascendancy có dòng mà cả PoB lẫn app chưa tính (`CODEX.uncounted` trong runeglass_pob.lua).

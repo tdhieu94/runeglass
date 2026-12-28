@@ -4,6 +4,8 @@ local dkjson
 
 function runeglass_init()
 	dkjson = require "dkjson"
+	-- Trước AMBUSH: mỗi lần đo của AMBUSH cũng phải đi qua phần tính tỉ lệ này.
+	EMPOWER.install()
 	AMBUSH.install()
 	ASSUME.install()
 	return "ok"
@@ -11,6 +13,137 @@ end
 
 local function num(v)
 	return type(v) == "number" and v == v and v or 0
+end
+
+-- ===== Đòn Empowered theo nhịp =====
+-- Ancestral Call và Fist of War chỉ làm Empowered một đòn mỗi vài giây, node Ancestral Empowerment thì cứ hai Slam một lần. PoB bật
+-- `Condition:Empowered` cho mọi đòn, nên dòng "if Empowered" (Unerring Power, Rakiata's Flow, Aftershock của Empowered Slam) được cộng đủ
+-- ở mọi đòn. App tính hai lần, có và không có các dòng đó, rồi lấy trung bình theo tỉ lệ đòn Empowered mà chính PoB tính ra. Lấy trung bình
+-- kết quả chứ không nhân nhỏ con số của dòng, vì PoB làm tròn cost lên: giảm 3% một cost nhỏ sẽ thành không giảm gì.
+-- Nguồn làm mọi đòn Empowered, hoặc người chơi tự tích trong PoB, thì giữ nguyên số của PoB. Không có tỉ lệ thì không cộng.
+EMPOWER = {}
+
+local function when_empowered(mod)
+	-- `EmpoweredIncrease` đã được PoB nhân tỉ lệ (CalcOffence.lua, `ExertedAttackUptimeRatio`).
+	if mod.name == "EmpoweredIncrease" then return false end
+	for _, tag in ipairs(mod) do
+		if tag.type == "Condition" and tag.var == "Empowered" and not tag.neg then return true end
+	end
+	return false
+end
+
+-- Mọi danh sách mod mà skill đọc: của riêng lần tính này, của skill và support, rồi của nhân vật (`ModDB`, chia theo tên mod).
+-- `name`: ở nhân vật chỉ lấy danh sách của tên mod đó. Chạy ở mọi lần tính nên không chép danh sách nào khi chưa cần.
+function EMPOWER.each(skill, name, see)
+	local store = skill.skillModList
+	while store do
+		if not store.mods then
+			see(store)
+		elseif name then
+			if store.mods[name] then see(store.mods[name]) end
+		else
+			for _, list in pairs(store.mods) do see(list) end
+		end
+		store = store.parent
+	end
+end
+
+-- Bỏ các mod mà `drop` chọn khỏi skill và nhân vật. Trả danh sách mod đã bỏ, và hàm trả lại nguyên như cũ.
+function EMPOWER.without(skill, name, drop)
+	local gone, undo = {}, {}
+	EMPOWER.each(skill, name, function(list)
+		local first
+		for i = 1, #list do if drop(list[i]) then first = i break end end
+		if not first then return end
+		local before, kept = {}, {}
+		for i = 1, #list do
+			before[i] = list[i]
+			if i >= first and drop(list[i]) then gone[#gone + 1] = list[i] else kept[#kept + 1] = list[i] end
+		end
+		for i = 1, #before do list[i] = kept[i] end
+		undo[#undo + 1] = function()
+			-- Mod được thêm vào cuối trong lúc tính thì giữ, xếp sau phần cũ.
+			local added = {}
+			for i = #kept + 1, #list do added[#added + 1] = list[i] end
+			for i = 1, #before do list[i] = before[i] end
+			for i = 1, #added do list[#before + i] = added[i] end
+		end
+	end)
+	return gone, function() for _, f in ipairs(undo) do f() end end
+end
+
+-- Empowered của skill chỉ đến từ Boost theo nhịp: bỏ các nguồn đó đi thì không còn Empowered.
+function EMPOWER.by_rhythm(skill)
+	local mods, cfg = skill.skillModList, skill.skillCfg
+	if not mods:GetCondition("Empowered", cfg) then return false end
+	local sources = {}
+	EMPOWER.each(skill, "AncestralEmpowerment", function(list)
+		for i = 1, #list do
+			local m = list[i]
+			if m.name == "FistOfWarCooldown" or m.name == "AncestralCallCooldown" or m.name == "AncestralEmpowerment" then sources[m.source or ""] = true end
+		end
+	end)
+	if not next(sources) then return false end
+	local gone, undo = EMPOWER.without(skill, "Condition:AncestrallyBoosted", function(m) return m.name == "Condition:AncestrallyBoosted" and sources[m.source or ""] end)
+	local still = mods:GetCondition("Empowered", cfg)
+	undo()
+	return #gone > 0 and not still
+end
+
+-- Trung bình của hai lần tính: `share` số đòn là Empowered (`on`), còn lại thì không (`off`, được sửa tại chỗ).
+function EMPOWER.blend(on, off, share)
+	for k, v in pairs(off) do
+		local w = on[k]
+		if type(v) == "number" and type(w) == "number" and v ~= w and math.abs(v) < math.huge and math.abs(w) < math.huge then
+			off[k] = v + share * (w - v)
+		end
+	end
+end
+
+local function line_source(source)
+	local kind, id = (source or ""):match("^(%a+):(.+)$")
+	if kind == "Skill" then return data.skills[id] and data.skills[id].name or id end
+	if kind == "Tree" then
+		local node = build.spec.nodes[tonumber(id)]
+		return node and node.dn or id
+	end
+	return id and id:match("([^:]+)$") or source or "?"
+end
+
+function EMPOWER.install()
+	local calcs = require("Modules.CalcBase")
+	local offence = calcs.offence
+	calcs.offence = function(env, actor, skill)
+		if not EMPOWER.by_rhythm(skill) then return offence(env, actor, skill) end
+		local lines, undo = EMPOWER.without(skill, nil, when_empowered)
+		undo()
+		if #lines == 0 then return offence(env, actor, skill) end
+		local out, keep, sizes = actor.output, {}, {}
+		for k, v in pairs(out) do keep[k] = v end
+		EMPOWER.each(skill, nil, function(list) sizes[list] = #list end)
+		offence(env, actor, skill)
+		local on = {}
+		for k, v in pairs(out) do on[k] = v end
+		-- Xoá mọi mod lần tính này để lại (có mod PoB thêm thẳng vào nhân vật), không thì lần sau cộng hai lần.
+		EMPOWER.each(skill, nil, function(list) for i = #list, (sizes[list] or 0) + 1, -1 do list[i] = nil end end)
+		for k in pairs(out) do out[k] = nil end
+		for k, v in pairs(keep) do out[k] = v end
+		_, undo = EMPOWER.without(skill, nil, when_empowered)
+		offence(env, actor, skill)
+		undo()
+		local share = num(on.Speed) > 0 and math.min(100, num(on.ExertedAttackUptimeRatio)) / 100 or 0
+		EMPOWER.blend(on, out, share)
+		for _, hand in ipairs({ "MainHand", "OffHand" }) do
+			if type(on[hand]) == "table" and type(out[hand]) == "table" then EMPOWER.blend(on[hand], out[hand], share) end
+		end
+		local names, seen = setmetatable({}, { __jsontype = "array" }), {}
+		for _, m in ipairs(lines) do
+			local name = line_source(m.source)
+			if not seen[name] then seen[name], names[#names + 1] = true, name end
+		end
+		table.sort(names)
+		out.EmpoweredLines = { names = names, share = share }
+	end
 end
 
 -- ===== Đòn Ambush =====
@@ -558,10 +691,34 @@ end
 local guard = nil
 local GUARD_KEYS = {
 	"FireResist", "ColdResist", "LightningResist", "Str", "Dex", "Int", "ReqStr", "ReqDex", "ReqInt",
-	"SpiritUnreserved", "ManaRegenRecovery", "ManaLeechRate", "ManaPerSecondCost",
+	"SpiritUnreserved", "ManaRegenRecovery", "ManaLeechGainRate", "ManaPerSecondCost",
 }
-local function mana_ok(o)
-	return num(o.ManaRegenRecovery) + num(o.ManaLeechRate) >= num(o.ManaPerSecondCost)
+-- Đủ Mana hay không: mọi nơi (điểm, luật giữ, "Chỗ yếu", số trên màn hình) đọc ở đây. Luôn có hai mức: không uống flask, và uống đều.
+-- giả định: mana_flask. Chưa đọc từ flask người chơi đang mang.
+MANA = { FLASK = 40 }
+-- Mana hồi mỗi giây khi đang đánh, chưa kể flask. `ManaLeechGainRate` của PoB gồm cả leech và Mana nhận khi đánh trúng.
+function MANA.supply(o)
+	return num(o.ManaRegenRecovery) + num(o.ManaLeechGainRate)
+end
+-- Phần thời gian đủ Mana để đánh liên tục (0 đến 1). `flask`: Mana mỗi giây từ flask, 0 là không uống.
+function MANA.uptime(o, flask)
+	local cost = num(o.ManaPerSecondCost)
+	if cost <= 0 then return 1 end
+	return math.max(0, math.min(1, (MANA.supply(o) + flask) / cost))
+end
+function MANA.read(o)
+	return {
+		cost = num(o.ManaPerSecondCost), supply = MANA.supply(o), flask = MANA.FLASK,
+		bare = MANA.uptime(o, 0), uptime = MANA.uptime(o, MANA.FLASK),
+	}
+end
+-- Đang đủ mà thành thiếu, ở một trong hai mức: build không cần flask thì không bị đổi thành build phải uống flask.
+function MANA.lost(was, o)
+	for _, flask in ipairs({ 0, MANA.FLASK }) do
+		local before, after = MANA.uptime(was, flask), MANA.uptime(o, flask)
+		if before >= 1 and after < 1 then return true end
+	end
+	return false
 end
 -- Kháng tụt dưới mức cũ (tối đa 75), thiếu thuộc tính, dùng quá Spirit, hết mana.
 local function breaks(o)
@@ -573,8 +730,7 @@ local function breaks(o)
 		if num(o[a]) < num(o["Req" .. a]) and num(guard[a]) >= num(guard["Req" .. a]) then return true end
 	end
 	if num(o.SpiritUnreserved) < 0 and num(guard.SpiritUnreserved) >= 0 then return true end
-	if mana_ok(guard) and not mana_ok(o) then return true end
-	return false
+	return MANA.lost(guard, o)
 end
 
 -- Bật cờ này thì điểm phòng thủ lấy 75% từ đòn lớn nhất chịu được và 25% từ EHP, sát thương nhân phần đủ mana, thiếu thuộc tính và kháng
@@ -582,14 +738,6 @@ end
 local planGear = false
 -- Đang xem build của người chơi (`with_player_build`): không tự bán thứ họ chọn mà PoB không đo được.
 local playing = false
--- Phần thời gian đủ mana để đánh = hồi / tốn.
--- Mana bình mana hồi mỗi giây khi dùng đều (ước lượng cho bình tầm trung).
-local MANA_FLASK = 40
-local function mana_uptime(o)
-	local cost = num(o.ManaPerSecondCost)
-	if cost <= 0 then return 1 end
-	return math.min(1, (num(o.ManaRegenRecovery) + num(o.ManaLeechRate) + MANA_FLASK) / cost)
-end
 
 -- EHP của PoB đếm theo số đòn nguyên nên nhảy bậc: thêm máu có khi làm nó giảm. Khi chọn đồ và passive,
 -- phần lớn điểm phòng thủ lấy từ đòn lớn nhất chịu được (tăng đều) và tỉ lệ né, chặn.
@@ -882,7 +1030,7 @@ local function objective(o, w)
 	if guard and guard.targets and aim and aim.clear > 0 and (AIM.targets(o) < 0.95 * guard.targets or AIM.area(o) < 0.9 * guard.area) then return -math.huge end
 	local uptime, lack = 1, 0
 	if planGear then
-		uptime = mana_uptime(o)
+		uptime = MANA.uptime(o, MANA.FLASK)
 		-- Mỗi 5 điểm thuộc tính thiếu quá mức bỏ qua mất 2%; khi đồ đã chọn thì thiếu là không mặc được, nên phạt nặng hơn.
 		lack = attribute_lack(o)
 		lack = ((attributeSlack > 0 or gearLater) and 0.004 or 0.02) * math.max(0, lack - attributeSlack)
@@ -1753,9 +1901,7 @@ local function extended(o)
 	}
 	s.spirit = num(o.Spirit)
 	s.spirit_unreserved = num(o.SpiritUnreserved)
-	s.mana_regen = num(o.ManaRegenRecovery)
-	s.mana_leech = num(o.ManaLeechRate)
-	s.mana_cost_per_sec = num(o.ManaPerSecondCost)
+	s.mana_use = MANA.read(o)
 	s.life_regen = num(o.LifeRegenRecovery)
 	s.life_leech = num(o.LifeLeechRate)
 	s.life_recoup = num(o.LifeRecoup)
@@ -3576,7 +3722,7 @@ local function lab_stats()
 	s.spirit, s.spirit_free = num(o.Spirit), num(o.SpiritUnreserved)
 	local _, short = attribute_shortage(o)
 	s.attribute_shortage = short
-	s.mana_uptime = mana_uptime(o)
+	s.mana_uptime = MANA.uptime(o, MANA.FLASK)
 	s.hit_chance = o.HitChance and num(o.HitChance) or nil
 	return s
 end
@@ -4484,8 +4630,19 @@ function ASSUME.darkness()
 	return { by = AMBUSH.fills(build.calcsTab.mainEnv), full = o.DarknessHeld, sure = o.DarknessSure, hit = o.AmbushHit, sure_hit = o.AmbushSureHit, dps = AMBUSH.dps(o, out_dps(o)), sure_dps = sure }
 end
 
+-- Flask mana: app cộng `MANA.FLASK` khi chấm. nil khi skill không tốn Mana.
+function ASSUME.mana()
+	local m = MANA.read(build.calcsTab.mainOutput)
+	return m.cost > 0 and m or nil
+end
+
+-- Dòng "if Empowered" của skill chính khi chỉ một phần số đòn là Empowered (`EMPOWER`). `share` bằng 0: chưa tính được tỉ lệ nên không cộng.
+function ASSUME.empowered()
+	return build.calcsTab.mainOutput.EmpoweredLines
+end
+
 function ASSUME.list(read)
-	return { darkness = ASSUME.darkness(), boss = ASSUME.boss(read), flames = ASSUME.flames(read), shades = ASSUME.shades(), stealth = ASSUME.stealth(), category = FAMILY.unsure() }
+	return { darkness = ASSUME.darkness(), empowered = ASSUME.empowered(), mana = ASSUME.mana(), boss = ASSUME.boss(read), flames = ASSUME.flames(read), shades = ASSUME.shades(), stealth = ASSUME.stealth(), category = FAMILY.unsure() }
 end
 
 -- Dòng nói đòn đánh gây Impale (khác với dòng chỉ làm Impale mạnh thêm).
@@ -4976,7 +5133,7 @@ end
 function player_snapshot(o)
 	local s = stats(o)
 	s.hit = math.exp(defence_score(o))
-	s.uptime = mana_uptime(o)
+	s.uptime, s.uptime_bare = MANA.uptime(o, MANA.FLASK), MANA.uptime(o, 0)
 	s.dps, s.cycle = CYCLE.part_dps(o), CYCLE.on and out_dps(o) or 0
 	s.attribute_lack = attribute_lack(o)
 	s.shares, s.dot, s.crit, s.crit_effect = AIM.split(o)
@@ -5006,7 +5163,7 @@ local TRADE = {
 
 -- Ba mặt của build, thang log. DPS đã nhân phần thời gian đủ mana.
 function TRADE.axes(o)
-	local uptime = mana_uptime(o)
+	local uptime = MANA.uptime(o, MANA.FLASK)
 	return { dps = math.log(AIM.damage(o) * uptime + 1), clear = math.log(AIM.clear(o) * uptime + 0.01), hit = defence_score(o) }
 end
 
@@ -5240,14 +5397,14 @@ function TRADE.skills(group, pool)
 				CYCLE.measure(g, first, true)
 				local main = build.calcsTab.mainEnv.player.mainSkill
 				local calc, now = build.calcsTab:GetMiscCalculator()
-				local b = AIM.offence(now, mana_uptime(now))
+				local b = AIM.offence(now, MANA.uptime(now, MANA.FLASK))
 				local weak, loss
 				for _, inst in ipairs(g.gemList) do
 					if inst ~= first and inst.enabled ~= false and inst.gemData and inst.gemData.grantedEffect.support then
 						inst.enabled = false
 						local o = calc(nil, false, nil, false)
 						inst.enabled = true
-						local l = b - AIM.offence(o, mana_uptime(o))
+						local l = b - AIM.offence(o, MANA.uptime(o, MANA.FLASK))
 						-- PoB thấy như không thì có thể nó lo việc khác: không đụng.
 						if l >= 0.003 and (not loss or l < loss) then weak, loss = inst, l end
 					end
@@ -5263,7 +5420,7 @@ function TRADE.skills(group, pool)
 						weak.gemData, weak.level = new, 1
 						local fine, o = pcall(calc, nil, false, nil, false)
 						if fine and AIM.targets(o) >= 0.95 * AIM.targets(now) and AIM.area(o) >= 0.9 * AIM.area(now) and TRADE.valid(o, now) then
-							local v = AIM.offence(o, mana_uptime(o))
+							local v = AIM.offence(o, MANA.uptime(o, MANA.FLASK))
 							if v > (bestV or b + TRADE.SKILL_WIN) then best, bestV, after = new, v, player_snapshot(o) end
 						end
 					end
@@ -6197,6 +6354,12 @@ local function item_fit(req)
 				}
 				if not best or slots[#slots].gain > slots[best].gain then best = #slots end
 			end
+		end
+		-- Đủ mana cả trước lẫn sau mà không cần flask: giả định về flask không đổi gì.
+		if assumes.mana and assumes.mana.bare >= 1 then
+			local short = false
+			for _, s in ipairs(slots) do short = short or s.after.uptime_bare < 1 end
+			if not short then assumes.mana = nil end
 		end
 		-- Bỏ từng dòng rồi đo lại: dòng nào đáng giá với build này.
 		local lines = setmetatable({}, { __jsontype = "array" })

@@ -7,10 +7,13 @@ file:close()
 
 AMBUSH = { ENTER = tonumber((assert(source:match("ENTER = ([%d%.]+),"), "không thấy ENTER"))) }
 CHECK = {}
+MANA = { FLASK = tonumber((assert(source:match("\nMANA = { FLASK = (%d+) }"), "không thấy MANA.FLASK"))) }
+function num(v) return tonumber(v) or 0 end
+EMPOWER = {}
 ASSUME = { FLAME_SECONDS = tonumber((assert(source:match("\n\tFLAME_SECONDS = (%d+),"), "không thấy FLAME_SECONDS"))) }
 ASSUME.BOSS_RESIST = tonumber((assert(source:match("\n\tBOSS_RESIST = (%d+),"), "không thấy BOSS_RESIST")))
 ASSUME.RESISTS = assert(loadstring("return " .. assert(source:match("\n\tRESISTS = (%b{}),"), "không thấy RESISTS")))()
-for _, name in ipairs({ "AMBUSH.refill", "AMBUSH.every", "AMBUSH.effect_ways", "CHECK.gives_rage", "AMBUSH.eclipse_seconds", "AMBUSH.added_condition", "AMBUSH.echoes", "AMBUSH.better", "ASSUME.flames_held", "ASSUME.enemy_resist", "ASSUME.typed" }) do
+for _, name in ipairs({ "AMBUSH.refill", "AMBUSH.every", "AMBUSH.effect_ways", "CHECK.gives_rage", "AMBUSH.eclipse_seconds", "AMBUSH.added_condition", "AMBUSH.echoes", "AMBUSH.better", "ASSUME.flames_held", "ASSUME.enemy_resist", "ASSUME.typed", "MANA.supply", "MANA.uptime", "MANA.read", "MANA.lost", "EMPOWER.blend" }) do
 	local code = source:match("\n(function " .. name:gsub("%.", "%%.") .. "%(.-\nend)\n")
 	-- `effect_ways` nhớ kết quả trong một biến ở ngoài hàm.
 	assert(loadstring("local effectWays = {}\n" .. assert(code, "không thấy hàm " .. name), name))()
@@ -126,6 +129,37 @@ local shroud, step, stalker = { cooldown = 9, unsure = false }, { cooldown = 4, 
 same("Shroud trước Shadowstep", first(shroud, step), 1)
 same("Shadowstep không thay Shroud", first(step, shroud), 0)
 same("Hai đường chắc chắn thì hồi chiêu ngắn hơn", first(stalker, shroud), 1)
+
+-- Đòn Empowered theo nhịp: cost 26, giảm còn 19 ở 1 trên 10 đòn. Trường giống nhau, vô cực và trường chỉ có ở một lần tính thì giữ nguyên.
+local off = { ManaCost = 26, Life = 2000, Time = math.huge, Only = 5 }
+EMPOWER.blend({ ManaCost = 19, Life = 2000, Time = 3 }, off, 0.1) -- mức app chọn: số tự đặt để thử công thức
+same("Empowered theo nhịp, cost", off.ManaCost, 25.3)
+same("Empowered theo nhịp, trường không đổi", off.Life, 2000)
+same("Empowered theo nhịp, vô cực", off.Time == math.huge and 1 or 0, 1)
+same("Empowered theo nhịp, trường riêng", off.Only, 5)
+off = { ManaCost = 26 }
+EMPOWER.blend({ ManaCost = 19 }, off, 0) -- mức app chọn: số tự đặt để thử công thức
+same("Không có tỉ lệ thì không cộng", off.ManaCost, 26)
+
+-- Mana: build Stealth lưu ngày 24/12/2026 tốn 133,11, tự hồi 45,6 và leech 3,4 mỗi giây.
+local function mana(cost, regen, leech) return { ManaPerSecondCost = cost, ManaRegenRecovery = regen, ManaLeechGainRate = leech } end
+local stealth = MANA.read(mana(133.11, 45.6, 3.4))
+same("Mana, không uống flask", stealth.bare, 0.368)
+same("Mana, uống flask đều", stealth.uptime, 0.669)
+same("Mana, skill không tốn", MANA.uptime(mana(0, 0, 0), 0), 1)
+same("Mana, thừa thì vẫn là 1", MANA.uptime(mana(10, 50, 0), 0), 1)
+-- Đủ hay thiếu trong luật giữ phải trùng với hai mức hiện trên màn hình.
+local function lost(a, b) return MANA.lost(a, b) and 1 or 0 end
+same("Đủ khi không uống, thành phải uống", lost(mana(40, 45, 0), mana(60, 45, 0)), 1)
+same("Đủ nhờ flask, thành thiếu cả khi uống", lost(mana(60, 45, 0), mana(100, 45, 0)), 1)
+same("Đang thiếu sẵn cả hai mức", lost(mana(133, 45, 0), mana(150, 45, 0)), 0)
+same("Vẫn đủ nhờ flask", lost(mana(60, 45, 0), mana(70, 45, 0)), 0)
+same("Leech bù phần hồi mất đi", lost(mana(40, 45, 0), mana(40, 20, 25)), 0)
+-- Không nơi nào ngoài `MANA` tự tính lại: tên trường của PoB chỉ được đọc trong hàm của nó (`GUARD_KEYS` chỉ chép tên).
+for field, times in pairs({ ManaPerSecondCost = 2, ManaRegenRecovery = 1, ManaLeechGainRate = 1 }) do
+	local _, seen = source:gsub("o%." .. field .. "%f[%W]", "")
+	same("số nơi đọc " .. field, seen, times)
+end
 
 if failed > 0 then os.exit(1) end
 print("Công thức Lua: đạt")

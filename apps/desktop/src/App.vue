@@ -1434,7 +1434,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
               <li v-if="labOpened.plan?.note">{{ labOpened.plan.note[lang] }}</li>
               <li v-if="labOpened.minions > 1">{{ t.labMinions(labOpened.minions) }}</li>
               <li v-if="labOpened.shortage > 0">{{ t.labShortage(Math.ceil(labOpened.shortage)) }}</li>
-              <li v-if="labOpened.mana_uptime < 0.95">{{ t.labMana(Math.round(labOpened.mana_uptime * 100)) }}</li>
+              <li v-if="labOpened.mana_uptime < 0.95 && !genStats?.assumes?.mana">{{ t.labMana(Math.round(labOpened.mana_uptime * 100)) }}</li>
               <li v-if="labOpened.doubtful">{{ t.labDoubt }}</li>
               <li v-if="labOpened.dps < 1">{{ t.labNoDps }}</li>
             </ul>

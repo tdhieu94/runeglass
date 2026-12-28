@@ -20,7 +20,7 @@ Danh sách do người dùng đặt ra ngày 23/12/2026. "Có" nghĩa là Cố v
 | 8 | Phòng thủ | Một phần | PoB: EHP, kháng, hồi phục | Bộ dựng build, Cố vấn và "Hợp build?" đều trừ điểm khi kháng Fire, Cold, Lightning dưới 75%, mức trừ do app đặt (xem Giới hạn của danh mục build); chưa xét từng loại đòn của boss |
 | 9 | Đồ và affix | Có | `Engine::items`: 1618 loại đồ, 3201 affix, 507 unique | |
 | 10 | Currency, craft | Một phần | Giá; dòng đáng thêm và essence cho món Ctrl+D; tác dụng của mọi currency và Omen (`currencies.json`) | Chưa gợi ý craft bằng Omen, desecration, Forgemark; tỉ lệ ra affix GGG không công bố |
-| 11 | Spirit, Mana | Một phần | Giá Spirit của gem, kiểm tra mana | Đường tăng Spirit từ đồ |
+| 11 | Spirit, Mana | Một phần | Giá Spirit của gem, mana đủ bao lâu khi không uống flask và khi uống đều | Đường tăng Spirit từ đồ |
 | 12 | Quái, boss, endgame | Một phần | Mod map nguy hiểm, theo dõi map; `map_mods.json`, `monster_mods.json`, `bosses.json` | `bosses.json` cho phép tính kháng của boss; các file còn lại mới là dữ liệu tra cứu. Đòn riêng của từng boss chưa có |
 
 ## Attributes
@@ -374,7 +374,9 @@ Giới hạn:
 - Skill có Impale bị đánh giá thấp vì cả PoB lẫn điểm của app chưa tính Impale. Ambush, Darkness và một Shade lặp lại đòn thì app đã tính thêm; phần còn thiếu ở cuối mục Đòn Ambush.
 - Chỉ có mốc level 90. Đường đi leveling được suy từ thứ tự cộng điểm, chưa đo riêng từng chặng.
 - DPS gấp hơn 3 lần nhóm đầu của class bị gắn dấu ngờ (`doubtful`), không bị loại.
-- Phần đủ Mana (`mana_uptime`) = (hồi + leech + 40 mỗi giây từ bình) / tốn, tối đa 1, nhân vào phần sát thương của điểm. Cố vấn và "Hợp build?" cũng dùng. Số 40 là ước lượng.
+- Phần đủ Mana chỉ tính ở một chỗ, `MANA` trong `runeglass_pob.lua`, và luôn có hai mức: không uống flask = (tự hồi + leech và Mana nhận khi đánh trúng) / tốn; uống flask đều = cộng thêm 40 mỗi giây. Cả hai tối đa 1. Điểm sát thương nhân với mức uống đều, ở phòng thử, Cố vấn và "Hợp build?". Cố vấn không nhận thay đổi làm một trong hai mức đang đủ thành thiếu. "Chỗ yếu" báo khi mức không uống flask chưa đủ, và ghi cả hai mức. Số 40 là giả định (`mana_flask`), chưa đọc từ flask đang mang, và hiện trên màn hình.
+- Dòng "if Empowered" (Unerring Power, Rakiata's Flow, Aftershock của Empowered Slam) khi Empowered chỉ đến theo nhịp: Ancestral Call I, II, Fist of War I, II, III, và node Ancestral Empowerment. Path of Building cộng đủ cho mọi đòn; app (`EMPOWER` trong `runeglass_pob.lua`) tính một lần có, một lần không có các dòng đó rồi lấy trung bình theo tỉ lệ đòn Empowered (thời gian một đòn chia số giây giữa hai lần Boost, tối đa 1, do Path of Building tính). Vì sửa ngay trong phép tính nên mọi nơi chọn support đều theo: thay, thêm, Đánh đổi, dựng build. Mọi đòn đều Empowered (The Empty Roar, Crescendo III ở Final Strike, hoặc người chơi tự tích trong Path of Building) thì giữ số của Path of Building. Không có tỉ lệ thì không cộng. App ghi rõ tỉ lệ đó dưới bảng số.
+- Ancestral Aid và Ahuana's Aid làm mọi đòn của skill được Boost, nhưng Path of Building 0.28.1 chưa đọc dòng này của hai viên, nên dòng "if Empowered" đi cùng chúng không được cộng gì. App chưa bù.
 - Phạt thiếu thuộc tính trong điểm, cũng dùng chung cả ba nơi: khi đồ chưa chọn thì phòng thử bỏ qua 30 điểm đầu, mỗi điểm thiếu thêm trừ 0,004; khi đang chọn đồ thì không bỏ qua điểm nào, mỗi điểm trừ 0,02. Với build của người chơi, app không bỏ qua điểm nào; Cố vấn trừ 0,004 ở các bước trước bước trang bị, còn bước trang bị và "Hợp build?" trừ 0,02. Các mức này do app đặt.
 - Phạt thiếu kháng nguyên tố, cũng dùng chung cả ba nơi: mỗi điểm Fire, Cold, Lightning dưới 75% trừ 0,01, tính riêng từng hệ, không tính Chaos (`resistPenalty`). Riêng Cố vấn ở các bước trước bước trang bị chỉ trừ 0,002, vì đồ bù kháng rẻ hơn. Các mức này do app đặt.
 - Trước bước trang bị, Cố vấn có xét rune cho ổ rune đang trống; bước đó dùng mức trừ đủ (0,02 cho thuộc tính, 0,01 cho kháng) vì rune là đồ.
@@ -483,6 +485,7 @@ Vì vậy, với build người chơi nhập vào:
 
 - Kháng của boss: xem mục "Kháng của boss: PoB đặt cao hơn thật".
 - Purple Flame của Into the Breach: Path of Building mặc định coi như luôn đủ 10 ngọn. App đo lại với 0 ngọn và ghi cả hai DPS, kèm số ngọn giữ được trung bình nếu nhặt hết ngay (tốc độ lửa hiện ra, nhân 8 giây, coi như mỗi ngọn hết giờ riêng). Cơ hội tạo thêm Remnant của support, cây và đồ (Abundant Remnants, Remnant Attraction, affix "of Amanamu" trên dagger, rune) được cộng chung; cơ hội nhặt một tính là hai (nhóm affix `RemnantGrantEffectTwiceChance`) nhân riêng. Cách cộng và nhân này suy từ chữ trong game, chưa đo. "Remnants you create to grant their effects twice" (Empowering Remnants) chưa tính, vì chữ trong game không nói có cho hai tầng Purple Flame hay không. Hieu báo ngày 26/12/2026: game không hiện số tầng, nên không đo bằng mắt được. Người chơi nhập số khác trong Path of Building thì theo số đó.
+- Uống flask mana đều được thêm 40 Mana mỗi giây: xem "Phần đủ Mana" ở mục phòng thử.
 - Darkness đầy khi đánh Ambush, và thời gian ở trong Stealth: xem mục trên.
 - Shade lặp lại đòn Ambush, và Shade không lặp lại khi support thêm điều kiện dùng: xem mục trên.
 - Shadowstep đưa vào Stealth, khi build không có đường nào khác: xem mục trên.
