@@ -1174,7 +1174,7 @@ LEAST = { ADD = 0.01 }
 -- nào giảm quá mức cho phép, và không phạm điều kiện cứng (`JUDGE.broken`). Được mặt này mất mặt kia là đánh đổi, người chơi tự chọn.
 -- `objective` chỉ dò và xếp thứ tự. Mọi mức là log, 0,01 là khoảng 1%.
 JUDGE = {
-	-- Tăng từ mức nào mới gọi là rõ. seen: level, chất lượng gem và điểm passive còn dư, là thứ không phải bỏ gì để có.
+	-- Tăng từ mức nào mới gọi là rõ. seen: level và chất lượng gem, là thứ không phải bỏ gì để có (điểm passive còn dư: `JUDGE.useful`).
 	-- giả định: clear_gain
 	UP = { seen = 0.005, swap = 0.01, add = 0.02, rune = 0.02, instil = 0.02, craft = 0.02, jewel = 0.04, gear = 0.08 },
 	-- Mỗi kết quả được giảm tối đa bao nhiêu. Không cao hơn mức tăng nhỏ nhất phải đổi thứ khác để có, nên không bao giờ mất nhiều hơn được.
@@ -1252,6 +1252,17 @@ end
 -- Build `o` có đạt luật so với mốc đang giữ không.
 function JUDGE.ok(o, least)
 	return JUDGE.call(JUDGE.ref, JUDGE.mark(o), least, gearLater) == "better"
+end
+
+-- Điểm passive còn dư: không cộng thì phí, nên có ích ở bất kỳ mặt nào là nhận, kể cả đòn của hệ khác hệ thấp nhất, né, chặn, EHP.
+-- Có ích là so với build ngay trước đó (`base`). Phần giảm và điều kiện cứng thì vẫn so với mốc như mọi thay đổi khác.
+function JUDGE.useful(base, o)
+	local was, now = JUDGE.mark(base), JUDGE.mark(o)
+	local up, _, leak = JUDGE.change(was, now)
+	local _, down, lost = JUDGE.change(JUDGE.ref, now)
+	-- mức app chọn: 1e-4 (0,01%) chỉ để bỏ sai số làm tròn, không phải một mức tăng phải đạt.
+	return math.max(up, -leak, math.log((num(o.TotalEHP) + 1) / (num(base.TotalEHP) + 1))) > 1e-4
+		and down <= JUDGE.DOWN and lost <= JUDGE.LEAK and #JUDGE.broken(JUDGE.ref, now) == 0
 end
 
 -- Đã nhận một thay đổi: từng kết quả giữ mức cao nhất đã đạt làm mốc, nên cả chuỗi lời khuyên không bào mòn dần mặt nào, và luôn có
@@ -5546,7 +5557,7 @@ local TRADE = {
 	-- Mặt được phải tăng từ mức này, mặt mất không quá mức này (log), mỗi mặt nêu tối đa mấy thứ.
 	-- giả định: trade_limits
 	WIN = math.log(1.08), LOSE = math.log(0.7), PER_AXIS = 2, PATH = 8,
-	-- Món đồ thay cả một ô nên đòi được nhiều hơn.
+	-- Unique thay cả một ô nên đòi được nhiều hơn. Món rare thì theo `JUDGE.UP`, xem `TRADE.note`.
 	ITEM_WIN = math.log(1.15),
 	-- Bỏ đi mà một mặt mất từ mức này thì là chìa khoá của build.
 	KEY = math.log(0.85),
@@ -5562,8 +5573,9 @@ function TRADE.axes(o)
 	return { dps = math.log(RESULT.boss(o) + 1), clear = math.log(RESULT.packs(o) + 0.01), hit = math.log(select(2, RESULT.hits(o)) + 1) }
 end
 
--- Món rare hay notable anoint tốt nhất cho một chỗ mà không đạt luật `JUDGE`: nêu ở đây khi có mặt tăng đủ nhiều và không mặt nào mất
--- quá mức. `base` là build ngay trước khi thử, vì các thứ này đo ở những bước khác nhau.
+-- Món rare hay notable anoint tốt nhất cho một chỗ mà `JUDGE` xếp là đánh đổi. Món rare thì luôn nêu, vì không nêu thì người chơi tưởng ô
+-- đó không có gì hơn; notable chỉ nêu khi có mặt tăng từ `win` và không mặt nào mất quá mức. `base` là build ngay trước khi thử, vì các
+-- thứ này đo ở những bước khác nhau.
 function TRADE.note(out, c, base, win)
 	local now, a, axis, lost = TRADE.axes(base), TRADE.axes(c.o), nil, 0
 	for _, k in ipairs(TRADE.AXES) do
@@ -5571,7 +5583,10 @@ function TRADE.note(out, c, base, win)
 		if d >= win and (not axis or d > a[axis] - now[axis]) then axis = k end
 		lost = math.min(lost, d)
 	end
-	if not axis or lost < TRADE.LOSE then return end
+	if c.kind == "rare" then
+		-- Không mặt nào trong ba mặt tăng tới mức đó thì thứ tăng là đòn chịu được của hệ khác hệ thấp nhất.
+		axis = axis or "hit"
+	elseif not axis or lost < TRADE.LOSE then return end
 	c.axis, c.before, c.after, c.o = axis, player_snapshot(base), player_snapshot(c.o), nil
 	out[#out + 1] = c
 end
@@ -6344,8 +6359,7 @@ local function advise(req)
 			-- giả định: passive_path
 			for _, n in ipairs(frontier(build.spec, math.min(3, left))) do
 				local o = known_path(n.path) and calcFunc({ addNodes = set_of(n.path) }, false, nil, false)
-				-- Điểm dư không cộng thì phí, nên chỉ cần thấy có tác dụng.
-				if o and JUDGE.ok(o, JUDGE.UP.seen) then
+				if o and JUDGE.useful(base, o) then
 					local g = (objective(o, w) - b) / #n.path
 					if not per or g > per then pick, per = n, g end
 				end
@@ -6451,7 +6465,7 @@ local function advise(req)
 					local call = JUDGE.call(JUDGE.ref, JUDGE.mark(o), least)
 					-- Mức tăng chỉ để xếp thứ tự các ô.
 					if call == "better" then return piece, math.max(0.001, objective(o, w) - score()), mixed end
-					if call == "trade" and not mixed then mixed = { piece = piece, o = o } end
+					if call == "trade" and not mixed then mixed = { piece = piece, o = o, broken = JUDGE.broken(JUDGE.ref, JUDGE.mark(o)) } end
 				end
 			end
 			return nil, 0, mixed
@@ -6475,8 +6489,8 @@ local function advise(req)
 				local p, lines = gear_list(w, { level = level }, { [name] = mixed.piece }, { name })[1], array({})
 				for _, list in ipairs({ p.implicit, p.mods }) do for _, l in ipairs(list) do lines[#lines + 1] = l end end
 				TRADE.note(trades.picks, {
-					kind = "rare", name = p.base, slot = name, place = SOCKET.place(name), from = cur and cur.name or nil, lines = lines, o = mixed.o,
-				}, build.calcsTab.mainOutput, name:match("^Jewel ") and TRADE.WIN or TRADE.ITEM_WIN)
+					kind = "rare", name = p.base, slot = name, place = SOCKET.place(name), from = cur and cur.name or nil, lines = lines, o = mixed.o, broken = mixed.broken,
+				}, build.calcsTab.mainOutput, name:match("^Jewel ") and JUDGE.UP.jewel or JUDGE.UP.gear)
 			end
 			if piece then
 				local old = snapshot()

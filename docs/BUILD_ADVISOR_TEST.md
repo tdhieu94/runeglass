@@ -8,7 +8,7 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 1c. Trong lúc Cố vấn đang chạy, bấm **Đã mặc vào** hoặc nhập build khác: Cố vấn báo build đã đổi và bảo bấm xem lại, không hiện lời khuyên của build cũ.
 1d. Máy rất chậm: nếu có dòng "Chưa tìm hết" ở đầu lời khuyên thì ghi lại bước nào và thời gian.
 2. Bảng "Path of Building", dòng "Hiện tại" khớp DPS, EHP, kháng trong Path of Building của bạn.
-3. "Chỗ yếu" đúng với nhân vật: kháng thiếu, thiếu Str/Dex/Int, hết mana, điểm passive chưa cộng.
+3. "Chỗ yếu" đúng với nhân vật: kháng thiếu, thiếu Str/Dex/Int, hết mana, điểm passive chưa cộng. Nhân vật còn điểm dư: mục **Gem và passive** cộng cả node chỉ thêm EHP, né hay đòn của một hệ, không dừng khi ba số lớn hết tăng.
 4. "Nên đổi, không cần mua đồ" có ba nhóm: gem và support, cây passive, aura và skill phụ. Mỗi dòng ghi ba kết quả trước và sau (xem mục Ba kết quả của build). Ghi lại dòng nào bạn thấy vô lý.
 5. Đổi mục tiêu (cân bằng, sát thương, phòng thủ): app thử thứ khác trước nên lời khuyên đổi theo. Chọn mục tiêu nào thì cũng không có lời khuyên nào làm một trong ba kết quả giảm quá 1%.
 6. Bấm **Chép mã PoB của build sau khi đổi**, dán vào Path of Building: build mở được, có cả đồ gợi ý tên "Runeglass".
@@ -62,7 +62,7 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 
 37. Build cận chiến dùng Close Combat II, "Đánh" để **Cả hai** hoặc **Diệt nhanh quái**: Cố vấn không khuyên đổi sang Concentrated Area. Chọn **Boss** cũng không khuyên khi bầy mỗi phút giảm quá 1%; nó nằm ở **Đánh đổi**.
 38. Mục **Đánh đổi** có phần **Build đang dựa vào**: các support, node, unique, jewel quan trọng của build nằm ở đây.
-39. Mỗi dòng đánh đổi ghi mặt được và mặt mất. Món rare tăng nhiều một mặt nhưng làm mặt khác giảm (ví dụ găng tay thêm DPS mà đòn lớn nhất giảm) nằm ở đây, không nằm ở "Trang bị nên thay"; mục "Giữ nguyên" của ô đó bảo xem Đánh đổi. Thử một dòng trong Path of Building trên máy: DPS thay đổi gần đúng với số app ghi.
+39. Mỗi dòng đánh đổi ghi mặt được và mặt mất. Món rare tăng nhiều một mặt nhưng làm mặt khác giảm (ví dụ găng tay thêm DPS mà đòn lớn nhất giảm) nằm ở đây, không nằm ở "Trang bị nên thay"; mục "Giữ nguyên" của ô đó bảo xem Đánh đổi. Ô nào ghi "Chưa cần thay" thì không có món nào ở Đánh đổi. Dòng của món đồ có thêm **Build đang mang** với ba số giống cột "Hiện tại" ở đầu. Hai ô nhẫn cùng loại nhẫn thì hiện đủ hai dòng, đúng ô. Thử một dòng trong Path of Building trên máy: DPS thay đổi gần đúng với số app ghi.
 40. Mục **Gem và passive** không đổi một support sang support khác công dụng. Đổi khác công dụng chỉ nằm ở **Đánh đổi**, có ghi **Được** và **Mất**.
 41. Có skill phụ gây sát thương: nếu app thấy support hợp hơn thì ghi ở **Support của skill phụ**, cuối mục **Đánh đổi**.
 

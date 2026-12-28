@@ -2,13 +2,13 @@
 //! quá mức, dù người chơi chọn mục tiêu nào; "Hợp build?" kết luận theo đúng luật đó. Workflow Codex chạy file này.
 //! cargo run --release -p runeglass-pobengine --example judge -- <thư mục engine>
 use runeglass_pobengine::{
-    advise::{advise, item_fit, Advice, Aim, Call, Outcome},
+    advise::{advise, item_fit, Advice, Aim, Call, Change, Outcome, PartKind},
     Engine,
 };
 use serde_json::json;
 use std::collections::HashSet;
 
-/// Mức tăng nhỏ nhất gọi là rõ (gem, passive), của jewel và của món đồ; mức giảm cho phép, thang log. giả định: clear_gain, allowed_fall
+/// Mức tăng nhỏ nhất gọi là rõ (gem, đổi passive), của jewel và của món đồ; mức giảm cho phép, thang log. giả định: clear_gain, allowed_fall
 /// Chép riêng ở đây để nới số trong Lua thì kiểm tra này hỏng.
 const SEEN: f64 = 0.005;
 const SWAP: f64 = 0.01;
@@ -32,12 +32,26 @@ fn change(a: &Outcome, b: &Outcome) -> (f64, f64) {
     (up, -all.iter().copied().fold(0.0, f64::min))
 }
 
+/// Bước chỉ cộng điểm passive còn dư, không bỏ node nào: số điểm đã cộng.
+fn spent(c: &Change) -> usize {
+    match c {
+        Change::Passive { add, remove } if remove.is_empty() => add.len(),
+        _ => 0,
+    }
+}
+
+/// Điểm dư không cộng thì phí, nên bước cộng nó chỉ cần có ích ở một mặt nào đó, kể cả né, chặn, EHP.
+fn useful(a: &Outcome, b: &Outcome) -> bool {
+    change(a, b).0 > 0.0 || b.evade > a.evade || b.block > a.block || b.ehp > a.ehp
+}
+
 /// Mọi thay đổi Cố vấn khuyên làm (không tính mục Đánh đổi): tên, mức phải đạt, trước, sau.
 fn advised(a: &Advice) -> Vec<(String, f64, &Outcome, &Outcome)> {
     let mut out = Vec::new();
     let mut was = &a.before.result;
     for (i, s) in a.steps.iter().enumerate() {
-        out.push((format!("bước {}", i + 1), SEEN, was, &s.after.result));
+        let least = if spent(&s.change) > 0 { 0.0 } else { SEEN };
+        out.push((format!("bước {}", i + 1), least, was, &s.after.result));
         was = &s.after.result;
     }
     for g in &a.gear {
@@ -180,10 +194,48 @@ fn main() {
         for (what, least, before, after) in &all {
             let (up, down) = change(before, after);
             check(
-                up >= least - 1e-6 && down <= FALL + 1e-6,
+                up >= least - 1e-6 && down <= FALL + 1e-6 && useful(before, after),
                 format!("{what}: tăng {up:.3}, giảm {down:.3}"),
             );
             better.insert(format!("{after:?}"));
+        }
+        // Build này chưa cộng node nào. Điểm còn dư phải được cộng cả khi ba kết quả không tăng rõ, chỉ EHP, né hay hệ khác tăng.
+        let mut was = &r.before.result;
+        let (mut points, mut small) = (0, 0);
+        for s in &r.steps {
+            let n = spent(&s.change);
+            points += n;
+            if n > 0 && change(was, &s.after.result).0 < SEEN {
+                small += n;
+            }
+            was = &s.after.result;
+        }
+        check(
+            small > 0 && points <= r.unspent as usize,
+            format!(
+                "cộng {points} trong {} điểm passive còn dư, {small} điểm không làm ba kết quả tăng rõ",
+                r.unspent
+            ),
+        );
+        // Ô mà món rare tốt nhất được mặt này mất mặt kia thì phải nêu ở Đánh đổi. Mỗi ô nêu một lần, và mặt tăng đủ mức của loại đồ đó.
+        let rares: Vec<_> = r
+            .trades
+            .iter()
+            .flat_map(|t| &t.picks)
+            .filter(|p| matches!(p.kind, PartKind::Rare))
+            .collect();
+        for p in &rares {
+            let slot = p.slot.as_deref().unwrap();
+            let least = if slot.starts_with("Jewel") {
+                JEWEL
+            } else {
+                GEAR
+            };
+            let (up, _) = change(&p.before.as_ref().unwrap().result, &p.after.result);
+            check(
+                up >= least - 1e-6 && rares.iter().filter(|x| x.slot == p.slot).count() == 1,
+                format!("đánh đổi ô {slot}: tăng {up:.3}"),
+            );
         }
         // Thứ đã khuyên làm thì không nằm ở Đánh đổi, và thứ ở Đánh đổi có đủ số trước, sau.
         for p in r.trades.iter().flat_map(|t| &t.picks) {

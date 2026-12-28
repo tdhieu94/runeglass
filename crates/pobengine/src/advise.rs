@@ -710,6 +710,9 @@ pub struct Trade {
     #[serde(default)]
     pub before: Option<Snapshot>,
     pub after: Snapshot,
+    /// Điều kiện cứng món rare phạm (`JUDGE.broken`): có món không giảm số nào mà vẫn là đánh đổi vì điều này.
+    #[serde(default)]
+    pub broken: Vec<String>,
 }
 
 /// Thứ build đang dựa vào: bỏ đi thì mặt `axis` sụp, và ba kết quả còn `without` (so với `Trades::base`). Xếp theo mức mất.

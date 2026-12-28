@@ -14,7 +14,7 @@ import Icon from "./Icon.vue";
 import ResultDelta from "./ResultDelta.vue";
 import { fmtPrice } from "./money";
 import { currentStage } from "./guideBook";
-import { BOSSES, DAMAGE, FIGHTS, GOALS, STYLE, bossNames, emotionText, flaskNotes, flaskWhy, gearSlot, hitText, itemDelta, keptText, packsText, purposeNames, sameStats, sharePct, statDelta } from "./buildAim";
+import { BOSSES, DAMAGE, FIGHTS, GOALS, STYLE, bossNames, emotionText, flaskNotes, flaskWhy, gearSlot, hitText, itemDelta, keptText, packsText, purposeNames, resultRows, sameStats, sharePct, statDelta } from "./buildAim";
 import type { AdviceRunes, AdviceStats, AdviceStep, BuildAdvice, BuildAim, BuildAxis, Finding, FlaskPick, GearWants, GuideState, PobBuild, Trade } from "./types";
 
 const props = defineProps<{ build: PobBuild; engReady: boolean; guide: GuideState | null; save: () => Promise<void> }>();
@@ -299,11 +299,14 @@ const trades = computed(() => {
     rows: picks.filter((x) => x.axis === axis && !listed.has(x.name)).map((x) => ({
       a: (x.before ?? (x.kind === "support" ? close_base ?? base : base)).result,
       b: x.after.result,
-      name: `${x.kind}${x.name}${x.with ?? ""}`,
+      // Hai ô nhẫn có thể cùng loại nhẫn: thiếu ô thì trùng khoá.
+      key: `${x.kind}|${x.slot ?? ""}|${x.name}|${x.with ?? ""}`,
+      // Món đồ đo sau khi đã theo các lời khuyên khác, nên ghi thêm số của build đang mang.
+      now: x.slot ? t.trNow(resultRows(a.before.result, a.before.result).map((r) => `${r.label} ${r.to}`).join(", ")) : "",
       text: tradeText(x),
       lines: [...x.lines, ...x.with_lines].join("; "),
       swap: [x.gets.length && t.trGets(purposeNames(x.gets)), x.gives.length && t.trGives(purposeNames(x.gives))].filter(Boolean).join(" "),
-      note: [x.variants && t.adUniqueVariants, x.unmeasured.length && t.adUniqueUnknown(x.unmeasured.join("; "))].filter(Boolean).join(" "),
+      note: [x.variants && t.adUniqueVariants, x.unmeasured.length && t.adUniqueUnknown(x.unmeasured.join("; ")), ...x.broken.map((b) => t.fitBroken[b])].filter(Boolean).join(" "),
       delta: x.kind === "support" ? statDelta(close_base ?? base, x.after) : itemDelta(x.before ?? base, x.after),
     })),
   })).filter((g) => g.rows.length);
@@ -512,12 +515,13 @@ const summary = computed(() => {
         <template v-for="g in trades" :key="g.axis">
           <h4>{{ t.trAxis[g.axis] }}</h4>
           <ol class="steps">
-            <li v-for="r in g.rows" :key="r.name">
+            <li v-for="r in g.rows" :key="r.key">
               <div>
                 <div>{{ r.text }}</div>
                 <div v-if="r.swap" class="small">{{ r.swap }}</div>
                 <div class="quiet small">{{ r.lines }}</div>
                 <div v-if="r.note" class="small warn">{{ r.note }}</div>
+                <div v-if="r.now" class="quiet small">{{ r.now }}</div>
               </div>
               <ResultDelta :a="r.a" :b="r.b" :chips="r.delta" />
             </li>

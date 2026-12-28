@@ -916,6 +916,8 @@ export interface Trade {
   /** Số ngay trước khi thử, khi thứ này đo ở bước khác với `Trades.base` (món rare, anoint). */
   before: AdviceStats | null;
   after: AdviceStats;
+  /** Điều kiện cứng món rare phạm (`JUDGE.broken` trong runeglass_pob.lua). */
+  broken: FitSlot["broken"];
 }
 /** `keys`: thứ build đang dựa vào, bỏ đi thì mặt `axis` mất `loss`. */
 export interface Trades {

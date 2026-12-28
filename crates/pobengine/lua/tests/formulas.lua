@@ -20,11 +20,12 @@ CRAFT = {}
 INEXORABLE = {}
 LIMIT = {}
 JUDGE = assert(loadstring("return " .. assert(source:match("\nJUDGE = (%b{})\n"), "không thấy JUDGE")))()
+TRADE = assert(loadstring("return " .. assert(source:match("\nlocal TRADE = (%b{})\n"), "không thấy TRADE")))()
 RESULT = { HITS = assert(loadstring("return " .. assert(source:match("\nRESULT = { HITS = (%b{}) }"), "không thấy RESULT.HITS")))() }
 for _, name in ipairs({ "AMBUSH.refill", "AMBUSH.eclipse_seconds", "AMBUSH.added_condition", "AMBUSH.echoes", "AMBUSH.better", "ASSUME.flames_held", "ASSUME.enemy_resist", "ASSUME.typed",
 	"ASSUME.penalty_at", "ASSUME.player_penalty", "ASSUME.penalty", "CRAFT.each_rule", "CRAFT.limits", "CRAFT.crafted_limit",
 	"INEXORABLE.cycle", "ASSUME.against", "LIMIT.new", "RESULT.boss", "RESULT.hits", "MANA.supply", "MANA.uptime", "MANA.read", "MANA.lost", "EMPOWER.blend", "AMBUSH.every", "AMBUSH.effect_ways", "CHECK.gives_rage",
-	"JUDGE.change", "JUDGE.broken", "JUDGE.call", "JUDGE.accept", "JUDGE.helps" }) do
+	"JUDGE.change", "JUDGE.broken", "JUDGE.call", "JUDGE.accept", "JUDGE.helps", "JUDGE.useful", "TRADE.note" }) do
 	local code = source:match("\n(function " .. name:gsub("%.", "%%.") .. "%(.-\nend)\n")
 	-- `effect_ways` nhớ kết quả trong một biến ở ngoài hàm.
 	assert(loadstring("local effectWays = {}\n" .. assert(code, "không thấy hàm " .. name), name))()
@@ -356,10 +357,42 @@ do
 	same("Bỏ đi thì DPS giảm", JUDGE.helps(build(), build({ boss = -0.1 })) and 1 or 0, 1)
 	-- mức app chọn: như trên
 	same("Bỏ đi thì DPS tăng", JUDGE.helps(build(), build({ boss = 0.1 })) and 1 or 0, 0)
+	-- Điểm passive còn dư: có ích ở mặt nào cũng cộng, dù chưa tới mức tăng rõ; giảm quá mức hoặc phạm điều kiện cứng thì không.
+	JUDGE.ref = build()
+	local function spend(what, change, want)
+		change.TotalEHP = change.TotalEHP or 1000 -- mức app chọn: số ví dụ
+		same("Điểm dư: " .. what, JUDGE.useful(build({ TotalEHP = 1000 }), build(change)) and 1 or 0, want)
+	end
+	local bit = JUDGE.UP.seen / 5
+	for _, k in ipairs(JUDGE.RESULTS) do
+		spend(k .. " tăng một chút", { [k] = bit }, 1)
+		spend(k .. " tăng, mặt khác giảm trong mức cho phép", { [k] = bit, [k == "boss" and "packs" or "boss"] = -little }, 1)
+		spend(k .. " tăng, mặt khác giảm quá mức", { [k] = 1, [k == "boss" and "packs" or "boss"] = -much }, 0)
+	end
+	spend("né hoặc chặn thêm một chút", { leak = -bit }, 1)
+	spend("chỉ EHP tăng", { TotalEHP = 1010 }, 1) -- mức app chọn: số ví dụ
+	spend("không được gì", {}, 0)
+	spend("chỉ mất", { boss = -little }, 0)
+	spend("phạm điều kiện cứng", { boss = 1, lack = 5 }, 0)
+	-- Phần giảm tính từ mức cao nhất đã đạt, nên cộng nhiều điểm liền nhau cũng không bào mòn dần.
+	JUDGE.ref = build({ boss = little })
+	spend("giảm dần quá mức so với mốc", { packs = 1, boss = -1.5 * little }, 0)
 	JUDGE.mark, JUDGE.ref = mark, nil
+	-- Đánh đổi: món rare mà luật xếp là đánh đổi thì luôn nêu, dù mặt tăng nằm ngoài ba mặt đang hiện hay mặt mất rất nhiều.
+	TRADE.axes, player_snapshot = function(o) return o end, function(o) return o end
+	local function noted(what, kind, after, win, axis)
+		local out = {}
+		TRADE.note(out, { kind = kind, o = after }, { dps = 0, clear = 0, hit = 0 }, win)
+		same("Đánh đổi: " .. what, (out[1] and out[1].axis or "không nêu") == axis and 1 or 0, 1)
+	end
+	noted("đồ vừa đủ mức tăng rõ", "rare", { dps = 1.1 * up, clear = 0, hit = -much }, up, "dps")
+	noted("đồ chỉ tăng đòn của hệ không thấp nhất", "rare", { dps = -much, clear = up / 2, hit = 0 }, up, "hit")
+	noted("đồ mất nhiều một mặt", "rare", { dps = 1, clear = 2 * TRADE.LOSE, hit = 0 }, up, "dps") -- mức app chọn: số ví dụ
+	noted("anoint tăng chưa đủ", "anoint", { dps = TRADE.WIN / 2, clear = 0, hit = -much }, TRADE.WIN, "không nêu") -- mức app chọn: số ví dụ
+	noted("anoint mất quá nhiều", "anoint", { dps = 1, clear = 2 * TRADE.LOSE, hit = 0 }, TRADE.WIN, "không nêu") -- mức app chọn: số ví dụ
 	same("Mức giảm cho phép không quá mức tăng nhỏ nhất khi đổi thứ khác", JUDGE.DOWN <= JUDGE.UP.swap and 1 or 0, 1)
 	-- Điểm gộp chỉ để dò và xếp thứ tự: luật không được đọc nó.
-	for _, name in ipairs({ "change", "broken", "call", "ok", "accept", "helps" }) do
+	for _, name in ipairs({ "change", "broken", "call", "ok", "accept", "helps", "useful" }) do
 		local code = assert(source:match("\nfunction JUDGE%." .. name .. "%(.-\nend\n"), name)
 		same("JUDGE." .. name .. " không dùng điểm gộp", select(2, code:gsub("objective", "")) + select(2, code:gsub("defence_score", "")) + select(2, code:gsub("AIM%.offence", "")), 0)
 	end
