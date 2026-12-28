@@ -907,6 +907,8 @@ export interface BuildAdvice {
   /** Thay đổi PoB thấy lợi nhưng khác build đang theo, tính từ `off_from`. */
   off_dest: AdviceStep[];
   off_from: AdviceStats | null;
+  /** Bước chưa thử hết vì chạm mức trần thời gian; trống là đã tìm hết. */
+  cut: ("support" | "passive" | "aura" | "skill")[];
   skill: string;
   direction: BuildDirection;
   level: number;

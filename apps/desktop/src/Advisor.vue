@@ -343,6 +343,7 @@ const summary = computed(() => {
     <p v-if="msg" class="small up"><Icon name="check" /> {{ msg }}</p>
     <p v-if="stale" class="small warn">{{ t.scStale(stale.built, stale.now) }}</p>
     <template v-if="advice">
+      <p v-if="advice.cut.length" class="small warn">{{ t.adCut(advice.cut.map((c) => t.adCutStage[c]).join(", ")) }}</p>
       <table class="ad-sum small">
         <thead><tr><th>{{ advice.skill }}</th><th>DPS</th><th v-if="advice.before.cycle">{{ t.stCycle }}</th><th>{{ t.adClearCol }}<Hint :text="t.adClearHint" /></th><th>{{ t.adCritCol }}</th><th>EHP</th><th>{{ t.stLife }}</th><th>{{ t.stEs }}</th><th>{{ t.stRes }}</th></tr></thead>
         <tbody>
@@ -380,7 +381,7 @@ const summary = computed(() => {
           </li>
         </ol>
       </template>
-      <p v-if="!advice.steps.length && !advice.toward" class="quiet small">{{ t.adNoChange }}</p>
+      <p v-if="!advice.steps.length && !advice.toward && !advice.cut.length" class="quiet small">{{ t.adNoChange }}</p>
       <p v-else-if="!advice.steps.length && advice.toward?.same_skill && !advice.toward.nodes_left" class="quiet small">{{ t.twdDone }}</p>
       <template v-for="g in groups" :key="g.id">
         <h4 v-if="!advice.toward">{{ t.adGroups[g.id] }}</h4>

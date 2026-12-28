@@ -389,9 +389,11 @@ Giới hạn:
 
 `runeglass_advise` (gọi từ `pobengine::advise`) xem build người chơi đã nhập:
 
+Bước nào cũng chạy tới khi đã thử hết, không chia theo giây, nên máy nhanh hay chậm, bận hay rảnh đều ra cùng lời khuyên. Bước 2 đến 4 có chung một mức trần 120 giây (`LIMIT` trong `runeglass_pob.lua`) để app không treo; chạm trần thì màn hình ghi bước nào chưa tìm hết. Phòng thử build vẫn có giới hạn giờ riêng.
+
 1. Gem chính: level cao nhất dùng được với thuộc tính đang có, rồi chất lượng.
-2. Support: đổi cái yếu, thêm vào ô trống. Support hợp với skill mà PoB thấy không có tác dụng thì giữ nguyên và báo cho người chơi.
-3. Passive: cộng điểm chắc chắn còn dư, rồi đổi tối đa 8 lần, mỗi lần đo lại sau khi đổi thật. Không đề nghị bỏ node về tốc độ chạy, Impale và độ bền của đệ, vì PoB không đo được.
+2. Support: đổi cái yếu, làm lại tới khi một lượt qua mọi ô không đổi gì, rồi thêm vào ô trống. Support hợp với skill mà PoB thấy không có tác dụng thì giữ nguyên và báo cho người chơi.
+3. Passive: cộng điểm chắc chắn còn dư, rồi đổi tới khi không đường nào quanh cây hơn từ 0,005 điểm (khoảng 0,5%), mỗi lần đo lại sau khi đổi thật. Khi theo guide thì mỗi lần xem nêu tối đa 8 đoạn, và ghi số điểm còn lại. Không đề nghị bỏ node về tốc độ chạy, Impale và độ bền của đệ, vì PoB không đo được.
 4. Aura và skill phụ còn thiếu (curse, mark, buff, di chuyển).
 5. Trang bị: thay dần từ ô có ích nhất bằng đồ rare tầm trung, đo lại sau mỗi món. Unique chỉ ghi chú.
 6. Jewel, sau khi đã thay đồ: mỗi ổ jewel đã cộng trên cây được dựng một jewel rare (Ruby, Emerald, Sapphire, tối đa 2 prefix và 2 suffix), ổ trống trước. Jewel unique và Time-Lost giữ nguyên vì ăn theo node quanh ổ. Tăng từ 2% điểm mục tiêu trở lên mới đề nghị (đồ mặc là 4%). "Hợp build?" dùng cùng mức này khi Ctrl+D vào jewel.
@@ -503,6 +505,8 @@ Vì vậy, với build người chơi nhập vào:
 - Dọn quái: thời gian chạy giữa hai bầy (app đặt 2 giây) và số quái trúng theo vùng ảnh hưởng. Gấp đôi thì đổi bước passive và đồ, một nửa thì đổi rune.
 
 Không đổi lời khuyên: Darkness đầy (42) hay mức chắc chắn (30), kháng boss từ 0 tới 30%, thời gian ở trong Stealth.
+
+Các lượt đo trên chạy khi Cố vấn còn chia 15 giây cho các bước. Nay Cố vấn tìm tới hết nên lời khuyên gốc đã khác; chưa đo lại từng số.
 
 **Withered** (chữ của từ khóa; chữ trên skill Wither lại ghi khác, xem mục Chưa biết trong [CO_CHE_CLASS.md](game/CO_CHE_CLASS.md)): mỗi lần tăng 5% sát thương theo thời gian phải chịu, tối đa 10 lần. Đòn đánh trúng không hưởng gì, trừ khi build có dòng "Withered you inflict also increases Chaos (hoặc Fire) Hit Damage Taken". Vì vậy cố vấn chỉ giữ node Wither cho build sát thương theo thời gian hoặc build có dòng đó (`AIM.withers`).
 

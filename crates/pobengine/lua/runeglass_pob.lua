@@ -1140,6 +1140,11 @@ local function room_lost(o)
 		+ SPARE_LOSS * math.max(0, playing.spare - spare_spirit(o))
 end
 
+-- Thay đổi phải tăng điểm ít nhất chừng này mới nhận (0,01 là khoảng 1%). SEEN: thấp hơn thì coi như PoB không thấy tác dụng, và là
+-- mức nhận level, chất lượng gem chính. SWAP: đổi support, đổi node. ADD: thêm support, aura, skill phụ.
+-- giả định: change_gain
+LEAST = { SEEN = 0.003, SWAP = 0.005, ADD = 0.01 }
+
 local function objective(o, w)
 	local drift = AIM.drift(o)
 	-- Gem và passive: lệch hướng là loại. Trang bị thì chỉ trừ điểm nặng, vì món đồ được dựng dần từ base trắng.
@@ -1604,7 +1609,6 @@ local function still_attached(path, removed)
 	return false
 end
 
--- `steps` (tuỳ chọn): ghi lại từng lần đổi để hiện cho người dùng; dừng sau `maxSteps` lần.
 -- Node app có trong dữ liệu cây (chỉ phòng thử build đặt). Cây của PoB có vài node app chưa có:
 -- chọn chúng thì build mở ra sẽ thiếu điểm.
 local knownNodes
@@ -1643,13 +1647,15 @@ end
 
 -- Chỉ số ghi vào từng bước; cố vấn thay bằng bản có thêm mức chịu đòn.
 local step_stats = stats
-local function optimize_tree(w, deadline, log, steps, maxSteps)
+-- `steps` (tuỳ chọn): ghi lại từng lần đổi để hiện cho người dùng. Build của người chơi: lần đổi nào cũng phải hơn từ `LEAST.SWAP` điểm
+-- nên luôn có lúc dừng, và chỉ dừng khi mọi đường quanh cây đều không hơn.
+local function optimize_tree(w, deadline, log, steps)
 	local spec = build.spec
 	local rounds, evals = 0, 0
 	-- Vòng đầu đo mọi node quanh cây, các vòng sau chỉ node đã học, hết thứ để đổi thì đo rộng lại: lối chơi ít build trong
 	-- kho (bẫy, phép Physical) cần những node chưa build nào từng lấy.
 	local wide = true
-	while os.clock() < deadline and not (steps and maxSteps and #steps >= maxSteps) do
+	while os.clock() < deadline do
 		rounds = rounds + 1
 		local calcFunc, base = build.calcsTab:GetMiscCalculator()
 		local function eval(override)
@@ -1684,7 +1690,7 @@ local function optimize_tree(w, deadline, log, steps, maxSteps)
 		-- Đổi: bỏ các lá rẻ nhất, thêm đường tốt nhất có lợi thật (tính lại cả gói).
 		-- Build của phòng thử: mỗi vòng đổi nhiều chỗ, vì đo lại cả cây sau từng lần đổi thì hết giờ khi mới đổi được vài điểm.
 		local done, many = false, not guard and not steps
-		for ci = 1, math.min(#cands, many and 40 or 8) do
+		for ci = 1, math.min(#cands, many and 40 or math.huge) do
 			if os.clock() >= deadline then break end
 			local c = cands[ci]
 			if done then
@@ -1705,7 +1711,7 @@ local function optimize_tree(w, deadline, log, steps, maxSteps)
 			end
 			if #rlist == #c.path and still_attached(c.path, removed) then
 				local v = eval({ addNodes = set_of(c.path), removeNodes = removed })
-				if v > b + (guard and 0.005 or 1e-4) then
+				if v > b + (guard and LEAST.SWAP or 1e-4) then
 					local undo, before, whole = spec:CreateUndoState(), spec:CountAllocNodes(), true
 					local real = objective(build.calcsTab.mainOutput, w)
 					-- Hai lá trên cùng một vòng: bỏ lá này thì lá kia thành cầu nối, bỏ tiếp là rụng cả nhánh.
@@ -1721,7 +1727,7 @@ local function optimize_tree(w, deadline, log, steps, maxSteps)
 					spec:AllocNode(c.node)
 					rebuild()
 					-- Tính thử có khi khác tính thật: build của người chơi thì phải đo lại, không hơn thì trả về như cũ.
-					if guard and (objective(build.calcsTab.mainOutput, w) < math.max(b, real) + 0.005 or spec:CountAllocNodes() > before) then
+					if guard and (objective(build.calcsTab.mainOutput, w) < math.max(b, real) + LEAST.SWAP or spec:CountAllocNodes() > before) then
 						spec:RestoreUndoState(undo)
 						rebuild()
 						goto next
@@ -1930,7 +1936,7 @@ local function optimize_supports(w, pool, deadline, log, group, steps)
 				if learn and not learn.short then found[#found + 1] = { f = f, v = v } end
 				-- Tự đổi thì đòn không được yếu đi: bớt sát thương lấy mana là đánh đổi, xem `TRADE`.
 				if guard and not inst.rgFree and out_dps(o) < 0.999 * out_dps(base) then v = -math.huge end
-				if guard and v > bestV + 0.005 then better[#better + 1] = { f = f, v = v }
+				if guard and v > bestV + LEAST.SWAP then better[#better + 1] = { f = f, v = v }
 				elseif not guard and v > bestV + 1e-4 then best, bestV = f, v end
 			end
 		end
@@ -1938,7 +1944,7 @@ local function optimize_supports(w, pool, deadline, log, group, steps)
 		table.sort(better, function(x, y) return x.v > y.v or (x.v == y.v and x.f.id < y.f.id) end)
 		if #better > 0 then
 			local function first(holds)
-				for i = 1, math.min(8, #better) do if holds(better[i].f) then return better[i].f end end
+				for _, b in ipairs(better) do if holds(b.f) then return b.f end end
 				return false
 			end
 			local close = up_close(function()
@@ -1953,7 +1959,7 @@ local function optimize_supports(w, pool, deadline, log, group, steps)
 				guard.dps = nil
 				local now = value(orig.gemData)
 				guard.dps = was
-				return first(function(f) return value(f.gem) > now + 0.005 end)
+				return first(function(f) return value(f.gem) > now + LEAST.SWAP end)
 			end)
 			if close == nil then best = better[1].f else best = close or nil end
 		end
@@ -3640,7 +3646,7 @@ local function add_auras(w, level, used, deadline)
 				local ok, o = pcall(calcFunc, nil, false, nil, false)
 				table.remove(groups)
 				local gain = ok and num(o.SpiritUnreserved) >= 0 and objective(o, w) - b or 0
-				if gain > 0.01 and (not bestPer or gain / c.cost > bestPer) then best, bestPer = c, gain / c.cost end
+				if gain > LEAST.ADD and (not bestPer or gain / c.cost > bestPer) then best, bestPer = c, gain / c.cost end
 			end
 		end
 		if not best then break end
@@ -3753,7 +3759,7 @@ local function add_combo(w, req, pool, deadline, partners)
 			local ok, o = pcall(calcFunc, nil, false, nil, false)
 			table.remove(groups)
 			c.gain = ok and objective(o, w) - b or 0
-			if c.gain > 0.01 then list[#list + 1] = c end
+			if c.gain > LEAST.ADD then list[#list + 1] = c end
 		end
 		table.sort(list, function(x, y) return x.gain > y.gain or (x.gain == y.gain and x.gem.name < y.gem.name) end)
 		for _, c in ipairs(list) do
@@ -3792,7 +3798,7 @@ local function add_combo(w, req, pool, deadline, partners)
 					for _, x in ipairs(fresh) do input[x.var] = nil end
 				end
 				c.gain, c.gives, c.fresh = seen[key], names, fresh
-				if c.gain > 0.01 then list[#list + 1] = c end
+				if c.gain > LEAST.ADD then list[#list + 1] = c end
 			end
 		end
 		build.configTab:BuildModList()
@@ -3925,8 +3931,8 @@ function KIT.partners(w, req)
 				KIT.cycle(req)
 				local gain = castable(gem) and objective(build.calcsTab.mainOutput, w) - before or 0
 				local able = gives == "Stealth" and castable(gem) and AMBUSH.on ~= nil
-				untried = untried or able and gain <= 0.01 and not req.ambush
-				if (gain > 0.01 or able and req.ambush) and (not best or gain > best.gain) then best = { gem = gem, group = g, gain = gain } end
+				untried = untried or able and gain <= LEAST.ADD and not req.ambush
+				if (gain > LEAST.ADD or able and req.ambush) and (not best or gain > best.gain) then best = { gem = gem, group = g, gain = gain } end
 				drop_group(g)
 				rebuild()
 			end
@@ -4100,6 +4106,8 @@ end
 -- Hai mục tiêu cách nhau dưới mức này thì coi như món đang mặc đã ổn.
 -- giả định: gear_gain
 local GEAR_GAIN = 0.04
+-- Đi theo guide: nêu tối đa chừng này đoạn passive một lần xem, phần còn lại màn hình ghi số điểm.
+-- giả định: guide_steps
 local TREE_STEPS = 8
 
 -- Jewel và rune của người chơi (cố vấn và "Hợp build?").
@@ -5419,7 +5427,7 @@ function TRADE.supports(w, group, pool, out)
 		if e and e.support then
 			-- Bỏ đi mà PoB thấy như không thì nó lo việc PoB không đo: thay nó sẽ trông như được không, nên không nêu.
 			inst.enabled = false
-			helps = objective(base, w) - objective(calc(nil, false, nil, false), w) >= 0.003
+			helps = objective(base, w) - objective(calc(nil, false, nil, false), w) >= LEAST.SEEN
 			inst.enabled = true
 		end
 		if helps then
@@ -5605,7 +5613,7 @@ function TRADE.skills(group, pool)
 						inst.enabled = true
 						local l = b - AIM.offence(o, MANA.uptime(o, MANA.FLASK))
 						-- PoB thấy như không thì có thể nó lo việc khác: không đụng.
-						if l >= 0.003 and (not loss or l < loss) then weak, loss = inst, l end
+						if l >= LEAST.SEEN and (not loss or l < loss) then weak, loss = inst, l end
 					end
 				end
 				if not weak then return nil end
@@ -5936,18 +5944,40 @@ function DEST.missing(dest)
 	return skills, ascendancy
 end
 
+-- ===== Mức trần thời gian của Cố vấn =====
+-- Các bước chạy tới khi đã thử hết, nên máy nhanh hay chậm, bận hay rảnh cũng ra cùng lời khuyên. Quá `seconds` giây (chung cho mọi
+-- bước gem, passive, aura, skill phụ) thì dừng và ghi bước dở vào `cut`, để màn hình nói là chưa tìm hết.
+LIMIT = {}
+
+function LIMIT.new(seconds)
+	local start = os.clock()
+	local limit, seen = { at = start + seconds, cut = {} }, {}
+	function limit.spent() return os.clock() - start end
+	function limit.over(stage)
+		if os.clock() < limit.at then return false end
+		if not seen[stage] then limit.cut[#limit.cut + 1] = stage end
+		seen[stage] = true
+		return true
+	end
+	-- Chạy `f`, hàm tự dừng khi quá `limit.at`.
+	function limit.run(stage, f, ...)
+		local a, b = f(...)
+		limit.over(stage)
+		return a, b
+	end
+	return limit
+end
+
 -- `dest` (tuỳ chọn): build đang theo. Có nó thì gem và passive đi theo đích, không tự tìm phương án khác.
 -- `free_only`: chỉ tìm thay đổi gem và passive trên build không có điểm dư (dùng để tìm chỗ PoB thấy hơn đích).
--- {xml, weight, seconds, support_pool[], extra_pool[], known_nodes[]} -> {
---   report: chỉ số mở rộng, before, after_free, after: chỉ số trước, sau phần không cần mua đồ, sau tất cả,
+-- {xml, weight, seconds: mức trần, support_pool[], extra_pool[], known_nodes[]} -> {
+--   cut[]: bước bị dừng vì chạm mức trần, searched: số giây đã tìm (phần có mức trần), report: chỉ số mở rộng, before, after_free, after: chỉ số trước, sau phần không cần mua đồ, sau tất cả,
 --   steps[]: thay đổi gem, passive, aura, skill phụ theo thứ tự làm, mỗi bước có chỉ số sau đó,
 --   slots[]: từng ô đang mặc gì và món rare tầm trung tốt nhất hơn bao nhiêu,
 --   gear[]: món nên thay, theo thứ tự có ích, unspent: số điểm passive chắc chắn còn dư, ascendancy_spent,
 --   xml: build sau phần không cần mua đồ, xml_full: kèm cả đồ giả định }.
 local function advise(req)
 	local w = math.min(1, math.max(0, tonumber(req.weight) or 0.5))
-	local seconds = math.min(120, math.max(1, tonumber(req.seconds) or 20))
-	local function within(share) return os.clock() + seconds * share end
 	local function array(t) return setmetatable(t, { __jsontype = "array" }) end
 	loadedXml = nil
 	local report = dkjson.decode(runeglass_report(req.xml))
@@ -5983,6 +6013,8 @@ local function advise(req)
 		local function score() return objective(build.calcsTab.mainOutput, w) end
 		local level = build.characterLevel
 		local itemsTab = build.itemsTab
+		-- Bước nào cũng thử tới hết; `limit` chỉ để app không treo.
+		local limit = LIMIT.new(tonumber(req.seconds) or math.huge)
 
 		-- 1. Level và chất lượng gem chính.
 		local gemNext
@@ -6004,7 +6036,7 @@ local function advise(req)
 			-- Level cao đòi nhiều thuộc tính hơn: không đủ thì lùi dần.
 			for to = x.to, from + 1, x.key == "level" and -1 or -20 do
 				set(to)
-				if score() > b + 0.003 then
+				if score() > b + LEAST.SEEN then
 					step({ kind = x.kind, gem = mainInst.gemData.name, from = from, to = to })
 					break
 				end
@@ -6034,7 +6066,7 @@ local function advise(req)
 			-- Đi theo đích: PoB chỉ xếp thứ tự, không bỏ bước nào vì đo thấy thấp hơn.
 			guard = nil
 			local later = DEST.supports(req.dest, group, mainInst, w, step)
-			local nodes = DEST.passives(req.dest, w, unspent, within(0.9), step)
+			local nodes = limit.run("passive", DEST.passives, req.dest, w, unspent, limit.at, step)
 			local skills, ascendancy = DEST.missing(req.dest)
 			toward = { same_skill = later ~= nil, later = array(later or {}), nodes_left = nodes, skills = skills, ascendancy = ascendancy }
 			-- Đích có thể đổi hệ hoặc cách đánh: phần trang bị chấm theo build mới.
@@ -6059,7 +6091,7 @@ local function advise(req)
 					g.enabled = false
 					local loss = b - objective(calcFunc(nil, false, nil, false), w)
 					g.enabled = true
-					if loss < 0.003 then
+					if loss < LEAST.SEEN then
 						g.rgKeep = true
 						unmeasured[#unmeasured + 1] = g.gemData.name
 					end
@@ -6073,7 +6105,11 @@ local function advise(req)
 		end
 		table.sort(keptNodes)
 		local found = {}
-		optimize_supports(w, req.support_pool, within(0.2), quiet, group, found)
+		-- Ô sau đổi rồi thì ô trước có khi cần viên khác: làm lại tới khi một lượt không đổi gì.
+		repeat
+			local n = #found
+			limit.run("support", optimize_supports, w, req.support_pool, limit.at, quiet, group, found)
+		until #found == n
 		adopt(found)
 		local function supports()
 			local n = 0
@@ -6083,8 +6119,7 @@ local function advise(req)
 			return n
 		end
 		local main = build.calcsTab.mainEnv.player.mainSkill
-		local addUntil = within(0.15)
-		while supports() < 5 and os.clock() < addUntil do
+		while supports() < 5 and not limit.over("support") do
 			local b, first = score(), nil
 			for _, id in ipairs(req.support_pool or {}) do
 				local gem = gem_of(id)
@@ -6097,10 +6132,10 @@ local function advise(req)
 			group.gemList[#group.gemList].rgFree = true
 			build.skillsTab:ProcessSocketGroup(group)
 			rebuild()
-			optimize_supports(w, req.support_pool, addUntil, quiet, group)
+			limit.run("support", optimize_supports, w, req.support_pool, limit.at, quiet, group)
 			group.gemList[#group.gemList].rgFree = nil
 			for g, keep in pairs(kept) do g.rgKeep = keep end
-			if score() <= b + 0.01 then
+			if score() <= b + LEAST.ADD then
 				table.remove(group.gemList)
 				rebuild()
 				break
@@ -6109,8 +6144,8 @@ local function advise(req)
 		end
 
 		-- 3. Điểm passive còn dư, rồi đổi node yếu.
-		local left, treeUntil = req.free_only and 0 or unspent, within(0.15)
-		while left > 0 and os.clock() < treeUntil do
+		local left = req.free_only and 0 or unspent
+		while left > 0 and not limit.over("passive") do
 			local calcFunc, base = build.calcsTab:GetMiscCalculator()
 			local b = objective(base, w)
 			local pick, per
@@ -6128,7 +6163,7 @@ local function advise(req)
 		end
 		hold()
 		local swaps = {}
-		optimize_tree(w, within(0.4), quiet, swaps, TREE_STEPS)
+		limit.run("passive", optimize_tree, w, limit.at, quiet, swaps)
 		adopt(swaps)
 		end
 
@@ -6150,7 +6185,7 @@ local function advise(req)
 		local gemLevel = math.min(20, math.max(1, math.floor(level / 5)))
 		-- Dùng Spirit trống cho aura không phải là mất.
 		playing.spare = 0
-		for _, a in ipairs(req.dest and {} or add_auras(w, gemLevel, used, within(0.1))) do step({ kind = "aura", to = a.name, spirit = a.spirit }) end
+		for _, a in ipairs(req.dest and {} or limit.run("aura", add_auras, w, gemLevel, used, limit.at)) do step({ kind = "aura", to = a.name, spirit = a.spirit }) end
 		local weaponSlot = itemsTab.slots["Weapon 1"]
 		local weapon = itemsTab.items[weaponSlot.selItemId]
 		local mini = {
@@ -6165,7 +6200,8 @@ local function advise(req)
 				or (t[SkillType.Buff] or t[SkillType.Warcry]) and "buff")
 			if role and not has[role] then pool[#pool + 1] = id end
 		end
-		for _, c in ipairs(req.dest and {} or add_combo(w, mini, pool, within(0.15))) do step({ kind = "skill", to = c.name, role = c.role }) end
+		for _, c in ipairs(req.dest and {} or limit.run("skill", add_combo, w, mini, pool, limit.at)) do step({ kind = "skill", to = c.name, role = c.role }) end
+		local searched = limit.spent()
 		playing.spare = spare_spirit(build.calcsTab.mainOutput)
 		local spare = not req.dest and not req.free_only and CHECK.spare(used, gemLevel) or nil
 		-- Support và cây đã đổi: tỉ lệ giữa các phần của vòng đánh cũng đổi, đo lại trước khi chấm đồ.
@@ -6337,7 +6373,7 @@ local function advise(req)
 			direction = direction, instil = instil, spare = spare,
 			report = report, before = before, after_free = afterFree, after = snapshot(), steps = steps, slots = slots, gear = gear,
 			runes = runes, runes_kept = runesKept, flasks = flasks, uniques = uniques, trades = trades,
-			toward = toward, unmeasured = unmeasured, notices = notices, runes_now = runesNow, gem_next = gemNext, ambush = ambush, assumes = assumes, kept_nodes = keptNodes, uncounted = CODEX.uncounted(mainInst), impale = AMBUSH.impales(build.calcsTab.mainEnv),
+			toward = toward, cut = array(limit.cut), searched = searched, unmeasured = unmeasured, notices = notices, runes_now = runesNow, gem_next = gemNext, ambush = ambush, assumes = assumes, kept_nodes = keptNodes, uncounted = CODEX.uncounted(mainInst), impale = AMBUSH.impales(build.calcsTab.mainEnv),
 			unspent = unspent, ascendancy_spent = ascendancySpent, skill = mainInst.gemData.name, gem_level = mainInst.level, gem_level_max = best,
 			xml = #steps > 0 and xml or nil, xml_full = CYCLE.save(), cycle = cycle,
 		}
