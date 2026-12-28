@@ -59,10 +59,19 @@ struct Rule {
 struct File {
     purposes: Vec<Purpose>,
     rules: Vec<Rule>,
+    downside: Downside,
     /// Support đọc từng dòng sẽ sai hoặc thiếu: ghi tay sau khi đọc mô tả.
     supports: HashMap<String, Meaning>,
     /// Dòng không luật nào đọc được, ghi tay (khoá là dòng đã bỏ số).
     lines: BTreeMap<String, Note>,
+}
+
+/// Dòng có phải mặt trái không, ở chỗ luật công dụng (`lose`) không nói đủ. Công dụng chỉ nói một chỉ số giảm, không nói giảm của ai:
+/// "Enemies cannot Leech" là có lợi. Và dòng tốn charge hay chỉ dùng được khi nào thì nó xếp vào `gain`.
+#[derive(Deserialize)]
+struct Downside {
+    never: Vec<String>,
+    always: Vec<String>,
 }
 
 /// Lời giải thích ghi tay cho một dòng.
@@ -81,6 +90,8 @@ struct Reader {
     rules: Vec<(Regex, String, When)>,
     supports: HashMap<String, Meaning>,
     lines: BTreeMap<String, Note>,
+    never: Vec<Regex>,
+    always: Vec<Regex>,
     tag: Regex,
     range: Regex,
     number: Regex,
@@ -104,6 +115,8 @@ fn reader() -> &'static Reader {
             purposes: f.purposes,
             supports: f.supports,
             lines: f.lines,
+            never: f.downside.never.iter().map(|s| re(s)).collect(),
+            always: f.downside.always.iter().map(|s| re(s)).collect(),
             tag: re(r"\{[^}]*\}"),
             range: re(r"\((-?[\d.]+)-(-?[\d.]+)\)"),
             number: re(r"\d+(\.\d+)?"),
@@ -263,6 +276,20 @@ pub fn matters(line: &str) -> bool {
             .iter()
             .chain(&m.lose)
             .any(|p| MATTERS.contains(&p.as_str()))
+}
+
+/// Dòng là mặt trái của thứ mang nó: mất một chỉ số, phải trả giá, hay giới hạn khi dùng. Không rõ thì coi là mặt trái.
+pub fn drawback(line: &str) -> bool {
+    let (r, text) = (reader(), normal(line));
+    if r.never.iter().any(|x| x.is_match(&text)) {
+        return false;
+    }
+    r.always.iter().any(|x| x.is_match(&text)) || !read_skill(line).lose.is_empty()
+}
+
+/// Chưa luật nào đọc được dòng này, nên không biết nó có lợi hay có hại.
+pub fn unread(line: &str) -> bool {
+    read_skill(line).is_empty()
 }
 
 /// Cả một support: bản ghi tay nếu có, không thì gộp các dòng; không có dòng nào thì đọc mô tả.
@@ -659,6 +686,38 @@ mod tests {
         assert!(!matters("Teleports 4.9 metres"));
         // Chưa ai đọc được thì phải nói ra.
         assert!(matters("Zzyzx qwv"));
+    }
+
+    #[test]
+    fn tells_a_drawback_from_a_benefit() {
+        for line in [
+            "Supported Skills become usable after you have moved 10 metres\nSupported Skills become unusable again after use",
+            "Supported Skills are unusable for 4 seconds after being used 3 or more times within four seconds",
+            "Supported Skills can only Damage Low Life Enemies",
+            "Supported Skills require 5 Combo to use",
+            "Supported Skills consume a Power Charge on use\nSupported Skills have 30% more duration when consuming a Power Charge",
+            "Supported Skills Sacrifice 10% of Life on use",
+            "Supported Skills deal 20% less Damage",
+            "Ignites you cause are reflected back to you",
+            "Lose 5% of maximum Life and Energy Shield when you use a Chaos Skill",
+            "Skill costs are increased by 40%",
+            "Cannot use Life Flasks",
+        ] {
+            assert!(drawback(line), "{line}");
+        }
+        for line in [
+            "Deal 20% more Damage while in the mood",
+            "Enemies Pinned by you cannot deal Critical Hits",
+            "Enemies you Fully Armour Break cannot Regenerate Life",
+            "You cannot be Light Stunned if you've been Stunned Recently",
+            "Damage of Enemies Hitting you is Unlucky",
+            "Take 10% less Damage over Time if you've started taking Damage over Time in the past second",
+            "Skills have 20% chance to not expend their Cooldowns when used",
+            "Recover 3% of maximum Life for each Endurance Charge consumed",
+            "Projectiles from Supported Skills Fork after hitting a Frozen enemy",
+        ] {
+            assert!(!drawback(line), "{line}");
+        }
     }
 
     #[test]

@@ -50,6 +50,9 @@ pub struct Flip {
     pub value: f64,
     #[serde(default)]
     pub other: Option<String>,
+    /// Điều kiện và mặt trái của `other` mà số đo chưa tính.
+    #[serde(default)]
+    pub limits: Vec<String>,
 }
 
 /// Khoảng đã thử của một giả định, và mức app đang dùng.
@@ -70,6 +73,8 @@ pub struct Reason {
     /// Dòng số đo chưa tính: của thứ mới, và của thứ bị thay.
     pub missing: Vec<String>,
     pub lost: Vec<String>,
+    /// Dòng của thứ mới mà số đo chưa tính và là mặt trái, kể cả giới hạn khi dùng (tách khỏi `missing`).
+    pub drawbacks: Vec<String>,
     /// Giả định câu này dựa vào mà không có khoảng để thử.
     pub rests: Vec<String>,
     pub flips: Vec<Flip>,
@@ -83,11 +88,31 @@ impl Reason {
         }
     }
 
-    /// Bỏ dòng không đổi sát thương hay sống sót, rồi kết luận mức tin.
-    pub(crate) fn settle(&mut self) {
+    /// Tách mặt trái ra, bỏ dòng còn lại không đổi sát thương hay sống sót, rồi kết luận mức tin.
+    /// `shown`: dòng chưa tính mà thẻ của câu khuyên đã hiện sẵn, nên chỉ lấy thêm mặt trái ở đó.
+    pub(crate) fn settle(&mut self, shown: &[String]) {
+        let (drawbacks, missing) = std::mem::take(&mut self.missing)
+            .into_iter()
+            .partition(|l| codex::drawback(l));
+        self.drawbacks = drawbacks;
+        self.missing = missing;
+        for l in shown.iter().filter(|l| codex::drawback(l)) {
+            if !self.drawbacks.contains(l) {
+                self.drawbacks.push(l.clone());
+            }
+        }
         self.missing.retain(|l| codex::matters(l));
         self.lost.retain(|l| codex::matters(l));
-        self.trust = if self.basis != Basis::Measured || !self.lost.is_empty() {
+        for f in &mut self.flips {
+            f.limits.retain(|l| codex::drawback(l));
+        }
+        // Dòng chưa ai đọc được thì không biết nó có lợi hay có hại.
+        let unread = self.missing.iter().chain(shown).any(|l| codex::unread(l));
+        self.trust = if self.basis != Basis::Measured
+            || !self.lost.is_empty()
+            || !self.drawbacks.is_empty()
+            || unread
+        {
             Trust::Unsure
         } else if !self.flips.is_empty() || !self.rests.is_empty() {
             Trust::Assumed
@@ -103,7 +128,7 @@ mod tests {
 
     fn read(json: &str) -> Reason {
         let mut r: Reason = serde_json::from_str(json).unwrap();
-        r.settle();
+        r.settle(&[]);
         r
     }
 
@@ -124,8 +149,51 @@ mod tests {
     fn an_uncounted_line_of_the_old_thing_means_not_enough_ground() {
         let r = read(r#"{"lost":["Deal 20% more Damage while in the mood"]}"#);
         assert_eq!(r.trust, Trust::Unsure);
-        // Của thứ mới thì chỉ nói ra: số đo không tính công cho nó.
-        let r = read(r#"{"missing":["Deal 20% more Damage while in the mood"]}"#);
-        assert_eq!((r.trust, r.missing.len()), (Trust::Measured, 1));
+    }
+
+    /// Dòng chưa tính của thứ mới: có lợi thì chỉ nói ra, vì số đo không tính công cho nó; mặt trái và giới hạn khi dùng thì số đo cao hơn
+    /// thực tế, nên không đủ căn cứ.
+    #[test]
+    fn uncounted_lines_of_the_new_thing_are_told_apart() {
+        let new = |line: &str| {
+            let r = read(&serde_json::json!({ "missing": [line] }).to_string());
+            (r.trust, r.missing.len(), r.drawbacks.len())
+        };
+        assert_eq!(
+            new("Deal 20% more Damage while in the mood"),
+            (Trust::Measured, 1, 0)
+        );
+        assert_eq!(
+            new("Supported Skills deal 20% less Damage"),
+            (Trust::Unsure, 0, 1)
+        );
+        // Hit and Run.
+        assert_eq!(
+            new("Supported Skills become usable after you have moved 10 metres\nSupported Skills become unusable again after use"),
+            (Trust::Unsure, 0, 1)
+        );
+        // Không ai đọc được thì cũng không chắc là có lợi.
+        assert_eq!(new("Zzyzx qwv"), (Trust::Unsure, 1, 0));
+        // Thông số riêng thì không cần nói.
+        assert_eq!(new("Teleports 4.9 metres"), (Trust::Measured, 0, 0));
+    }
+
+    #[test]
+    fn lines_the_card_already_shows_still_count() {
+        let mut r = Reason::default();
+        let shown = ["Cannot use Life Flasks", "Damage of Enemies Hitting you is Unlucky"];
+        r.settle(&shown.map(str::to_owned));
+        assert_eq!(
+            (r.trust, r.drawbacks, r.missing.len()),
+            (Trust::Unsure, vec![shown[0].to_owned()], 0)
+        );
+    }
+
+    #[test]
+    fn the_other_pick_keeps_only_its_limits() {
+        let r = read(
+            r#"{"flips":[{"id":"mana_flask","value":80,"other":"Hit and Run","limits":["Supported Skills become usable after you have moved 10 metres","Deal 20% more Damage while in the mood"]}]}"#,
+        );
+        assert_eq!((r.trust, r.flips[0].limits.len()), (Trust::Assumed, 1));
     }
 }

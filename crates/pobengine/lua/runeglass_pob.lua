@@ -9,6 +9,8 @@ function runeglass_init()
 	EMPOWER.install()
 	AMBUSH.install()
 	ASSUME.install()
+	-- Sau cùng: cần chi phí Mana cuối cùng của skill.
+	MANA.install()
 	return "ok"
 end
 
@@ -830,6 +832,45 @@ function MANA.lost(was, o)
 	end
 	return false
 end
+-- Phần Life mà Mana đỡ thay khi ăn đòn ("Damage taken from Mana before Life"), lấy hệ được đỡ nhiều nhất.
+function MANA.shield(o)
+	local most = 0
+	for _, k in ipairs(RESULT.HITS) do most = math.max(most, num(o[k .. "ManaEffectiveLife"]) - num(o.LifeRecoverable)) end
+	return most
+end
+-- PoB tính phần đó như thể Mana luôn đầy lúc ăn đòn (`output.ManaUnreserved` trong CalcDefence.lua). Số chính giữ như PoB. Khi `TRUST` thử
+-- một mức Mana từ flask (`MANA.try`) mà ở mức đó đánh liên tục không đủ Mana, thì lúc ăn đòn Mana đã cạn: tính lại phần phòng thủ với Mana
+-- bằng 0. Mức 0 là không uống flask mana, nên dòng cần đang uống hay vừa uống flask mana cũng không có tác dụng. giả định: mana_full
+function MANA.install()
+	local calcs = require("Modules.CalcBase")
+	local offence, initEnv = calcs.offence, calcs.initEnv
+	calcs.offence = function(env, actor, skill)
+		offence(env, actor, skill)
+		local o = actor.output
+		if not MANA.try or actor ~= env.player or MANA.shield(o) <= 0 or MANA.uptime(o, MANA.FLASK) >= 1 then return end
+		local mana = o.ManaUnreserved
+		o.ManaUnreserved = 0
+		calcs.buildDefenceEstimations(env, actor)
+		o.ManaUnreserved = mana
+	end
+	calcs.initEnv = function(...)
+		local out = { initEnv(...) }
+		if MANA.try == 0 then
+			for item in pairs(out[1].flasks) do if item.base.flask.mana then out[1].flasks[item] = nil end end
+		end
+		return unpack(out, 1, table.maxn(out))
+	end
+	local class = common.classes.ConfigTab
+	local original = class.BuildModList
+	class.BuildModList = function(self, ...)
+		local input = self.configSets[self.activeConfigSetId].input
+		local used = input.conditionUsedManaFlaskInPast8Sec
+		if MANA.try == 0 then input.conditionUsedManaFlaskInPast8Sec = nil end
+		local out = original(self, ...)
+		input.conditionUsedManaFlaskInPast8Sec = used
+		return out
+	end
+end
 -- Bật cờ này thì điểm phòng thủ lấy 75% từ đòn lớn nhất chịu được và 25% từ EHP, sát thương nhân phần đủ mana, thiếu thuộc tính và kháng
 -- thì trừ điểm. Phòng thử build bật (đồ ở đó là giả định); Cố vấn và "Hợp build?" cũng bật, qua `with_player_build`.
 local planGear = false
@@ -1213,6 +1254,7 @@ function JUDGE.mark(o)
 	local m = {
 		boss = math.log(RESULT.boss(o) + 1), packs = math.log(RESULT.packs(o) + 0.01), leak = math.log(taken_share(o)), hit = math.log(least + 1),
 		lack = attribute_lack(o), spare = spare_spirit(o), drift = AIM.drift(o), targets = AIM.targets(o), area = AIM.area(o), charms = num(o.CharmLimit),
+		shield = MANA.shield(o),
 	}
 	for k, v in pairs(hits) do m[k] = math.log(v + 1) end
 	for _, k in ipairs(JUDGE.KEEP) do m[k] = num(o[k]) end
@@ -1359,7 +1401,7 @@ TRUST = {
 	-- Khoảng thử, kèm lý do ở mục `range` của từng giả định trong tools/knowledge/sources.json (có test giữ khớp).
 	-- `pob`: PoB phải tính lại; các số còn lại chỉ vào phần app tự tính nên dùng lại lần tính đã có.
 	RANGES = {
-		{ id = "mana_flask", low = 0, high = 80 },
+		{ id = "mana_flask", low = 0, high = 80, pob = true },
 		{ id = "shades", low = 0, high = 3 },
 		{ id = "darkness_full", low = 0, high = 1 },
 		{ id = "pack_walk", low = 1, high = 4 },
@@ -1382,7 +1424,7 @@ end
 
 -- Giả định nào có mặt trong build này: mức app đang dùng, và cách đổi sang mức khác. nil: không có gì để thử.
 function TRUST.knob(id)
-	if id == "mana_flask" then return MANA.FLASK, function(v) MANA.FLASK = v end end
+	if id == "mana_flask" then return MANA.FLASK, function(v, reset) MANA.FLASK, MANA.try = v, not reset and v or nil end end
 	if id == "pack_walk" then return AIM.WALK, function(v) AIM.WALK = v end end
 	local o, config = build.calcsTab.mainOutput, build.configTab
 	if id == "shades" and AMBUSH.on and num(o.AmbushShades) > 0 then return o.AmbushShades, function(v, reset) AMBUSH.try.shades = not reset and v or nil end end
@@ -1498,9 +1540,22 @@ function TRUST.follow(o, now, least)
 			return fine
 		end)
 		local other = TRUST.rivals and TRUST.rivals[i]
-		if not fine or other then why.flips[#why.flips + 1] = { id = e.id, value = e.value, other = other } end
+		if not fine or other then why.flips[#why.flips + 1] = { id = e.id, value = e.value, other = other and other.name, limits = other and other.limits } end
+		if not fine then TRUST.mana_full(why, e, TRUST.last, now) end
 	end
 	TRUST.last, TRUST.now, TRUST.rivals = now, why, nil
+end
+
+-- Thay đổi hỏng khi thiếu Mana, và nó làm Mana đỡ được nhiều hơn: nó còn dựa vào việc Mana đầy lúc ăn đòn.
+function TRUST.mana_full(why, e, was, now)
+	if e.id ~= "mana_flask" or num(now.shield) <= num(was.shield) then return end
+	for _, id in ipairs(why.rests) do if id == "mana_full" then return end end
+	why.rests[#why.rests + 1] = "mana_full"
+end
+
+-- Support app sẽ chọn ở mức khác, kèm dòng PoB không tính của nó: phần Rust chỉ giữ điều kiện và mặt trái.
+function TRUST.rival(gem)
+	return { name = gem.name, limits = select(2, CODEX.gem_lines(gem.grantedEffect, 1)) or TRUST.list() }
 end
 
 -- Lấy ghi chú của thay đổi vừa nhận.
@@ -1523,7 +1578,10 @@ function TRUST.probe(base, o, again, fine, why)
 			end
 			return fine(JUDGE.mark(b), JUDGE.mark(x), e)
 		end)
-		if not ok then why.flips[#why.flips + 1] = { id = e.id, value = e.value } end
+		if not ok then
+			why.flips[#why.flips + 1] = { id = e.id, value = e.value }
+			TRUST.mana_full(why, e, JUDGE.mark(base), JUDGE.mark(o))
+		end
 	end
 	return why
 end
@@ -2398,7 +2456,7 @@ local function optimize_supports(w, pool, deadline, log, group, steps)
 					end
 					return choose(list)
 				end)
-				if other and other ~= best then TRUST.rivals[i] = other.gem.name end
+				if other and other ~= best then TRUST.rivals[i] = TRUST.rival(other.gem) end
 			end
 		end
 		for k, v in pairs(orig) do inst[k] = v end
@@ -5305,6 +5363,24 @@ function ASSUME.mana()
 	return m.cost > 0 and m or nil
 end
 
+-- Build có Mana đỡ đòn thay Life mà không uống flask thì thiếu Mana: đòn lớn nhất chịu được khi Mana đầy (số đang hiện) và khi Mana cạn.
+function ASSUME.mana_full()
+	local o = build.calcsTab.mainOutput
+	if MANA.shield(o) <= 0 or MANA.uptime(o, 0) >= 1 then return nil end
+	local _, set = TRUST.knob("mana_flask")
+	local chosen = MANA.FLASK
+	set(0)
+	local ok, dry = pcall(function()
+		build.configTab:BuildModList()
+		return select(2, RESULT.hits(select(2, build.calcsTab:GetMiscCalculator())))
+	end)
+	set(chosen, true)
+	build.configTab:BuildModList()
+	if not ok then error(dry, 0) end
+	local _, hit = RESULT.hits(o)
+	return hit < math.huge and dry < hit and { hit = hit, dry = dry } or nil
+end
+
 -- Dòng "if Empowered" của skill chính khi chỉ một phần số đòn là Empowered (`EMPOWER`). `share` bằng 0: chưa tính được tỉ lệ nên không cộng.
 function ASSUME.empowered()
 	return build.calcsTab.mainOutput.EmpoweredLines
@@ -5316,7 +5392,7 @@ function ASSUME.crit_ramp()
 end
 
 function ASSUME.list(read)
-	return { crit_ramp = ASSUME.crit_ramp(), darkness = ASSUME.darkness(), empowered = ASSUME.empowered(), mana = ASSUME.mana(), boss = ASSUME.boss(read), penalty = ASSUME.penalty_now(), flames = ASSUME.flames(read), shades = ASSUME.shades(), stealth = ASSUME.stealth(), category = FAMILY.unsure() }
+	return { crit_ramp = ASSUME.crit_ramp(), darkness = ASSUME.darkness(), empowered = ASSUME.empowered(), mana = ASSUME.mana(), mana_full = ASSUME.mana_full(), boss = ASSUME.boss(read), penalty = ASSUME.penalty_now(), flames = ASSUME.flames(read), shades = ASSUME.shades(), stealth = ASSUME.stealth(), category = FAMILY.unsure() }
 end
 
 -- Dòng nói đòn đánh gây Impale (khác với dòng chỉ làm Impale mạnh thêm).
@@ -7066,6 +7142,11 @@ local function advise(req)
 		for _, p in ipairs(trades and trades.picks or {}) do if p.kind == "support" then named[p.name] = true end end
 		for _, s in ipairs(trades and trades.skills or {}) do named[s.to] = true end
 		assumes.category = FAMILY.unsure(named)
+		-- Build chưa có Mana đỡ đòn nhưng lời khuyên thêm vào: số này là của build sau khi theo hết.
+		if not assumes.mana_full then
+			assumes.mana_full = ASSUME.mana_full()
+			if assumes.mana_full then assumes.mana_full.later = true end
+		end
 		return {
 			archetypes = archetypes,
 			direction = direction, instil = instil, spare = spare,
@@ -7405,7 +7486,7 @@ local function item_fit(req)
 				return (JUDGE.call(a, b, least) == "better") == (s.call == "better")
 			end)
 			if s.call == "better" and TRUST.only_packs(ref, ref, JUDGE.mark(outs[best]), least) then why.rests[1] = "pack_hits" end
-			for _, l in ipairs(item.explicitModLines) do if TRUST.unknown(l) then why.missing[#why.missing + 1] = l.line end end
+			for _, l in ipairs(item.explicitModLines) do if item:CheckModLineVariant(l) and TRUST.unknown(l) then why.missing[#why.missing + 1] = l.line end end
 			TRUST.lost_lines(why, itemsTab.items[itemsTab.slots[s.slot].selItemId])
 			JUDGE.ref = nil
 		end
