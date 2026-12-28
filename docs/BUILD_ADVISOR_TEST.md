@@ -114,3 +114,10 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 
 67. Mọi support Cố vấn đề nghị (đổi, thêm, "Đánh đổi", skill phụ): xem dòng Category của gem trong game, không viên nào trùng Category với viên khác trên cùng skill.
 68. Theo guide dùng một support cùng Category với viên bạn đang gắn (ví dụ guide có Rage III, bạn có Bloodthirst): bước đổi ghi thay đúng viên đó, dù còn ô trống.
+
+## Kháng của boss
+
+69. Ô **Kháng của boss** để "Chưa chọn": dưới bảng số ghi mức chung 11%. Đổi "Is the enemy a Boss?" trong Path of Building sang Standard Boss rồi nhập lại: vẫn 11%, và app nói chưa có số riêng cho boss thường.
+70. Chọn The Arbiter of Ash: app ghi Lửa 45%, Lạnh -15%, Sét 0%, Chaos 0%, và DPS đổi theo. Bấm Ctrl+D trên một món rồi xem "Hợp build?", và tính DPS ở trang nhân vật: cùng một mức kháng. Đóng app mở lại vẫn còn lựa chọn.
+71. Tự nhập kháng Fire của kẻ địch trong Path of Building rồi nhập lại build: app giữ số đó và nói rõ hệ nào theo số tự nhập.
+72. **Cần game trả lời:** đánh cùng một skill nguyên tố lên hai boss có kháng gốc khác nhau (ví dụ Lightning lên Arbiter of Divinity 45% và Arbiter of Ash 0%), sát thương có lệch như app tính không.

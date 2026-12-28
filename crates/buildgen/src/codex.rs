@@ -320,6 +320,43 @@ pub fn supports() -> &'static [Support] {
     })
 }
 
+/// Kháng gốc (%) của một boss.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Resist {
+    pub fire: f64,
+    pub cold: f64,
+    pub lightning: f64,
+    pub chaos: f64,
+}
+
+/// Boss endgame trong từ điển (`bosses.json`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Boss {
+    pub id: String,
+    pub name: String,
+    /// None: từ điển chưa có đủ số kháng cả bốn hệ. Khi đó app nói là chưa có, không điền số đoán.
+    #[serde(default, deserialize_with = "whole_resist")]
+    pub resist: Option<Resist>,
+}
+
+fn whole_resist<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Resist>, D::Error> {
+    Ok(serde_json::from_value(serde_json::Value::deserialize(d)?).ok())
+}
+
+/// Mọi boss trong từ điển.
+pub fn bosses() -> &'static [Boss] {
+    static BOSSES: OnceLock<Vec<Boss>> = OnceLock::new();
+    BOSSES.get_or_init(|| {
+        #[derive(Deserialize)]
+        struct File {
+            items: Vec<Boss>,
+        }
+        let f: File = serde_json::from_str(include_str!("../data/codex/bosses.json"))
+            .expect("data/codex/bosses.json");
+        f.items
+    })
+}
+
 /// Các nhóm của một support; trống khi chưa biết.
 pub fn families(id: &str) -> &'static [String] {
     static BY_ID: OnceLock<HashMap<&str, &[String]>> = OnceLock::new();
@@ -707,6 +744,20 @@ mod tests {
             "Monster Power",
         ] {
             assert!(list.iter().any(|k| k["name"] == name), "thiếu {name}");
+        }
+    }
+
+    /// Thiếu một hệ là coi như chưa có số, không điền 0 thay.
+    #[test]
+    fn a_boss_with_a_missing_resistance_has_none() {
+        assert!(bosses().iter().all(|b| b.resist.is_some()));
+        for raw in [
+            r#"{"id":"a","name":"A"}"#,
+            r#"{"id":"a","name":"A","resist":null}"#,
+            r#"{"id":"a","name":"A","resist":{"fire":1,"cold":1,"lightning":1}}"#,
+            r#"{"id":"a","name":"A","resist":{"fire":1,"cold":1,"lightning":1,"chaos":null}}"#,
+        ] {
+            assert_eq!(serde_json::from_str::<Boss>(raw).unwrap().resist, None);
         }
     }
 
