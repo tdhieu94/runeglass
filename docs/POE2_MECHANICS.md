@@ -495,6 +495,15 @@ Vì vậy, với build người chơi nhập vào:
 - Shade lặp lại đòn Ambush, và Shade không lặp lại khi support thêm điều kiện dùng: xem mục trên.
 - Shadowstep đưa vào Stealth, khi build không có đường nào khác: xem mục trên.
 
+**Số nào làm đổi lời khuyên** (28/12/2026, build Stealth của chủ dự án, tăng giảm từng số một, PoB 0.28.1; chưa đo trong game). Đo trong game trước những số này:
+
+- Mana mỗi giây khi uống flask, app đặt 40: từ 30 trở xuống app khuyên Lifetap thay cho Efficiency II, tới 80 thì khuyên Hit and Run. Ngưỡng nằm giữa 30 và 40.
+- Số Shade lặp lại đòn Ambush, app tính 1: từ 2 trở lên thì bước đổi hai notable lấy tốc độ đánh không còn đáng, đồ và rune cũng đổi.
+- Số Purple Flame giữ được, app theo mức 10 của PoB: 8 ngọn chỉ đổi mục Đánh đổi, 5 ngọn đổi thêm anoint, 3 ngọn đổi rune, 0 ngọn đổi cả đồ và skill phụ. DPS thì đổi mạnh: 12.293 với 10 ngọn, 8.298 với 5, 4.301 với 0.
+- Dọn quái: thời gian chạy giữa hai bầy (app đặt 2 giây) và số quái trúng theo vùng ảnh hưởng. Gấp đôi thì đổi bước passive và đồ, một nửa thì đổi rune.
+
+Không đổi lời khuyên: Darkness đầy (42) hay mức chắc chắn (30), kháng boss từ 0 tới 30%, thời gian ở trong Stealth.
+
 **Withered** (chữ của từ khóa; chữ trên skill Wither lại ghi khác, xem mục Chưa biết trong [CO_CHE_CLASS.md](game/CO_CHE_CLASS.md)): mỗi lần tăng 5% sát thương theo thời gian phải chịu, tối đa 10 lần. Đòn đánh trúng không hưởng gì, trừ khi build có dòng "Withered you inflict also increases Chaos (hoặc Fire) Hit Damage Taken". Vì vậy cố vấn chỉ giữ node Wither cho build sát thương theo thời gian hoặc build có dòng đó (`AIM.withers`).
 
 ### Craft tiếp một món (Ctrl+D)
