@@ -9,7 +9,12 @@ AMBUSH = {}
 ASSUME = { FLAME_SECONDS = tonumber((assert(source:match("\n\tFLAME_SECONDS = (%d+),"), "không thấy FLAME_SECONDS"))) }
 ASSUME.BOSS_RESIST = tonumber((assert(source:match("\n\tBOSS_RESIST = (%d+),"), "không thấy BOSS_RESIST")))
 ASSUME.RESISTS = assert(loadstring("return " .. assert(source:match("\n\tRESISTS = (%b{}),"), "không thấy RESISTS")))()
-for _, name in ipairs({ "AMBUSH.refill", "AMBUSH.eclipse_seconds", "AMBUSH.added_condition", "AMBUSH.echoes", "AMBUSH.better", "ASSUME.flames_held", "ASSUME.enemy_resist", "ASSUME.typed" }) do
+ASSUME.PENALTY = assert(loadstring("return " .. assert(source:match("\n\tPENALTY = (%b{}),"), "không thấy PENALTY")))()
+ASSUME.PENALTY_UNSURE = assert(loadstring("return " .. assert(source:match("\n\tPENALTY_UNSURE = (%b{}),"), "không thấy PENALTY_UNSURE")))()
+ASSUME.PENALTY_DEFAULT = tonumber((assert(source:match("\n\tPENALTY_DEFAULT = (%-%d+),"), "không thấy PENALTY_DEFAULT")))
+CRAFT = {}
+for _, name in ipairs({ "AMBUSH.refill", "AMBUSH.eclipse_seconds", "AMBUSH.added_condition", "AMBUSH.echoes", "AMBUSH.better", "ASSUME.flames_held", "ASSUME.enemy_resist", "ASSUME.typed",
+	"ASSUME.penalty_at", "ASSUME.player_penalty", "ASSUME.penalty", "CRAFT.each_rule", "CRAFT.limits", "CRAFT.crafted_limit" }) do
 	local code = source:match("\n(function " .. name:gsub("%.", "%%.") .. "%(.-\nend)\n")
 	assert(loadstring(assert(code, "không thấy hàm " .. name), name))()
 end
@@ -94,6 +99,52 @@ local shroud, step, stalker = { cooldown = 9, unsure = false }, { cooldown = 4, 
 same("Shroud trước Shadowstep", first(shroud, step), 1)
 same("Shadowstep không thay Shroud", first(step, shroud), 0)
 same("Hai đường chắc chắn thì hồi chiêu ngắn hơn", first(stalker, shroud), 1)
+
+-- Mức phạt kháng theo khu: đúng bảng trong từ điển.
+local codex = assert(io.open("crates/buildgen/data/codex/formulas.json"))
+local steps = assert(codex:read("*a"):match('"resist_penalty_by_area_level": %[(%b[].-)%]%s*,%s*"'), "từ điển không có mức phạt kháng")
+codex:close()
+local at = 0
+for level, value in steps:gmatch("%[(%d+), (%-?%d+)%]") do
+	at = at + 1
+	same("Mốc phạt kháng thứ " .. at, ASSUME.PENALTY[at] and ASSUME.PENALTY[at][1] or -1, tonumber(level))
+	same("Mức phạt kháng thứ " .. at, ASSUME.PENALTY[at] and ASSUME.PENALTY[at][2] or 1, tonumber(value))
+end
+same("Số mốc phạt kháng", #ASSUME.PENALTY, at)
+local function penalty(level, chosen) return (ASSUME.player_penalty({ resistancePenalty = chosen }, level)) end
+same("Khu level 40", penalty(40), -20)
+same("Khu level 40, PoB để mặc định", penalty(40, -60), -20)
+same("Khu level 40, người chơi chọn Act 1", penalty(40, 0), 0)
+same("Khu level 72", penalty(72, -60), -60)
+-- Khu cuối Act 3 và Act 5: chưa rõ tính theo level hay theo Act. Phải nói ra, và nêu mức còn lại.
+for _, x in ipairs({ { 44 }, { 45, -20 }, { 46, -20 }, { 47 }, { 59 }, { 60, -40 }, { 61 } }) do
+	same("Chưa rõ ở khu level " .. x[1], ASSUME.penalty({}, x[1]).unsure or 1, x[2] or 1)
+end
+same("Mức kế tiếp sau khu level 40", ASSUME.penalty({}, 40).next, -30)
+same("Endgame thì không có gì để nói", ASSUME.penalty({}, 65) and 1 or 0, 0)
+-- mức app chọn: số ví dụ để kiểm luật.
+same("Người chơi tự chọn thì không phải giả định", ASSUME.penalty({ resistancePenalty = -10 }, 40) and 1 or 0, 0)
+
+-- Craft: số chỗ prefix, suffix và số dòng Crafted của món.
+local function room(what, kind, rarity, lists, prefix, suffix, crafted)
+	local item = { base = { type = kind } }
+	for list, lines in pairs(lists) do
+		item[list] = {}
+		for i, l in ipairs(lines) do item[list][i] = { line = l } end
+	end
+	local most = CRAFT.limits(item, rarity)
+	same(what .. ", prefix", most.Prefix, prefix)
+	same(what .. ", suffix", most.Suffix, suffix)
+	same(what .. ", Crafted", CRAFT.crafted_limit(item), crafted or 1)
+end
+room("Nhẫn Rare", "Ring", "RARE", {}, 3, 3)
+room("Nhẫn Magic", "Ring", "MAGIC", {}, 1, 1)
+room("Jewel Rare", "Jewel", "RARE", {}, 2, 2)
+room("Jewel có Potent Liquid Contempt", "Jewel", "RARE", { explicitModLines = { "+1 Prefix Modifier allowed" } }, 3, 2)
+room("Dusk Ring", "Ring", "RARE", { implicitModLines = { "+1 Prefix Modifier allowed", "-1 Suffix Modifier allowed" } }, 4, 2)
+room("Tenebrous Ring Magic", "Ring", "MAGIC", { implicitModLines = { "-2 Prefix Modifiers allowed", "+2 Suffix Modifiers allowed" } }, 0, 3)
+room("Serle's Triumph và Astrid's Creativity", "Gloves", "RARE",
+	{ runeModLines = { "+1 Suffix Modifier allowed", "Can have 1 additional Crafted Modifier" } }, 3, 4, 2)
 
 if failed > 0 then os.exit(1) end
 print("Công thức Lua: đạt")

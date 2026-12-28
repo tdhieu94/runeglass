@@ -301,11 +301,28 @@ pub struct Eclipse {
 #[serde(default)]
 pub struct Assumes {
     pub boss: Option<BossResist>,
+    pub penalty: Option<ResistPenalty>,
     pub flames: Option<Flames>,
     pub shades: Option<Shades>,
     pub stealth: Option<UnsureStealth>,
     /// Support chưa biết nhóm (Category) mà build hoặc lời khuyên đang dùng, coi như gắn chung được với viên khác.
     pub category: Vec<String>,
+}
+
+/// Mức phạt kháng Fire, Cold, Lightning theo khu (`ASSUME.penalty`). Chỉ có khi nhân vật chưa tới mức cuối và người chơi chưa tự chọn
+/// mức khác trong PoB.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ResistPenalty {
+    /// Level khu đang tính, lấy bằng level nhân vật.
+    pub level: u32,
+    /// Số âm hoặc 0 (%).
+    pub value: f64,
+    /// Từ khu level này thì mức phạt thành `next`.
+    pub next_level: u32,
+    pub next: f64,
+    /// Khu level này chưa rõ tính theo level hay theo Act: mức nếu tính theo Act.
+    #[serde(default)]
+    pub unsure: Option<f64>,
 }
 
 /// Kháng của boss đang tính: DPS với mức app dùng và DPS với mức mặc định của PoB.
@@ -880,7 +897,9 @@ pub struct Craft {
     /// false: không đoán được món có mấy prefix, suffix từ các dòng game ghi.
     pub known: bool,
     pub magic: bool,
-    /// Số chỗ còn trống (đồ magic tính theo giới hạn khi lên rare).
+    /// Món đã đủ dòng Crafted (mỗi món một dòng, trừ khi có dòng cho thêm), nên không gợi ý essence.
+    pub crafted: bool,
+    /// Số chỗ còn trống (đồ magic tính theo giới hạn khi lên rare), đã tính dòng thêm hoặc bớt chỗ.
     pub prefix: u32,
     pub suffix: u32,
     pub lines: Vec<CraftLine>,

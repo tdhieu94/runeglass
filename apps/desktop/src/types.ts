@@ -670,6 +670,8 @@ export interface FitSlot {
 export interface Craft {
   known: boolean;
   magic: boolean;
+  /** Đã đủ dòng Crafted, nên không gợi ý essence. */
+  crafted: boolean;
   prefix: number;
   suffix: number;
   lines: { kind: "Prefix" | "Suffix"; text: string; gain: number }[];
@@ -724,6 +726,8 @@ export interface BossResist {
 /** Giả định trong số đo vì chưa đo được trong game (`Assumes` trong crates/pobengine/src/advise.rs). `without`: DPS khi không có Purple Flame nào. */
 export interface Assumes {
   boss?: BossResist | null;
+  /** Mức phạt kháng theo khu, khu coi như cùng level nhân vật. `unsure`: mức nếu tính theo Act. */
+  penalty?: { level: number; value: number; next_level: number; next: number; unsure?: number | null } | null;
   flames: { skill: string; count: number; dps: number; without: number; kept?: number | null } | null;
   shades: { counted: number; limit: number; blocked?: string | null } | null;
   stealth?: { skill: string } | null;

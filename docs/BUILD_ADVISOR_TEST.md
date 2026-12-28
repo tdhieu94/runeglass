@@ -121,3 +121,9 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 70. Chọn The Arbiter of Ash: app ghi Lửa 45%, Lạnh -15%, Sét 0%, Chaos 0%, và DPS đổi theo. Bấm Ctrl+D trên một món rồi xem "Hợp build?", và tính DPS ở trang nhân vật: cùng một mức kháng. Đóng app mở lại vẫn còn lựa chọn.
 71. Tự nhập kháng Fire của kẻ địch trong Path of Building rồi nhập lại build: app giữ số đó và nói rõ hệ nào theo số tự nhập.
 72. **Cần game trả lời:** đánh cùng một skill nguyên tố lên hai boss có kháng gốc khác nhau (ví dụ Lightning lên Arbiter of Divinity 45% và Arbiter of Ash 0%), sát thương có lệch như app tính không.
+
+## Phạt kháng theo khu
+
+80. Nhập build của nhân vật dưới level 65 mà chưa chọn "Elemental Resistance penalty" trong Path of Building: dưới bảng số có dòng giả định ghi level khu, mức phạt và mốc kế tiếp. Kháng khớp bảng nhân vật trong game khi đứng ở khu cùng level.
+81. Chọn một mức khác trong Path of Building rồi nhập lại: app theo mức đó và dòng giả định biến mất. Nhân vật từ level 65: không có dòng này, số không đổi.
+82. **Cần game trả lời:** mở bảng nhân vật ở The Black Chambers (level 45) hoặc Atziri's Temple (level 46) của Act 3, và Noble Terraces (level 60) của Act 5. Phạt -30% và -50% là tính theo level, -20% và -40% là tính theo Act.
