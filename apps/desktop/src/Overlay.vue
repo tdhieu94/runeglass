@@ -248,16 +248,18 @@ function openFit() {
   if (hasBuild.value && !fitData.value && !fitBusy.value) runFit();
 }
 // Craft tiếp: chỉ nói khi có gì để làm.
+// Điều kiện cứng bị phạm; kháng, thuộc tính và Spirit đã có cảnh báo riêng kèm số.
+const lost = computed(() => (bestSlot.value?.broken ?? []).filter((b) => b !== "resist" && b !== "attribute" && b !== "spirit"));
 const craft = computed(() => {
   const c = fitData.value?.craft;
   return c && (!c.known || c.prefix + c.suffix || c.essences.length) ? c : null;
 });
 const otherSlots = computed(() => (fitData.value?.slots ?? []).filter((s) => s !== bestSlot.value));
-// Nhãn từng dòng theo ô lợi nhất: thiếu dòng đó thì build mất bao nhiêu (PoB đo).
+// Nhãn từng dòng theo ô lợi nhất: thiếu dòng đó thì kết quả mất nhiều nhất mất bao nhiêu (PoB đo), hoặc hỏng một điều kiện cứng.
 const modTags = computed(() => {
   const lines = bestSlot.value ? (fitData.value?.lines ?? []) : [];
   const top = Math.max(0, ...lines.map((l) => l.gain));
-  return lines.map((l) => ({ text: l.text, tag: l.gain < 0.003 ? "extra" : l.gain >= top * 0.5 ? "need" : "useful" }));
+  return lines.map((l) => ({ text: l.text, tag: !l.must && l.gain < 0.003 ? "extra" : l.must || l.gain >= top * 0.5 ? "need" : "useful" }));
 });
 function warnText(w: FitSlot["warnings"][number]): string {
   if (w.kind === "resist") return t.fitResist(t.scEl[w.element] ?? w.element, Math.round(w.from), Math.round(w.to));
@@ -469,7 +471,8 @@ window.addEventListener("keydown", (e) => {
           </template>
           <p v-if="fitData.instilled.length" class="small quiet">{{ t.fitInstilled(fitData.instilled.join(", ")) }}</p>
           <AssumeNote v-if="!bestSlot.rule" :assumes="fitData.assumes" />
-          <p v-if="bestSlot.off_aim" class="small down warn-line"><Icon name="warn" /> {{ t.fitOffAim }}</p>
+          <p v-if="bestSlot.verdict === 'trade'" class="small">{{ t.fitTradeWhy }}</p>
+          <p v-for="b in lost" :key="b" class="small down warn-line"><Icon name="warn" /> {{ t.fitBroken[b] }}</p>
           <p v-for="(w, i) in bestSlot.warnings" :key="i" class="small down warn-line"><Icon name="warn" /> {{ warnText(w) }}</p>
           <div v-if="modTags.length" class="fit-mods">
             <div v-for="m in modTags" :key="m.text" class="fit-mod">
@@ -618,6 +621,7 @@ window.addEventListener("keydown", (e) => {
 .verdict { font-weight: 500; font-size: 16px; line-height: 24px; }
 .verdict.mini { font-size: 12px; line-height: 16px; padding: 0; }
 .verdict.upgrade { color: var(--good); }
+.verdict.trade { color: var(--accent); }
 .verdict.same { color: var(--soft); }
 .verdict.worse { color: var(--bad); }
 .warn-line { margin: 4px 0; }

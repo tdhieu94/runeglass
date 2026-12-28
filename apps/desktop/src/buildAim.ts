@@ -104,8 +104,18 @@ export const resultRows = (a: Outcome, b: Outcome): ResultRow[] => [
   resultRow(t.rsHit, a.hit, b.hit, hitText(a), hitText(b)),
   resultRow(t.rsPacks, a.packs, b.packs, packsText(a), packsText(b)),
 ];
-/** Né, chặn và EHP: chỉ nêu số nào đổi. */
+/** Đòn chịu được của từng hệ, khi nó đổi khác hẳn hệ thấp nhất: dòng trên không nói thay được. Luật nhận thay đổi xét cả năm hệ. */
+const otherHits = (a: Outcome, b: Outcome): ResultRow[] => {
+  const change = (x: number | null, y: number | null) => (x === null || y === null ? (x === y ? 0 : y === null ? 100 : -100) : (100 * (y - x)) / x);
+  const low = change(a.hit, b.hit);
+  const text = (x: number | null) => (x === null ? t.rsImmune : whole(x));
+  return Object.keys(b.hits)
+    .filter((e) => Math.abs(change(a.hits[e], b.hits[e])) >= 1 && Math.abs(change(a.hits[e], b.hits[e]) - low) >= 1)
+    .map((e) => resultRow(t.rsHitOf(t.adTypes[e]), a.hits[e], b.hits[e], text(a.hits[e]), text(b.hits[e])));
+};
+/** Đòn từng hệ, né, chặn và EHP: chỉ nêu số nào đổi. */
 export const resultAside = (a: Outcome, b: Outcome): ResultRow[] => [
+  ...otherHits(a, b),
   resultRow(t.rsEvade, a.evade, b.evade, `${Math.round(a.evade)}%`, `${Math.round(b.evade)}%`),
   resultRow(t.rsBlock, a.block, b.block, `${Math.round(a.block)}%`, `${Math.round(b.block)}%`),
   resultRow("EHP", a.ehp, b.ehp, whole(a.ehp), whole(b.ehp)),

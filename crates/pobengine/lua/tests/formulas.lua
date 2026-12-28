@@ -19,10 +19,13 @@ ASSUME.PENALTY_DEFAULT = tonumber((assert(source:match("\n\tPENALTY_DEFAULT = (%
 CRAFT = {}
 INEXORABLE = {}
 LIMIT = {}
+JUDGE = assert(loadstring("return " .. assert(source:match("\nJUDGE = (%b{})\n"), "không thấy JUDGE")))()
+TRADE = assert(loadstring("return " .. assert(source:match("\nlocal TRADE = (%b{})\n"), "không thấy TRADE")))()
 RESULT = { HITS = assert(loadstring("return " .. assert(source:match("\nRESULT = { HITS = (%b{}) }"), "không thấy RESULT.HITS")))() }
 for _, name in ipairs({ "AMBUSH.refill", "AMBUSH.eclipse_seconds", "AMBUSH.added_condition", "AMBUSH.echoes", "AMBUSH.better", "ASSUME.flames_held", "ASSUME.enemy_resist", "ASSUME.typed",
 	"ASSUME.penalty_at", "ASSUME.player_penalty", "ASSUME.penalty", "CRAFT.each_rule", "CRAFT.limits", "CRAFT.crafted_limit",
-	"INEXORABLE.cycle", "ASSUME.against", "LIMIT.new", "RESULT.boss", "RESULT.hits", "MANA.supply", "MANA.uptime", "MANA.read", "MANA.lost", "EMPOWER.blend", "AMBUSH.every", "AMBUSH.effect_ways", "CHECK.gives_rage" }) do
+	"INEXORABLE.cycle", "ASSUME.against", "LIMIT.new", "RESULT.boss", "RESULT.hits", "MANA.supply", "MANA.uptime", "MANA.read", "MANA.lost", "EMPOWER.blend", "AMBUSH.every", "AMBUSH.effect_ways", "CHECK.gives_rage",
+	"JUDGE.change", "JUDGE.broken", "JUDGE.call", "JUDGE.accept", "JUDGE.helps", "JUDGE.useful", "TRADE.note" }) do
 	local code = source:match("\n(function " .. name:gsub("%.", "%%.") .. "%(.-\nend)\n")
 	-- `effect_ways` nhớ kết quả trong một biến ở ngoài hàm.
 	assert(loadstring("local effectWays = {}\n" .. assert(code, "không thấy hàm " .. name), name))()
@@ -210,7 +213,7 @@ same("Đủ nhờ flask, thành thiếu cả khi uống", lost(mana(60, 45, 0), 
 same("Đang thiếu sẵn cả hai mức", lost(mana(133, 45, 0), mana(150, 45, 0)), 0)
 same("Vẫn đủ nhờ flask", lost(mana(60, 45, 0), mana(70, 45, 0)), 0)
 same("Leech bù phần hồi mất đi", lost(mana(40, 45, 0), mana(40, 20, 25)), 0)
--- Không nơi nào ngoài `MANA` tự tính lại: tên trường của PoB chỉ được đọc trong hàm của nó (`GUARD_KEYS` chỉ chép tên).
+-- Không nơi nào ngoài `MANA` tự tính lại: tên trường của PoB chỉ được đọc trong hàm của nó (`JUDGE.KEEP` chỉ chép tên).
 for field, times in pairs({ ManaPerSecondCost = 2, ManaRegenRecovery = 1, ManaLeechGainRate = 1 }) do
 	local _, seen = source:gsub("o%." .. field .. "%f[%W]", "")
 	same("số nơi đọc " .. field, seen, times)
@@ -284,6 +287,115 @@ do
 		same("Khối RESULT không dùng " .. name, select(2, shown:gsub(name, "")), 0)
 	end
 	same("Số bầy mỗi phút chỉ lấy qua RESULT.packs", select(2, source:gsub("AIM%.clear%(o%)", "")), 2)
+end
+
+-- Luật nhận thay đổi: ba kết quả tách riêng, không gộp điểm. mức app chọn: số ví dụ để kiểm luật.
+do
+	local function build(change)
+		local m = { boss = 0, packs = 0, leak = 0, hit = 0, lack = 0, spare = 0, drift = 0, targets = 3, area = 1, charms = 2,
+			FireResist = 60, ColdResist = 80, LightningResist = 75, SpiritUnreserved = 10, ManaRegenRecovery = 60, ManaLeechGainRate = 0, ManaPerSecondCost = 45 }
+		for _, k in ipairs({ "Physical", "Fire", "Cold", "Lightning", "Chaos" }) do m[k] = 0 end
+		for k, v in pairs(change or {}) do m[k] = v end
+		return m
+	end
+	local was, up = build(), JUDGE.UP.gear
+	local function says(what, change, want, early)
+		local got = JUDGE.call(was, build(change), up, early)
+		same("Luật: " .. what .. " (ra " .. got .. ")", got == want and 1 or 0, 1)
+	end
+	local little, much = JUDGE.DOWN / 2, 2 * JUDGE.DOWN
+	for _, k in ipairs(JUDGE.RESULTS) do
+		says(k .. " tăng rõ", { [k] = 2 * up }, "better")
+		says(k .. " tăng chưa rõ", { [k] = up / 2 }, "same")
+		says(k .. " giảm quá mức", { [k] = -much }, "worse")
+		says(k .. " tăng rõ, mặt khác giảm chút", { [k] = 2 * up, [k == "boss" and "packs" or "boss"] = -little }, "better")
+		-- Được nhiều tới đâu cũng không bù ngầm cho mặt bị mất: hỏng ngay khi ai đó gộp điểm trở lại.
+		says(k .. " tăng gấp nhiều lần, mặt khác giảm quá mức", { [k] = 3, [k == "boss" and "packs" or "boss"] = -much }, "trade")
+	end
+	says("găng tay thêm 38% DPS, đòn lớn nhất từ 2486 xuống 2309", { boss = math.log(23099 / 16717), Chaos = math.log(2309 / 2486), hit = math.log(2309 / 2486) }, "trade")
+	says("anoint mất 10% DPS, chỉ thêm chặn", { boss = math.log(29746 / 33177), leak = -0.17 }, "worse")
+	says("lọt thêm nhiều sát thương qua né và chặn", { boss = 1, leak = 2 * JUDGE.LEAK }, "trade")
+	says("cùng miễn nhiễm một hệ", { Chaos = 0, boss = 1 }, "better")
+	was.Chaos = math.huge
+	says("cùng miễn nhiễm một hệ, vô cực", { Chaos = math.huge, boss = 1 }, "better")
+	says("mất miễn nhiễm", { Chaos = 5, boss = 1 }, "trade")
+	was = build()
+	for name, change in pairs({
+		resist = { FireResist = 55 }, attribute = { lack = 5 }, spirit = { SpiritUnreserved = -5 }, mana = { ManaRegenRecovery = 1 },
+		aim = { drift = 0.1 }, charm = { charms = 1 }, spare = { spare = -1 },
+	}) do
+		playing = { charms = 2 }
+		change.boss = 1
+		says("DPS tăng nhiều nhưng phạm điều kiện " .. name, change, "trade")
+		same("Luật: nêu đúng điều kiện " .. name, table.concat(JUDGE.broken(was, build(change)), " ") == name and 1 or 0, 1)
+		change.boss = 0
+		says("không được gì, phạm điều kiện " .. name, change, "worse")
+	end
+	says("kháng thừa trên 75% bớt đi thì không tính là tụt", { boss = 1, ColdResist = 75 }, "better")
+	aim = { clear = 0.3 } -- mức app chọn: chỉ cần khác 0
+	says("đổi vùng đánh lấy DPS", { boss = 1, area = 0.8 }, "trade")
+	aim = { clear = 0 }
+	says("chỉ đánh boss thì không giữ vùng đánh", { boss = 1, area = 0.8 }, "better")
+	aim, playing = nil, nil
+	-- Trước bước trang bị, đòn chịu được chỉ tính là tăng khi hệ thấp nhất tăng; giảm thì hệ nào cũng tính.
+	says("gem và passive thêm kháng một hệ không phải yếu nhất", { Fire = 1 }, "same", true)
+	says("gem và passive nâng hệ thấp nhất", { Fire = 1, hit = 2 * up }, "better", true)
+	says("gem và passive làm giảm một hệ", { boss = 1, Fire = -much }, "trade", true)
+	-- Cả chuỗi lời khuyên không bào mòn dần: mốc giữ mức cao nhất từng mặt đã đạt.
+	JUDGE.ref = was
+	local mark = JUDGE.mark
+	JUDGE.mark = function(m) return m end
+	-- mức app chọn: mỗi lần mất 80% mức cho phép, hai lần cộng lại thì quá.
+	JUDGE.accept(build({ boss = 1, Chaos = -0.8 * JUDGE.DOWN }))
+	was = JUDGE.ref
+	-- mức app chọn: như trên
+	says("lần sau mất thêm một chút nữa thì cộng dồn", { packs = 1, Chaos = -1.6 * JUDGE.DOWN, boss = 1 }, "trade")
+	same("Mốc giữ DPS cao nhất", JUDGE.ref.boss, 1)
+	same("Mốc không hạ theo đòn chịu được", JUDGE.ref.Chaos, 0)
+	-- Thứ bỏ đi mà build không kém (hay còn tốt lên) thì lo việc PoB không đo, không được gọi là yếu.
+	-- mức app chọn: số ví dụ, chỉ cần lớn hơn `JUDGE.UP.seen`.
+	same("Bỏ đi thì DPS giảm", JUDGE.helps(build(), build({ boss = -0.1 })) and 1 or 0, 1)
+	-- mức app chọn: như trên
+	same("Bỏ đi thì DPS tăng", JUDGE.helps(build(), build({ boss = 0.1 })) and 1 or 0, 0)
+	-- Điểm passive còn dư: có ích ở mặt nào cũng cộng, dù chưa tới mức tăng rõ; giảm quá mức hoặc phạm điều kiện cứng thì không.
+	JUDGE.ref = build()
+	local function spend(what, change, want)
+		change.TotalEHP = change.TotalEHP or 1000 -- mức app chọn: số ví dụ
+		same("Điểm dư: " .. what, JUDGE.useful(build({ TotalEHP = 1000 }), build(change)) and 1 or 0, want)
+	end
+	local bit = JUDGE.UP.seen / 5
+	for _, k in ipairs(JUDGE.RESULTS) do
+		spend(k .. " tăng một chút", { [k] = bit }, 1)
+		spend(k .. " tăng, mặt khác giảm trong mức cho phép", { [k] = bit, [k == "boss" and "packs" or "boss"] = -little }, 1)
+		spend(k .. " tăng, mặt khác giảm quá mức", { [k] = 1, [k == "boss" and "packs" or "boss"] = -much }, 0)
+	end
+	spend("né hoặc chặn thêm một chút", { leak = -bit }, 1)
+	spend("chỉ EHP tăng", { TotalEHP = 1010 }, 1) -- mức app chọn: số ví dụ
+	spend("không được gì", {}, 0)
+	spend("chỉ mất", { boss = -little }, 0)
+	spend("phạm điều kiện cứng", { boss = 1, lack = 5 }, 0)
+	-- Phần giảm tính từ mức cao nhất đã đạt, nên cộng nhiều điểm liền nhau cũng không bào mòn dần.
+	JUDGE.ref = build({ boss = little })
+	spend("giảm dần quá mức so với mốc", { packs = 1, boss = -1.5 * little }, 0)
+	JUDGE.mark, JUDGE.ref = mark, nil
+	-- Đánh đổi: món rare mà luật xếp là đánh đổi thì luôn nêu, dù mặt tăng nằm ngoài ba mặt đang hiện hay mặt mất rất nhiều.
+	TRADE.axes, player_snapshot = function(o) return o end, function(o) return o end
+	local function noted(what, kind, after, win, axis)
+		local out = {}
+		TRADE.note(out, { kind = kind, o = after }, { dps = 0, clear = 0, hit = 0 }, win)
+		same("Đánh đổi: " .. what, (out[1] and out[1].axis or "không nêu") == axis and 1 or 0, 1)
+	end
+	noted("đồ vừa đủ mức tăng rõ", "rare", { dps = 1.1 * up, clear = 0, hit = -much }, up, "dps")
+	noted("đồ chỉ tăng đòn của hệ không thấp nhất", "rare", { dps = -much, clear = up / 2, hit = 0 }, up, "hit")
+	noted("đồ mất nhiều một mặt", "rare", { dps = 1, clear = 2 * TRADE.LOSE, hit = 0 }, up, "dps") -- mức app chọn: số ví dụ
+	noted("anoint tăng chưa đủ", "anoint", { dps = TRADE.WIN / 2, clear = 0, hit = -much }, TRADE.WIN, "không nêu") -- mức app chọn: số ví dụ
+	noted("anoint mất quá nhiều", "anoint", { dps = 1, clear = 2 * TRADE.LOSE, hit = 0 }, TRADE.WIN, "không nêu") -- mức app chọn: số ví dụ
+	same("Mức giảm cho phép không quá mức tăng nhỏ nhất khi đổi thứ khác", JUDGE.DOWN <= JUDGE.UP.swap and 1 or 0, 1)
+	-- Điểm gộp chỉ để dò và xếp thứ tự: luật không được đọc nó.
+	for _, name in ipairs({ "change", "broken", "call", "ok", "accept", "helps", "useful" }) do
+		local code = assert(source:match("\nfunction JUDGE%." .. name .. "%(.-\nend\n"), name)
+		same("JUDGE." .. name .. " không dùng điểm gộp", select(2, code:gsub("objective", "")) + select(2, code:gsub("defence_score", "")) + select(2, code:gsub("AIM%.offence", "")), 0)
+	end
 end
 
 if failed > 0 then os.exit(1) end

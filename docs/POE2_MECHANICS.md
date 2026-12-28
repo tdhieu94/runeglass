@@ -17,7 +17,7 @@ Danh sách do người dùng đặt ra ngày 23/12/2026. "Có" nghĩa là Cố v
 | 5 | Support gem | Có | `Engine::knowledge`: mọi support, luật gắn | |
 | 6 | Passive tree | Có | `poe2_graph.json`, `Engine::knowledge` | |
 | 7 | Sát thương | Một phần | PoB, `CYCLE` và `AMBUSH` trong `runeglass_pob.lua`; `buildmind::impale` chỉ chạy bằng công cụ dòng lệnh | Impale chưa vào điểm của app. Ambush, Darkness và một Shade lặp lại đòn đã tính; phần còn thiếu của chúng ở cuối mục Đòn Ambush. Cố vấn và "Hợp build?" dùng điều kiện đặt sẵn trong PoB, chỉ bộ dựng build tự bật điều kiện build tạo được (Cố vấn chỉ bật cái mà skill mở đường nó đề nghị thêm tạo ra) |
-| 8 | Phòng thủ | Một phần | PoB: EHP, kháng, hồi phục | Bộ dựng build, Cố vấn và "Hợp build?" đều trừ điểm khi kháng Fire, Cold, Lightning dưới 75%, mức trừ do app đặt (xem Giới hạn của danh mục build); chưa xét từng loại đòn của boss |
+| 8 | Phòng thủ | Một phần | PoB: EHP, kháng, hồi phục | Bộ dựng build trừ điểm khi kháng Fire, Cold, Lightning dưới 75%, mức trừ do app đặt (xem Giới hạn của danh mục build). Cố vấn và "Hợp build?" xét thẳng đòn chịu được của từng hệ và không khuyên thứ làm tụt kháng; chưa xét từng loại đòn của boss |
 | 9 | Đồ và affix | Có | `Engine::items`: 1618 loại đồ, 3201 affix, 507 unique | |
 | 10 | Currency, craft | Một phần | Giá; dòng đáng thêm và essence cho món Ctrl+D; tác dụng của mọi currency và Omen (`currencies.json`) | Chưa gợi ý craft bằng Omen, desecration, Forgemark; tỉ lệ ra affix GGG không công bố |
 | 11 | Spirit, Mana | Một phần | Giá Spirit của gem, mana đủ bao lâu khi không uống flask và khi uống đều | Đường tăng Spirit từ đồ |
@@ -370,34 +370,49 @@ Chạy lại: `cargo run --release -p runeglass-pobengine --example lab -- <thư
 
 Giới hạn:
 
-- EHP của PoB đếm theo số đòn nguyên nên nhảy bậc, có khi thêm máu lại làm EHP giảm. Vì vậy điểm phòng thủ (`defence_score`) lấy 75% từ đòn lớn nhất chịu được (5 hệ, chaos nửa trọng số) cùng tỉ lệ né và chặn, 25% từ EHP. Không chỉ phòng thử: Cố vấn và "Hợp build?" cũng dùng, vì `with_player_build` bật cùng cờ `planGear`. Điểm này không hiện ra; đòn lớn nhất và EHP hiện trên app là số của PoB.
+- EHP của PoB đếm theo số đòn nguyên nên nhảy bậc, có khi thêm máu lại làm EHP giảm. Vì vậy điểm phòng thủ (`defence_score`) lấy 75% từ đòn lớn nhất chịu được (5 hệ, chaos nửa trọng số) cùng tỉ lệ né và chặn, 25% từ EHP. Cố vấn và "Hợp build?" chỉ dùng điểm này để dò và xếp thứ tự. Điểm này không hiện ra; đòn lớn nhất và EHP hiện trên app là số của PoB.
 - DPS là của cả vòng đánh của skill chính, nên có thể khác số trong PoB. Sát thương riêng của skill phụ không được cộng vào.
 - Chưa tính giá: 5 affix đúng ý trên mọi món là mục tiêu để tìm dần, không phải đồ mua ngay.
 - Kỹ năng có "+X% attack time" riêng (Oil Barrage: +350%) bị PoB bỏ qua (0.28.1 vẫn vậy), nên phòng thử, Cố vấn và "Hợp build?" chia DPS cho 1 + X/100. Dán mã sang PoB sẽ thấy số cao hơn đúng tỉ lệ đó.
 - Skill có Impale bị đánh giá thấp vì cả PoB lẫn điểm của app chưa tính Impale. Ambush, Darkness và một Shade lặp lại đòn thì app đã tính thêm; phần còn thiếu ở cuối mục Đòn Ambush.
 - Chỉ có mốc level 90. Đường đi leveling được suy từ thứ tự cộng điểm, chưa đo riêng từng chặng.
 - DPS gấp hơn 3 lần nhóm đầu của class bị gắn dấu ngờ (`doubtful`), không bị loại.
-- Phần đủ Mana chỉ tính ở một chỗ, `MANA` trong `runeglass_pob.lua`, và luôn có hai mức: không uống flask = (tự hồi + leech và Mana nhận khi đánh trúng) / tốn; uống flask đều = cộng thêm 40 mỗi giây. Cả hai tối đa 1. Điểm sát thương nhân với mức uống đều, ở phòng thử, Cố vấn và "Hợp build?". Cố vấn không nhận thay đổi làm một trong hai mức đang đủ thành thiếu. "Chỗ yếu" báo khi mức không uống flask chưa đủ, và ghi cả hai mức. Số 40 là giả định (`mana_flask`), chưa đọc từ flask đang mang, và hiện trên màn hình.
+- Phần đủ Mana chỉ tính ở một chỗ, `MANA` trong `runeglass_pob.lua`, và luôn có hai mức: không uống flask = (tự hồi + leech và Mana nhận khi đánh trúng) / tốn; uống flask đều = cộng thêm 40 mỗi giây. Cả hai tối đa 1. DPS lên boss nhân với mức uống đều, ở phòng thử, Cố vấn và "Hợp build?"; bầy mỗi phút thì không nhân, cả ở số hiện ra lẫn ở điểm. Cố vấn không nhận thay đổi làm một trong hai mức đang đủ thành thiếu. "Chỗ yếu" báo khi mức không uống flask chưa đủ, và ghi cả hai mức. Số 40 là giả định (`mana_flask`), chưa đọc từ flask đang mang, và hiện trên màn hình.
 - Dòng "if Empowered" (Unerring Power, Rakiata's Flow, Aftershock của Empowered Slam) khi Empowered chỉ đến theo nhịp: Ancestral Call I, II, Fist of War I, II, III, và node Ancestral Empowerment. Path of Building cộng đủ cho mọi đòn; app (`EMPOWER` trong `runeglass_pob.lua`) tính một lần có, một lần không có các dòng đó rồi lấy trung bình theo tỉ lệ đòn Empowered (thời gian một đòn chia số giây giữa hai lần Boost, tối đa 1, do Path of Building tính). Vì sửa ngay trong phép tính nên mọi nơi chọn support đều theo: thay, thêm, Đánh đổi, dựng build. Mọi đòn đều Empowered (The Empty Roar, Crescendo III ở Final Strike, hoặc người chơi tự tích trong Path of Building) thì giữ số của Path of Building. Không có tỉ lệ thì không cộng. App ghi rõ tỉ lệ đó dưới bảng số.
 - Ancestral Aid và Ahuana's Aid làm mọi đòn của skill được Boost, nhưng Path of Building 0.28.1 chưa đọc dòng này của hai viên, nên dòng "if Empowered" đi cùng chúng không được cộng gì. App chưa bù.
-- Phạt thiếu thuộc tính trong điểm, cũng dùng chung cả ba nơi: khi đồ chưa chọn thì phòng thử bỏ qua 30 điểm đầu, mỗi điểm thiếu thêm trừ 0,004; khi đang chọn đồ thì không bỏ qua điểm nào, mỗi điểm trừ 0,02. Với build của người chơi, app không bỏ qua điểm nào; Cố vấn trừ 0,004 ở các bước trước bước trang bị, còn bước trang bị và "Hợp build?" trừ 0,02. Các mức này do app đặt.
-- Phạt thiếu kháng nguyên tố, cũng dùng chung cả ba nơi: mỗi điểm Fire, Cold, Lightning dưới 75% trừ 0,01, tính riêng từng hệ, không tính Chaos (`resistPenalty`). Riêng Cố vấn ở các bước trước bước trang bị chỉ trừ 0,002, vì đồ bù kháng rẻ hơn. Các mức này do app đặt.
+- Phạt thiếu thuộc tính trong điểm (với build của người chơi chỉ để dò và xếp thứ tự, thiếu thêm thuộc tính là điều kiện cứng), cũng dùng chung cả ba nơi: khi đồ chưa chọn thì phòng thử bỏ qua 30 điểm đầu, mỗi điểm thiếu thêm trừ 0,004; khi đang chọn đồ thì không bỏ qua điểm nào, mỗi điểm trừ 0,02. Với build của người chơi, app không bỏ qua điểm nào; Cố vấn trừ 0,004 ở các bước trước bước trang bị, còn bước trang bị và "Hợp build?" trừ 0,02. Các mức này do app đặt.
+- Phạt thiếu kháng nguyên tố trong điểm (với build của người chơi chỉ để dò và xếp thứ tự), cũng dùng chung cả ba nơi: mỗi điểm Fire, Cold, Lightning dưới 75% trừ 0,01, tính riêng từng hệ, không tính Chaos (`resistPenalty`). Riêng Cố vấn ở các bước trước bước trang bị chỉ trừ 0,002, vì đồ bù kháng rẻ hơn. Các mức này do app đặt.
 - Trước bước trang bị, Cố vấn có xét rune cho ổ rune đang trống; bước đó dùng mức trừ đủ (0,02 cho thuộc tính, 0,01 cho kháng) vì rune là đồ.
 - Mức thiếu thuộc tính tối đa khi thêm skill phụ hay aura: phòng thử 60 (ước lượng đồ bù được), build của người chơi thì không được thiếu hơn mức đang thiếu.
 
 ## Cố vấn cho build đang chơi
 
-`runeglass_advise` (gọi từ `pobengine::advise`) xem build người chơi đã nhập:
+`runeglass_advise` (gọi từ `pobengine::advise`) xem build người chơi đã nhập. Thay đổi nào được khuyên thì theo một luật duy nhất, `JUDGE` trong `runeglass_pob.lua`, "Hợp build?" cũng dùng luật đó:
+
+- **Được khuyên** khi ít nhất một trong ba kết quả (DPS lên boss, đòn lớn nhất chịu được, bầy mỗi phút) tăng rõ, không kết quả nào giảm quá 1%, và không phạm điều kiện cứng. Đòn chịu được xét riêng từng hệ, cả năm hệ, vì kháng của một hệ tụt thì hệ thấp nhất có khi không đổi.
+- **Đánh đổi** khi có mặt tăng rõ nhưng mặt khác giảm quá mức, hoặc phạm điều kiện cứng. App nêu đủ số trước và sau, không trừ điểm ngầm, người chơi tự chọn.
+- **Tăng rõ** là từ bao nhiêu (log, 0,01 là khoảng 1%): level, chất lượng gem 0,5%; đổi support hoặc node 1%; thêm support, aura, skill phụ, rune, anoint, dòng craft 2%; jewel 4%; món đồ 8%. Các mức này gấp khoảng hai lần ngưỡng của điểm gộp trước đây, vì ở mục tiêu Cân bằng một mặt tăng 8% chỉ làm điểm gộp tăng khoảng 4%.
+- **Điều kiện cứng** (`JUDGE.broken`): kháng Fire, Cold, Lightning tụt xuống dưới mức cũ (phần thừa trên 75% không tính), thiếu thêm thuộc tính, dùng quá Spirit, đang đủ Mana thành thiếu, lệch hướng build, mất ô charm đang dùng, mất chỗ Spirit trống đủ cho một aura, thu nhỏ vùng đánh (trừ khi chỉ đánh boss).
+- **Điểm passive còn dư** không cộng thì phí, nên có ích ở bất kỳ mặt nào là cộng, kể cả đòn của hệ khác hệ thấp nhất, né, chặn, EHP (`JUDGE.useful`), miễn không mặt nào giảm quá mức cho phép và không phạm điều kiện cứng.
+- **Né và chặn** không nằm trong ba kết quả, nhưng phần sát thương lọt qua tăng quá 5% thì cũng là mất.
+- Trước bước trang bị, đòn chịu được chỉ tính là tăng khi hệ thấp nhất tăng, vì đồ và rune bù kháng rẻ hơn gem và passive.
+- Mỗi lần nhận một thay đổi, app giữ mức cao nhất từng mặt đã đạt làm mốc, nên cả chuỗi lời khuyên không bào mòn dần mặt nào.
+- Nhãn của từng dòng trên món đồ ("Hợp build?"): bỏ dòng đó mà phạm điều kiện cứng thì là **Cần**, còn lại so theo kết quả mất nhiều nhất.
+- Mục tiêu (Cân bằng, Sát thương, Phòng thủ) và điểm gộp `objective` chỉ dùng để dò (ghép dòng cho món đồ, chọn rune) và xếp thứ tự các thay đổi đã đạt luật. Vì mỗi thay đổi đo trên build đã có các thay đổi trước nó, thứ tự khác thì danh sách cuối cũng khác. Flask và charm Path of Building không đo được thì theo quy tắc `FLASK`, và app ghi rõ như vậy.
+
+Các mức trên do app chọn, lý do nằm trong sổ giả định (`clear_gain`, `allowed_fall`, `allowed_leak`, `steer_fall`). Phòng thử build vẫn chọn theo điểm gộp.
+
+Các bước:
 
 Bước nào cũng chạy tới khi đã thử hết, không chia theo giây, nên máy nhanh hay chậm, bận hay rảnh đều ra cùng lời khuyên. Bước 2 đến 4 có chung một mức trần 120 giây (`LIMIT` trong `runeglass_pob.lua`) để app không treo; chạm trần thì màn hình ghi bước nào chưa tìm hết. Phòng thử build vẫn có giới hạn giờ riêng.
 
 1. Gem chính: level cao nhất dùng được với thuộc tính đang có, rồi chất lượng.
 2. Support: đổi cái yếu, làm lại tới khi một lượt qua mọi ô không đổi gì, rồi thêm vào ô trống. Support hợp với skill mà PoB thấy không có tác dụng thì giữ nguyên và báo cho người chơi.
-3. Passive: cộng điểm chắc chắn còn dư, rồi đổi tới khi không đường nào quanh cây hơn từ 0,005 điểm (khoảng 0,5%), mỗi lần đo lại sau khi đổi thật. Khi theo guide thì mỗi lần xem nêu tối đa 8 đoạn, và ghi số điểm còn lại. Không đề nghị bỏ node về tốc độ chạy, Impale và độ bền của đệ, vì PoB không đo được.
+3. Passive: cộng điểm chắc chắn còn dư tới khi không đường nào (dài tối đa 3 điểm) còn có ích, rồi đổi tới khi không đường nào quanh cây (dài tối đa 3 điểm) đạt luật, mỗi lần đo lại sau khi đổi thật. Khi theo guide thì mỗi lần xem nêu tối đa 8 đoạn, và ghi số điểm còn lại. Không đề nghị bỏ node về tốc độ chạy, Impale và độ bền của đệ, vì PoB không đo được.
 4. Aura và skill phụ còn thiếu (curse, mark, buff, di chuyển).
-5. Trang bị: thay dần từ ô có ích nhất bằng đồ rare tầm trung, đo lại sau mỗi món. Unique chỉ ghi chú.
-6. Jewel, sau khi đã thay đồ: mỗi ổ jewel đã cộng trên cây được dựng một jewel rare (Ruby, Emerald, Sapphire, tối đa 2 prefix và 2 suffix), ổ trống trước. Jewel unique và Time-Lost giữ nguyên vì ăn theo node quanh ổ. Tăng từ 2% điểm mục tiêu trở lên mới đề nghị (đồ mặc là 4%). "Hợp build?" dùng cùng mức này khi Ctrl+D vào jewel.
-7. Unique đáng thử (tối đa 5, mỗi ô một món): đo mọi unique đủ level PoB biết, lấy giá trị giữa của mỗi dòng, trên build đã thay đồ rare và jewel, trước khi gắn rune. Chỉ nêu món hơn từ 4% điểm mục tiêu, vũ khí và tay trái phải đúng loại đang cầm. Dòng PoB không hiểu được ghi ra. Không tự thay, không tính vào kết quả. Chưa xét jewel, flask và charm unique.
+5. Trang bị: thay dần từ ô có ích nhất bằng đồ rare tầm trung, đo lại sau mỗi món. Món tốt nhất theo điểm gộp mà không đạt luật thì app dò lại, lần này tránh những dòng làm một mặt giảm quá mức; vẫn không có thì món đầu nằm ở mục Đánh đổi. Unique chỉ ghi chú.
+6. Jewel, sau khi đã thay đồ: mỗi ổ jewel đã cộng trên cây được dựng một jewel rare (Ruby, Emerald, Sapphire, tối đa 2 prefix và 2 suffix), ổ trống trước. Jewel unique và Time-Lost giữ nguyên vì ăn theo node quanh ổ. Một kết quả tăng từ 4% trở lên mới đề nghị (đồ mặc là 8%). "Hợp build?" dùng cùng mức này khi Ctrl+D vào jewel.
+7. Unique đáng thử (tối đa 5, mỗi ô một món): đo mọi unique đủ level PoB biết, lấy giá trị giữa của mỗi dòng, trên build đã thay đồ rare và jewel, trước khi gắn rune. Chỉ nêu món đạt luật (một kết quả tăng từ 8%), vũ khí và tay trái phải đúng loại đang cầm. Dòng PoB không hiểu được ghi ra. Không tự thay, không tính vào kết quả. Chưa xét jewel, flask và charm unique.
 8. Rune (gồm soul core, idol) cho đồ sẽ mặc: thử từng rune đủ level cho từng ô, tính cả rune đang gắn, rồi nêu tối đa 3 rune khác để chọn theo giá. Luật đã theo: gắn đè thì rune cũ mất; rune "Limited to" đếm trên cả build, vài nhóm chung một giới hạn; đồ corrupt không mở thêm ô và chỉ nhận rune cho phép; rune gắn chết (socket-bound, như Legacy từ Aldur's Legacy) không đề nghị và không thay. Rune đang gắn mà PoB không hiểu thì giữ nguyên và báo.
 
 Số ô rune tính theo mức Artificer's Orb mở được: vũ khí hai tay và áo giáp 2, món khác 1 (`socketLimit` của PoB trừ 2, vì PoB tính cả ô thêm khi corrupt và món đặc biệt). Giá rune lấy từ bảng tỷ giá app đã tải cho currency, không gọi trade API.
@@ -415,7 +430,7 @@ Flask và charm chấm bằng quy tắc (`FLASK` trong `runeglass_pob.lua`), vì
 
 Anoint (`INSTIL` trong `runeglass_pob.lua`), đo trên build sau các bước gem và passive:
 
-- Thử mọi notable có công thức emotion trong dữ liệu của PoB lên dây chuyền đang đeo, trừ notable đã cộng trên cây (gắn trùng không có tác dụng) và notable build đang theo sẽ cộng. Nêu tối đa 4 cái tăng từ 1% điểm mục tiêu, kèm emotion cần và giá trong bảng tỷ giá.
+- Thử mọi notable có công thức emotion trong dữ liệu của PoB lên dây chuyền đang đeo, trừ notable đã cộng trên cây (gắn trùng không có tác dụng) và notable build đang theo sẽ cộng. Nêu tối đa 4 cái đạt luật (một kết quả tăng từ 2%), kèm emotion cần và giá trong bảng tỷ giá.
 - Kháng còn thiếu được tính nhẹ như ở bước gem và passive: đồ và rune bù kháng rẻ hơn.
 - Dây chuyền hết chỗ thì thay notable ít ích nhất. Vài unique cho gắn 2 đến 4 notable. Đồ corrupt, mirror, sanctified thì không gắn được.
 - So dây chuyền mới (Cố vấn và "Hợp build?") thì tính như đã gắn lại notable của dây đang đeo, vì nếu không dây mới luôn bị thiệt. App ghi rõ điều đó ở "Hợp build?".
@@ -425,7 +440,7 @@ Quái thường (`PACK`): PoB luôn đánh boss, nên dòng như "50% increased 
 Spirit còn trống:
 
 - Đủ cho một aura (30) mà không aura nào PoB đo thấy có ích thì app nêu các skill vừa Spirit, đủ thuộc tính, dùng được với vũ khí đang cầm, đúng hệ, và không cần cơ chế build chưa có (`CHECK.NEEDS`). Không xếp hạng, vì không có số đo.
-- Mỗi Spirit trống đủ cho aura được tính 0,3% điểm mục tiêu (`SPARE_LOSS`, ước lượng). Trước đó cố vấn từng bỏ một node Spirit để lấy chút mana, làm 40 Spirit trống còn 29 và không gắn được aura nào nữa.
+- Thay đổi làm mất chỗ Spirit trống đủ cho một aura không được khuyên (điều kiện cứng). Trước đó cố vấn từng bỏ một node Spirit để lấy chút mana, làm 40 Spirit trống còn 29 và không gắn được aura nào nữa.
 
 Build ở tab Tạo build (`KIT` trong `runeglass_pob.lua`): khi gem, đồ rare và cây đã xong thì thêm lần lượt:
 
@@ -444,19 +459,19 @@ Cố vấn và "Hợp build?" hiện ba số, trước và sau từng thay đổ
 
 - **DPS lên boss**: DPS của Path of Building lên boss đang chọn, tính cả vòng đánh và đòn Ambush theo nhịp, nhân phần thời gian đủ Mana khi uống flask đều (`MANA.uptime`, giả định 40 Mana mỗi giây). Bảng đầu ghi thêm mức khi không uống flask. Không cộng Eclipse. Build minion: Path of Building chỉ cho số của một đệ, nên nhãn ghi "một đệ".
 - **Đòn lớn nhất**: số `MaximumHitTaken` của Path of Building cho từng hệ, nêu hệ thấp nhất. Đây là đòn mạnh nhất còn sống được nếu bị trúng.
-- **Bầy mỗi phút**: ước lượng của app (`AIM.clear`, xem Hướng build). Không trừ lúc thiếu Mana, vì chạy giữa hai bầy vẫn hồi Mana; phần chấm điểm thì vẫn trừ.
+- **Bầy mỗi phút**: ước lượng của app (`AIM.clear`, xem Hướng build). Không trừ lúc thiếu Mana, vì chạy giữa hai bầy vẫn hồi Mana; điểm để xếp thứ tự và phòng thử build cũng tính như vậy. Máu quái lấy theo level nhân vật, tối đa level 82.
 - **Né, chặn và EHP** để riêng bên cạnh, tính cho loại đòn đang chọn trong Path of Building. Deflect chỉ có trong EHP.
 
-Các số này không nhân trọng số nào, nên đổi mục tiêu hay hướng build không làm số đổi. Việc chọn lời khuyên vẫn theo điểm (`objective`, `AIM.damage`, `defence_score`), nên có thay đổi được khuyên dù một trong ba số giảm.
+Các số này không nhân trọng số nào, nên đổi mục tiêu hay hướng build không làm số đổi. Luật nhận thay đổi (`JUDGE`) xét đúng ba số này. Dưới ba số, app ghi thêm đòn của hệ nào đổi khác với hệ thấp nhất.
 
 ### Đánh đổi và chìa khoá của build
 
 DPS của skill chính không nói hết giá trị một build, nên các bước tự áp dụng và phần tự chọn tách riêng:
 
-- **Tự áp dụng**: không nhận thay đổi làm số quái trúng mỗi đòn giảm quá 5% hoặc vùng ảnh hưởng nhỏ đi quá 10%, trừ khi chọn chỉ đánh boss. Ví dụ: Close Combat II không còn bị đổi lấy Concentrated Area (thêm 30% sát thương, mất 50% vùng).
+- **Tự áp dụng**: chỉ thay đổi đạt luật `JUDGE`, nên cũng không nhận thay đổi làm số quái trúng mỗi đòn giảm quá 5% hoặc vùng ảnh hưởng nhỏ đi quá 10%, trừ khi chọn chỉ đánh boss. Ví dụ: Close Combat II không còn bị đổi lấy Concentrated Area (thêm 30% sát thương, mất 50% vùng).
 - **Vùng ảnh hưởng**: nhiều đòn cận chiến PoB không cho bán kính, chỉ cho mức tăng giảm. Khi đó lấy tầm vũ khí làm bán kính gốc (ước lượng).
 - **Khoảng cách**: PoB mặc định quái cách 2 m, nên support mạnh khi đứng gần bị đo thiếu. Với cận chiến, support mới phải hơn cả khi quái cách 1 m. Người chơi đã ghi khoảng cách trong PoB thì theo số đó.
-- **Đánh đổi** (`TRADE` trong `runeglass_pob.lua`): thử support, keystone và notable cách tối đa 8 điểm (đổi bằng các node ít ích nhất), unique và jewel unique. Nêu thứ làm một trong ba mặt (sát thương, dọn quái, chịu đòn) tăng từ 8% (món đồ mặc: 15%) mà không mặt nào mất quá 30%. Ba mặt này là điểm để lọc và xếp thứ tự (`TRADE.axes`), số hiện ra là ba kết quả ở trên. App chỉ nêu, không tự áp dụng.
+- **Đánh đổi** (`TRADE` trong `runeglass_pob.lua`): thử support, keystone và notable cách tối đa 8 điểm (đổi bằng các node ít ích nhất), unique và jewel unique. Nêu thứ làm một trong ba mặt (sát thương, dọn quái, chịu đòn) tăng từ 8% (unique cho ô đồ: 15%) mà không mặt nào mất quá 30%. Ba mặt này đúng là ba kết quả ở trên (`TRADE.axes`). Notable anoint tốt nhất mà không đạt luật cũng theo hai mức đó. Món rare thì khác: luật xếp là đánh đổi (có mặt tăng từ 8%, jewel 4%) là luôn nêu, dù mặt khác mất bao nhiêu, để ô đó không ghi "Chưa cần thay" trong khi có món tăng rõ một mặt. Mỗi món đồ ghi thêm số của build đang mang, vì số trước và sau của nó đo khi đã theo các lời khuyên khác. App chỉ nêu, không tự áp dụng.
 - **Build đang dựa vào**: bỏ từng support, skill phụ, node lớn, unique, jewel; mặt nào mất từ 15% thì đó là chìa khoá.
 - **Cùng công dụng mới tự đổi** (`ROLE`): nghĩa của từng support lấy từ [từ điển game](GAME_CODEX.md). Tự thay chỉ khi support mới làm mọi việc của support cũ và không mất thêm mặt nào PoB không trừ. Sát thương, chí mạng, cấp gem, phá phòng thủ, đánh trúng coi là một việc; phạm vi, số đạn, tốc độ, khống chế, ailment, thời lượng, hồi phục là các việc riêng. Khác việc thì sang mục Đánh đổi, ghi rõ được và mất công dụng nào.
 - **Cặp unique và keystone**: đo cùng lúc, chỉ nêu khi đi cùng hơn hẳn tổng hai thứ đi riêng. Trên các build mẫu chưa ra cặp nào.
@@ -476,9 +491,9 @@ PoB không tính Ambush, Darkness, Shade và Impale, nên điểm 0 của chúng
 Vì vậy, với build người chơi nhập vào:
 
 - Notable có dòng PoB không đọc được, hoặc có dòng theo điều kiện mà bỏ đi PoB thấy không mất gì, thì không bị đề nghị bỏ. App liệt kê chúng ở cuối phần "Nên đổi".
-- Tự thay support không được làm DPS giảm quá 0,1%, kể cả khi thiếu mana.
+- Tự thay support theo luật `JUDGE` như mọi thay đổi khác: DPS lên boss không được giảm quá 1%.
 - `CHECK` trong `runeglass_pob.lua` báo thứ không chạy hoặc chống nhau: skill giữ Spirit cần Impale mà build không gây Impale; dòng cho Rage trong build dùng Darkness, ở đồ, support, passive hay skill (`CHECK.gives_rage`; không báo Inner Rage, vì nó đổi Darkness đã tiêu thành Rage); ổ rune đang trống.
-- Món mới làm mất ô charm đang dùng (mỗi ô 0,1) hoặc làm thiếu Spirit (mỗi điểm 0,02) bị trừ trong `objective`. Hai mức này do app tự đặt.
+- Món mới làm mất ô charm đang dùng hoặc làm thiếu Spirit thì không được khuyên, và "Hợp build?" ghi rõ.
 - Gem chính lên được level cao hơn mà app không tự đổi thì nêu DPS tăng, mana mỗi đòn, và thuộc tính còn thiếu nếu có.
 
 **Đòn Ambush** (`AMBUSH` trong `runeglass_pob.lua`) được tính khi skill chính là đòn đánh và build có skill tự bấm để vào Stealth, ở Cố vấn, "Hợp build?" và bộ dựng build:
@@ -526,20 +541,17 @@ Các lượt đo trên chạy khi Cố vấn còn chia 15 giây cho các bước
 `CRAFT` trong `runeglass_pob.lua`, chỉ với đồ magic và rare chưa corrupt, không phải flask hay charm:
 
 - Game chỉ ghi các dòng, nên app thử mọi cách ghép dòng thành affix ra được trên base đó. Ra nhiều đáp án khác nhau về số prefix, suffix, hoặc không ghép được (dòng do cơ chế khác thêm vào) thì nói là không đoán được.
-- Thử thêm từng affix còn ra được ở item level của món (bậc tầm trung), nêu tối đa 4 dòng tăng từ 1%.
+- Thử thêm từng affix còn ra được ở item level của món (bậc tầm trung), nêu tối đa 4 dòng đạt luật (một kết quả tăng từ 2%).
 - Số chỗ trống tính cả dòng thêm hoặc bớt chỗ ("+1 Prefix Modifier allowed") ở dòng gốc, dòng thường và rune (`CRAFT.limits`).
 - Mỗi món chỉ một dòng Crafted, trừ khi có dòng cho phép thêm (rune Astrid's Creativity). Đã đủ thì không gợi ý essence nào. Nhận ra dòng Crafted bằng chữ "(crafted)", hoặc vì dòng đó chỉ essence hay liquid emotion mới cho.
 - Essence Lesser, thường, Greater: nâng đồ magic lên rare kèm một dòng chắc chắn. Perfect Essence: dùng cho đồ rare, bỏ ngẫu nhiên một dòng (cùng loại nếu loại đó đã đầy) rồi thêm dòng của nó, nên mức tăng là trung bình của mọi khả năng, coi các dòng có khả năng bị bỏ như nhau. Luật lấy từ hướng dẫn cộng đồng (Mobalytics, tháng 9/2025), chưa kiểm trong game ở bản 1.0.
 - Không xét essence Corrupted, essence tăng phòng thủ hoặc thuộc tính (PoB ghi chung chung), omen, desecration.
 
-Trước bước trang bị, DPS và mức chịu đòn không được tụt quá 5% trong mỗi nhóm thay đổi, và thiếu kháng gần như không tính, vì đồ bù kháng rẻ hơn passive.
 Chỗ yếu lấy từ `runeglass_buildscore::findings`. App không cho điểm build.
 
 ### Hướng build
 
 Danh mục 50 hướng (cách đánh, cơ chế sát thương, phòng thủ, dồn chỉ số) nằm ở [BUILD_ARCHETYPES.md](BUILD_ARCHETYPES.md), dựa trên tài liệu của người chơi, đối chiếu và bổ sung bằng dữ liệu game. Cố vấn nhận ra hướng từ skill chính, vũ khí, support, node passive, keystone và chỉ số, rồi giữ các node nói về hướng đó.
-
-Thiếu kháng hoặc thuộc tính thì trước bước trang bị chỉ bị trừ nhẹ, vì đồ bù rẻ hơn gem và passive.
 
 Hai build cùng DPS có thể theo hướng khác hẳn, nên cố vấn không chỉ nhìn DPS tổng (bảng `AIM` trong `runeglass_pob.lua`):
 

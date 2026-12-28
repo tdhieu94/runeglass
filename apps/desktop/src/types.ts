@@ -666,11 +666,13 @@ export interface FitSlot {
   /** Notable gần ổ jewel nhất. */
   place: string | null;
   equipped: string | null;
-  /** Cùng thang với `GearPiece.gain` của cố vấn. */
+  /** Cùng thang với `GearPiece.gain` của cố vấn, chỉ để xếp thứ tự. */
   gain: number;
-  off_aim: boolean;
+  /** Điều kiện cứng bị phạm (`JUDGE.broken` trong runeglass_pob.lua). */
+  broken: ("resist" | "attribute" | "spirit" | "mana" | "aim" | "charm" | "spare" | "area")[];
   after: AdviceStats;
-  verdict: "upgrade" | "same" | "worse";
+  /** `trade`: có kết quả tăng rõ nhưng mất mặt khác. */
+  verdict: "upgrade" | "trade" | "same" | "worse";
   warnings: FitWarning[];
   /** So với món cố vấn đang tìm cho ô này. */
   want: { lines: { text: string; ok: boolean }[]; hits: number; wanted: boolean } | null;
@@ -678,7 +680,7 @@ export interface FitSlot {
   rule: FlaskRule | null;
 }
 
-/** Nên thêm dòng nào vào món đồ (`Craft` trong crates/pobengine/src/advise.rs); `gain` so với chính món đó. */
+/** Nên thêm dòng nào vào món đồ (`Craft` trong crates/pobengine/src/advise.rs); `gain` so với chính món đó, chỉ để xếp thứ tự. */
 export interface Craft {
   known: boolean;
   magic: boolean;
@@ -701,7 +703,8 @@ export interface ItemFit {
   /** Notable của dây chuyền đang đeo, đã tính như gắn lại lên dây mới. */
   instilled: string[];
   assumes: Assumes;
-  lines: { text: string; gain: number }[];
+  /** `must`: thiếu dòng này thì phạm một điều kiện cứng. */
+  lines: { text: string; gain: number; must: boolean }[];
   craft: Craft | null;
   /** Cố vấn đã xem build này theo hướng đang chọn. */
   advised: boolean;
@@ -890,7 +893,7 @@ export interface AdviceRunes {
 
 /** Ba mặt của build: DPS, dọn quái, chịu đòn. */
 export type BuildAxis = "dps" | "clear" | "hit";
-type PartKind = "support" | "skill" | "keystone" | "notable" | "unique" | "pair" | "item";
+type PartKind = "support" | "skill" | "keystone" | "notable" | "unique" | "pair" | "item" | "rare" | "anoint";
 /** Thứ làm mặt `axis` mạnh lên nhưng có thể làm mặt khác yếu đi (`Trade` trong crates/pobengine/src/advise.rs). */
 export interface Trade {
   kind: PartKind;
@@ -910,7 +913,11 @@ export interface Trade {
   lines: string[];
   unmeasured: string[];
   variants: boolean;
+  /** Số ngay trước khi thử, khi thứ này đo ở bước khác với `Trades.base` (món rare, anoint). */
+  before: AdviceStats | null;
   after: AdviceStats;
+  /** Điều kiện cứng món rare phạm (`JUDGE.broken` trong runeglass_pob.lua). */
+  broken: FitSlot["broken"];
 }
 /** `keys`: thứ build đang dựa vào, bỏ đi thì mặt `axis` mất `loss`. */
 export interface Trades {
@@ -972,7 +979,8 @@ export interface BuildAdvice {
   uniques: (GearPiece & { name: string; unmeasured: string[]; variants: boolean })[];
   /** Giá rune và liquid emotion được nhắc tới. */
   prices: Record<string, PriceRef>;
-  slots: { slot: string; place: string | null; item: string | null; rarity: string | null; gain: number }[];
+  /** `better`: có món rare tầm trung đạt luật nhận thay đổi (`JUDGE`) khi thay món này. */
+  slots: { slot: string; place: string | null; item: string | null; rarity: string | null; better: boolean }[];
   gear: GearPiece[];
   unmeasured: string[];
   impale: boolean;

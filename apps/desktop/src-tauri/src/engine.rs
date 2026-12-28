@@ -6,7 +6,7 @@
 use crate::AppState;
 use runeglass_buildgen::lab::GearPiece;
 use runeglass_buildscore::fit::{self, Verdict, Warning};
-use runeglass_pobengine::advise::{Aim, FlaskPick, Upgrade};
+use runeglass_pobengine::advise::{Aim, Call, FlaskPick, Upgrade};
 use runeglass_pobengine::install::{self, Installed};
 use runeglass_pobengine::{Engine, EngineError, Stats};
 use runeglass_trade::shopping::{coverage, Coverage, Want};
@@ -444,7 +444,15 @@ pub async fn item_fit(app: &AppHandle) -> Result<ItemFit, String> {
         let after = report(s.report.take())?;
         let warnings = fit::warnings(&base, &after);
         slots.push(FitSlot {
-            verdict: fit::verdict(s.gain, raw.min_gain, &warnings),
+            verdict: fit::verdict(
+                match s.call {
+                    Call::Better => Verdict::Upgrade,
+                    Call::Trade => Verdict::Trade,
+                    Call::Same => Verdict::Same,
+                    Call::Worse => Verdict::Worse,
+                },
+                &warnings,
+            ),
             warnings,
             want: wants
                 .as_ref()

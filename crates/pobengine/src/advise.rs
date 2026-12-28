@@ -238,7 +238,7 @@ pub struct Step {
     pub after: Snapshot,
 }
 
-/// Một ô đang mặc: món rare tầm trung tốt nhất hơn món này bao nhiêu (0 = món đang mặc đã tốt).
+/// Một ô đang mặc. `better`: có món rare tầm trung đạt luật `JUDGE` khi thay món này.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Worn {
     pub slot: String,
@@ -249,7 +249,8 @@ pub struct Worn {
     pub item: Option<String>,
     #[serde(default)]
     pub rarity: Option<String>,
-    pub gain: f64,
+    #[serde(default)]
+    pub better: bool,
 }
 
 /// Món nên thay vào, xếp theo mức có ích.
@@ -643,7 +644,7 @@ pub struct Flasks {
     pub kept: Vec<FlaskKept>,
 }
 
-/// Ba mặt của build: DPS (đã tính mana), dọn quái, chịu đòn. Chỉ để xếp nhóm; số của từng mặt nằm ở `Outcome`.
+/// Ba mặt của build, đúng ba kết quả ở `Outcome`: DPS lên boss, dọn quái, chịu đòn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Axis {
@@ -664,6 +665,10 @@ pub enum PartKind {
     Pair,
     /// Món đang mặc: unique hoặc jewel.
     Item,
+    /// Món rare tầm trung cho một ô.
+    Rare,
+    /// Notable gắn lên dây chuyền.
+    Anoint,
 }
 
 /// Một thứ làm mặt `axis` mạnh hẳn lên nhưng có thể làm mặt khác yếu đi. Chỉ nêu, không tự áp dụng.
@@ -701,7 +706,13 @@ pub struct Trade {
     pub unmeasured: Vec<String>,
     #[serde(default)]
     pub variants: bool,
+    /// Chỉ số ngay trước khi thử, khi thứ này đo ở bước khác với `Trades::base` (món rare, anoint).
+    #[serde(default)]
+    pub before: Option<Snapshot>,
     pub after: Snapshot,
+    /// Điều kiện cứng món rare phạm (`JUDGE.broken`): có món không giảm số nào mà vẫn là đánh đổi vì điều này.
+    #[serde(default)]
+    pub broken: Vec<String>,
 }
 
 /// Thứ build đang dựa vào: bỏ đi thì mặt `axis` sụp, và ba kết quả còn `without` (so với `Trades::base`). Xếp theo mức mất.
@@ -964,6 +975,18 @@ fn ask(
     Ok(a)
 }
 
+/// Kết luận theo luật `JUDGE` trong runeglass_pob.lua, dùng chung cho Cố vấn và "Hợp build?".
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Call {
+    /// Có kết quả tăng rõ, không kết quả nào giảm quá mức, không phạm điều kiện cứng.
+    Better,
+    /// Có kết quả tăng rõ nhưng mất mặt khác.
+    Trade,
+    Same,
+    Worse,
+}
+
 /// Một món đồ mặc vào một ô của build.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FitSlot {
@@ -975,10 +998,12 @@ pub struct FitSlot {
     /// Món đang mặc ở ô đó (None = ô trống).
     #[serde(default)]
     pub equipped: Option<String>,
-    /// Build tăng bao nhiêu, cùng thang với `GearPiece::gain` của cố vấn.
+    /// Điểm gộp tăng bao nhiêu, cùng thang với `GearPiece::gain` của cố vấn. Chỉ để xếp thứ tự, kết luận là `call`.
     pub gain: f64,
-    /// Mặc vào thì build lệch khỏi hướng đang theo.
-    pub off_aim: bool,
+    pub call: Call,
+    /// Điều kiện cứng bị phạm (`JUDGE.broken`): "resist", "attribute", "spirit", "mana", "aim", "charm", "spare", "area".
+    #[serde(default)]
+    pub broken: Vec<String>,
     pub after: Snapshot,
     /// Chỉ số mở rộng (`runeglass_buildscore::Report`).
     pub report: serde_json::Value,
@@ -987,11 +1012,14 @@ pub struct FitSlot {
     pub rule: Option<Rule>,
 }
 
-/// Một dòng của món đồ: thiếu dòng này thì build mất bao nhiêu.
+/// Một dòng của món đồ. `gain`: thiếu dòng này thì kết quả mất nhiều nhất mất bao nhiêu (log).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FitLine {
     pub text: String,
     pub gain: f64,
+    /// Thiếu dòng này thì phạm một điều kiện cứng (`JUDGE.broken`).
+    #[serde(default)]
+    pub must: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1000,8 +1028,6 @@ pub struct ItemFit {
     pub direction: Direction,
     pub base: Snapshot,
     pub report: serde_json::Value,
-    /// Tăng từ mức này trở lên mới đáng đổi (cùng ngưỡng cố vấn dùng để đề nghị đồ).
-    pub min_gain: f64,
     /// Ô lợi nhất khi mặc món này; `lines` tính cho ô đó.
     #[serde(default)]
     pub best: Option<usize>,
@@ -1017,7 +1043,7 @@ pub struct ItemFit {
     pub craft: Option<Craft>,
 }
 
-/// Nên thêm dòng nào vào món đồ. `gain` là phần tăng so với chính món đó. Không có tỉ lệ ra vì dữ liệu không có.
+/// Nên thêm dòng nào vào món đồ. `gain` là điểm gộp tăng so với chính món đó, chỉ để xếp thứ tự. Không có tỉ lệ ra vì dữ liệu không có.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Craft {
@@ -1041,8 +1067,8 @@ pub struct CraftLine {
     pub gain: f64,
 }
 
-/// Essence chắc chắn thêm dòng `text`. `worst`: có với Perfect Essence, khi dòng tốt nhất bị bỏ;
-/// `gain` khi đó là trung bình.
+/// Essence chắc chắn thêm dòng `text`. `worst`: có với Perfect Essence, mức giảm nặng nhất của một kết quả khi dòng tốt bị bỏ (0 khi
+/// không khả năng nào giảm quá mức); `gain` khi đó là trung bình.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CraftEssence {
     pub name: String,
