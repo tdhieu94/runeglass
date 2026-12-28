@@ -15,6 +15,7 @@ on:
       - tools/knowledge/links.py
       - crates/buildgen/src/codex.rs
       - crates/pobengine/examples/codex.rs
+      - crates/pobengine/examples/supports.rs
       - crates/pobengine/lua/**
 
 permissions:
@@ -59,9 +60,11 @@ jobs:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release -p runeglass-pobengine --example install --example codex
+      - run: cargo build --release -p runeglass-pobengine --example install --example codex --example supports
       - name: Install Path of Building
         run: target/release/examples/install.exe "$RUNNER_TEMP/engine"
+      - name: Advice never puts two supports of one category together
+        run: target/release/examples/supports.exe "$RUNNER_TEMP/engine"
       - name: Build the codex
         run: |
           target/release/examples/codex.exe "$RUNNER_TEMP/engine" crates/buildgen/data/codex

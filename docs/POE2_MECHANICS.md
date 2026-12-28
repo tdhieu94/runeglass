@@ -52,6 +52,10 @@ Danh sách do người dùng đặt ra ngày 23/12/2026. "Có" nghĩa là Cố v
 - Support gắn được hay không do **loại kỹ năng** quyết định: mỗi support có biểu thức "cần" và "cấm", ví dụ cần Projectile, cấm Persistent.
   Support có thể gắn thêm loại mới cho kỹ năng, mở đường cho support khác.
 - Hai support có chung ít nhất một mã trong `family` thì không dùng chung trên một kỹ năng, kể cả khi khác tên. Các bậc I, II, III chỉ là một trường hợp. Xem mục Category của support trong [GEM.md](game/GEM.md).
+  App chặn theo đúng luật này ở mọi lời khuyên (`codex::clash`, `FAMILY.clash`).
+- Khi tìm support, app chỉ thử bậc cao nhất của mỗi dãy mã gem cùng nhóm, nên vài support khác tên chưa được thử: Phasing (có mã nối với Ballistics), Inexorable Critical (có mã
+  nối với Avowed Inexorable Critical). Muốn thử hết thì phải sửa cách đo trước: PoB tính Inexorable Critical như đã 10 giây chưa chí mạng (`SecondsSinceInevitableCrit`),
+  trong khi skill đánh nhanh chí mạng khoảng mỗi giây một lần.
 - 90 support là Lineage, hiếm và đắt. Gợi ý phải tách riêng để không đề xuất thứ người chơi không mua nổi.
 
 ## Aura, herald và Spirit

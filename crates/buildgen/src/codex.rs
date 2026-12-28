@@ -289,6 +289,9 @@ pub struct Support {
     pub lines: Vec<String>,
     #[serde(default)]
     pub text: String,
+    /// Các nhóm (Category) của support. Trống là chưa biết: PoB không ghi nhóm của support đó.
+    #[serde(default)]
+    pub family: Vec<String>,
     #[serde(flatten)]
     pub meaning: Meaning,
 }
@@ -314,6 +317,35 @@ pub fn supports() -> &'static [Support] {
             include_str!("../data/codex/supports.json"),
             "data/codex/supports.json",
         )
+    })
+}
+
+/// Các nhóm của một support; trống khi chưa biết.
+pub fn families(id: &str) -> &'static [String] {
+    static BY_ID: OnceLock<HashMap<&str, &[String]>> = OnceLock::new();
+    BY_ID
+        .get_or_init(|| {
+            supports()
+                .iter()
+                .map(|s| (s.id.as_str(), s.family.as_slice()))
+                .collect()
+        })
+        .get(id)
+        .copied()
+        .unwrap_or_default()
+}
+
+/// Hai support không gắn chung một skill: cùng một viên, hoặc có chung ít nhất một nhóm.
+/// Support chưa biết nhóm chỉ trùng với chính nó.
+pub fn clash(a: &str, b: &str) -> bool {
+    a == b || families(a).iter().any(|f| families(b).contains(f))
+}
+
+/// Cặp đầu tiên không gắn chung được trong danh sách support của một skill.
+pub fn clash_in<'a>(ids: &[&'a str]) -> Option<(&'a str, &'a str)> {
+    ids.iter().enumerate().find_map(|(i, a)| {
+        let b = ids[..i].iter().find(|b| clash(a, b))?;
+        Some((*b, *a))
     })
 }
 

@@ -1334,8 +1334,55 @@ local function optimize_tree(w, deadline, log, steps, maxSteps)
 	return rounds, evals
 end
 
-local function gem_family(id)
-	return (id:gsub("Three$", ""):gsub("Two$", ""))
+-- ===== Nhóm của support =====
+-- Hai support có chung ít nhất một nhóm (Category trong game) thì không gắn chung một skill; một support có thể thuộc hai nhóm.
+-- nguồn: `gemFamily` của PoB, chính là `family` trong crates/buildgen/data/codex/supports.json. Mã gem không nói được nhóm: Rage I
+-- và Bloodthirst cùng nhóm, Eternal Flame II và Inferno (mã EternalFlameThree) thì không.
+local FAMILY = {}
+
+-- giả định: no_category. Support PoB không ghi nhóm chỉ trùng với chính nó, và người chơi được báo, xem `FAMILY.unsure`.
+function FAMILY.clash(a, b)
+	if not (a and b and a.grantedEffect and b.grantedEffect and a.grantedEffect.support and b.grantedEffect.support) then return false end
+	if a.gameId == b.gameId then return true end
+	for _, x in ipairs(a.grantedEffect.gemFamily or {}) do
+		for _, y in ipairs(b.grantedEffect.gemFamily or {}) do
+			if x == y then return true end
+		end
+	end
+	return false
+end
+
+-- `gem` gắn thêm vào `list` được không; `except` là viên sẽ bị `gem` thế chỗ.
+function FAMILY.fits(gem, list, except)
+	for _, inst in ipairs(list) do
+		if inst ~= except and FAMILY.clash(gem, inst.gemData) then return false end
+	end
+	return true
+end
+
+-- Hai bậc của cùng một support: Rage I và Rage III. Game ghi bậc bằng số La Mã ở cuối tên.
+function FAMILY.same_gem(a, b)
+	if not (a and b) then return false end
+	local function stem(name) return (name:gsub(" [IV]+$", "")) end
+	return a.gameId == b.gameId or FAMILY.clash(a, b) and stem(a.name) == stem(b.name)
+end
+
+-- Support chưa biết nhóm đang gắn chung với viên khác, và những viên như vậy trong lời khuyên (`names` = {[tên] = true}).
+function FAMILY.unsure(names)
+	local found = {}
+	local function look(gem)
+		local e = gem and gem.grantedEffect
+		if e and e.support and not (e.gemFamily and e.gemFamily[1]) then found[gem.name] = true end
+	end
+	for _, g in ipairs(build.skillsTab.socketGroupList) do
+		local list = {}
+		for _, inst in ipairs(g.enabled and g.gemList or {}) do
+			if inst.enabled ~= false and inst.gemData and inst.gemData.grantedEffect.support then list[#list + 1] = inst.gemData end
+		end
+		if #list > 1 then for _, gem in ipairs(list) do look(gem) end end
+	end
+	for _, gem in pairs(names and data.gems or {}) do if names[gem.name] then look(gem) end end
+	return setmetatable(sorted_keys(found), { __jsontype = "array" })
 end
 
 -- PoB đặt quái cách 2 m khi người chơi không ghi khoảng cách. Cận chiến thật ra áp sát, nên support mạnh khi đứng gần
@@ -1378,7 +1425,7 @@ end
 
 -- `new` làm được mọi việc của `old` và không mất thêm mặt nào PoB không trừ vào số đo.
 function ROLE.same(old, new)
-	if gem_family(old.gameId or "") == gem_family(new.gameId or "") then return true end
+	if FAMILY.same_gem(old, new) then return true end
 	local a, b = ROLE.known[old.gameId], ROLE.known[new.gameId]
 	if not a or not b or not next(a.gain) then return false end
 	local has, lost = ROLE.jobs(b.gain), ROLE.jobs(a.lose)
@@ -1449,15 +1496,11 @@ local function optimize_supports(w, pool, deadline, log, group, steps)
 		if not isSupport or inst.enabled == false or inst.rgKeep then goto continue end
 		local calcFunc, base = build.calcsTab:GetMiscCalculator()
 		local orig = { gemData = inst.gemData, gemId = inst.gemId, skillId = inst.skillId, nameSpec = inst.nameSpec, level = inst.level }
-		local used = {}
-		for i, g in ipairs(group.gemList) do
-			if i ~= slot and g.gemData then used[gem_family(g.gemData.gameId or "")] = true end
-		end
 		local best, bestV, better = nil, objective(base, w), {}
 		for _, f in ipairs(fits) do
 			if os.clock() >= deadline then break end
 			-- Build của người chơi: chỉ tự thay bằng support cùng công dụng. Ô vừa thêm thì chọn tự do.
-			if not used[gem_family(f.id)] and f.gem ~= orig.gemData and (not learn or not learn.short or learn.short[f.id]) and (not guard or inst.rgFree or ROLE.same(orig.gemData, f.gem)) then
+			if FAMILY.fits(f.gem, group.gemList, inst) and f.gem ~= orig.gemData and (not learn or not learn.short or learn.short[f.id]) and (not guard or inst.rgFree or ROLE.same(orig.gemData, f.gem)) then
 				inst.gemData = f.gem
 				inst.level = 1
 				evals = evals + 1
@@ -1960,7 +2003,7 @@ function runeglass_synergy(json)
 	for _, g in ipairs(group.gemList) do
 		if g.gemData then
 			local e = g.gemData.grantedEffect
-			if e and e.support then used[gem_family(g.gemData.gameId or "")] = true else mainGem = mainGem or g.gemData end
+			if not (e and e.support) then mainGem = mainGem or g.gemData end
 		end
 	end
 	for _, gr in ipairs(groups) do
@@ -1979,11 +2022,11 @@ function runeglass_synergy(json)
 		local v = data.gemsByGameId[id]
 		local gem = v and (v[1] or select(2, next(v)))
 		local e = gem and gem.grantedEffect
-		if e and e.support and not used[gem_family(id)] and (minionMain or not (gem.tags and gem.tags.minion))
+		if e and e.support and FAMILY.fits(gem, group.gemList) and (minionMain or not (gem.tags and gem.tags.minion))
 			and calcLib.canGrantedEffectSupportActiveSkill(e, main) then
 			local inst = new_gem(gem, 1)
 			build.skillsTab:ProcessSocketGroup({ gemList = { inst }, enabled = true })
-			cands[#cands + 1] = { kind = "support", id = id, name = gem.name, family = gem_family(id), inst = inst }
+			cands[#cands + 1] = { kind = "support", id = id, name = gem.name, inst = inst }
 		end
 	end
 	local gemLevel = math.min(20, math.max(1, math.floor((tonumber(req.level) or build.characterLevel or 75) / 5)))
@@ -2048,7 +2091,7 @@ function runeglass_synergy(json)
 	for i = 1, #pool do
 		for j = i + 1, #pool do
 			local a, b = pool[i], pool[j]
-			if not (a.family and a.family == b.family) then
+			if not (a.inst and b.inst and FAMILY.clash(a.inst.gemData, b.inst.gemData)) then
 				total = total + 1
 				if os.clock() < deadline then
 					local g = eval({ a, b })
@@ -4178,7 +4221,7 @@ function ASSUME.shades()
 end
 
 function ASSUME.list(read)
-	return { boss = ASSUME.boss(read), flames = ASSUME.flames(read), shades = ASSUME.shades() }
+	return { boss = ASSUME.boss(read), flames = ASSUME.flames(read), shades = ASSUME.shades(), category = FAMILY.unsure() }
 end
 
 -- Dòng nói đòn đánh gây Impale (khác với dòng chỉ làm Impale mạnh thêm).
@@ -4689,10 +4732,9 @@ end
 
 function TRADE.supports(w, group, pool, out)
 	local main = build.calcsTab.mainEnv.player.mainSkill
-	local used, minion = {}, false
+	local minion = false
 	for _, g in ipairs(group.gemList) do
 		if g.gemData then
-			used[gem_family(g.gemData.gameId or "")] = true
 			if not g.gemData.grantedEffect.support and g.gemData.tags and g.gemData.tags.minion then minion = true end
 		end
 	end
@@ -4712,7 +4754,7 @@ function TRADE.supports(w, group, pool, out)
 			for _, id in ipairs(pool or {}) do
 				local new = gem_of(id)
 				if new and new.grantedEffect and new.grantedEffect.support and (minion or not (new.tags and new.tags.minion))
-					and (not used[gem_family(id)] or gem_family(id) == gem_family(gem.gameId or "")) and new ~= gem
+					and new ~= gem and FAMILY.fits(new, group.gemList, inst)
 					and calcLib.canGrantedEffectSupportActiveSkill(new.grantedEffect, main) then
 					inst.gemData, inst.level = new, 1
 					local ok, o = pcall(calc, nil, false, nil, false)
@@ -4882,9 +4924,8 @@ function TRADE.skills(group, pool)
 				local main = build.calcsTab.mainEnv.player.mainSkill
 				local calc, now = build.calcsTab:GetMiscCalculator()
 				local b = AIM.offence(now, mana_uptime(now))
-				local weak, loss, used = nil, nil, {}
+				local weak, loss
 				for _, inst in ipairs(g.gemList) do
-					if inst.gemData then used[gem_family(inst.gemData.gameId or "")] = true end
 					if inst ~= first and inst.enabled ~= false and inst.gemData and inst.gemData.grantedEffect.support then
 						inst.enabled = false
 						local o = calc(nil, false, nil, false)
@@ -4900,7 +4941,7 @@ function TRADE.skills(group, pool)
 				for _, id in ipairs(pool or {}) do
 					local new = gem_of(id)
 					if new and new.grantedEffect and new.grantedEffect.support and new ~= gem and ROLE.same(gem, new) and not (new.tags and new.tags.minion)
-						and (not used[gem_family(id)] or gem_family(id) == gem_family(gem.gameId or ""))
+						and FAMILY.fits(new, g.gemList, weak)
 						and calcLib.canGrantedEffectSupportActiveSkill(new.grantedEffect, main) then
 						weak.gemData, weak.level = new, 1
 						local fine, o = pcall(calc, nil, false, nil, false)
@@ -5007,31 +5048,42 @@ end
 function DEST.supports(dest, group, mainInst, w, step)
 	local want
 	for _, s in ipairs(dest.skills) do
-		if gem_family(s.id) == gem_family(mainInst.gemData.gameId or "") then want = s break end
+		if s.id == mainInst.gemData.gameId then want = s break end
 	end
 	if not want then return nil end
-	local wanted, missing, later = {}, {}, {}
-	for _, s in ipairs(want.supports) do wanted[gem_family(s.id)] = true end
-	local function has(family)
-		for _, g in ipairs(group.gemList) do
-			if g.gemData and gem_family(g.gemData.gameId or "") == family then return true end
-		end
+	local missing, later = {}, {}
+	-- Bậc khác của cùng một support thì tính là đã có.
+	local function has(gem)
+		for _, g in ipairs(group.gemList) do if FAMILY.same_gem(gem, g.gemData) then return true end end
+	end
+	local function wanted(gem)
+		for _, s in ipairs(want.supports) do if FAMILY.same_gem(gem_of(s.id), gem) then return true end end
 	end
 	for _, s in ipairs(want.supports) do
 		local gem = gem_of(s.id)
-		if gem and not has(gem_family(s.id)) then
+		if gem and not has(gem) then
 			local first = (gem.grantedEffect.levels or {})[1]
 			if first and num(first.levelRequirement) > build.characterLevel then later[#later + 1] = s.name
 			else missing[#missing + 1] = gem end
 		end
 	end
 	local function score() return objective(build.calcsTab.mainOutput, w) end
-	local function put(at, gem)
-		local old = group.gemList[at]
-		group.gemList[at] = new_gem(gem, 1)
+	-- Gắn `gem`: thế chỗ mọi viên cùng nhóm với nó, không có thì vào chỗ `at`. Trả về các viên bị bỏ và cách hoàn lại.
+	local function put(gem, at)
+		local list, before, out, spot = group.gemList, { unpack(group.gemList) }, {}, nil
+		for i = #list, 1, -1 do
+			if FAMILY.clash(gem, list[i].gemData) then
+				table.insert(out, 1, table.remove(list, i))
+				spot = i
+			end
+		end
+		if spot then table.insert(list, spot, new_gem(gem, 1))
+		else out[1], list[at] = list[at], new_gem(gem, 1) end
 		build.skillsTab:ProcessSocketGroup(group)
 		rebuild()
-		return old
+		return out, function()
+			for i = 1, math.max(#list, #before) do list[i] = before[i] end
+		end
 	end
 	while #missing > 0 do
 		-- Chỗ trống, hoặc support ngoài đích mà bỏ đi mất ít nhất.
@@ -5040,7 +5092,7 @@ function DEST.supports(dest, group, mainInst, w, step)
 		for i, g in ipairs(group.gemList) do
 			if is_support(g) then
 				n = n + 1
-				if not wanted[gem_family(g.gemData.gameId or "")] then
+				if not wanted(g.gemData) then
 					g.enabled = false
 					rebuild()
 					local l = b - score()
@@ -5051,17 +5103,31 @@ function DEST.supports(dest, group, mainInst, w, step)
 		end
 		rebuild()
 		local at = n < DEST.MAX_SUPPORTS and #group.gemList + 1 or spare
-		if not at then break end
 		local best, bestV
 		for i, gem in ipairs(missing) do
-			local old = put(at, gem)
-			local v = score()
-			group.gemList[at] = old
-			if not best or v > bestV then best, bestV = i, v end
+			-- Đích ghi hai support cùng nhóm: viên đã gắn được giữ, viên kia ở lại `later`.
+			local blocked, clashes = false, false
+			for _, g in ipairs(group.gemList) do
+				if FAMILY.clash(gem, g.gemData) then
+					clashes = true
+					blocked = blocked or wanted(g.gemData)
+				end
+			end
+			if not blocked and (clashes or at) then
+				local _, undo = put(gem, at)
+				local v = score()
+				undo()
+				if not best or v > bestV then best, bestV = i, v end
+			end
+		end
+		if not best then
+			rebuild()
+			break
 		end
 		local gem = table.remove(missing, best)
-		local old = put(at, gem)
-		if old then step({ kind = "support", from = old.gemData and old.gemData.name or tostring(old.nameSpec), to = gem.name })
+		local old, names = put(gem, at), {}
+		for _, g in ipairs(old) do names[#names + 1] = g.gemData and g.gemData.name or tostring(g.nameSpec) end
+		if #names > 0 then step({ kind = "support", from = table.concat(names, " + "), to = gem.name })
 		else step({ kind = "support_add", to = gem.name, socket = n + 1 }) end
 	end
 	for _, gem in ipairs(missing) do later[#later + 1] = gem.name end
@@ -5173,11 +5239,11 @@ function DEST.missing(dest)
 	local have, skills, ascendancy = {}, setmetatable({}, { __jsontype = "array" }), setmetatable({}, { __jsontype = "array" })
 	for _, g in ipairs(build.skillsTab.socketGroupList) do
 		for _, inst in ipairs(g.enabled and g.gemList or {}) do
-			if inst.gemData then have[gem_family(inst.gemData.gameId or "")] = true end
+			if inst.gemData then have[inst.gemData.gameId or ""] = true end
 		end
 	end
 	for _, s in ipairs(dest.skills) do
-		if not have[gem_family(s.id)] then skills[#skills + 1] = s.name end
+		if not have[s.id] then skills[#skills + 1] = s.name end
 	end
 	for _, id in ipairs(dest.nodes) do
 		local n = build.spec.nodes[id]
@@ -5336,11 +5402,10 @@ function runeglass_advise(json)
 		local main = build.calcsTab.mainEnv.player.mainSkill
 		local addUntil = within(0.15)
 		while supports() < 5 and os.clock() < addUntil do
-			local b, used, first = score(), {}, nil
-			for _, g in ipairs(group.gemList) do if g.gemData then used[gem_family(g.gemData.gameId or "")] = true end end
+			local b, first = score(), nil
 			for _, id in ipairs(req.support_pool or {}) do
 				local gem = gem_of(id)
-				if gem and gem.grantedEffect and not used[gem_family(id)] and calcLib.canGrantedEffectSupportActiveSkill(gem.grantedEffect, main) then first = gem break end
+				if gem and gem.grantedEffect and FAMILY.fits(gem, group.gemList) and calcLib.canGrantedEffectSupportActiveSkill(gem.grantedEffect, main) then first = gem break end
 			end
 			if not first then break end
 			local kept = {}
@@ -5576,6 +5641,11 @@ function runeglass_advise(json)
 			end
 		end
 		CYCLE.measure(group, mainInst, true)
+		local named = {}
+		for _, s in ipairs(steps) do if s.kind == "support" or s.kind == "support_add" then named[s.to] = true end end
+		for _, p in ipairs(trades and trades.picks or {}) do if p.kind == "support" then named[p.name] = true end end
+		for _, s in ipairs(trades and trades.skills or {}) do named[s.to] = true end
+		assumes.category = FAMILY.unsure(named)
 		return {
 			archetypes = archetypes,
 			direction = direction, instil = instil, spare = spare,
