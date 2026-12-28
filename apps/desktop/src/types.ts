@@ -336,6 +336,8 @@ export interface GearPiece {
   name?: string;
   /** Ba kết quả trước và sau khi thay (chỉ cố vấn). */
   results?: Results | null;
+  /** Chỉ có với món cố vấn đề nghị. */
+  reason?: Reason | null;
 }
 
 /** Giá một món tra trên trade; `price` theo đơn vị chính (`primary`). */
@@ -706,6 +708,9 @@ export interface ItemFit {
   /** `must`: thiếu dòng này thì phạm một điều kiện cứng. */
   lines: { text: string; gain: number; must: boolean }[];
   craft: Craft | null;
+  /** Kết luận ở ô `best` dựa vào đâu. */
+  reason: Reason | null;
+  tested: Tested[];
   /** Cố vấn đã xem build này theo hướng đang chọn. */
   advised: boolean;
 }
@@ -803,7 +808,26 @@ export type AdviceStats = Omit<PobStats, "cycle" | "ambush" | "assumes"> & {
   ambush: number;
   move: number;
 };
-export type AdviceStep = { after: AdviceStats } & (
+/** Vì sao khuyên và tin tới đâu (crates/pobengine/src/reason.rs). `lines`: phần tạo ra thay đổi, `gain` là log và bằng 0 khi không đo riêng.
+ * `missing`, `lost`: dòng số đo chưa tính của thứ mới và của thứ bị thay. `flips`: mức của giả định làm câu khuyên không còn đúng, `other` là
+ * support app chọn ở mức đó. `rests`: giả định không có khoảng để thử. */
+export interface Reason {
+  trust: "measured" | "assumed" | "unsure";
+  basis: "measured" | "rule" | "guide";
+  lines: { text: string; on: BuildAxis | null; gain: number; need: string | null }[];
+  missing: string[];
+  lost: string[];
+  rests: string[];
+  flips: { id: string; value: number; other: string | null }[];
+}
+/** Khoảng đã thử của một giả định. */
+export interface Tested {
+  id: string;
+  low: number;
+  high: number;
+  chosen: number;
+}
+export type AdviceStep = { after: AdviceStats; reason: Reason | null } & (
   | { kind: "gem_level" | "gem_quality"; gem: string; from: number; to: number }
   | { kind: "support"; from: string; to: string }
   | { kind: "support_add"; to: string; socket: number }
@@ -889,6 +913,7 @@ export interface AdviceRunes {
   gain: number;
   results: Results;
   others: { name: string; gain: number }[];
+  reason: Reason | null;
 }
 
 /** Ba mặt của build: DPS, dọn quái, chịu đòn. */
@@ -918,13 +943,14 @@ export interface Trade {
   after: AdviceStats;
   /** Điều kiện cứng món rare phạm (`JUDGE.broken` trong runeglass_pob.lua). */
   broken: FitSlot["broken"];
+  reason: Reason | null;
 }
 /** `keys`: thứ build đang dựa vào, bỏ đi thì mặt `axis` mất `loss`. */
 export interface Trades {
   picks: Trade[];
   keys: { kind: PartKind; name: string; axis: BuildAxis; without: Outcome; slot: string | null; place: string | null }[];
   /** Support nên thay ở skill phụ, đo bằng sát thương của chính skill đó. */
-  skills: { skill: string; from: string; to: string; lines: string[]; before: AdviceStats; after: AdviceStats }[];
+  skills: { skill: string; from: string; to: string; lines: string[]; before: AdviceStats; after: AdviceStats; reason: Reason | null }[];
   base: AdviceStats;
   close_base: AdviceStats | null;
 }
@@ -938,6 +964,7 @@ export interface BuildAdvice {
   off_from: AdviceStats | null;
   /** Bước chưa thử hết vì chạm mức trần thời gian; trống là đã tìm hết. */
   cut: ("support" | "passive" | "aura" | "skill")[];
+  tested: Tested[];
   skill: string;
   direction: BuildDirection;
   level: number;
@@ -956,7 +983,7 @@ export interface BuildAdvice {
     item: string;
     replaces: string | null;
     base: AdviceStats;
-    picks: { name: string; lines: string[]; unmeasured: string[]; emotions: string[]; gain: number; after: AdviceStats }[];
+    picks: { name: string; lines: string[]; unmeasured: string[]; emotions: string[]; gain: number; after: AdviceStats; reason: Reason | null }[];
   } | null;
   /** Spirit còn trống mà Path of Building không đo được skill nào có ích, và các skill dùng được. */
   spare: { free: number; options: { name: string; spirit: number; text: string }[] } | null;

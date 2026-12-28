@@ -1,6 +1,7 @@
 //! Cố vấn cho build người chơi đang dùng: PoB thử từng thay đổi trên bản sao trong bộ nhớ.
 //! "Hợp build?" cho một món đồ (`item_fit`) dùng chung hướng build và cách chấm với cố vấn.
 
+use crate::reason::{Reason, Tested};
 use crate::{Engine, EngineError, Stats};
 use runeglass_buildgen::{
     archetype, ascendancy_points, codex, data,
@@ -236,6 +237,9 @@ pub struct Step {
     #[serde(flatten)]
     pub change: Change,
     pub after: Snapshot,
+    /// Vì sao khuyên và tin tới đâu. None: số đo lưu từ bản cũ.
+    #[serde(default)]
+    pub reason: Option<Reason>,
 }
 
 /// Một ô đang mặc. `better`: có món rare tầm trung đạt luật `JUDGE` khi thay món này.
@@ -266,6 +270,9 @@ pub struct Upgrade {
     /// None với flask và charm, vì PoB không đo được chúng.
     #[serde(default)]
     pub results: Option<Results>,
+    /// Vì sao khuyên và tin tới đâu. None: số đo lưu từ bản cũ.
+    #[serde(default)]
+    pub reason: Option<Reason>,
 }
 
 /// Chỗ nên xem lại mà PoB không báo (`CHECK` trong runeglass_pob.lua).
@@ -517,6 +524,9 @@ pub struct Runes {
     pub results: Results,
     /// Rune khác cũng tốt, để chọn theo giá.
     pub others: Vec<OtherRune>,
+    /// Vì sao khuyên và tin tới đâu. None: số đo lưu từ bản cũ.
+    #[serde(default)]
+    pub reason: Option<Reason>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -546,6 +556,9 @@ pub struct InstilPick {
     pub emotions: Vec<String>,
     pub gain: f64,
     pub after: Snapshot,
+    /// Vì sao khuyên và tin tới đâu. None: số đo lưu từ bản cũ.
+    #[serde(default)]
+    pub reason: Option<Reason>,
 }
 
 /// Spirit còn trống mà PoB không đo được skill nào có ích; `options` chạy được với build, để người chơi tự chọn.
@@ -627,6 +640,9 @@ pub struct UniquePick {
     pub variants: bool,
     #[serde(default)]
     pub results: Option<Results>,
+    /// Vì sao khuyên và tin tới đâu. None: số đo lưu từ bản cũ.
+    #[serde(default)]
+    pub reason: Option<Reason>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -713,6 +729,9 @@ pub struct Trade {
     /// Điều kiện cứng món rare phạm (`JUDGE.broken`): có món không giảm số nào mà vẫn là đánh đổi vì điều này.
     #[serde(default)]
     pub broken: Vec<String>,
+    /// Vì sao khuyên và tin tới đâu. None: số đo lưu từ bản cũ.
+    #[serde(default)]
+    pub reason: Option<Reason>,
 }
 
 /// Thứ build đang dựa vào: bỏ đi thì mặt `axis` sụp, và ba kết quả còn `without` (so với `Trades::base`). Xếp theo mức mất.
@@ -739,6 +758,9 @@ pub struct SkillFix {
     pub lines: Vec<String>,
     pub before: Snapshot,
     pub after: Snapshot,
+    /// Vì sao khuyên và tin tới đâu. None: số đo lưu từ bản cũ.
+    #[serde(default)]
+    pub reason: Option<Reason>,
 }
 
 /// Đánh đổi và chìa khoá của build (`TRADE` trong runeglass_pob.lua).
@@ -820,6 +842,9 @@ pub struct Advice {
     /// Bước chưa thử hết vì chạm mức trần thời gian: "support", "passive", "aura", "skill". Trống: đã tìm hết.
     #[serde(default)]
     pub cut: Vec<String>,
+    /// Các giả định đã thử lại ở mức thấp và mức cao cho từng câu khuyên.
+    #[serde(default)]
+    pub tested: Vec<Tested>,
     /// Số giây đã tìm ở phần có mức trần.
     #[serde(default)]
     pub searched: f64,
@@ -838,6 +863,35 @@ pub struct Advice {
     pub xml: Option<String>,
     /// Build kèm cả đồ giả định.
     pub xml_full: String,
+}
+
+impl Advice {
+    fn settle_reasons(&mut self) {
+        for p in self.flasks.iter_mut().flat_map(|f| &mut f.picks) {
+            p.item.reason = Some(Reason::rule());
+        }
+        let trades = self.trades.iter_mut();
+        let (mut picks, mut skills) = (Vec::new(), Vec::new());
+        for t in trades {
+            picks.extend(t.picks.iter_mut().map(|p| &mut p.reason));
+            skills.extend(t.skills.iter_mut().map(|s| &mut s.reason));
+        }
+        let all = (self.steps.iter_mut().map(|s| &mut s.reason))
+            .chain(self.gear.iter_mut().map(|g| &mut g.reason))
+            .chain(self.uniques.iter_mut().map(|u| &mut u.reason))
+            .chain(self.runes.iter_mut().map(|r| &mut r.reason))
+            .chain(self.runes_now.iter_mut().map(|r| &mut r.reason))
+            .chain(
+                (self.instil.iter_mut())
+                    .flat_map(|i| i.picks.iter_mut())
+                    .map(|p| &mut p.reason),
+            )
+            .chain(picks)
+            .chain(skills);
+        for r in all.flatten() {
+            r.settle();
+        }
+    }
 }
 
 /// Build của người chơi còn cách "Build đang theo" những gì. `Advice::steps` là các bước đi tới đó.
@@ -972,6 +1026,7 @@ fn ask(
     }
     a.ascendancy_expected = ascendancy_points(level) as u32;
     Uncounted::keep_what_matters(&mut a.uncounted);
+    a.settle_reasons();
     Ok(a)
 }
 
@@ -1041,6 +1096,12 @@ pub struct ItemFit {
     /// Craft tiếp món này; None với đồ không craft được, flask và charm.
     #[serde(default)]
     pub craft: Option<Craft>,
+    /// Kết luận ở ô `best` dựa vào đâu.
+    #[serde(default)]
+    pub reason: Option<Reason>,
+    /// Các giả định đã thử lại ở mức thấp và mức cao cho kết luận này.
+    #[serde(default)]
+    pub tested: Vec<Tested>,
 }
 
 /// Nên thêm dòng nào vào món đồ. `gain` là điểm gộp tăng so với chính món đó, chỉ để xếp thứ tự. Không có tỉ lệ ra vì dữ liệu không có.
@@ -1087,7 +1148,11 @@ pub fn item_fit(
 ) -> Result<ItemFit, EngineError> {
     let mut req = aim.request(xml);
     req["item"] = item.into();
-    crate::parse(&engine.call("item_fit", &req.to_string())?)
+    let mut fit: ItemFit = crate::parse(&engine.call("item_fit", &req.to_string())?)?;
+    if let Some(r) = &mut fit.reason {
+        r.settle();
+    }
+    Ok(fit)
 }
 
 #[cfg(test)]

@@ -371,6 +371,9 @@ pub struct ItemFit {
     pub assumes: runeglass_pobengine::advise::Assumes,
     pub lines: Vec<runeglass_pobengine::advise::FitLine>,
     pub craft: Option<runeglass_pobengine::advise::Craft>,
+    /// Kết luận ở ô `best` dựa vào đâu, và các giả định đã thử.
+    pub reason: Option<runeglass_pobengine::reason::Reason>,
+    pub tested: Vec<runeglass_pobengine::reason::Tested>,
     /// Cố vấn đã xem build này theo hướng đang chọn.
     pub advised: bool,
 }
@@ -473,6 +476,8 @@ pub async fn item_fit(app: &AppHandle) -> Result<ItemFit, String> {
         assumes: raw.assumes,
         lines: raw.lines,
         craft: raw.craft,
+        reason: raw.reason,
+        tested: raw.tested,
         advised: wants.is_some(),
     })
 }

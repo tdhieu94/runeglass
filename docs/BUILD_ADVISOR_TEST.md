@@ -157,3 +157,13 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 87. Build minion: nhãn ghi "DPS lên boss, một đệ".
 88a. Lấy bất kỳ bước, món đồ, rune hay anoint nào được khuyên: ít nhất một số tăng, không số nào giảm quá 1%.
 88. **Cần thử trong game:** đánh một boss ít nhất một phút, uống flask mana đều, rồi so thời gian giết với DPS lên boss. Dọn một map quen, đếm số bầy trong một phút ở đoạn liền nhau rồi so với bầy mỗi phút.
+
+## Vì sao khuyên và tin tới đâu
+
+89. Mỗi bước, món đồ, rune, anoint, flask, dòng Đánh đổi có một mức tin: "Theo số đo của Path of Building", "Dựa vào giả định" kèm tên, hoặc "Không đủ căn cứ". Bấm **Vì sao**: có dòng nào tạo ra thay đổi, dòng chưa tính nếu có, và các giả định đã thử mà câu vẫn đúng.
+90. Build Stealth: bước thêm Efficiency II ghi dựa vào Mana từ flask, và "Nếu Mana từ flask là 0 mỗi giây thì app chọn Lifetap".
+91. Chọn một boss có số kháng riêng rồi xem lại: "kháng của boss" không còn trong các giả định đã thử. Nhập số Purple Flame là 0 trong Path of Building: "số Purple Flame" cũng không còn.
+92. Flask và charm: ghi "Không đủ căn cứ" và nói app chọn theo quy tắc riêng.
+93. Đang theo guide: bước nào ba kết quả chưa thấy lợi thì ghi bước đó có trong build đang theo.
+94. Đổi sang tiếng Anh: mọi chữ trên đổi theo.
+95. **Cần thử trong game:** đo Mana hồi được mỗi giây khi uống flask đều (mục 75). Đó là số làm đổi nhiều câu khuyên support nhất.
