@@ -13,7 +13,7 @@ import CycleNote from "./CycleNote.vue";
 import Icon from "./Icon.vue";
 import { fmtPrice } from "./money";
 import { currentStage } from "./guideBook";
-import { DAMAGE, FIGHTS, GOALS, STYLE, emotionText, flaskNotes, flaskWhy, gearSlot, itemDelta, keptText, purposeNames, statDelta } from "./buildAim";
+import { DAMAGE, FIGHTS, GOALS, STYLE, emotionText, flaskNotes, flaskWhy, gearSlot, itemDelta, keptText, purposeNames, sharePct, statDelta } from "./buildAim";
 import type { AdviceRunes, AdviceStats, AdviceStep, BuildAdvice, BuildAim, BuildAxis, Finding, FlaskPick, GearWants, GuideState, PobBuild, Trade } from "./types";
 
 const props = defineProps<{ build: PobBuild; engReady: boolean; guide: GuideState | null; save: () => Promise<void> }>();
@@ -118,7 +118,7 @@ function findingText(x: Finding): string {
     case "weak_hit":
       return t.scWeakHit(t.scEl[x.damage] ?? x.damage, fmtN(x.value), fmtN(x.average));
     case "mana":
-      return t.scMana(x.cost.toFixed(0), x.supply.toFixed(0));
+      return t.scMana(x.cost.toFixed(0), x.supply.toFixed(0), sharePct(x.bare), sharePct(x.uptime));
     case "spirit":
       return t.scSpirit(Math.round(x.over));
     case "attribute":

@@ -10,7 +10,8 @@ use runeglass_buildgen::{
 };
 use serde::{Deserialize, Serialize};
 
-/// Chỉ số sau một thay đổi; `hit` là mức chịu đòn (chỉ để so với nhau), `uptime` là phần thời gian đủ mana (0 đến 1).
+/// Chỉ số sau một thay đổi; `hit` là mức chịu đòn (chỉ để so với nhau), `uptime` là phần thời gian đủ mana (0 đến 1) khi uống flask đều,
+/// `uptime_bare` là khi không uống flask (`MANA` trong runeglass_pob.lua).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Snapshot {
     #[serde(flatten)]
@@ -19,6 +20,8 @@ pub struct Snapshot {
     pub hit: f64,
     #[serde(default)]
     pub uptime: f64,
+    #[serde(default)]
+    pub uptime_bare: f64,
     /// Tổng số điểm thuộc tính còn thiếu so với yêu cầu của gem và đồ.
     #[serde(default)]
     pub attribute_lack: f64,
@@ -291,6 +294,7 @@ pub struct Eclipse {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Assumes {
+    pub mana: Option<runeglass_buildscore::Mana>,
     pub boss: Option<BossResist>,
     pub flames: Option<Flames>,
     pub shades: Option<Shades>,

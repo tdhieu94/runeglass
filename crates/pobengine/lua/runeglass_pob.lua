@@ -546,10 +546,34 @@ end
 local guard = nil
 local GUARD_KEYS = {
 	"FireResist", "ColdResist", "LightningResist", "Str", "Dex", "Int", "ReqStr", "ReqDex", "ReqInt",
-	"SpiritUnreserved", "ManaRegenRecovery", "ManaLeechRate", "ManaPerSecondCost",
+	"SpiritUnreserved", "ManaRegenRecovery", "ManaLeechGainRate", "ManaPerSecondCost",
 }
-local function mana_ok(o)
-	return num(o.ManaRegenRecovery) + num(o.ManaLeechRate) >= num(o.ManaPerSecondCost)
+-- Đủ Mana hay không: mọi nơi (điểm, luật giữ, "Chỗ yếu", số trên màn hình) đọc ở đây. Luôn có hai mức: không uống flask, và uống đều.
+-- giả định: mana_flask. Chưa đọc từ flask người chơi đang mang.
+MANA = { FLASK = 40 }
+-- Mana hồi mỗi giây khi đang đánh, chưa kể flask. `ManaLeechGainRate` của PoB gồm cả leech và Mana nhận khi đánh trúng.
+function MANA.supply(o)
+	return num(o.ManaRegenRecovery) + num(o.ManaLeechGainRate)
+end
+-- Phần thời gian đủ Mana để đánh liên tục (0 đến 1). `flask`: Mana mỗi giây từ flask, 0 là không uống.
+function MANA.uptime(o, flask)
+	local cost = num(o.ManaPerSecondCost)
+	if cost <= 0 then return 1 end
+	return math.max(0, math.min(1, (MANA.supply(o) + flask) / cost))
+end
+function MANA.read(o)
+	return {
+		cost = num(o.ManaPerSecondCost), supply = MANA.supply(o), flask = MANA.FLASK,
+		bare = MANA.uptime(o, 0), uptime = MANA.uptime(o, MANA.FLASK),
+	}
+end
+-- Đang đủ mà thành thiếu, ở một trong hai mức: build không cần flask thì không bị đổi thành build phải uống flask.
+function MANA.lost(was, o)
+	for _, flask in ipairs({ 0, MANA.FLASK }) do
+		local before, after = MANA.uptime(was, flask), MANA.uptime(o, flask)
+		if before >= 1 and after < 1 then return true end
+	end
+	return false
 end
 -- Kháng tụt dưới mức cũ (tối đa 75), thiếu thuộc tính, dùng quá Spirit, hết mana.
 local function breaks(o)
@@ -561,8 +585,7 @@ local function breaks(o)
 		if num(o[a]) < num(o["Req" .. a]) and num(guard[a]) >= num(guard["Req" .. a]) then return true end
 	end
 	if num(o.SpiritUnreserved) < 0 and num(guard.SpiritUnreserved) >= 0 then return true end
-	if mana_ok(guard) and not mana_ok(o) then return true end
-	return false
+	return MANA.lost(guard, o)
 end
 
 -- Bật cờ này thì điểm phòng thủ lấy 75% từ đòn lớn nhất chịu được và 25% từ EHP, sát thương nhân phần đủ mana, thiếu thuộc tính và kháng
@@ -570,14 +593,6 @@ end
 local planGear = false
 -- Đang xem build của người chơi (`with_player_build`): không tự bán thứ họ chọn mà PoB không đo được.
 local playing = false
--- Phần thời gian đủ mana để đánh = hồi / tốn.
--- Mana bình mana hồi mỗi giây khi dùng đều (ước lượng cho bình tầm trung).
-local MANA_FLASK = 40
-local function mana_uptime(o)
-	local cost = num(o.ManaPerSecondCost)
-	if cost <= 0 then return 1 end
-	return math.min(1, (num(o.ManaRegenRecovery) + num(o.ManaLeechRate) + MANA_FLASK) / cost)
-end
 
 -- EHP của PoB đếm theo số đòn nguyên nên nhảy bậc: thêm máu có khi làm nó giảm. Khi chọn đồ và passive,
 -- phần lớn điểm phòng thủ lấy từ đòn lớn nhất chịu được (tăng đều) và tỉ lệ né, chặn.
@@ -870,7 +885,7 @@ local function objective(o, w)
 	if guard and guard.targets and aim and aim.clear > 0 and (AIM.targets(o) < 0.95 * guard.targets or AIM.area(o) < 0.9 * guard.area) then return -math.huge end
 	local uptime, lack = 1, 0
 	if planGear then
-		uptime = mana_uptime(o)
+		uptime = MANA.uptime(o, MANA.FLASK)
 		-- Mỗi 5 điểm thuộc tính thiếu quá mức bỏ qua mất 2%; khi đồ đã chọn thì thiếu là không mặc được, nên phạt nặng hơn.
 		lack = attribute_lack(o)
 		lack = ((attributeSlack > 0 or gearLater) and 0.004 or 0.02) * math.max(0, lack - attributeSlack)
@@ -1708,9 +1723,7 @@ local function extended(o)
 	}
 	s.spirit = num(o.Spirit)
 	s.spirit_unreserved = num(o.SpiritUnreserved)
-	s.mana_regen = num(o.ManaRegenRecovery)
-	s.mana_leech = num(o.ManaLeechRate)
-	s.mana_cost_per_sec = num(o.ManaPerSecondCost)
+	s.mana_use = MANA.read(o)
 	s.life_regen = num(o.LifeRegenRecovery)
 	s.life_leech = num(o.LifeLeechRate)
 	s.life_recoup = num(o.LifeRecoup)
@@ -3526,7 +3539,7 @@ local function lab_stats()
 	s.spirit, s.spirit_free = num(o.Spirit), num(o.SpiritUnreserved)
 	local _, short = attribute_shortage(o)
 	s.attribute_shortage = short
-	s.mana_uptime = mana_uptime(o)
+	s.mana_uptime = MANA.uptime(o, MANA.FLASK)
 	s.hit_chance = o.HitChance and num(o.HitChance) or nil
 	return s
 end
@@ -4383,8 +4396,14 @@ function ASSUME.stealth()
 	return AMBUSH.on and AMBUSH.on.unsure and { skill = AMBUSH.on.skill } or nil
 end
 
+-- Flask mana: app cộng `MANA.FLASK` khi chấm. nil khi skill không tốn Mana.
+function ASSUME.mana()
+	local m = MANA.read(build.calcsTab.mainOutput)
+	return m.cost > 0 and m or nil
+end
+
 function ASSUME.list(read)
-	return { boss = ASSUME.boss(read), flames = ASSUME.flames(read), shades = ASSUME.shades(), stealth = ASSUME.stealth(), category = FAMILY.unsure() }
+	return { mana = ASSUME.mana(), boss = ASSUME.boss(read), flames = ASSUME.flames(read), shades = ASSUME.shades(), stealth = ASSUME.stealth(), category = FAMILY.unsure() }
 end
 
 -- Dòng nói đòn đánh gây Impale (khác với dòng chỉ làm Impale mạnh thêm).
@@ -4839,7 +4858,7 @@ end
 function player_snapshot(o)
 	local s = stats(o)
 	s.hit = math.exp(defence_score(o))
-	s.uptime = mana_uptime(o)
+	s.uptime, s.uptime_bare = MANA.uptime(o, MANA.FLASK), MANA.uptime(o, 0)
 	s.dps, s.cycle = CYCLE.part_dps(o), CYCLE.on and out_dps(o) or 0
 	s.attribute_lack = attribute_lack(o)
 	s.shares, s.dot, s.crit, s.crit_effect = AIM.split(o)
@@ -4869,7 +4888,7 @@ local TRADE = {
 
 -- Ba mặt của build, thang log. DPS đã nhân phần thời gian đủ mana.
 function TRADE.axes(o)
-	local uptime = mana_uptime(o)
+	local uptime = MANA.uptime(o, MANA.FLASK)
 	return { dps = math.log(AIM.damage(o) * uptime + 1), clear = math.log(AIM.clear(o) * uptime + 0.01), hit = defence_score(o) }
 end
 
@@ -5103,14 +5122,14 @@ function TRADE.skills(group, pool)
 				CYCLE.measure(g, first, true)
 				local main = build.calcsTab.mainEnv.player.mainSkill
 				local calc, now = build.calcsTab:GetMiscCalculator()
-				local b = AIM.offence(now, mana_uptime(now))
+				local b = AIM.offence(now, MANA.uptime(now, MANA.FLASK))
 				local weak, loss
 				for _, inst in ipairs(g.gemList) do
 					if inst ~= first and inst.enabled ~= false and inst.gemData and inst.gemData.grantedEffect.support then
 						inst.enabled = false
 						local o = calc(nil, false, nil, false)
 						inst.enabled = true
-						local l = b - AIM.offence(o, mana_uptime(o))
+						local l = b - AIM.offence(o, MANA.uptime(o, MANA.FLASK))
 						-- PoB thấy như không thì có thể nó lo việc khác: không đụng.
 						if l >= 0.003 and (not loss or l < loss) then weak, loss = inst, l end
 					end
@@ -5126,7 +5145,7 @@ function TRADE.skills(group, pool)
 						weak.gemData, weak.level = new, 1
 						local fine, o = pcall(calc, nil, false, nil, false)
 						if fine and AIM.targets(o) >= 0.95 * AIM.targets(now) and AIM.area(o) >= 0.9 * AIM.area(now) and TRADE.valid(o, now) then
-							local v = AIM.offence(o, mana_uptime(o))
+							local v = AIM.offence(o, MANA.uptime(o, MANA.FLASK))
 							if v > (bestV or b + TRADE.SKILL_WIN) then best, bestV, after = new, v, player_snapshot(o) end
 						end
 					end
@@ -6055,6 +6074,12 @@ function runeglass_item_fit(json)
 				}
 				if not best or slots[#slots].gain > slots[best].gain then best = #slots end
 			end
+		end
+		-- Đủ mana cả trước lẫn sau mà không cần flask: giả định về flask không đổi gì.
+		if assumes.mana and assumes.mana.bare >= 1 then
+			local short = false
+			for _, s in ipairs(slots) do short = short or s.after.uptime_bare < 1 end
+			if not short then assumes.mana = nil end
 		end
 		-- Bỏ từng dòng rồi đo lại: dòng nào đáng giá với build này.
 		local lines = setmetatable({}, { __jsontype = "array" })

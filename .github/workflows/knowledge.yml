@@ -20,7 +20,7 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
       - run: python3 -I tools/knowledge/test_check.py
-      # Công thức thuần số trong Lua (thời gian Eclipse, Darkness hồi lại, số Purple Flame), không cần Path of Building.
+      # Công thức thuần số trong Lua (Mana, thời gian Eclipse, Darkness hồi lại, số Purple Flame), không cần Path of Building.
       - run: sudo apt-get update -q && sudo apt-get install -yq lua5.1
       - run: lua5.1 crates/pobengine/lua/tests/formulas.lua
       - name: Check

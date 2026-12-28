@@ -6,8 +6,10 @@ local source = file:read("*a"):gsub("\r\n", "\n")
 file:close()
 
 AMBUSH = {}
+MANA = { FLASK = tonumber((assert(source:match("\nMANA = { FLASK = (%d+) }"), "không thấy MANA.FLASK"))) }
+function num(v) return tonumber(v) or 0 end
 ASSUME = { FLAME_SECONDS = tonumber((assert(source:match("\n\tFLAME_SECONDS = (%d+),"), "không thấy FLAME_SECONDS"))) }
-for _, name in ipairs({ "AMBUSH.refill", "AMBUSH.eclipse_seconds", "AMBUSH.added_condition", "AMBUSH.echoes", "AMBUSH.better", "ASSUME.flames_held" }) do
+for _, name in ipairs({ "AMBUSH.refill", "AMBUSH.eclipse_seconds", "AMBUSH.added_condition", "AMBUSH.echoes", "AMBUSH.better", "ASSUME.flames_held", "MANA.supply", "MANA.uptime", "MANA.read", "MANA.lost" }) do
 	local code = source:match("\n(function " .. name:gsub("%.", "%%.") .. "%(.-\nend)\n")
 	assert(loadstring(assert(code, "không thấy hàm " .. name), name))()
 end
@@ -59,6 +61,26 @@ local shroud, step, stalker = { cooldown = 9, unsure = false }, { cooldown = 4, 
 same("Shroud trước Shadowstep", first(shroud, step), 1)
 same("Shadowstep không thay Shroud", first(step, shroud), 0)
 same("Hai đường chắc chắn thì hồi chiêu ngắn hơn", first(stalker, shroud), 1)
+
+-- Mana: build Stealth lưu ngày 24/12/2026 tốn 133,11, tự hồi 45,6 và leech 3,4 mỗi giây.
+local function mana(cost, regen, leech) return { ManaPerSecondCost = cost, ManaRegenRecovery = regen, ManaLeechGainRate = leech } end
+local stealth = MANA.read(mana(133.11, 45.6, 3.4))
+same("Mana, không uống flask", stealth.bare, 0.368)
+same("Mana, uống flask đều", stealth.uptime, 0.669)
+same("Mana, skill không tốn", MANA.uptime(mana(0, 0, 0), 0), 1)
+same("Mana, thừa thì vẫn là 1", MANA.uptime(mana(10, 50, 0), 0), 1)
+-- Đủ hay thiếu trong luật giữ phải trùng với hai mức hiện trên màn hình.
+local function lost(a, b) return MANA.lost(a, b) and 1 or 0 end
+same("Đủ khi không uống, thành phải uống", lost(mana(40, 45, 0), mana(60, 45, 0)), 1)
+same("Đủ nhờ flask, thành thiếu cả khi uống", lost(mana(60, 45, 0), mana(100, 45, 0)), 1)
+same("Đang thiếu sẵn cả hai mức", lost(mana(133, 45, 0), mana(150, 45, 0)), 0)
+same("Vẫn đủ nhờ flask", lost(mana(60, 45, 0), mana(70, 45, 0)), 0)
+same("Leech bù phần hồi mất đi", lost(mana(40, 45, 0), mana(40, 20, 25)), 0)
+-- Không nơi nào ngoài `MANA` tự tính lại: tên trường của PoB chỉ được đọc trong hàm của nó (`GUARD_KEYS` chỉ chép tên).
+for field, times in pairs({ ManaPerSecondCost = 2, ManaRegenRecovery = 1, ManaLeechGainRate = 1 }) do
+	local _, seen = source:gsub("o%." .. field .. "%f[%W]", "")
+	same("số nơi đọc " .. field, seen, times)
+end
 
 if failed > 0 then os.exit(1) end
 print("Công thức Lua: đạt")

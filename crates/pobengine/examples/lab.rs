@@ -137,7 +137,13 @@ fn remeasure(e: &mut Engine, b: &Entry) -> Result<Entry, String> {
     if let Some((x, y)) = b.clash() {
         return Err(format!("{} và {} cùng nhóm", gem_name(x), gem_name(y)));
     }
-    if off(&b, &full(e, &b)?) > 0.01 {
+    let now = full(e, &b)?;
+    b.mana_uptime = now
+        .assumes
+        .as_ref()
+        .and_then(|a| a.mana)
+        .map_or(1.0, |m| (m.uptime * 100.0).round() / 100.0);
+    if off(&b, &now) > 0.01 {
         lab::complete(e, &mut b).map_err(|x| x.to_string())?;
     }
     // DPS và EHP không cho thấy cách tính đòn Ambush đã đổi, nên build có đòn này luôn đo lại phần đó.

@@ -630,12 +630,22 @@ export interface FilterAutoBuilt {
   version: string | null;
 }
 
+/** Mana khi đánh liên tục (`MANA` trong runeglass_pob.lua): tốn, hồi, và mana flask giả định mỗi giây; `bare`, `uptime`: phần thời gian đủ mana
+ * khi không uống flask và khi uống đều, 0 đến 1. */
+export interface ManaUse {
+  cost: number;
+  supply: number;
+  flask: number;
+  bare: number;
+  uptime: number;
+}
+
 /** Chỗ yếu của build (crates/buildscore). */
 export type Finding =
   | { kind: "resist"; element: "fire" | "cold" | "lightning"; value: number; missing: number }
   | { kind: "chaos"; value: number; target: number }
   | { kind: "weak_hit"; damage: string; value: number; average: number }
-  | { kind: "mana"; cost: number; supply: number }
+  | ({ kind: "mana" } & ManaUse)
   | { kind: "spirit"; over: number }
   | { kind: "attribute"; attr: "str" | "dex" | "int"; have: number; need: number }
   | { kind: "recovery" }
@@ -692,7 +702,7 @@ export interface ItemFit {
 }
 
 // Cố vấn cho build đã import (crates/pobengine/src/advise.rs).
-/** `hit`: mức chịu đòn, chỉ để so với nhau. `uptime`: phần thời gian đủ mana, 0 đến 1.
+/** `hit`: mức chịu đòn, chỉ để so với nhau. `uptime`, `uptime_bare`: phần thời gian đủ mana khi uống flask đều và khi không uống, 0 đến 1.
  * `shares`: phần của từng hệ trong DPS. `clear`: ước lượng tốc độ dọn quái, chỉ để so với nhau. */
 /** Đòn Ambush app tính thêm (`AMBUSH` trong runeglass_pob.lua); `dps` là DPS lên boss khi tính cả đòn đó. */
 export interface AmbushHit {
@@ -710,6 +720,7 @@ export interface AmbushHit {
 
 /** Giả định trong số đo vì chưa đo được trong game (`Assumes` trong crates/pobengine/src/advise.rs). `without`: DPS khi không có Purple Flame nào. */
 export interface Assumes {
+  mana?: ManaUse | null;
   boss?: { resist: number; dps: number; pob: number } | null;
   flames: { skill: string; count: number; dps: number; without: number; kept?: number | null } | null;
   shades: { counted: number; limit: number; blocked?: string | null } | null;
@@ -721,6 +732,7 @@ export interface Assumes {
 export type AdviceStats = Omit<PobStats, "cycle" | "ambush" | "assumes"> & {
   hit: number;
   uptime: number;
+  uptime_bare: number;
   attribute_lack: number;
   shares: Record<string, number>;
   dot: number;

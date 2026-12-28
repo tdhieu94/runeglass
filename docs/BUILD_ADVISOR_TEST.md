@@ -114,3 +114,9 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 
 67. Mọi support Cố vấn đề nghị (đổi, thêm, "Đánh đổi", skill phụ): xem dòng Category của gem trong game, không viên nào trùng Category với viên khác trên cùng skill.
 68. Theo guide dùng một support cùng Category với viên bạn đang gắn (ví dụ guide có Rage III, bạn có Bloodthirst): bước đổi ghi thay đúng viên đó, dù còn ô trống.
+
+## Mana
+
+69. Build tốn nhiều mana hơn tự hồi: "Chỗ yếu" ghi mức đủ khi không uống flask và khi uống flask mana đều, đúng bằng hai mức ở dòng "Giả định: uống flask mana đều". Build không tốn mana thì không có cả hai dòng.
+70. Thay một món có leech mana trong "Hợp build?": hai dòng "đủ mana không uống flask" và "đủ mana khi uống flask" đổi theo.
+71. **Cần thử trong game:** đánh liên tục một boss, uống flask mana mỗi khi gần hết. Ghi lại đánh được bao lâu thì cạn, và uống mấy lần. So với hai mức app ghi, để thay số 40.
