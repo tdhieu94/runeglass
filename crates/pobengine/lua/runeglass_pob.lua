@@ -4368,9 +4368,11 @@ end
 -- Shade lặp lại đòn Ambush: app chỉ tính số Shade do skill vào Stealth để lại, build có thể giữ được nhiều hơn.
 -- `blocked`: support thêm điều kiện dùng nên app không cộng Shade nào.
 function ASSUME.shades()
-	if not AMBUSH.on or AMBUSH.on.shades <= 0 then return nil end
+	local on = AMBUSH.on
+	local left = on and on.shades or 0
+	if left <= 0 then return nil end
 	local env = build.calcsTab.mainEnv
-	local counted, blocked = AMBUSH.echoes(env, AMBUSH.on), AMBUSH.added_condition(env, AMBUSH.on.inst)
+	local counted, blocked = AMBUSH.echoes(env, on), AMBUSH.added_condition(env, on.inst)
 	local limit = ASSUME.SHADES
 	each_line(function(l) limit = limit + (tonumber(l:match("^%+(%d+) to Shade Limit$")) or 0) end)
 	return { counted = counted, limit = limit, blocked = blocked }
