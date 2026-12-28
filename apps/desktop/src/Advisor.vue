@@ -11,9 +11,10 @@ import Hint from "./Hint.vue";
 import AssumeNote from "./AssumeNote.vue";
 import CycleNote from "./CycleNote.vue";
 import Icon from "./Icon.vue";
+import ResultDelta from "./ResultDelta.vue";
 import { fmtPrice } from "./money";
 import { currentStage } from "./guideBook";
-import { BOSSES, DAMAGE, FIGHTS, GOALS, STYLE, bossNames, emotionText, flaskNotes, flaskWhy, gearSlot, itemDelta, keptText, purposeNames, sharePct, statDelta } from "./buildAim";
+import { BOSSES, DAMAGE, FIGHTS, GOALS, STYLE, bossNames, emotionText, flaskNotes, flaskWhy, gearSlot, hitText, itemDelta, keptText, packsText, purposeNames, sameStats, sharePct, statDelta } from "./buildAim";
 import type { AdviceRunes, AdviceStats, AdviceStep, BuildAdvice, BuildAim, BuildAxis, Finding, FlaskPick, GearWants, GuideState, PobBuild, Trade } from "./types";
 
 const props = defineProps<{ build: PobBuild; engReady: boolean; guide: GuideState | null; save: () => Promise<void> }>();
@@ -168,18 +169,21 @@ const archetypes = computed(() => {
     .map((group) => ({ group, items: list.filter((a) => a.info!.group === group).map((a) => ({ ...a.info![lang.value], id: a.id, nodes: a.nodes, pob: a.info!.pob })) }))
     .filter((g) => g.items.length);
 });
-const clearText = (s: AdviceStats) => {
-  const b = advice.value!.before.clear;
-  const p = b > 0 ? Math.round((100 * (s.clear - b)) / b) : 0;
-  return p === 0 ? "=" : `${p > 0 ? "+" : ""}${p}%`;
-};
+/** Đòn lớn nhất chịu được của năm hệ, cùng thứ tự với đầu cột `rsHits`. */
+const hitsText = (s: AdviceStats) => ["Physical", "Fire", "Cold", "Lightning", "Chaos"].map((e) => {
+  const v = s.result.hits[e];
+  return v === null ? t.rsImmune : fmtN(v ?? 0);
+}).join(" / ");
 
 const GROUPS: { id: string; kinds: AdviceStep["kind"][] }[] = [
   { id: "gem", kinds: ["gem_level", "gem_quality", "support", "support_add"] },
   { id: "passive", kinds: ["passive"] },
   { id: "skill", kinds: ["aura", "skill"] },
 ];
-const rowsOf = (steps: AdviceStep[], from: AdviceStats) => steps.map((step, i) => ({ step, delta: statDelta(i ? steps[i - 1].after : from, step.after) }));
+const rowsOf = (steps: AdviceStep[], from: AdviceStats) => steps.map((step, i) => {
+  const was = i ? steps[i - 1].after : from;
+  return { step, a: was.result, b: step.after.result, delta: statDelta(was, step.after), same: sameStats(was, step.after) };
+});
 const groups = computed(() => {
   const a = advice.value;
   if (!a) return [];
@@ -252,7 +256,6 @@ const runeView = (list: AdviceRunes[]) => list.map((r) => ({
     const name = to + namedPrice(to);
     return [from === "None" ? name : t.adRuneSwap(from, name)];
   }),
-  deltas: ([["DPS", r.dps_gain], [t.adHit, r.hit_gain]] as [string, number][]).filter(([, v]) => Math.abs(v) >= 0.005).map(([label, v]) => ({ label, text: gainPct(v), good: v > 0 })),
   other: r.others.map((o) => o.name + namedPrice(o.name)).join(", "),
 }));
 const runeRows = computed(() => runeView(advice.value?.runes ?? []));
@@ -263,6 +266,8 @@ const instil = computed(() => {
   return (i?.picks ?? []).map((p) => ({
     ...p,
     need: emotionText(p.emotions, namedPrice),
+    a: i!.base.result,
+    b: p.after.result,
     delta: itemDelta(i!.base, p.after),
   }));
 });
@@ -291,6 +296,8 @@ const trades = computed(() => {
   return AXES.map((axis) => ({
     axis,
     rows: picks.filter((x) => x.axis === axis && !listed.has(x.name)).map((x) => ({
+      a: (x.kind === "support" ? close_base ?? base : base).result,
+      b: x.after.result,
       name: `${x.kind}${x.name}${x.with ?? ""}`,
       text: tradeText(x),
       lines: [...x.lines, ...x.with_lines].join("; "),
@@ -303,12 +310,14 @@ const trades = computed(() => {
 const skillFixes = computed(() => (advice.value?.trades?.skills ?? []).map((s) => ({
   ...s,
   text: `${s.skill}: ${t.trSupport(s.from, s.to)}`,
+  a: s.before.result,
+  b: s.after.result,
   delta: statDelta(s.before, s.after),
 })));
 const keyRows = computed(() => (advice.value?.trades?.keys ?? []).map((k) => ({
   ...k,
   label: k.slot ? gearSlot(k.slot, k.place) : t.trKinds[k.kind],
-  text: t.trLoss(t.trAxisShort[k.axis], pct(k.loss)),
+  text: t.trLoss(t.trAxisShort[k.axis]),
 })));
 
 // Vì sao một ô được giữ nguyên.
@@ -345,11 +354,22 @@ const summary = computed(() => {
     <template v-if="advice">
       <p v-if="advice.cut.length" class="small warn">{{ t.adCut(advice.cut.map((c) => t.adCutStage[c]).join(", ")) }}</p>
       <table class="ad-sum small">
-        <thead><tr><th>{{ advice.skill }}</th><th>DPS</th><th v-if="advice.before.cycle">{{ t.stCycle }}</th><th>{{ t.adClearCol }}<Hint :text="t.adClearHint" /></th><th>{{ t.adCritCol }}</th><th>EHP</th><th>{{ t.stLife }}</th><th>{{ t.stEs }}</th><th>{{ t.stRes }}</th></tr></thead>
+        <thead><tr><th>{{ advice.skill }}<Hint :text="t.rsHint" /></th><th>{{ advice.before.result.each_minion ? t.rsBossEach : t.rsBoss }}</th><th>{{ t.rsHit }}</th><th>{{ t.rsPacks }}</th><th>{{ t.rsEvade }}</th><th>{{ t.rsBlock }}</th><th>EHP</th></tr></thead>
         <tbody>
           <tr v-for="r in summary" :key="r.label">
-            <td>{{ r.label }}</td><td class="accent">{{ fmtN(r.s.dps) }}</td><td v-if="advice.before.cycle" class="accent">{{ fmtN(r.s.cycle) }}</td><td>{{ clearText(r.s) }}</td><td>{{ Math.round(r.s.crit) }}%</td><td>{{ fmtN(r.s.ehp) }}</td><td>{{ fmtN(r.s.life) }}</td><td>{{ fmtN(r.s.energy_shield) }}</td>
-            <td>{{ r.s.fire }} / {{ r.s.cold }} / {{ r.s.lightning }} / {{ r.s.chaos }}</td>
+            <td>{{ r.label }}</td>
+            <td><span class="accent">{{ fmtN(r.s.result.boss) }}</span><div v-if="fmtN(r.s.result.boss_bare) !== fmtN(r.s.result.boss)" class="quiet">{{ t.rsBare(fmtN(r.s.result.boss_bare)) }}</div></td>
+            <td class="accent">{{ hitText(r.s.result) }}</td><td class="accent">{{ packsText(r.s.result) }}</td>
+            <td>{{ Math.round(r.s.result.evade) }}%</td><td>{{ Math.round(r.s.result.block) }}%</td><td>{{ fmtN(r.s.result.ehp) }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <table class="ad-sum small">
+        <thead><tr><th>Path of Building</th><th>DPS</th><th v-if="advice.before.cycle">{{ t.stCycle }}</th><th>{{ t.adCritCol }}</th><th>{{ t.stLife }}</th><th>{{ t.stEs }}</th><th>{{ t.stRes }}</th><th>{{ t.rsHits }}</th></tr></thead>
+        <tbody>
+          <tr v-for="r in summary" :key="r.label">
+            <td>{{ r.label }}</td><td>{{ fmtN(r.s.dps) }}</td><td v-if="advice.before.cycle">{{ fmtN(r.s.cycle) }}</td><td>{{ Math.round(r.s.crit) }}%</td><td>{{ fmtN(r.s.life) }}</td><td>{{ fmtN(r.s.energy_shield) }}</td>
+            <td>{{ r.s.fire }} / {{ r.s.cold }} / {{ r.s.lightning }} / {{ r.s.chaos }}</td><td>{{ hitsText(r.s) }}</td>
           </tr>
         </tbody>
       </table>
@@ -377,7 +397,7 @@ const summary = computed(() => {
               <div class="quiet small">{{ t.adRuneLines }}: {{ r.lines.join("; ") }}</div>
               <div v-if="r.other" class="quiet small">{{ t.adRuneOther }}: {{ r.other }}</div>
             </div>
-            <span class="deltas"><span v-for="d in r.deltas" :key="d.label" :class="d.good ? 'up' : 'down'">{{ d.label }} {{ d.text }}</span></span>
+            <ResultDelta :a="r.results.before" :b="r.results.after" />
           </li>
         </ol>
       </template>
@@ -388,7 +408,8 @@ const summary = computed(() => {
         <ol class="steps">
           <li v-for="(r, i) in g.rows" :key="i">
             <span>{{ stepText(r.step) }}</span>
-            <span class="deltas"><span v-for="d in r.delta" :key="d.label" :class="d.good ? 'up' : 'down'">{{ d.label }} {{ d.text }}</span><span v-if="advice.toward && !r.delta.length" class="quiet">{{ t.twdNoDelta }}</span></span>
+            <span v-if="advice.toward && r.same" class="quiet small">{{ t.twdNoDelta }}</span>
+            <ResultDelta v-else :a="r.a" :b="r.b" :chips="r.delta" />
           </li>
         </ol>
       </template>
@@ -412,7 +433,7 @@ const summary = computed(() => {
         <ol class="steps">
           <li v-for="(r, i) in offRows" :key="i">
             <span>{{ stepText(r.step) }}</span>
-            <span class="deltas"><span v-for="d in r.delta" :key="d.label" :class="d.good ? 'up' : 'down'">{{ d.label }} {{ d.text }}</span></span>
+            <ResultDelta :a="r.a" :b="r.b" :chips="r.delta" />
           </li>
         </ol>
       </template>
@@ -441,7 +462,7 @@ const summary = computed(() => {
               <div class="quiet small">{{ t.adInstilNeed }}: {{ p.need }}</div>
               <div v-if="p.unmeasured.length" class="quiet small">{{ t.adUniqueUnknown(p.unmeasured.join("; ")) }}</div>
             </div>
-            <span class="deltas"><span v-for="d in p.delta" :key="d.label" :class="d.good ? 'up' : 'down'">{{ d.label }} {{ d.text }}</span></span>
+            <ResultDelta :a="p.a" :b="p.b" :chips="p.delta" />
           </li>
         </ol>
       </template>
@@ -456,7 +477,7 @@ const summary = computed(() => {
               <div v-if="r.add_sockets" class="quiet small">{{ r.new_item ? t.adRuneNew(r.runes.length) : t.adRuneAdd(r.add_sockets) }}</div>
               <div v-if="r.other" class="quiet small">{{ t.adRuneOther }}: {{ r.other }}</div>
             </div>
-            <span class="deltas"><span v-for="d in r.deltas" :key="d.label" :class="d.good ? 'up' : 'down'">{{ d.label }} {{ d.text }}</span></span>
+            <ResultDelta :a="r.results.before" :b="r.results.after" />
           </li>
         </ol>
       </template>
@@ -477,7 +498,12 @@ const summary = computed(() => {
       <div v-show="part === 'trade'">
         <template v-if="keyRows.length">
           <h4>{{ t.trKeys }}<Hint :text="t.trKeysHint" /></h4>
-          <ul class="ad-list small"><li v-for="k in keyRows" :key="k.kind + k.name + k.slot">{{ k.label }}: <strong>{{ k.name }}</strong>. <span class="quiet">{{ k.text }}</span></li></ul>
+          <ol class="steps">
+            <li v-for="k in keyRows" :key="k.kind + k.name + k.slot">
+              <div class="small">{{ k.label }}: <strong>{{ k.name }}</strong>. <span class="quiet">{{ k.text }}</span></div>
+              <ResultDelta :a="advice.trades!.base.result" :b="k.without" />
+            </li>
+          </ol>
         </template>
         <p class="small">{{ t.trIntro }}<Hint :text="t.trHint" /></p>
         <p v-if="!trades.length" class="quiet small">{{ t.trNone }}</p>
@@ -491,7 +517,7 @@ const summary = computed(() => {
                 <div class="quiet small">{{ r.lines }}</div>
                 <div v-if="r.note" class="small warn">{{ r.note }}</div>
               </div>
-              <span class="deltas"><span v-for="d in r.delta" :key="d.label" :class="d.good ? 'up' : 'down'">{{ d.label }} {{ d.text }}</span></span>
+              <ResultDelta :a="r.a" :b="r.b" :chips="r.delta" />
             </li>
           </ol>
         </template>
@@ -503,7 +529,7 @@ const summary = computed(() => {
                 <div>{{ s.text }}</div>
                 <div class="quiet small">{{ s.lines.join("; ") }}</div>
               </div>
-              <span class="deltas"><span v-for="d in s.delta" :key="d.label" :class="d.good ? 'up' : 'down'">{{ d.label }} {{ d.text }}</span></span>
+              <ResultDelta :a="s.a" :b="s.b" :chips="s.delta" />
             </li>
           </ol>
         </template>
@@ -552,7 +578,6 @@ const summary = computed(() => {
 .ad-sum tbody tr:last-child td { font-weight: 500; }
 .ad-list, .steps { list-style: none; margin: 4px 0 8px; padding: 0; }
 .ad-list li { padding: 4px 0; }
-.ad-list strong { font-weight: 500; }
+.ad-list strong, .steps strong { font-weight: 500; }
 .steps li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 24px; padding: 8px 0; border-bottom: 1px solid var(--line); }
-.deltas { max-width: 320px; display: flex; flex-wrap: wrap; align-content: flex-start; justify-content: flex-end; gap: 0 12px; font-size: 12px; font-variant-numeric: tabular-nums; }
 </style>

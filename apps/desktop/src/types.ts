@@ -334,6 +334,8 @@ export interface GearPiece {
   place?: string | null;
   /** Tên, nếu là unique. */
   name?: string;
+  /** Ba kết quả trước và sau khi thay (chỉ cố vấn). */
+  results?: Results | null;
 }
 
 /** Giá một món tra trên trade; `price` theo đơn vị chính (`primary`). */
@@ -758,8 +760,30 @@ export interface Assumes {
   category?: string[];
 }
 
+/** Ba kết quả của build (`RESULT` trong runeglass_pob.lua), và né, chặn, EHP để riêng. */
+export interface Outcome {
+  /** DPS lên boss khi đánh lâu, đã trừ lúc thiếu Mana: uống flask đều, và không uống. */
+  boss: number;
+  boss_bare: number;
+  /** DPS là của một đệ. */
+  each_minion: boolean;
+  /** Đòn lớn nhất chịu được của từng hệ; null là miễn nhiễm. */
+  hits: Record<string, number | null>;
+  hit: number | null;
+  /** Các hệ có số thấp nhất đó. */
+  lowest: string[];
+  /** Số bầy mỗi phút, ước lượng. */
+  packs: number;
+  evade: number;
+  block: number;
+  ehp: number;
+}
+export interface Results {
+  before: Outcome;
+  after: Outcome;
+}
 export type AdviceStats = Omit<PobStats, "cycle" | "ambush" | "assumes"> & {
-  hit: number;
+  result: Outcome;
   uptime: number;
   uptime_bare: number;
   attribute_lack: number;
@@ -767,7 +791,6 @@ export type AdviceStats = Omit<PobStats, "cycle" | "ambush" | "assumes"> & {
   dot: number;
   crit: number;
   crit_effect: number;
-  clear: number;
   targets: number;
   /** Vùng ảnh hưởng của skill, 0 khi không có. */
   area: number;
@@ -861,8 +884,7 @@ export interface AdviceRunes {
   runes: string[];
   lines: string[];
   gain: number;
-  dps_gain: number;
-  hit_gain: number;
+  results: Results;
   others: { name: string; gain: number }[];
 }
 
@@ -893,7 +915,7 @@ export interface Trade {
 /** `keys`: thứ build đang dựa vào, bỏ đi thì mặt `axis` mất `loss`. */
 export interface Trades {
   picks: Trade[];
-  keys: { kind: PartKind; name: string; axis: BuildAxis; loss: number; slot: string | null; place: string | null }[];
+  keys: { kind: PartKind; name: string; axis: BuildAxis; without: Outcome; slot: string | null; place: string | null }[];
   /** Support nên thay ở skill phụ, đo bằng sát thương của chính skill đó. */
   skills: { skill: string; from: string; to: string; lines: string[]; before: AdviceStats; after: AdviceStats }[];
   base: AdviceStats;

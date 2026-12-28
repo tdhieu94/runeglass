@@ -1081,9 +1081,57 @@ function AIM.archetypes(list, o, mainInst, group)
 	return found
 end
 
--- Sát thương tính theo hướng.
+-- ===== Ba kết quả của build =====
+-- Mọi số "DPS lên boss", "đòn lớn nhất chịu được", "bầy mỗi phút" mà Cố vấn và "Hợp build?" hiện ra đều lấy ở đây. Là số của Path of
+-- Building hoặc tính thẳng từ đó, không nhân trọng số nào: trọng số chỉ nằm ở phần chấm điểm (`AIM.damage`, `defence_score`, `objective`).
+RESULT = { HITS = { "Physical", "Fire", "Cold", "Lightning", "Chaos" } }
+
+-- DPS lên một mục tiêu, tính cả vòng đánh và đòn Ambush theo nhịp, khi luôn đủ Mana.
+function RESULT.dps(o)
+	return AMBUSH.dps(o, out_dps(o))
+end
+
+-- DPS lên boss khi đánh lâu: lúc thiếu Mana thì không đánh được. `flask`: Mana mỗi giây từ flask, bỏ trống là uống đều.
+function RESULT.boss(o, flask)
+	return RESULT.dps(o) * MANA.uptime(o, flask or MANA.FLASK)
+end
+
+-- Số bầy dọn được mỗi phút. Không trừ lúc thiếu Mana: chạy giữa hai bầy vẫn hồi Mana, nên nhân thẳng `MANA.uptime` (mức khi đánh
+-- liên tục) thì ra thấp quá. Phần chấm điểm thì vẫn nhân.
+function RESULT.packs(o)
+	return AIM.clear(o)
+end
+
+-- Đòn lớn nhất chịu được của từng hệ, số thấp nhất, và những hệ có số đó. Miễn nhiễm một hệ thì PoB trả vô cực (gửi ra là null).
+function RESULT.hits(o)
+	local hits, least, lowest = {}, math.huge, setmetatable({}, { __jsontype = "array" })
+	for _, k in ipairs(RESULT.HITS) do
+		hits[k] = num(o[k .. "MaximumHitTaken"])
+		least = math.min(least, hits[k])
+	end
+	for _, k in ipairs(RESULT.HITS) do if hits[k] == least then lowest[#lowest + 1] = k end end
+	return hits, least, lowest
+end
+
+-- Tỉ lệ né và chặn (%), cho loại đòn đang chọn trong Path of Building (mặc định lấy trung bình các loại), đúng số PoB dùng để ra EHP.
+function RESULT.avoid(o)
+	local kind = build.calcsTab.mainEnv.configInput.enemyDamageType or "Average"
+	return num(o.ConfiguredNotHitChance), num(o[(kind == "Melee" or kind == "Untyped") and "EffectiveBlockChance" or "Effective" .. kind .. "BlockChance"])
+end
+
+-- Gửi ra ngoài (`pobengine::advise::Outcome`). `each_minion`: DPS của PoB là của một đệ, app không biết build gọi mấy con.
+function RESULT.read(o)
+	local hits, hit, lowest = RESULT.hits(o)
+	local evade, block = RESULT.avoid(o)
+	return {
+		boss = RESULT.boss(o), boss_bare = RESULT.boss(o, 0), each_minion = AIM.source(o) ~= o, packs = RESULT.packs(o),
+		hits = hits, hit = hit, lowest = lowest, evade = evade, block = block, ehp = num(o.TotalEHP),
+	}
+end
+
+-- Sát thương để chấm điểm: DPS nhân hệ số theo hướng build. Không hiện số này ra, số để hiện là `RESULT.boss`.
 function AIM.damage(o)
-	local dps = AMBUSH.dps(o, out_dps(o))
+	local dps = RESULT.dps(o)
 	if not aim then return dps end
 	local share, dot, _, effect = AIM.split(o)
 	if aim.type then dps = dps * (share[aim.type] + AIM.OFF_TYPE * (1 - share[aim.type])) end
@@ -1110,7 +1158,7 @@ function AIM.offence(o, uptime)
 	local c = aim and aim.clear or 0
 	if c <= 0 then return v end
 	-- giả định: clear_weight
-	return (1 - c) * v + c * 2 * math.log(AIM.clear(o) * uptime + 0.01)
+	return (1 - c) * v + c * 2 * math.log(RESULT.packs(o) * uptime + 0.01)
 end
 
 -- Khi ưu tiên dọn quái thì được đổi bớt DPS lấy tầm đánh, tối đa một phần tư.
@@ -3847,7 +3895,7 @@ end
 local function lab_stats()
 	local o = build.calcsTab.mainOutput
 	local s = stats()
-	s.dps, s.cycle, s.ambush, s.packs = out_dps(o), CYCLE.found, AMBUSH.info(o), AIM.clear(o)
+	s.dps, s.cycle, s.ambush, s.packs = out_dps(o), CYCLE.found, AMBUSH.info(o), RESULT.packs(o)
 	s.spirit, s.spirit_free = num(o.Spirit), num(o.SpiritUnreserved)
 	local _, short = attribute_shortage(o)
 	s.attribute_shortage = short
@@ -5015,7 +5063,7 @@ function CHECK.empty_runes(w)
 			rebuild()
 			local now = player_snapshot(build.calcsTab.mainOutput)
 			r.new_item = false
-			r.dps_gain, r.hit_gain = now.dps / math.max(1, old.dps) - 1, now.hit / math.max(1, old.hit) - 1
+			r.results = { before = old.result, after = now.result }
 			out[#out + 1] = r
 		end
 	end
@@ -5337,12 +5385,14 @@ end
 -- Chỉ số để so trước và sau (`pobengine::advise::Snapshot`).
 function player_snapshot(o)
 	local s = stats(o)
+	-- Điểm phòng thủ, chỉ để tính `hit_gain`; số để hiện nằm trong `result`.
 	s.hit = math.exp(defence_score(o))
+	s.result = RESULT.read(o)
 	s.uptime, s.uptime_bare = MANA.uptime(o, MANA.FLASK), MANA.uptime(o, 0)
 	s.dps, s.cycle = CYCLE.part_dps(o), CYCLE.on and out_dps(o) or 0
 	s.attribute_lack = attribute_lack(o)
 	s.shares, s.dot, s.crit, s.crit_effect = AIM.split(o)
-	s.clear, s.targets, s.area, s.move = AIM.clear(o), AIM.targets(o), AIM.area(o), num(o.MovementSpeedMod)
+	s.targets, s.area, s.move = AIM.targets(o), AIM.area(o), num(o.MovementSpeedMod)
 	s.ambush = num(o.AmbushHit)
 	return s
 end
@@ -5367,10 +5417,11 @@ local TRADE = {
 	SKILL_WIN = math.log(1.08), SKILLS = 6,
 }
 
--- Ba mặt của build, thang log. DPS đã nhân phần thời gian đủ mana.
+-- Ba mặt để chấm và xếp thứ tự, thang log. Mặt DPS còn hệ số theo hướng, mặt chịu đòn là điểm phòng thủ đã trộn, nên không hiện ra:
+-- số để hiện là `RESULT`.
 function TRADE.axes(o)
 	local uptime = MANA.uptime(o, MANA.FLASK)
-	return { dps = math.log(AIM.damage(o) * uptime + 1), clear = math.log(AIM.clear(o) * uptime + 0.01), hit = defence_score(o) }
+	return { dps = math.log(AIM.damage(o) * uptime + 1), clear = math.log(RESULT.packs(o) * uptime + 0.01), hit = defence_score(o) }
 end
 
 -- Giá trị xấu hẳn: lệch hướng, thiếu thêm thuộc tính, âm Spirit.
@@ -5657,7 +5708,8 @@ function TRADE.keys(group)
 		end
 		if axis then
 			extra = extra or {}
-			extra.kind, extra.name, extra.axis, extra.loss = kind, name, axis, 1 - math.exp(math.max(-10, a[axis] - now[axis]))
+			extra.kind, extra.name, extra.axis, extra.without = kind, name, axis, RESULT.read(o)
+			extra.loss = 1 - math.exp(math.max(-10, a[axis] - now[axis]))
 			found[#found + 1] = extra
 		end
 	end
@@ -6270,7 +6322,7 @@ local function advise(req)
 					slot = name, place = SOCKET.place(name), base = piece.base, implicit = piece.implicit, mods = piece.mods,
 					kind = item_kind(base),
 					gain = gain, dps_gain = now.dps / math.max(1, old.dps) - 1, hit_gain = now.hit / math.max(1, old.hit) - 1,
-					replaces = cur and cur.name or nil,
+					replaces = cur and cur.name or nil, results = { before = old.result, after = now.result },
 				}
 			end
 			return gain
@@ -6316,6 +6368,7 @@ local function advise(req)
 				uniques[#uniques + 1] = {
 					slot = u.slot, name = u.name, base = u.base, implicit = implicit, mods = mods, unmeasured = unknown, variants = #(u.item.variantList or {}) > 1, kind = item_kind(u.item.base),
 					gain = u.gain, dps_gain = now.dps / math.max(1, old.dps) - 1, hit_gain = now.hit / math.max(1, old.hit) - 1,
+					results = { before = old.result, after = now.result },
 				}
 			end
 		end
@@ -6341,7 +6394,7 @@ local function advise(req)
 				local now = snapshot()
 				r.new_item = fresh[name] or false
 				if r.new_item then r.item = item.baseName end
-				r.dps_gain, r.hit_gain = now.dps / math.max(1, old.dps) - 1, now.hit / math.max(1, old.hit) - 1
+				r.results = { before = old.result, after = now.result }
 				runes[#runes + 1] = r
 			end
 		end
