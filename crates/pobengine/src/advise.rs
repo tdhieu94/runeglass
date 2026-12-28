@@ -295,6 +295,8 @@ pub struct Assumes {
     pub flames: Option<Flames>,
     pub shades: Option<Shades>,
     pub stealth: Option<UnsureStealth>,
+    /// Support chưa biết nhóm (Category) mà build hoặc lời khuyên đang dùng, coi như gắn chung được với viên khác.
+    pub category: Vec<String>,
 }
 
 /// Kháng nguyên tố của boss đang tính (%), DPS với mức đó và DPS với mức mặc định của PoB (50%).

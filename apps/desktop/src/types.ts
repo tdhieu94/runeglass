@@ -714,6 +714,8 @@ export interface Assumes {
   flames: { skill: string; count: number; dps: number; without: number; kept?: number | null } | null;
   shades: { counted: number; limit: number; blocked?: string | null } | null;
   stealth?: { skill: string } | null;
+  /** Support chưa biết nhóm (Category), coi như gắn chung được với viên khác. */
+  category?: string[];
 }
 
 export type AdviceStats = Omit<PobStats, "cycle" | "ambush" | "assumes"> & {

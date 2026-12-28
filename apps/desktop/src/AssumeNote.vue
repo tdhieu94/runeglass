@@ -11,6 +11,7 @@ const fmt = (n: number) => Math.round(n).toLocaleString();
   <p v-if="assumes?.flames" class="small">{{ t.asFlames(assumes.flames.skill, assumes.flames.count, fmt(assumes.flames.dps), fmt(assumes.flames.without)) }}<template v-if="assumes.flames.kept"> {{ t.asFlamesKept(assumes.flames.kept.toFixed(1)) }}</template></p>
   <p v-if="assumes?.stealth" class="small">{{ t.asStealth(assumes.stealth.skill) }}</p>
   <p v-if="assumes?.shades" class="small">{{ assumes.shades.blocked ? t.asShadesBlocked(assumes.shades.blocked) : t.asShades(assumes.shades.counted, assumes.shades.limit) }}</p>
+  <p v-if="assumes?.category?.length" class="small">{{ t.asCategory(assumes.category.join(", ")) }}</p>
 </template>
 
 <style scoped>

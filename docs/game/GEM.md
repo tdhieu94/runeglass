@@ -21,6 +21,7 @@ Chữ và số của từng gem: `skills.json`, `supports.json` (số ở level 
 
 - Tám support thuộc hai nhóm, nên chặn cả hai phía: Tul’s Avalanche (Spell Echo, Seal), Vorana’s Siege (Increased Area of Effect, Concentrated Area), Alignment III (Alignment, Additional Projectiles), Burst Nova (Additional Projectiles, Nova Projectiles), Salvo (Additional Projectiles, Seal), Expand (Seal, Increased Area of Effect), Expanse (Grants Cooldown, Increased Area of Effect), Morgana’s Tempest (Advancing Storm, Overabundance).
 - Decay, Escalating Totems và Runeforged Blades: PoB không ghi nhóm. Game nói support nào cũng có Category, nên ba viên này là **chưa biết**, không phải gắn chung với viên nào cũng được.
+- App hiện nay: Cố vấn, bộ dựng build, đi theo guide và danh sách build có sẵn đều chặn theo `family`. Ba support chưa biết nhóm thì app chỉ coi là trùng với chính nó và báo cho người chơi đó là giả định (`no_category`).
 - Tra nhanh: `python3 -I tools/knowledge/look.py "Expanse"`, xem phần "cùng Category".
 
 ## Cách biết support nào hợp skill nào

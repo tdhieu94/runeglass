@@ -650,6 +650,12 @@ fn is_zero(v: &f64) -> bool {
 }
 
 impl Entry {
+    /// Hai support cùng nhóm trên skill chính: game không cho gắn, nên build này không dùng được.
+    pub fn clash(&self) -> Option<(&str, &str)> {
+        let ids: Vec<&str> = self.gems.iter().skip(1).map(String::as_str).collect();
+        crate::codex::clash_in(&ids)
+    }
+
     /// DPS dùng để so các build với nhau.
     pub fn boss_dps(&self) -> f64 {
         if self.opener_dps > 0.0 {
@@ -1291,6 +1297,11 @@ mod tests {
             assert_eq!(b.extras.len(), e.extras.len());
             assert!(b.extras.iter().all(|x| x.gem.id != b.main_skill.id));
             assert!(b.extras.iter().all(|x| x.supports.len() <= EXTRA_SUPPORTS));
+            assert_eq!(e.clash(), None, "{} {}", e.class, b.main_skill.name);
+            for x in &b.extras {
+                let ids: Vec<&str> = x.supports.iter().map(|s| s.id.as_str()).collect();
+                assert_eq!(crate::codex::clash_in(&ids), None, "{}", x.gem.name);
+            }
             // Kẻ địch chỉ chịu một curse và một mark cùng lúc.
             for role in [Role::Curse, Role::Mark, Role::Move] {
                 assert!(b.extras.iter().filter(|x| x.role == role).count() <= 1);
