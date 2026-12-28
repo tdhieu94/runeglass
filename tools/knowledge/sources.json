@@ -60,7 +60,7 @@
   "docs/game/GEM.md": {"level": "game", "source": "skills.json, supports.json; bảng \"Chọn support theo mục tiêu\" là suy luận", "update": "tay", "by_hand": true, "checked": "1.0.1"}
  },
  "assumptions": [
-  {"id": "boss_resist", "file": "crates/pobengine/lua/runeglass_pob.lua", "find": "BOSS_RESIST = 11,", "why": "trung bình chỉ số gốc trong bosses.json; chưa đo trong game", "shown_to_player": true},
+  {"id": "boss_resist", "file": "crates/pobengine/lua/runeglass_pob.lua", "find": "BOSS_RESIST = 11,", "why": "mức chung khi chưa chọn boss, áp cho boss thường, Pinnacle và Uber: trung bình chỉ số gốc trong bosses.json; boss thường chưa có số riêng; chưa đo trong game", "shown_to_player": true},
   {"id": "shades", "file": "crates/pobengine/lua/runeglass_pob.lua", "find": "SHADES = 3,", "why": "giới hạn Shade mặc định của game, app hiện làm mức tối đa. Số đo chỉ tính một Shade cho mỗi lần vào Stealth (`AMBUSH.detect`), vì chưa đo được trong trận có mấy Shade đánh theo", "shown_to_player": true},
   {"id": "flame_expiry", "file": "crates/pobengine/lua/runeglass_pob.lua", "find": "ASSUME.FLAME_SECONDS * 1000 / every", "why": "số Purple Flame giữ được coi như mỗi ngọn hết giờ riêng; chữ trong game không nói nhặt ngọn mới có làm mới cả chồng không, và game không hiện số tầng", "shown_to_player": true},
   {"id": "stealth_enter", "file": "crates/pobengine/lua/runeglass_pob.lua", "find": "ENTER = 0.5,", "why": "thời gian bấm skill vào Stealth, ước lượng", "shown_to_player": false},

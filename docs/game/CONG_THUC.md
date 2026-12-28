@@ -215,4 +215,15 @@ Hit Critical bị Armour giảm ít hơn (23,8% thay vì 43,9%), nên phải tí
 
 ## Chưa có nguồn chắc
 
-Path of Building đặt giả định cho boss: boss thường 30% kháng nguyên tố; pinnacle 50% kháng; uber nhận ít hơn 70% sát thương. GGG không công bố các số này, nên app nên cho người dùng tự sửa.
+Path of Building đặt giả định cho boss: boss thường 30% kháng nguyên tố; pinnacle và uber 50% kháng; uber nhận ít hơn 70% sát thương. GGG không công bố các số này.
+
+App không dùng 30% và 50% đó. Mức app đang dùng:
+
+| Trường hợp | Fire, Cold, Lightning | Chaos | Nguồn |
+| --- | --- | --- | --- |
+| Người chơi tự nhập trong Path of Building | theo số nhập | theo số nhập | người chơi |
+| Đã chọn boss trong Cố vấn | số của boss đó | số của boss đó | `bosses.json` (poe2db, mức `community`) |
+| Chưa chọn: boss thường, pinnacle, uber | 11% | 0% | trung bình 19 boss trong `bosses.json`; giả định `boss_resist` |
+| Boss đã chọn nhưng chưa đủ số | 11%, app nói là chưa có số | 0% | như trên |
+
+Boss thường chưa có số riêng nên dùng chung mức 11%. Phần uber nhận ít hơn 70% sát thương vẫn theo Path of Building. Chưa kiểm mức nào trong game. Chi tiết: [POE2_MECHANICS.md](../POE2_MECHANICS.md), mục "Kháng của boss".

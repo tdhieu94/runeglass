@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // Giả định trong các số của build (`ASSUME` trong runeglass_pob.lua): thứ phụ thuộc cách chơi mà chưa đo được trong game.
+import { bossText } from "./buildAim";
 import { t } from "./i18n";
 import type { Assumes } from "./types";
 defineProps<{ assumes: Assumes | null | undefined }>();
@@ -7,7 +8,7 @@ const fmt = (n: number) => Math.round(n).toLocaleString();
 </script>
 
 <template>
-  <p v-if="assumes?.boss" class="small">{{ t.asBoss(assumes.boss.resist, fmt(assumes.boss.dps), fmt(assumes.boss.pob)) }}</p>
+  <p v-if="assumes?.boss" class="small">{{ bossText(assumes.boss) }}</p>
   <p v-if="assumes?.flames" class="small">{{ t.asFlames(assumes.flames.skill, assumes.flames.count, fmt(assumes.flames.dps), fmt(assumes.flames.without)) }}<template v-if="assumes.flames.kept"> {{ t.asFlamesKept(assumes.flames.kept.toFixed(1)) }}</template></p>
   <p v-if="assumes?.shades" class="small">{{ t.asShades(assumes.shades.counted, assumes.shades.limit) }}</p>
   <p v-if="assumes?.category?.length" class="small">{{ t.asCategory(assumes.category.join(", ")) }}</p>

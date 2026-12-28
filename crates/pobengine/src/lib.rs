@@ -258,6 +258,9 @@ pub struct CharacterCalc {
     pub skills: Vec<SkillDps>,
     #[serde(default)]
     pub nodes: Vec<NamedNode>,
+    /// Chỉ có phần kháng của boss, tính cho skill chính.
+    #[serde(default)]
+    pub assumes: advise::Assumes,
 }
 
 /// Thư mục engine đã cài đủ để chạy chưa.
@@ -374,8 +377,15 @@ impl Engine {
 
 impl Engine {
     /// DPS từng kỹ năng, chỉ số và tên các node `nodes` cho trang nhân vật.
-    pub fn character(&mut self, xml: &str, nodes: &[u32]) -> Result<CharacterCalc, EngineError> {
-        let arg = serde_json::json!({ "xml": xml, "nodes": nodes }).to_string();
+    /// `aim` cho biết đang đánh boss nào, để DPS ở đây bằng DPS ở Cố vấn.
+    pub fn character(
+        &mut self,
+        xml: &str,
+        nodes: &[u32],
+        aim: &advise::Aim,
+    ) -> Result<CharacterCalc, EngineError> {
+        let arg =
+            serde_json::json!({ "xml": xml, "nodes": nodes, "boss": aim.enemy() }).to_string();
         let out = self.call("character", &arg)?;
         serde_json::from_str(&out).map_err(|e| EngineError::Io(format!("kết quả PoB lạ: {e}")))
     }

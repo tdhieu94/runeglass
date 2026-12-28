@@ -7,7 +7,9 @@ file:close()
 
 AMBUSH = {}
 ASSUME = { FLAME_SECONDS = tonumber((assert(source:match("\n\tFLAME_SECONDS = (%d+),"), "không thấy FLAME_SECONDS"))) }
-for _, name in ipairs({ "AMBUSH.refill", "AMBUSH.eclipse_seconds", "ASSUME.flames_held" }) do
+ASSUME.BOSS_RESIST = tonumber((assert(source:match("\n\tBOSS_RESIST = (%d+),"), "không thấy BOSS_RESIST")))
+ASSUME.RESISTS = assert(loadstring("return " .. assert(source:match("\n\tRESISTS = (%b{}),"), "không thấy RESISTS")))()
+for _, name in ipairs({ "AMBUSH.refill", "AMBUSH.eclipse_seconds", "ASSUME.flames_held", "ASSUME.enemy_resist", "ASSUME.typed" }) do
 	local code = source:match("\n(function " .. name:gsub("%.", "%%.") .. "%(.-\nend)\n")
 	assert(loadstring(assert(code, "không thấy hàm " .. name), name))()
 end
@@ -33,6 +35,39 @@ local function again(most, gain, cooldown, regen) return 100 / (AMBUSH.refill(mo
 same("Bật lại khi Darkness đầy trước lúc skill hồi xong (10 + 27, chỉ giữ được 30)", again(30, 10, 9, 3), 30)
 same("Bật lại khi Darkness chưa đầy", again(42, 10, 6.435, 3), 21.96)
 same("Bật lại khi không tự hồi", again(30, 10, 9, 0), 90)
+
+-- Kháng của boss. Loại nào trong PoB cũng cùng mức chung, để boss thường không có kháng cao hơn Pinnacle.
+local function resist(what, kind, boss, element, want)
+	local got = ASSUME.enemy_resist(kind, boss, element)
+	if got ~= want then
+		failed = failed + 1
+		print(("SAI %s: ra %s, đúng ra %s"):format(what, tostring(got), tostring(want)))
+	end
+end
+-- mức app chọn: số ví dụ để kiểm luật, không phải số của boss nào.
+local known = { name = "A", resist = { fire = 45, cold = -15, lightning = 0, chaos = 5 } }
+for _, kind in ipairs({ "Boss", "Pinnacle", "Uber" }) do
+	resist("Chưa chọn boss, " .. kind, kind, nil, "fire", ASSUME.BOSS_RESIST)
+	resist("Chưa chọn boss, Chaos theo PoB, " .. kind, kind, nil, "chaos", nil)
+	resist("Boss đã chọn, Cold âm, " .. kind, kind, known, "cold", -15)
+	resist("Boss đã chọn, Lightning 0, " .. kind, kind, known, "lightning", 0)
+	resist("Boss đã chọn, Chaos, " .. kind, kind, known, "chaos", 5)
+	resist("Boss chưa có số thì theo mức chung, " .. kind, kind, { name = "B" }, "fire", ASSUME.BOSS_RESIST)
+end
+resist("Quái thường không bị đặt kháng của boss", "None", nil, "fire", nil)
+local function typed(what, input, want)
+	local got = {}
+	for _, element in ipairs({ "fire", "cold", "lightning", "chaos" }) do if ASSUME.typed(input)[element] then got[#got + 1] = element end end
+	if table.concat(got, " ") ~= want then
+		failed = failed + 1
+		print(("SAI %s: ra '%s', đúng ra '%s'"):format(what, table.concat(got, " "), want))
+	end
+end
+local ours = ASSUME.BOSS_RESIST
+typed("Không nhập gì", {}, "")
+typed("Chỉ nhập Fire 0", { enemyFireResist = 0 }, "fire")
+typed("Build app dựng ghi sẵn mức chung", { enemyFireResist = ours, enemyColdResist = ours, enemyLightningResist = ours }, "")
+typed("Đổi một hệ của build app dựng", { enemyFireResist = ours, enemyColdResist = 40, enemyLightningResist = ours }, "fire cold lightning")
 
 -- Purple Flame: mỗi ngọn còn tác dụng 8 giây.
 same("Lửa, không có gì thêm", ASSUME.flames_held(1600, 0, 0), 5)
