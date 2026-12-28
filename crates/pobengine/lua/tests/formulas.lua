@@ -19,9 +19,10 @@ ASSUME.PENALTY_DEFAULT = tonumber((assert(source:match("\n\tPENALTY_DEFAULT = (%
 CRAFT = {}
 INEXORABLE = {}
 LIMIT = {}
+RESULT = { HITS = assert(loadstring("return " .. assert(source:match("\nRESULT = { HITS = (%b{}) }"), "không thấy RESULT.HITS")))() }
 for _, name in ipairs({ "AMBUSH.refill", "AMBUSH.eclipse_seconds", "AMBUSH.added_condition", "AMBUSH.echoes", "AMBUSH.better", "ASSUME.flames_held", "ASSUME.enemy_resist", "ASSUME.typed",
 	"ASSUME.penalty_at", "ASSUME.player_penalty", "ASSUME.penalty", "CRAFT.each_rule", "CRAFT.limits", "CRAFT.crafted_limit",
-	"INEXORABLE.cycle", "ASSUME.against", "LIMIT.new", "MANA.supply", "MANA.uptime", "MANA.read", "MANA.lost", "EMPOWER.blend", "AMBUSH.every", "AMBUSH.effect_ways", "CHECK.gives_rage" }) do
+	"INEXORABLE.cycle", "ASSUME.against", "LIMIT.new", "RESULT.boss", "RESULT.hits", "MANA.supply", "MANA.uptime", "MANA.read", "MANA.lost", "EMPOWER.blend", "AMBUSH.every", "AMBUSH.effect_ways", "CHECK.gives_rage" }) do
 	local code = source:match("\n(function " .. name:gsub("%.", "%%.") .. "%(.-\nend)\n")
 	-- `effect_ways` nhớ kết quả trong một biến ở ngoài hàm.
 	assert(loadstring("local effectWays = {}\n" .. assert(code, "không thấy hàm " .. name), name))()
@@ -264,6 +265,25 @@ do
 	same("Cố vấn lập mức trần một lần", select(2, body:gsub("LIMIT%.new%(", "")), 1)
 	local tree = assert(source:match("\nlocal function optimize_tree%(.-\nend\n"), "không thấy hàm optimize_tree")
 	same("Đổi passive không giới hạn số lần", select(2, tree:gsub("maxSteps", "")), 0)
+end
+
+-- Ba kết quả hiện ra. mức app chọn: số ví dụ để kiểm luật.
+do
+	local o = { PhysicalMaximumHitTaken = 900, FireMaximumHitTaken = 700, ColdMaximumHitTaken = 700, LightningMaximumHitTaken = 800, ChaosMaximumHitTaken = math.huge }
+	local hits, least, lowest = RESULT.hits(o)
+	same("Đòn lớn nhất: lấy số thấp nhất", least, 700)
+	same("Đòn lớn nhất: nêu cả hai hệ cùng thấp nhất", table.concat(lowest, " ") == "Fire Cold" and 1 or 0, 1)
+	same("Đòn lớn nhất: miễn nhiễm Chaos không phải là yếu nhất", hits.Chaos == math.huge and 1 or 0, 1)
+	RESULT.dps = function() return 1000 end
+	local short = mana(100, 30, 20)
+	same("DPS lên boss khi không uống flask: đủ Mana một nửa thời gian", RESULT.boss(short, 0), 500)
+	same("DPS lên boss khi uống flask đều", RESULT.boss(short), 1000 * MANA.uptime(short, MANA.FLASK))
+	-- Số hiện ra không được dính phần chấm điểm, và phần gửi ra màn hình chỉ lấy ba số ở `RESULT`.
+	local shown = assert(source:match("\nfunction RESULT%.dps%(.-\nfunction AIM%.damage%("), "không thấy khối RESULT")
+	for _, name in ipairs({ "AIM%.damage%(o", "AIM%.offence", "defence_score%(", "objective%(", "OFF_TYPE", "OFF_STYLE", "MAX_HITS" }) do
+		same("Khối RESULT không dùng " .. name, select(2, shown:gsub(name, "")), 0)
+	end
+	same("Số bầy mỗi phút chỉ lấy qua RESULT.packs", select(2, source:gsub("AIM%.clear%(o%)", "")), 2)
 end
 
 if failed > 0 then os.exit(1) end

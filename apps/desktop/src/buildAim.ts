@@ -3,7 +3,7 @@
 import { items as bosses } from "../../../crates/buildgen/data/codex/bosses.json";
 import { purposes } from "../../../crates/buildgen/data/codex/purposes.json";
 import { lang, t } from "./i18n";
-import type { AdviceStats, BossResist, BuildAim, BuildDirection, FlaskPick, FlaskRule, Heal, SkillCycle } from "./types";
+import type { AdviceStats, BossResist, BuildAim, BuildDirection, FlaskPick, FlaskRule, Heal, Outcome, SkillCycle } from "./types";
 
 /** Tên công dụng của một dòng chỉ số hay support, lấy từ từ điển game. */
 export const purposeNames = (ids: string[]) => ids.map((id) => purposes.find((p) => p.id === id)?.[lang.value] ?? id).join(", ");
@@ -80,10 +80,41 @@ export const cycleParts = (c: SkillCycle) =>
 /** Phần thời gian (0 đến 1) thành phần trăm, chưa đủ thì không bao giờ ghi 100%. */
 export const sharePct = (x: number) => (x >= 1 ? 100 : Math.min(99, Math.round(100 * x)));
 
-/** Thay đổi đáng kể từ `a` sang `b`. */
+const whole = (n: number) => Math.round(n).toLocaleString();
+/** "Chaos 2,087"; `null` là miễn nhiễm mọi hệ. */
+export const hitText = (o: Outcome) => (o.hit === null ? t.rsImmune : `${o.lowest.map((e) => t.adTypes[e]).join(", ")} ${whole(o.hit)}`);
+export const packsText = (o: Outcome) => o.packs.toLocaleString(undefined, { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+
+export interface ResultRow {
+  label: string;
+  from: string;
+  to: string;
+  /** Rỗng khi số không đổi. */
+  change: string;
+  good: boolean;
+}
+const resultRow = (label: string, x: number | null, y: number | null, from: string, to: string): ResultRow => {
+  const p = x !== null && y !== null && x > 0 ? (100 * (y - x)) / x : 0;
+  // Đổi dưới 0,5% thì vẫn hiện hai số, nhưng không gọi là tăng hay giảm.
+  return { label, from, to, change: Math.abs(p) >= 0.5 ? `${p > 0 ? "+" : ""}${p.toFixed(0)}%` : "", good: p > 0 };
+};
+/** Ba kết quả trước và sau một thay đổi, luôn đủ ba dòng. */
+export const resultRows = (a: Outcome, b: Outcome): ResultRow[] => [
+  resultRow(b.each_minion ? t.rsBossEach : t.rsBoss, a.boss, b.boss, whole(a.boss), whole(b.boss)),
+  resultRow(t.rsHit, a.hit, b.hit, hitText(a), hitText(b)),
+  resultRow(t.rsPacks, a.packs, b.packs, packsText(a), packsText(b)),
+];
+/** Né, chặn và EHP: chỉ nêu số nào đổi. */
+export const resultAside = (a: Outcome, b: Outcome): ResultRow[] => [
+  resultRow(t.rsEvade, a.evade, b.evade, `${Math.round(a.evade)}%`, `${Math.round(b.evade)}%`),
+  resultRow(t.rsBlock, a.block, b.block, `${Math.round(a.block)}%`, `${Math.round(b.block)}%`),
+  resultRow("EHP", a.ehp, b.ehp, whole(a.ehp), whole(b.ehp)),
+].filter((r) => r.from !== r.to);
+
+/** Thay đổi đáng kể từ `a` sang `b`, ngoài ba kết quả (`resultRows`) và phần để riêng (`resultAside`). */
 export function statDelta(a: AdviceStats, b: AdviceStats): Delta[] {
   const out: Delta[] = [];
-  for (const [label, x, y] of [["DPS", a.dps, b.dps], [t.adAmbush, a.ambush, b.ambush], [t.adHit, a.hit, b.hit], [t.adManaBare, a.uptime_bare, b.uptime_bare], [t.adMana, a.uptime, b.uptime], [t.adClear, a.clear, b.clear], [t.adArea, a.area, b.area], [t.adTargets, a.targets, b.targets], [t.adCrit, a.crit, b.crit]] as [string, number, number][]) {
+  for (const [label, x, y] of [[t.adAmbush, a.ambush, b.ambush], [t.adManaBare, a.uptime_bare, b.uptime_bare], [t.adMana, a.uptime, b.uptime], [t.adArea, a.area, b.area], [t.adTargets, a.targets, b.targets], [t.adCrit, a.crit, b.crit]] as [string, number, number][]) {
     const p = x > 0 ? (100 * (y - x)) / x : 0;
     if (Math.abs(p) >= 0.5) out.push({ label, text: `${p > 0 ? "+" : ""}${p.toFixed(0)}%`, good: p > 0 });
   }
@@ -101,3 +132,7 @@ export function itemDelta(a: AdviceStats, b: AdviceStats): Delta[] {
   }
   return out;
 }
+
+/** Hai bộ chỉ số không khác gì đáng nói. */
+export const sameStats = (a: AdviceStats, b: AdviceStats) =>
+  !itemDelta(a, b).length && !resultAside(a.result, b.result).length && resultRows(a.result, b.result).every((r) => r.from === r.to);

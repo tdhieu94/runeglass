@@ -370,7 +370,7 @@ Chạy lại: `cargo run --release -p runeglass-pobengine --example lab -- <thư
 
 Giới hạn:
 
-- EHP của PoB đếm theo số đòn nguyên nên nhảy bậc, có khi thêm máu lại làm EHP giảm. Vì vậy điểm phòng thủ (`defence_score`) lấy 75% từ đòn lớn nhất chịu được (5 hệ, chaos nửa trọng số) cùng tỉ lệ né và chặn, 25% từ EHP. Không chỉ phòng thử: Cố vấn và "Hợp build?" cũng dùng, vì `with_player_build` bật cùng cờ `planGear`. Số EHP hiện trên thẻ vẫn là số của PoB.
+- EHP của PoB đếm theo số đòn nguyên nên nhảy bậc, có khi thêm máu lại làm EHP giảm. Vì vậy điểm phòng thủ (`defence_score`) lấy 75% từ đòn lớn nhất chịu được (5 hệ, chaos nửa trọng số) cùng tỉ lệ né và chặn, 25% từ EHP. Không chỉ phòng thử: Cố vấn và "Hợp build?" cũng dùng, vì `with_player_build` bật cùng cờ `planGear`. Điểm này không hiện ra; đòn lớn nhất và EHP hiện trên app là số của PoB.
 - DPS là của cả vòng đánh của skill chính, nên có thể khác số trong PoB. Sát thương riêng của skill phụ không được cộng vào.
 - Chưa tính giá: 5 affix đúng ý trên mọi món là mục tiêu để tìm dần, không phải đồ mua ngay.
 - Kỹ năng có "+X% attack time" riêng (Oil Barrage: +350%) bị PoB bỏ qua (0.28.1 vẫn vậy), nên phòng thử, Cố vấn và "Hợp build?" chia DPS cho 1 + X/100. Dán mã sang PoB sẽ thấy số cao hơn đúng tỉ lệ đó.
@@ -438,6 +438,17 @@ Số DPS và EHP app hiện là khi đã có đủ các phần này (`kit` trong
 
 Chưa có: Cố vấn chưa gợi ý cộng thêm ổ jewel nào trên cây đang chơi.
 
+### Ba kết quả của build
+
+Cố vấn và "Hợp build?" hiện ba số, trước và sau từng thay đổi, đều lấy từ `RESULT` trong `runeglass_pob.lua`:
+
+- **DPS lên boss**: DPS của Path of Building lên boss đang chọn, tính cả vòng đánh và đòn Ambush theo nhịp, nhân phần thời gian đủ Mana khi uống flask đều (`MANA.uptime`, giả định 40 Mana mỗi giây). Bảng đầu ghi thêm mức khi không uống flask. Không cộng Eclipse. Build minion: Path of Building chỉ cho số của một đệ, nên nhãn ghi "một đệ".
+- **Đòn lớn nhất**: số `MaximumHitTaken` của Path of Building cho từng hệ, nêu hệ thấp nhất. Đây là đòn mạnh nhất còn sống được nếu bị trúng.
+- **Bầy mỗi phút**: ước lượng của app (`AIM.clear`, xem Hướng build). Không trừ lúc thiếu Mana, vì chạy giữa hai bầy vẫn hồi Mana; phần chấm điểm thì vẫn trừ.
+- **Né, chặn và EHP** để riêng bên cạnh, tính cho loại đòn đang chọn trong Path of Building. Deflect chỉ có trong EHP.
+
+Các số này không nhân trọng số nào, nên đổi mục tiêu hay hướng build không làm số đổi. Việc chọn lời khuyên vẫn theo điểm (`objective`, `AIM.damage`, `defence_score`), nên có thay đổi được khuyên dù một trong ba số giảm.
+
 ### Đánh đổi và chìa khoá của build
 
 DPS của skill chính không nói hết giá trị một build, nên các bước tự áp dụng và phần tự chọn tách riêng:
@@ -445,7 +456,7 @@ DPS của skill chính không nói hết giá trị một build, nên các bư�
 - **Tự áp dụng**: không nhận thay đổi làm số quái trúng mỗi đòn giảm quá 5% hoặc vùng ảnh hưởng nhỏ đi quá 10%, trừ khi chọn chỉ đánh boss. Ví dụ: Close Combat II không còn bị đổi lấy Concentrated Area (thêm 30% sát thương, mất 50% vùng).
 - **Vùng ảnh hưởng**: nhiều đòn cận chiến PoB không cho bán kính, chỉ cho mức tăng giảm. Khi đó lấy tầm vũ khí làm bán kính gốc (ước lượng).
 - **Khoảng cách**: PoB mặc định quái cách 2 m, nên support mạnh khi đứng gần bị đo thiếu. Với cận chiến, support mới phải hơn cả khi quái cách 1 m. Người chơi đã ghi khoảng cách trong PoB thì theo số đó.
-- **Đánh đổi** (`TRADE` trong `runeglass_pob.lua`): thử support, keystone và notable cách tối đa 8 điểm (đổi bằng các node ít ích nhất), unique và jewel unique. Nêu thứ làm một trong ba mặt (sát thương, dọn quái, chịu đòn) tăng từ 8% (món đồ mặc: 15%) mà không mặt nào mất quá 30%. App chỉ nêu, không tự áp dụng.
+- **Đánh đổi** (`TRADE` trong `runeglass_pob.lua`): thử support, keystone và notable cách tối đa 8 điểm (đổi bằng các node ít ích nhất), unique và jewel unique. Nêu thứ làm một trong ba mặt (sát thương, dọn quái, chịu đòn) tăng từ 8% (món đồ mặc: 15%) mà không mặt nào mất quá 30%. Ba mặt này là điểm để lọc và xếp thứ tự (`TRADE.axes`), số hiện ra là ba kết quả ở trên. App chỉ nêu, không tự áp dụng.
 - **Build đang dựa vào**: bỏ từng support, skill phụ, node lớn, unique, jewel; mặt nào mất từ 15% thì đó là chìa khoá.
 - **Cùng công dụng mới tự đổi** (`ROLE`): nghĩa của từng support lấy từ [từ điển game](GAME_CODEX.md). Tự thay chỉ khi support mới làm mọi việc của support cũ và không mất thêm mặt nào PoB không trừ. Sát thương, chí mạng, cấp gem, phá phòng thủ, đánh trúng coi là một việc; phạm vi, số đạn, tốc độ, khống chế, ailment, thời lượng, hồi phục là các việc riêng. Khác việc thì sang mục Đánh đổi, ghi rõ được và mất công dụng nào.
 - **Cặp unique và keystone**: đo cùng lúc, chỉ nêu khi đi cùng hơn hẳn tổng hai thứ đi riêng. Trên các build mẫu chưa ra cặp nào.

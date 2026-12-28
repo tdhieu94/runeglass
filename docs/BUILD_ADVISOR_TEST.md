@@ -7,9 +7,9 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 1b. Trong lúc Cố vấn đang chạy, Ctrl+D một món rồi mở "Hợp build?": có kết luận sau khoảng 10 giây ở lần đầu (app mở Path of Building thứ hai), các lần sau nhanh hơn, không phải chờ Cố vấn xong. Xem RAM trong Cài đặt hoặc Task Manager: lúc đó có hai Path of Building, Cố vấn xong thì còn một.
 1c. Trong lúc Cố vấn đang chạy, bấm **Đã mặc vào** hoặc nhập build khác: Cố vấn báo build đã đổi và bảo bấm xem lại, không hiện lời khuyên của build cũ.
 1d. Máy rất chậm: nếu có dòng "Chưa tìm hết" ở đầu lời khuyên thì ghi lại bước nào và thời gian.
-2. Bảng số dòng "Hiện tại" khớp DPS, EHP, kháng trong Path of Building của bạn.
+2. Bảng "Path of Building", dòng "Hiện tại" khớp DPS, EHP, kháng trong Path of Building của bạn.
 3. "Chỗ yếu" đúng với nhân vật: kháng thiếu, thiếu Str/Dex/Int, hết mana, điểm passive chưa cộng.
-4. "Nên đổi, không cần mua đồ" có ba nhóm: gem và support, cây passive, aura và skill phụ. Mỗi dòng ghi DPS và chịu đòn thay đổi bao nhiêu. Ghi lại dòng nào bạn thấy vô lý.
+4. "Nên đổi, không cần mua đồ" có ba nhóm: gem và support, cây passive, aura và skill phụ. Mỗi dòng ghi ba kết quả trước và sau (xem mục Ba kết quả của build). Ghi lại dòng nào bạn thấy vô lý.
 5. Đổi mục tiêu (cân bằng, sát thương, phòng thủ): lời khuyên đổi theo.
 6. Bấm **Chép mã PoB của build sau khi đổi**, dán vào Path of Building: build mở được, có cả đồ gợi ý tên "Runeglass".
 7. Bấm **Áp dụng phần không cần mua đồ**: build đã lưu đổi gem và passive, trang bị giữ nguyên; phần "Trang bị nên thay" vẫn còn. Bấm hoàn tác: build về như cũ.
@@ -22,7 +22,7 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 ## Hướng build
 
 13. Để "Tự nhận" rồi bấm xem: dòng "Sát thương hiện tại" ghi đúng hệ, tỉ lệ chí mạng và phần sát thương theo thời gian của build bạn.
-14. Build chaos chí mạng, chọn **Diệt nhanh quái**: lời khuyên thiên về nảy, tách, xuyên, vùng ảnh hưởng, tốc độ đánh và tốc độ chạy; cột "Dọn quái" tăng. DPS có thể tăng ít hơn khi chọn **Boss**.
+14. Build chaos chí mạng, chọn **Diệt nhanh quái**: lời khuyên thiên về nảy, tách, xuyên, vùng ảnh hưởng, tốc độ đánh và tốc độ chạy; cột "Bầy mỗi phút" tăng. DPS có thể tăng ít hơn khi chọn **Boss**.
 15. Không có bước nào làm phần sát thương hệ chính tụt quá 5 điểm phần trăm, hay bỏ node ghi đúng hướng (chaos, poison, chí mạng...).
 16. Chọn một hệ build không có: hiện cảnh báo màu vàng.
 17. Khung "Hướng của build" liệt kê đúng cách đánh, cơ chế sát thương và phòng thủ của build bạn; ghi lại hướng nào sai hoặc thiếu.
@@ -147,3 +147,12 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 80. Nhập build của nhân vật dưới level 65 mà chưa chọn "Elemental Resistance penalty" trong Path of Building: dưới bảng số có dòng giả định ghi level khu, mức phạt và mốc kế tiếp. Kháng khớp bảng nhân vật trong game khi đứng ở khu cùng level.
 81. Chọn một mức khác trong Path of Building rồi nhập lại: app theo mức đó và dòng giả định biến mất. Nhân vật từ level 65: không có dòng này, số không đổi.
 82. **Cần game trả lời:** mở bảng nhân vật ở The Black Chambers (level 45) hoặc Atziri's Temple (level 46) của Act 3, và Noble Terraces (level 60) của Act 5. Phạt -30% và -50% là tính theo level, -20% và -40% là tính theo Act.
+
+## Ba kết quả của build
+
+83. Trên cùng có bảng DPS lên boss, đòn lớn nhất, bầy mỗi phút, rồi né, chặn, EHP. Đòn lớn nhất và EHP dòng "Hiện tại" khớp "Maximum Hit Taken" (hệ thấp nhất) và "Effective Hit Pool" trong Path of Building.
+84. Đổi mục tiêu hoặc hướng build rồi bấm xem lại: dòng "Hiện tại" của bảng này không đổi, chỉ lời khuyên đổi. Đổi boss thì DPS lên boss đổi.
+85. Mỗi bước, món đồ, rune, anoint, dòng Đánh đổi và "Build đang dựa vào" đều có ba số trước và sau. Số nào không đổi chỉ ghi một lần. Số "sau" của một bước là số "trước" của bước kế.
+86. Ctrl+D vào một món: "Hợp build?" hiện cùng ba số, và chữ vừa trong khung nhỏ.
+87. Build minion: nhãn ghi "DPS lên boss, một đệ".
+88. **Cần thử trong game:** đánh một boss ít nhất một phút, uống flask mana đều, rồi so thời gian giết với DPS lên boss. Dọn một map quen, đếm số bầy trong một phút ở đoạn liền nhau rồi so với bầy mỗi phút.

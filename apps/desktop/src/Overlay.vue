@@ -13,7 +13,8 @@ import { dragBar } from "./drag";
 import { setLang, t } from "./i18n";
 import { checkItem } from "./guideItem";
 import { clashText, goalGear, slotName } from "./guideBook";
-import { aimText, flaskWhy, gearSlot, itemDelta } from "./buildAim";
+import { aimText, flaskWhy, gearSlot, itemDelta, sameStats } from "./buildAim";
+import ResultDelta from "./ResultDelta.vue";
 import type { Game, GuideState, FitSlot, ItemFit, ModLine, ParsedItem, PriceCheckEvent, PriceRef, SearchResult, Settings, StatFilter, Worth } from "./types";
 
 const item = ref<ParsedItem | null>(null);
@@ -462,10 +463,10 @@ window.addEventListener("keydown", (e) => {
           </div>
           <div class="small quiet">{{ bestSlot.equipped ? t.cmpReplacing(bestSlot.equipped) : t.cmpEmpty }}</div>
           <p v-if="bestSlot.rule" class="small">{{ flaskWhy(bestSlot.rule) }}</p>
-          <div v-else class="deltas">
-            <span v-for="d in itemDelta(fitData.base, bestSlot.after)" :key="d.label" :class="d.good ? 'up' : 'down'">{{ d.label }} {{ d.text }}</span>
-            <span v-if="!itemDelta(fitData.base, bestSlot.after).length" class="quiet small">{{ t.cmpSame }}</span>
-          </div>
+          <template v-else>
+            <ResultDelta class="fit-result" :a="fitData.base.result" :b="bestSlot.after.result" :chips="itemDelta(fitData.base, bestSlot.after)" />
+            <p v-if="sameStats(fitData.base, bestSlot.after)" class="quiet small">{{ t.cmpSame }}</p>
+          </template>
           <p v-if="fitData.instilled.length" class="small quiet">{{ t.fitInstilled(fitData.instilled.join(", ")) }}</p>
           <AssumeNote v-if="!bestSlot.rule" :assumes="fitData.assumes" />
           <p v-if="bestSlot.off_aim" class="small down warn-line"><Icon name="warn" /> {{ t.fitOffAim }}</p>
@@ -628,7 +629,7 @@ window.addEventListener("keydown", (e) => {
 .cmp-slot { padding: 4px 0; border-top: 1px solid var(--line); }
 .up { color: var(--good); }
 .down { color: var(--bad); }
-.deltas { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 8px 0; font-size: 12px; font-variant-numeric: tabular-nums; }
+.fit-result { margin: 8px 0; }
 .mapmods { padding-top: 8px; }
 .mapmods .bad { color: var(--bad); font-weight: 500; }
 .ok { color: var(--good); }

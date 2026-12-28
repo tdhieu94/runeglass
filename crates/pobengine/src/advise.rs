@@ -10,12 +10,45 @@ use runeglass_buildgen::{
 };
 use serde::{Deserialize, Serialize};
 
-/// Chỉ số sau một thay đổi; `hit` là mức chịu đòn (chỉ để so với nhau), `uptime` là phần thời gian đủ mana (0 đến 1) khi uống flask đều,
+/// Ba kết quả của build, và né, chặn, EHP để riêng (`RESULT` trong runeglass_pob.lua): số của PoB hoặc tính thẳng từ đó, không trọng số.
+/// Màn hình chỉ hiện các số này, không hiện điểm chấm.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Outcome {
+    /// DPS lên boss khi đánh lâu, đã trừ lúc thiếu Mana: khi uống flask đều, và khi không uống.
+    pub boss: f64,
+    pub boss_bare: f64,
+    /// DPS là của một đệ.
+    pub each_minion: bool,
+    /// Đòn lớn nhất chịu được của từng hệ; None là miễn nhiễm.
+    pub hits: std::collections::BTreeMap<String, Option<f64>>,
+    /// Số thấp nhất trong `hits`, và các hệ có số đó.
+    pub hit: Option<f64>,
+    pub lowest: Vec<String>,
+    /// Số bầy quái dọn được mỗi phút, ước lượng; không trừ lúc thiếu Mana.
+    pub packs: f64,
+    /// Tỉ lệ né và chặn (%).
+    pub evade: f64,
+    pub block: f64,
+    pub ehp: f64,
+}
+
+/// Ba kết quả trước và sau một thay đổi.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Results {
+    pub before: Outcome,
+    pub after: Outcome,
+}
+
+/// Chỉ số sau một thay đổi; `hit` là điểm phòng thủ (chỉ để tính `GearPiece::hit_gain`, không hiện ra), `uptime` là phần thời gian đủ mana (0 đến 1) khi uống flask đều,
 /// `uptime_bare` là khi không uống flask (`MANA` trong runeglass_pob.lua).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Snapshot {
     #[serde(flatten)]
     pub stats: Stats,
+    #[serde(default)]
+    pub result: Outcome,
     #[serde(default)]
     pub hit: f64,
     #[serde(default)]
@@ -35,9 +68,7 @@ pub struct Snapshot {
     pub crit: f64,
     #[serde(default)]
     pub crit_effect: f64,
-    /// Ước lượng số bầy quái dọn được mỗi phút và số quái trúng mỗi đòn, chỉ để so các phương án.
-    #[serde(default)]
-    pub clear: f64,
+    /// Ước lượng số quái trúng mỗi đòn, chỉ để so các phương án.
     #[serde(default)]
     pub targets: f64,
     /// Vùng ảnh hưởng của skill (bình phương bán kính, mét); 0 khi skill không có vùng.
@@ -231,6 +262,9 @@ pub struct Upgrade {
     /// Như `Worn::place`.
     #[serde(default)]
     pub place: Option<String>,
+    /// None với flask và charm, vì PoB không đo được chúng.
+    #[serde(default)]
+    pub results: Option<Results>,
 }
 
 /// Chỗ nên xem lại mà PoB không báo (`CHECK` trong runeglass_pob.lua).
@@ -478,8 +512,8 @@ pub struct Runes {
     /// Dòng món đồ có nhờ các rune này.
     pub lines: Vec<String>,
     pub gain: f64,
-    pub dps_gain: f64,
-    pub hit_gain: f64,
+    #[serde(default)]
+    pub results: Results,
     /// Rune khác cũng tốt, để chọn theo giá.
     pub others: Vec<OtherRune>,
 }
@@ -590,6 +624,8 @@ pub struct UniquePick {
     /// Món có nhiều phiên bản; `piece.mods` là phiên bản đã đo.
     #[serde(default)]
     pub variants: bool,
+    #[serde(default)]
+    pub results: Option<Results>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -607,7 +643,7 @@ pub struct Flasks {
     pub kept: Vec<FlaskKept>,
 }
 
-/// Ba mặt của build: DPS (đã tính mana), dọn quái, chịu đòn.
+/// Ba mặt của build: DPS (đã tính mana), dọn quái, chịu đòn. Chỉ để xếp nhóm; số của từng mặt nằm ở `Outcome`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Axis {
@@ -668,13 +704,14 @@ pub struct Trade {
     pub after: Snapshot,
 }
 
-/// Thứ build đang dựa vào: bỏ đi thì mặt `axis` mất `loss` (0 đến 1).
+/// Thứ build đang dựa vào: bỏ đi thì mặt `axis` sụp, và ba kết quả còn `without` (so với `Trades::base`). Xếp theo mức mất.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Key {
     pub kind: PartKind,
     pub name: String,
     pub axis: Axis,
-    pub loss: f64,
+    #[serde(default)]
+    pub without: Outcome,
     #[serde(default)]
     pub slot: Option<String>,
     #[serde(default)]
@@ -1084,10 +1121,15 @@ mod tests {
         assert_eq!(u.piece.kind, "Belt");
         assert_eq!(u.replaces.as_deref(), Some("Old Belt"));
         let r: Runes = serde_json::from_str(
-            r#"{"slot":"Boots","item":"Old Boots","new_item":false,"add_sockets":1,"now":["None"],"runes":["Iron Rune"],"lines":["+14% to Fire Resistance"],"gain":0.03,"dps_gain":0,"hit_gain":0.02,"others":[{"name":"Body Rune","gain":0.02}]}"#,
+            r#"{"slot":"Boots","item":"Old Boots","new_item":false,"add_sockets":1,"now":["None"],"runes":["Iron Rune"],"lines":["+14% to Fire Resistance"],"gain":0.03,"results":{"before":{"hit":5},"after":{"hit":6,"hits":{"Fire":6,"Chaos":null},"lowest":["Fire"]}},"others":[{"name":"Body Rune","gain":0.02}]}"#,
         )
         .unwrap();
         assert_eq!((r.now[0].as_str(), r.others.len()), ("None", 1));
+        assert_eq!(
+            (r.results.before.hit, r.results.after.hit),
+            (Some(5.0), Some(6.0))
+        );
+        assert_eq!(r.results.after.hits["Chaos"], None);
         let f: Flasks = serde_json::from_str(
             r#"{"charm_slots":2,"kept":[{"slot":"Charm 2","item":"X","why":"immune"}],"picks":[{"slot":"Flask 1","base":"Ultimate Life Flask","implicit":[],"mods":["Instant Recovery"],"kind":"Life Flask","gain":0.4,"dps_gain":0,"hit_gain":0,"why":"flask","new":{"pool":"life","total":460,"first":460,"uses":10,"full":2000}}]}"#,
         )
@@ -1097,7 +1139,7 @@ mod tests {
         assert_eq!(f.picks[0].rule.new.unwrap().first, 460.0);
         let snap = r#"{"dps":1,"ehp":2,"life":3,"energy_shield":0,"mana":0,"armour":0,"evasion":0,"fire":0,"cold":0,"lightning":0,"chaos":0,"area":4}"#;
         let t: Trades = serde_json::from_str(&format!(
-            r#"{{"base":{snap},"keys":[{{"kind":"item","name":"X","axis":"hit","loss":0.2,"slot":"Belt"}}],"picks":[{{"kind":"support","name":"Chain III","from":"Heft","axis":"clear","lines":["Chains"],"after":{snap}}}]}}"#
+            r#"{{"base":{snap},"keys":[{{"kind":"item","name":"X","axis":"hit","slot":"Belt"}}],"picks":[{{"kind":"support","name":"Chain III","from":"Heft","axis":"clear","lines":["Chains"],"after":{snap}}}]}}"#
         ))
         .unwrap();
         let n: Vec<Notice> = serde_json::from_str(
