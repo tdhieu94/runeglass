@@ -5,16 +5,18 @@ local file = assert(io.open("crates/pobengine/lua/runeglass_pob.lua"))
 local source = file:read("*a"):gsub("\r\n", "\n")
 file:close()
 
-AMBUSH = {}
+AMBUSH = { ENTER = tonumber((assert(source:match("ENTER = ([%d%.]+),"), "không thấy ENTER"))) }
+CHECK = {}
 MANA = { FLASK = tonumber((assert(source:match("\nMANA = { FLASK = (%d+) }"), "không thấy MANA.FLASK"))) }
 function num(v) return tonumber(v) or 0 end
 EMPOWER = {}
 ASSUME = { FLAME_SECONDS = tonumber((assert(source:match("\n\tFLAME_SECONDS = (%d+),"), "không thấy FLAME_SECONDS"))) }
 ASSUME.BOSS_RESIST = tonumber((assert(source:match("\n\tBOSS_RESIST = (%d+),"), "không thấy BOSS_RESIST")))
 ASSUME.RESISTS = assert(loadstring("return " .. assert(source:match("\n\tRESISTS = (%b{}),"), "không thấy RESISTS")))()
-for _, name in ipairs({ "AMBUSH.refill", "AMBUSH.eclipse_seconds", "AMBUSH.added_condition", "AMBUSH.echoes", "AMBUSH.better", "ASSUME.flames_held", "ASSUME.enemy_resist", "ASSUME.typed", "MANA.supply", "MANA.uptime", "MANA.read", "MANA.lost", "EMPOWER.blend" }) do
+for _, name in ipairs({ "AMBUSH.refill", "AMBUSH.every", "AMBUSH.effect_ways", "CHECK.gives_rage", "AMBUSH.eclipse_seconds", "AMBUSH.added_condition", "AMBUSH.echoes", "AMBUSH.better", "ASSUME.flames_held", "ASSUME.enemy_resist", "ASSUME.typed", "MANA.supply", "MANA.uptime", "MANA.read", "MANA.lost", "EMPOWER.blend" }) do
 	local code = source:match("\n(function " .. name:gsub("%.", "%%.") .. "%(.-\nend)\n")
-	assert(loadstring(assert(code, "không thấy hàm " .. name), name))()
+	-- `effect_ways` nhớ kết quả trong một biến ở ngoài hàm.
+	assert(loadstring("local effectWays = {}\n" .. assert(code, "không thấy hàm " .. name), name))()
 end
 
 local failed = 0
@@ -38,6 +40,36 @@ local function again(most, gain, cooldown, regen) return 100 / (AMBUSH.refill(mo
 same("Bật lại khi Darkness đầy trước lúc skill hồi xong (10 + 27, chỉ giữ được 30)", again(30, 10, 9, 3), 30)
 same("Bật lại khi Darkness chưa đầy", again(42, 10, 6.435, 3), 21.96)
 same("Bật lại khi không tự hồi", again(30, 10, 9, 0), 90)
+
+-- Hồi chiêu của skill vào Stealth dừng trong lúc đang Stealth: mỗi lần lâu hơn hồi chiêu một nhịp đánh.
+same("Shroud hồi 9 giây, đánh 2 nhát mỗi giây", AMBUSH.every(9, 2), 9.5)
+same("Hồi chiêu ngắn hơn lúc bấm skill thì tính lúc bấm", AMBUSH.every(0.1, 4), AMBUSH.ENTER + 0.25)
+same("PoB không cho tốc độ đánh", AMBUSH.every(9, 0), 19)
+
+-- Skill lấy Darkness từ quái bằng cách nào. mức app chọn: số ví dụ để kiểm luật.
+local function ways(what, stat, description, wantImpale, wantConsume)
+	local impale, consume = AMBUSH.effect_ways({ description = description, statSets = { { stats = { stat } } } })
+	if (impale or false) ~= wantImpale or (consume or false) ~= wantConsume then
+		failed = failed + 1
+		print(("SAI %s: ra %s, %s"):format(what, tostring(impale), tostring(consume)))
+	end
+end
+ways("Whirling Blades gây Impale", "inflict_impale_X_times_on_hit", "", true, false)
+ways("Rút Impale không phải gây Impale", "extract_up_to_X_additional_impale_stacks_on_hit", "", false, false)
+ways("Shadow Extraction tiêu Engulfed", "base_consume_engulfed_in_darkness_on_hit", "", false, true)
+ways("Blade of Night chỉ gây Engulfed", "base_melee_dash_range", "Cleave with your dagger, Triggering Grasp of Darkness on enemies Hit.", false, false)
+
+-- Dòng cho Rage. nguồn: chữ trong codex/supports.json, passives.json, skills.json, bases.json
+for line, want in pairs({
+	["Gain 1 Rage on Melee Hit"] = true, ["Gain 3 Rage when Hit by an Enemy"] = true, ["Gain (1-2) Rage when Hit by an Enemy"] = true,
+	["Supported Skills grant 3 Rage on Melee Hit"] = true, ["Supported Skills grant 6 Rage on Hitting a Bleeding enemy"] = true,
+	["Regenerate 6% of your maximum Rage per second"] = true, ["Regenerate 5 Rage per second"] = true, ["Buff grants 5 Rage regenerated per second"] = true,
+	["Notable Passive Skills in Radius also grant Gain 1 Rage on Melee Hit"] = true, ["Warcries grant (1-2) Rage per 5 Power of Enemies in range"] = true,
+	["Every Rage also grants 1% increased Armour"] = false, ["+5 to Maximum Rage"] = false, ["Cannot gain Rage while using this Skill"] = false,
+	["Allies in your Presence Regenerate 5 Rage per second if you have gained Rage Recently"] = false,
+	["Regenerate 1 Rage per second per 4 Rage spent Recently"] = false, ["Supported Skills grant Rage equal to 100% of Darkness Consumed"] = false,
+	["4% chance that if you would gain Rage on Hit, you instead gain up to your maximum Rage"] = false,
+}) do same("Dòng Rage: " .. line, CHECK.gives_rage(line) and 1 or 0, want and 1 or 0) end
 
 -- Kháng của boss. Loại nào trong PoB cũng cùng mức chung, để boss thường không có kháng cao hơn Pinnacle.
 local function resist(what, kind, boss, element, want)

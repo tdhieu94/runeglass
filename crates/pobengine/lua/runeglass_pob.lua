@@ -151,7 +151,7 @@ end
 -- sát thương, mặc định tối đa 30 điểm. PoB không tính gì trong số này, nên app dạy PoB đọc các dòng về Ambush và Darkness, rồi
 -- đo thêm một lần với điều kiện Ambushing. Mọi số DPS của PoB vẫn giữ nguyên, đòn Ambush nằm riêng ở `AmbushHit`.
 -- Shade: đòn cận chiến Ambush được mỗi Shade trong tầm lặp lại, ít hơn 50% sát thương. Chỉ tính Shade do chính skill vào Stealth
--- tạo ra, coi như đứng đủ gần. Darkness chỉ tính khi build có nguồn, xem `AMBUSH.engulfs`.
+-- tạo ra, coi như đứng đủ gần. Darkness chỉ coi như đầy khi build có cách lấy từ quái, xem `AMBUSH.fills`.
 -- Chưa tính: Shade tạo từ trước, dòng "with Shades", Corrupted Blood, các dòng chỉ của một vũ khí.
 AMBUSH = {
 	DARKNESS = 30, PER_DARKNESS = 0.02, ECHO = 0.5,
@@ -162,7 +162,7 @@ AMBUSH = {
 	-- Skill mang loại GrantsStealth trong file game mà chữ trên gem không nói nó đưa bạn vào Stealth. Chỉ dùng khi build không còn
 	-- đường nào khác, và người chơi thấy đó là giả định (`ASSUME.stealth`). giả định: shadowstep_stealth
 	UNSURE = { ["Metadata/Items/Gem/SkillGemShadowstep"] = true },
-	-- {skill, inst, unsure, ratio, cooldown, resets, shades, filled, gain}: chỉ có khi build có skill vào Stealth, xem `AMBUSH.detect`.
+	-- {skill, inst, unsure, ratio, cooldown, resets, shades, gain}: chỉ có khi build có skill vào Stealth, xem `AMBUSH.detect`.
 	-- `shades` là số Shade skill đó để lại; bao nhiêu Shade thật sự lặp lại đòn thì xem `AMBUSH.echoes`.
 	on = nil,
 }
@@ -267,27 +267,39 @@ function AMBUSH.install()
 		local hit = measure(AMBUSH.per_use)
 		actor.modDB.conditions.Ambushing = nil
 		local most = AMBUSH.DARKNESS + actor.modDB:Sum("BASE", nil, "MaxDarkness")
-		local refill = AMBUSH.refill(most, on.gain, on.cooldown, actor.modDB:Sum("BASE", nil, "DarknessRegen"))
-		local held = on.filled and most or refill
-		local darkness = held * (1 + actor.modDB:Sum("INC", nil, "DarknessEffect") / 100)
+		local effect = 1 + actor.modDB:Sum("INC", nil, "DarknessEffect") / 100
+		local regen, fills = actor.modDB:Sum("BASE", nil, "DarknessRegen"), AMBUSH.fills(env)
 		finish()
-		out.AmbushDarkness = darkness
+		out.AmbushEvery = AMBUSH.every(on.cooldown, num(out.Speed))
+		local refill = AMBUSH.refill(most, on.gain, out.AmbushEvery, regen)
+		-- giả định: darkness_full
+		local held = fills and most or refill
+		local darkness = held * effect
+		out.AmbushDarkness, out.DarknessHeld, out.DarknessSure = darkness, held, refill
 		out.AmbushShades = AMBUSH.echoes(env, on)
 		out.AmbushHit = hit * on.ratio * (1 + AMBUSH.PER_DARKNESS * darkness) * (1 + AMBUSH.ECHO * out.AmbushShades)
+		out.AmbushSureHit = out.AmbushHit * (1 + AMBUSH.PER_DARKNESS * refill * effect) / (1 + AMBUSH.PER_DARKNESS * darkness)
 		if on.eclipse then
 			-- Trong lúc Eclipse mọi đòn đều tính như dùng hết Darkness tối đa, dù ngoài đời đang có bao nhiêu.
-			local full = most * (1 + actor.modDB:Sum("INC", nil, "DarknessEffect") / 100)
+			local full = most * effect
 			out.EclipseHit = out.AmbushHit * (1 + AMBUSH.PER_DARKNESS * full) / (1 + AMBUSH.PER_DARKNESS * darkness)
 			out.EclipseSeconds = AMBUSH.eclipse_seconds(on.eclipse, most)
 			-- Darkness chắc chắn có mỗi giây khi đánh boss: tự hồi, và phần nhận mỗi lần vào Stealth. Remnant và Impale thì chưa tính.
-			out.DarknessPerSecond = refill / on.cooldown
+			out.DarknessPerSecond = refill / out.AmbushEvery
 		end
 	end
 end
 
 -- Darkness chắc chắn có lại giữa hai lần vào Stealth: phần nhận khi vào Stealth cộng phần tự hồi, không vượt Darkness tối đa.
-function AMBUSH.refill(most, gain, cooldown, regen)
-	return math.min(most, gain + cooldown * regen)
+function AMBUSH.refill(most, gain, every, regen)
+	return math.min(most, gain + every * regen)
+end
+
+-- Đánh boss thì bao lâu (giây) vào Stealth lại được một lần: hồi chiêu dừng trong lúc đang Stealth, nên cộng thêm thời gian đó.
+-- nguồn: codex/keywords.json, Stealth ("Skill Cooldowns do not recover while in Stealth")
+-- giả định: stealth_time. Coi như đánh ngay khi vào, nên ở trong Stealth đúng một nhịp đánh.
+function AMBUSH.every(cooldown, speed)
+	return math.max(cooldown, AMBUSH.ENTER) + 1 / math.max(0.1, speed)
 end
 
 -- Eclipse kéo dài bao lâu (giây) khi bật với `darkness` Darkness và không nhận thêm: `grace` giây đầu không mất gì, sau đó mỗi
@@ -854,7 +866,7 @@ function AIM.clear(o)
 	if on and hit > 0 then
 		-- Mở đầu bầy bằng Ambush: nhóm quái đầu tiên chỉ còn phần máu đòn đó chưa đánh hết. Vào Stealth tính vào lúc chạy.
 		local opened = fight - swing + 1 / speed + math.max(0, life - hit) / dps
-		local share = on.resets and 1 or math.min(1, (fight + walk) / on.cooldown)
+		local share = on.resets and 1 or math.min(1, (fight + walk) / AMBUSH.every(on.cooldown, num(o.Speed)))
 		fight = fight + share * (opened - fight)
 	end
 	return 60 / (fight + walk)
@@ -1213,13 +1225,46 @@ function CYCLE.save()
 	return xml
 end
 
--- Build có skill gây Engulfed in Darkness không. Quái bị Engulfed nổ ra Remnant cho 3 Darkness, và bị Impale thì cho 1 Darkness,
--- nên đây là nguồn nạp Darkness; Engulfed cũng là thứ đòn đâm lưng của Shadow Extraction cần.
-function AMBUSH.engulfs()
-	for _, active in ipairs(build.calcsTab.mainEnv.player.activeSkillList) do
+-- Build có skill gây Engulfed in Darkness không: thứ đòn đâm lưng của Shadow Extraction cần. Riêng nó chưa nạp Darkness, xem `AMBUSH.fills`.
+function AMBUSH.engulfs(env)
+	for _, active in ipairs((env or build.calcsTab.mainEnv).player.activeSkillList) do
 		if active.activeEffect.grantedEffect.id:find("^EngulfedInDarkness") then return true end
 	end
 	return false
+end
+
+-- Skill hoặc support này có gây Impale, có tiêu Engulfed in Darkness không (đọc tên chỉ số và mô tả).
+local effectWays = setmetatable({}, { __mode = "k" })
+function AMBUSH.effect_ways(e)
+	local ways = effectWays[e]
+	if ways then return ways.impale, ways.consume end
+	ways = {}
+	for _, set in ipairs(e.statSets or {}) do
+		local ids = {}
+		for _, st in ipairs(set.constantStats or {}) do ids[#ids + 1] = st[1] end
+		for _, st in ipairs(set.stats or {}) do ids[#ids + 1] = st end
+		for _, id in ipairs(ids) do
+			-- "inflict_impale_X_times_on_hit", "ice_crystal_explosion_impales_X_times_on_hit", ...
+			if type(id) == "string" and id:find("impale") and (id:find("inflict") or id:find("on_hit")) and not id:find("extract") and not id:find("cannot") then ways.impale = true end
+			if type(id) == "string" and id:find("consume_engulfed_in_darkness", 1, true) then ways.consume = true end
+		end
+	end
+	if (e.description or ""):find("[Ii]mpaling") or (e.description or ""):find("to Impale") then ways.impale = true end
+	effectWays[e] = ways
+	return ways.impale, ways.consume
+end
+
+-- Build lấy Darkness từ quái đang bị Engulfed bằng cách nào: "impale" (Impale nó, mỗi lần 1 Darkness), "consume" (tiêu Engulfed thì nó nổ
+-- ra Remnant cho 3 Darkness). nil khi không gây Engulfed, hoặc gây mà không có cách nào: đánh boss thì quái không chết để nổ.
+-- nguồn: codex/keywords.json, EngulfedInDarkness; codex/skills.json, Grasp of Darkness
+-- Đọc `env` đang tính chứ không đọc lúc `detect`, vì cố vấn đổi skill, support, node và đồ sau đó.
+function AMBUSH.fills(env)
+	if not AMBUSH.engulfs(env) then return nil end
+	if AMBUSH.impales(env) then return "impale" end
+	for _, active in ipairs(env.player.activeSkillList) do
+		for _, e in ipairs(active.effectList) do if select(2, AMBUSH.effect_ways(e.grantedEffect)) then return "consume" end end
+	end
+	return nil
 end
 
 -- Darkness có ngay khi vào Stealth (support Conceal gắn vào skill vào Stealth).
@@ -1270,7 +1315,7 @@ end
 
 -- Build mở trận bằng Ambush khi skill chính là đòn đánh và có skill tự bấm để vào Stealth (Shroud, Bloodstalker).
 -- `inst` là gem skill chính. Đặt `AMBUSH.on`: bao lâu vào Stealth lại được, giết quái có hồi ngay không, mấy Shade lặp lại đòn,
--- Darkness có được nạp đầy không. `ratio` do `AMBUSH.tune` đo.
+-- vào Stealth thì nhận mấy Darkness. `ratio` do `AMBUSH.tune` đo.
 function AMBUSH.detect(inst)
 	AMBUSH.on = nil
 	local effect = inst.gemData.grantedEffect
@@ -1303,7 +1348,7 @@ function AMBUSH.detect(inst)
 	if not enter then return end
 	build.mainSocketGroup = mainGroup
 	rebuild()
-	enter.ratio, enter.filled, enter.eclipse = 1, AMBUSH.engulfs(), AMBUSH.find_eclipse()
+	enter.ratio, enter.eclipse = 1, AMBUSH.find_eclipse()
 	AMBUSH.on = enter
 end
 
@@ -1348,7 +1393,7 @@ end
 function AMBUSH.info(o)
 	local on = AMBUSH.on
 	if not on or num(o.AmbushHit) <= 0 then return nil end
-	return { skill = on.skill, cooldown = on.cooldown, resets = on.resets, hit = o.AmbushHit, normal = AMBUSH.per_use(o), darkness = o.AmbushDarkness, shades = o.AmbushShades, dps = AMBUSH.dps(o, out_dps(o)), eclipse = AMBUSH.eclipse_info(o) }
+	return { skill = on.skill, cooldown = on.cooldown, every = o.AmbushEvery, resets = on.resets, full = num(o.DarknessHeld) > num(o.DarknessSure), hit = o.AmbushHit, normal = AMBUSH.per_use(o), darkness = o.AmbushDarkness, shades = o.AmbushShades, dps = AMBUSH.dps(o, out_dps(o)), eclipse = AMBUSH.eclipse_info(o) }
 end
 
 -- Eclipse để riêng, không cộng vào DPS: chưa biết đánh boss bao lâu thì đủ Glory để bật lại. `again` là lâu nhất bao nhiêu giây,
@@ -1365,7 +1410,7 @@ function AMBUSH.dps(o, dps)
 	if not on or hit <= 0 then return dps end
 	local busy = AMBUSH.ENTER + 1 / math.max(0.1, num(o.Speed))
 	-- Đánh thường còn hơn thì người chơi không cần bỏ nhịp để vào Stealth.
-	return dps + math.max(0, hit - dps * busy) / math.max(on.cooldown, busy)
+	return dps + math.max(0, hit - dps * busy) / AMBUSH.every(on.cooldown, num(o.Speed))
 end
 
 -- Node lá (bỏ đi không làm đứt cây) đang được cộng.
@@ -4575,6 +4620,16 @@ function ASSUME.stealth()
 	return AMBUSH.on and AMBUSH.on.unsure and { skill = AMBUSH.on.skill } or nil
 end
 
+-- Darkness coi như đầy khi đánh Ambush, vì build có cách lấy từ quái bị Engulfed (`AMBUSH.fills`) mà chưa đo được mỗi giây được bao nhiêu.
+-- `sure`: Darkness chắc chắn có mỗi lần (tự hồi, và nhận khi vào Stealth), `sure_hit`, `sure_dps`: đòn Ambush và DPS lên boss ở mức đó.
+function ASSUME.darkness()
+	local o = build.calcsTab.mainOutput
+	-- giả định: darkness_full
+	if not AMBUSH.on or num(o.AmbushHit) <= 0 or num(o.DarknessHeld) <= num(o.DarknessSure) then return nil end
+	local sure = AMBUSH.dps({ AmbushHit = o.AmbushSureHit, Speed = o.Speed }, out_dps(o))
+	return { by = AMBUSH.fills(build.calcsTab.mainEnv), full = o.DarknessHeld, sure = o.DarknessSure, hit = o.AmbushHit, sure_hit = o.AmbushSureHit, dps = AMBUSH.dps(o, out_dps(o)), sure_dps = sure }
+end
+
 -- Flask mana: app cộng `MANA.FLASK` khi chấm. nil khi skill không tốn Mana.
 function ASSUME.mana()
 	local m = MANA.read(build.calcsTab.mainOutput)
@@ -4587,7 +4642,7 @@ function ASSUME.empowered()
 end
 
 function ASSUME.list(read)
-	return { empowered = ASSUME.empowered(), mana = ASSUME.mana(), boss = ASSUME.boss(read), flames = ASSUME.flames(read), shades = ASSUME.shades(), stealth = ASSUME.stealth(), category = FAMILY.unsure() }
+	return { darkness = ASSUME.darkness(), empowered = ASSUME.empowered(), mana = ASSUME.mana(), boss = ASSUME.boss(read), flames = ASSUME.flames(read), shades = ASSUME.shades(), stealth = ASSUME.stealth(), category = FAMILY.unsure() }
 end
 
 -- Dòng nói đòn đánh gây Impale (khác với dòng chỉ làm Impale mạnh thêm).
@@ -4596,44 +4651,80 @@ function CHECK.inflicts_impale(line)
 		or line:find("inflicts? %d* ?Impale") or line:find("Impales? enem") or false
 end
 
--- Skill nào đó, support, node hay món đồ của build có gây Impale không.
-local function uses_impale()
-	local found = false
-	each_gem(function(gem)
-		for _, e in ipairs({ gem.grantedEffect, unpack(gem.additionalGrantedEffects or {}) }) do
-			for _, set in ipairs(e.statSets or {}) do
-				local ids = {}
-				for _, st in ipairs(set.constantStats or {}) do ids[#ids + 1] = st[1] end
-				for _, st in ipairs(set.stats or {}) do ids[#ids + 1] = st end
-				for _, id in ipairs(ids) do
-					-- "inflict_impale_X_times_on_hit", "ice_crystal_explosion_impales_X_times_on_hit", ...
-					if type(id) == "string" and id:find("impale") and (id:find("inflict") or id:find("on_hit")) and not id:find("extract") and not id:find("cannot") then found = true end
-				end
-			end
-			if (e.description or ""):find("[Ii]mpaling") or (e.description or ""):find("to Impale") then found = true end
+-- Skill nào đó, support, node hay món đồ đang dùng có gây Impale không. `env` là lần tính của PoB đang xét.
+local lineImpales = {}
+function AMBUSH.impales(env)
+	for _, active in ipairs(env.player.activeSkillList) do
+		for _, e in ipairs(active.effectList) do if AMBUSH.effect_ways(e.grantedEffect) then return true end end
+	end
+	local function line(l)
+		if lineImpales[l] == nil then lineImpales[l] = CHECK.inflicts_impale(l) and true or false end
+		return lineImpales[l]
+	end
+	for _, node in pairs(env.allocNodes) do for _, l in ipairs(node.sd or {}) do if line(l) then return true end end end
+	for _, item in pairs(env.player.itemList) do
+		for _, list in ipairs({ item.enchantModLines or {}, item.runeModLines or {}, item.implicitModLines or {}, item.explicitModLines or {} }) do
+			for _, l in ipairs(list) do if line(l.line) and item:CheckModLineVariant(l) then return true end end
 		end
-	end)
-	each_line(function(l) if CHECK.inflicts_impale(l) then found = true end end)
-	return found
+	end
+	return false
+end
+
+-- Dòng này cho chính bạn Rage không. Dòng chỉ dùng Rage ("Every Rage also grants"), cho đồng đội, hoặc chỉ làm nguồn khác mạnh hơn thì
+-- không tính. Inner Rage đổi Darkness đã tiêu thành Rage nên không tranh chỗ lúc nạp.
+function CHECK.gives_rage(line)
+	if line:find("Rage spent", 1, true) then return false end
+	return (line:find("^Gain [%d%.%-%(%)]+ Rage") or line:find("^Regenerate [%d%.]+ Rage per second") or line:find("^Regenerate [%d%.]+%% of your maximum Rage per second")
+		or line:find("^Supported Skills grant %d+ Rage") or line:find("also grant Gain [%d%.%-%(%)]+ Rage") or line:find("^Buff grants %d+ Rage")
+		or line:find("^Each Remnant grants %d+ Rage") or line:find("^Warcries grant [%d%.%-%(%)]+ Rage")) and true or false
 end
 
 -- Những chỗ nên xem lại, không đổi được bằng số đo:
 -- {kind = "idle", name, need, spirit}: skill giữ Spirit mà build không có thứ để nó chạy;
--- {kind = "rage", name, slot, line}: dòng cho Rage trong build dùng Darkness (hai thứ tranh chỗ nhau).
+-- {kind = "rage", from, name, slot, line}: dòng cho Rage trong build dùng Darkness (hai thứ tranh chỗ nhau). `from` là "item", "passive",
+-- "support" (`slot` là skill nó gắn vào) hoặc "skill".
 function CHECK.notices()
 	local out, darkness = setmetatable({}, { __jsontype = "array" }), false
-	local impale = uses_impale()
+	local env = build.calcsTab.mainEnv
+	local impale = AMBUSH.impales(env)
+	-- Build có thể sống bằng Darkness nhờ cây (Dark Fortune) hoặc support (Conceal, Dark Torture), không chỉ nhờ skill.
+	darkness = env.player.modDB:Sum("BASE", nil, "DarknessRegen") > 0
 	each_gem(function(gem)
 		local text = gem.grantedEffect.description or ""
-		if text:find("Darkness") and not gem.grantedEffect.support then darkness = true end
+		if text:find("Darkness") and (not gem.grantedEffect.support or text:find("grant you Darkness") or text:find("spend Darkness")) then darkness = true end
 		if text:find("extracting Impales") and gem.grantedEffect.skillTypes and gem.grantedEffect.skillTypes[SkillType.HasReservation] and not impale then
 			out[#out + 1] = { kind = "idle", name = gem.name, need = "Impale" }
 		end
 	end)
 	if darkness then
 		each_line(function(l, name, slot)
-			if name and l:find("^Gain %d+ Rage") then out[#out + 1] = { kind = "rage", name = name, slot = slot, place = SOCKET.place(slot), line = l } end
+			if name and CHECK.gives_rage(l) then out[#out + 1] = { kind = "rage", from = "item", name = name, slot = slot, place = SOCKET.place(slot), line = l } end
 		end)
+		local seen = {}
+		local function add(from, name, slot, l)
+			local key = from .. name .. slot .. l
+			if CHECK.gives_rage(l) and not seen[key] then
+				seen[key] = true
+				out[#out + 1] = { kind = "rage", from = from, name = name, slot = slot, line = l }
+			end
+		end
+		-- Danh sách node lúc PoB tính: có cả notable gắn lên dây chuyền.
+		for _, id in ipairs(sorted_keys(env.allocNodes)) do
+			local node = env.allocNodes[id]
+			for _, l in ipairs(node.sd or {}) do add("passive", node.dn or "", "", l) end
+		end
+		-- `effectList` chỉ có support thật sự gắn được.
+		for _, active in ipairs(env.player.activeSkillList) do
+			-- Gọi theo tên gem, vì một gem có thể gồm nhiều skill (Shade của nó).
+			local main, inst = active.activeEffect.grantedEffect, active.activeEffect.srcInstance
+			local gem = inst and inst.gemData and inst.gemData.name or main.name
+			for _, e in ipairs(active.effectList) do
+				local support = e.grantedEffect.support
+				for _, l in ipairs((CODEX.gem_lines(e.grantedEffect, e.level))) do
+					add(support and "support" or "skill", e.grantedEffect.name, support and gem or "", l)
+				end
+			end
+		end
 	end
 	-- Bỏ skill không chạy thì được lại bao nhiêu Spirit.
 	for _, n in ipairs(out) do
@@ -6033,7 +6124,7 @@ local function advise(req)
 			direction = direction, instil = instil, spare = spare,
 			report = report, before = before, after_free = afterFree, after = snapshot(), steps = steps, slots = slots, gear = gear,
 			runes = runes, runes_kept = runesKept, flasks = flasks, uniques = uniques, trades = trades,
-			toward = toward, unmeasured = unmeasured, notices = notices, runes_now = runesNow, gem_next = gemNext, ambush = ambush, assumes = assumes, kept_nodes = keptNodes, uncounted = CODEX.uncounted(mainInst), impale = uses_impale(),
+			toward = toward, unmeasured = unmeasured, notices = notices, runes_now = runesNow, gem_next = gemNext, ambush = ambush, assumes = assumes, kept_nodes = keptNodes, uncounted = CODEX.uncounted(mainInst), impale = AMBUSH.impales(build.calcsTab.mainEnv),
 			unspent = unspent, ascendancy_spent = ascendancySpent, skill = mainInst.gemData.name, gem_level = mainInst.level, gem_level_max = best,
 			xml = #steps > 0 and xml or nil, xml_full = CYCLE.save(), cycle = cycle,
 		}
