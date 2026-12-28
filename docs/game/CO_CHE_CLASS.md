@@ -116,6 +116,8 @@ Dùng skill không hợp dạng thì tự trở lại hình người. Unbound Po
 
 - Mỗi địch chỉ chịu một Mark. Mark được kích hoạt thì bị tiêu.
 - **Ancestral Boost:** Strike gọi hai linh hồn đánh lặp; skill khác được thêm 30% sát thương và 25% vùng.
+  Đòn được Boost cũng là đòn Empowered. Ancestral Call I, II cho một đòn mỗi 5, 3 giây; Fist of War I, II, III mỗi 6, 4, 10 giây; Ancestral Aid và Ahuana's Aid thì mọi đòn của skill (nguồn: `codex/supports.json`).
+  App hiện nay: dòng "if Empowered" (Unerring Power, Rakiata's Flow, Aftershock của Empowered Slam) chỉ tính theo tỉ lệ đòn Empowered thật (`EMPOWER` trong `runeglass_pob.lua`). Với Ancestral Aid và Ahuana's Aid thì chưa tính được, vì Path of Building chưa đọc hai viên này.
 - Mỗi lúc chỉ đặt được một Banner. Banner cần đầy Glory mới đặt.
 
 ## Ngưỡng theo độ hiếm của địch

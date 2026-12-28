@@ -738,6 +738,8 @@ export interface Assumes {
   flames: { skill: string; count: number; dps: number; without: number; kept?: number | null } | null;
   shades: { counted: number; limit: number; blocked?: string | null } | null;
   stealth?: { skill: string } | null;
+  /** Dòng "if Empowered" khi chỉ `share` (0 đến 1) số đòn là Empowered. 0: chưa tính được tỉ lệ, không cộng. */
+  empowered?: { names: string[]; share: number } | null;
   /** Support chưa biết nhóm (Category), coi như gắn chung được với viên khác. */
   category?: string[];
 }

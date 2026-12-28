@@ -8,10 +8,11 @@ file:close()
 AMBUSH = {}
 MANA = { FLASK = tonumber((assert(source:match("\nMANA = { FLASK = (%d+) }"), "không thấy MANA.FLASK"))) }
 function num(v) return tonumber(v) or 0 end
+EMPOWER = {}
 ASSUME = { FLAME_SECONDS = tonumber((assert(source:match("\n\tFLAME_SECONDS = (%d+),"), "không thấy FLAME_SECONDS"))) }
 ASSUME.BOSS_RESIST = tonumber((assert(source:match("\n\tBOSS_RESIST = (%d+),"), "không thấy BOSS_RESIST")))
 ASSUME.RESISTS = assert(loadstring("return " .. assert(source:match("\n\tRESISTS = (%b{}),"), "không thấy RESISTS")))()
-for _, name in ipairs({ "AMBUSH.refill", "AMBUSH.eclipse_seconds", "AMBUSH.added_condition", "AMBUSH.echoes", "AMBUSH.better", "ASSUME.flames_held", "ASSUME.enemy_resist", "ASSUME.typed", "MANA.supply", "MANA.uptime", "MANA.read", "MANA.lost" }) do
+for _, name in ipairs({ "AMBUSH.refill", "AMBUSH.eclipse_seconds", "AMBUSH.added_condition", "AMBUSH.echoes", "AMBUSH.better", "ASSUME.flames_held", "ASSUME.enemy_resist", "ASSUME.typed", "MANA.supply", "MANA.uptime", "MANA.read", "MANA.lost", "EMPOWER.blend" }) do
 	local code = source:match("\n(function " .. name:gsub("%.", "%%.") .. "%(.-\nend)\n")
 	assert(loadstring(assert(code, "không thấy hàm " .. name), name))()
 end
@@ -96,6 +97,17 @@ local shroud, step, stalker = { cooldown = 9, unsure = false }, { cooldown = 4, 
 same("Shroud trước Shadowstep", first(shroud, step), 1)
 same("Shadowstep không thay Shroud", first(step, shroud), 0)
 same("Hai đường chắc chắn thì hồi chiêu ngắn hơn", first(stalker, shroud), 1)
+
+-- Đòn Empowered theo nhịp: cost 26, giảm còn 19 ở 1 trên 10 đòn. Trường giống nhau, vô cực và trường chỉ có ở một lần tính thì giữ nguyên.
+local off = { ManaCost = 26, Life = 2000, Time = math.huge, Only = 5 }
+EMPOWER.blend({ ManaCost = 19, Life = 2000, Time = 3 }, off, 0.1)
+same("Empowered theo nhịp, cost", off.ManaCost, 25.3)
+same("Empowered theo nhịp, trường không đổi", off.Life, 2000)
+same("Empowered theo nhịp, vô cực", off.Time == math.huge and 1 or 0, 1)
+same("Empowered theo nhịp, trường riêng", off.Only, 5)
+off = { ManaCost = 26 }
+EMPOWER.blend({ ManaCost = 19 }, off, 0)
+same("Không có tỉ lệ thì không cộng", off.ManaCost, 26)
 
 -- Mana: build Stealth lưu ngày 24/12/2026 tốn 133,11, tự hồi 45,6 và leech 3,4 mỗi giây.
 local function mana(cost, regen, leech) return { ManaPerSecondCost = cost, ManaRegenRecovery = regen, ManaLeechGainRate = leech } end
