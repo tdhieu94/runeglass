@@ -5,7 +5,11 @@ local file = assert(io.open("crates/pobengine/lua/runeglass_pob.lua"))
 local source = file:read("*a"):gsub("\r\n", "\n")
 file:close()
 
-AMBUSH = {}
+AMBUSH = { ENTER = tonumber((assert(source:match("ENTER = ([%d%.]+),"), "không thấy ENTER"))) }
+CHECK = {}
+MANA = { FLASK = tonumber((assert(source:match("\nMANA = { FLASK = (%d+) }"), "không thấy MANA.FLASK"))) }
+function num(v) return tonumber(v) or 0 end
+EMPOWER = {}
 ASSUME = { FLAME_SECONDS = tonumber((assert(source:match("\n\tFLAME_SECONDS = (%d+),"), "không thấy FLAME_SECONDS"))) }
 ASSUME.BOSS_RESIST = tonumber((assert(source:match("\n\tBOSS_RESIST = (%d+),"), "không thấy BOSS_RESIST")))
 ASSUME.RESISTS = assert(loadstring("return " .. assert(source:match("\n\tRESISTS = (%b{}),"), "không thấy RESISTS")))()
@@ -14,9 +18,11 @@ ASSUME.PENALTY_UNSURE = assert(loadstring("return " .. assert(source:match("\n\t
 ASSUME.PENALTY_DEFAULT = tonumber((assert(source:match("\n\tPENALTY_DEFAULT = (%-%d+),"), "không thấy PENALTY_DEFAULT")))
 CRAFT = {}
 for _, name in ipairs({ "AMBUSH.refill", "AMBUSH.eclipse_seconds", "AMBUSH.added_condition", "AMBUSH.echoes", "AMBUSH.better", "ASSUME.flames_held", "ASSUME.enemy_resist", "ASSUME.typed",
-	"ASSUME.penalty_at", "ASSUME.player_penalty", "ASSUME.penalty", "CRAFT.each_rule", "CRAFT.limits", "CRAFT.crafted_limit" }) do
+	"ASSUME.penalty_at", "ASSUME.player_penalty", "ASSUME.penalty", "CRAFT.each_rule", "CRAFT.limits", "CRAFT.crafted_limit",
+	"MANA.supply", "MANA.uptime", "MANA.read", "MANA.lost", "EMPOWER.blend", "AMBUSH.every", "AMBUSH.effect_ways", "CHECK.gives_rage" }) do
 	local code = source:match("\n(function " .. name:gsub("%.", "%%.") .. "%(.-\nend)\n")
-	assert(loadstring(assert(code, "không thấy hàm " .. name), name))()
+	-- `effect_ways` nhớ kết quả trong một biến ở ngoài hàm.
+	assert(loadstring("local effectWays = {}\n" .. assert(code, "không thấy hàm " .. name), name))()
 end
 
 local failed = 0
@@ -40,6 +46,36 @@ local function again(most, gain, cooldown, regen) return 100 / (AMBUSH.refill(mo
 same("Bật lại khi Darkness đầy trước lúc skill hồi xong (10 + 27, chỉ giữ được 30)", again(30, 10, 9, 3), 30)
 same("Bật lại khi Darkness chưa đầy", again(42, 10, 6.435, 3), 21.96)
 same("Bật lại khi không tự hồi", again(30, 10, 9, 0), 90)
+
+-- Hồi chiêu của skill vào Stealth dừng trong lúc đang Stealth: mỗi lần lâu hơn hồi chiêu một nhịp đánh.
+same("Shroud hồi 9 giây, đánh 2 nhát mỗi giây", AMBUSH.every(9, 2), 9.5)
+same("Hồi chiêu ngắn hơn lúc bấm skill thì tính lúc bấm", AMBUSH.every(0.1, 4), AMBUSH.ENTER + 0.25)
+same("PoB không cho tốc độ đánh", AMBUSH.every(9, 0), 19)
+
+-- Skill lấy Darkness từ quái bằng cách nào. mức app chọn: số ví dụ để kiểm luật.
+local function ways(what, stat, description, wantImpale, wantConsume)
+	local impale, consume = AMBUSH.effect_ways({ description = description, statSets = { { stats = { stat } } } })
+	if (impale or false) ~= wantImpale or (consume or false) ~= wantConsume then
+		failed = failed + 1
+		print(("SAI %s: ra %s, %s"):format(what, tostring(impale), tostring(consume)))
+	end
+end
+ways("Whirling Blades gây Impale", "inflict_impale_X_times_on_hit", "", true, false)
+ways("Rút Impale không phải gây Impale", "extract_up_to_X_additional_impale_stacks_on_hit", "", false, false)
+ways("Shadow Extraction tiêu Engulfed", "base_consume_engulfed_in_darkness_on_hit", "", false, true)
+ways("Blade of Night chỉ gây Engulfed", "base_melee_dash_range", "Cleave with your dagger, Triggering Grasp of Darkness on enemies Hit.", false, false)
+
+-- Dòng cho Rage. nguồn: chữ trong codex/supports.json, passives.json, skills.json, bases.json
+for line, want in pairs({
+	["Gain 1 Rage on Melee Hit"] = true, ["Gain 3 Rage when Hit by an Enemy"] = true, ["Gain (1-2) Rage when Hit by an Enemy"] = true,
+	["Supported Skills grant 3 Rage on Melee Hit"] = true, ["Supported Skills grant 6 Rage on Hitting a Bleeding enemy"] = true,
+	["Regenerate 6% of your maximum Rage per second"] = true, ["Regenerate 5 Rage per second"] = true, ["Buff grants 5 Rage regenerated per second"] = true,
+	["Notable Passive Skills in Radius also grant Gain 1 Rage on Melee Hit"] = true, ["Warcries grant (1-2) Rage per 5 Power of Enemies in range"] = true,
+	["Every Rage also grants 1% increased Armour"] = false, ["+5 to Maximum Rage"] = false, ["Cannot gain Rage while using this Skill"] = false,
+	["Allies in your Presence Regenerate 5 Rage per second if you have gained Rage Recently"] = false,
+	["Regenerate 1 Rage per second per 4 Rage spent Recently"] = false, ["Supported Skills grant Rage equal to 100% of Darkness Consumed"] = false,
+	["4% chance that if you would gain Rage on Hit, you instead gain up to your maximum Rage"] = false,
+}) do same("Dòng Rage: " .. line, CHECK.gives_rage(line) and 1 or 0, want and 1 or 0) end
 
 -- Kháng của boss. Loại nào trong PoB cũng cùng mức chung, để boss thường không có kháng cao hơn Pinnacle.
 local function resist(what, kind, boss, element, want)
@@ -145,6 +181,37 @@ room("Dusk Ring", "Ring", "RARE", { implicitModLines = { "+1 Prefix Modifier all
 room("Tenebrous Ring Magic", "Ring", "MAGIC", { implicitModLines = { "-2 Prefix Modifiers allowed", "+2 Suffix Modifiers allowed" } }, 0, 3)
 room("Serle's Triumph và Astrid's Creativity", "Gloves", "RARE",
 	{ runeModLines = { "+1 Suffix Modifier allowed", "Can have 1 additional Crafted Modifier" } }, 3, 4, 2)
+
+-- Đòn Empowered theo nhịp: cost 26, giảm còn 19 ở 1 trên 10 đòn. Trường giống nhau, vô cực và trường chỉ có ở một lần tính thì giữ nguyên.
+local off = { ManaCost = 26, Life = 2000, Time = math.huge, Only = 5 }
+EMPOWER.blend({ ManaCost = 19, Life = 2000, Time = 3 }, off, 0.1) -- mức app chọn: số tự đặt để thử công thức
+same("Empowered theo nhịp, cost", off.ManaCost, 25.3)
+same("Empowered theo nhịp, trường không đổi", off.Life, 2000)
+same("Empowered theo nhịp, vô cực", off.Time == math.huge and 1 or 0, 1)
+same("Empowered theo nhịp, trường riêng", off.Only, 5)
+off = { ManaCost = 26 }
+EMPOWER.blend({ ManaCost = 19 }, off, 0) -- mức app chọn: số tự đặt để thử công thức
+same("Không có tỉ lệ thì không cộng", off.ManaCost, 26)
+
+-- Mana: build Stealth lưu ngày 24/12/2026 tốn 133,11, tự hồi 45,6 và leech 3,4 mỗi giây.
+local function mana(cost, regen, leech) return { ManaPerSecondCost = cost, ManaRegenRecovery = regen, ManaLeechGainRate = leech } end
+local stealth = MANA.read(mana(133.11, 45.6, 3.4))
+same("Mana, không uống flask", stealth.bare, 0.368)
+same("Mana, uống flask đều", stealth.uptime, 0.669)
+same("Mana, skill không tốn", MANA.uptime(mana(0, 0, 0), 0), 1)
+same("Mana, thừa thì vẫn là 1", MANA.uptime(mana(10, 50, 0), 0), 1)
+-- Đủ hay thiếu trong luật giữ phải trùng với hai mức hiện trên màn hình.
+local function lost(a, b) return MANA.lost(a, b) and 1 or 0 end
+same("Đủ khi không uống, thành phải uống", lost(mana(40, 45, 0), mana(60, 45, 0)), 1)
+same("Đủ nhờ flask, thành thiếu cả khi uống", lost(mana(60, 45, 0), mana(100, 45, 0)), 1)
+same("Đang thiếu sẵn cả hai mức", lost(mana(133, 45, 0), mana(150, 45, 0)), 0)
+same("Vẫn đủ nhờ flask", lost(mana(60, 45, 0), mana(70, 45, 0)), 0)
+same("Leech bù phần hồi mất đi", lost(mana(40, 45, 0), mana(40, 20, 25)), 0)
+-- Không nơi nào ngoài `MANA` tự tính lại: tên trường của PoB chỉ được đọc trong hàm của nó (`GUARD_KEYS` chỉ chép tên).
+for field, times in pairs({ ManaPerSecondCost = 2, ManaRegenRecovery = 1, ManaLeechGainRate = 1 }) do
+	local _, seen = source:gsub("o%." .. field .. "%f[%W]", "")
+	same("số nơi đọc " .. field, seen, times)
+end
 
 if failed > 0 then os.exit(1) end
 print("Công thức Lua: đạt")

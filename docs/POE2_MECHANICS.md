@@ -20,7 +20,7 @@ Danh sách do người dùng đặt ra ngày 23/12/2026. "Có" nghĩa là Cố v
 | 8 | Phòng thủ | Một phần | PoB: EHP, kháng, hồi phục | Bộ dựng build, Cố vấn và "Hợp build?" đều trừ điểm khi kháng Fire, Cold, Lightning dưới 75%, mức trừ do app đặt (xem Giới hạn của danh mục build); chưa xét từng loại đòn của boss |
 | 9 | Đồ và affix | Có | `Engine::items`: 1618 loại đồ, 3201 affix, 507 unique | |
 | 10 | Currency, craft | Một phần | Giá; dòng đáng thêm và essence cho món Ctrl+D; tác dụng của mọi currency và Omen (`currencies.json`) | Chưa gợi ý craft bằng Omen, desecration, Forgemark; tỉ lệ ra affix GGG không công bố |
-| 11 | Spirit, Mana | Một phần | Giá Spirit của gem, kiểm tra mana | Đường tăng Spirit từ đồ |
+| 11 | Spirit, Mana | Một phần | Giá Spirit của gem, mana đủ bao lâu khi không uống flask và khi uống đều | Đường tăng Spirit từ đồ |
 | 12 | Quái, boss, endgame | Một phần | Mod map nguy hiểm, theo dõi map; `map_mods.json`, `monster_mods.json`, `bosses.json` | `bosses.json` cho phép tính kháng của boss; các file còn lại mới là dữ liệu tra cứu. Đòn riêng của từng boss chưa có |
 
 ## Attributes
@@ -374,7 +374,9 @@ Giới hạn:
 - Skill có Impale bị đánh giá thấp vì cả PoB lẫn điểm của app chưa tính Impale. Ambush, Darkness và một Shade lặp lại đòn thì app đã tính thêm; phần còn thiếu ở cuối mục Đòn Ambush.
 - Chỉ có mốc level 90. Đường đi leveling được suy từ thứ tự cộng điểm, chưa đo riêng từng chặng.
 - DPS gấp hơn 3 lần nhóm đầu của class bị gắn dấu ngờ (`doubtful`), không bị loại.
-- Phần đủ Mana (`mana_uptime`) = (hồi + leech + 40 mỗi giây từ bình) / tốn, tối đa 1, nhân vào phần sát thương của điểm. Cố vấn và "Hợp build?" cũng dùng. Số 40 là ước lượng.
+- Phần đủ Mana chỉ tính ở một chỗ, `MANA` trong `runeglass_pob.lua`, và luôn có hai mức: không uống flask = (tự hồi + leech và Mana nhận khi đánh trúng) / tốn; uống flask đều = cộng thêm 40 mỗi giây. Cả hai tối đa 1. Điểm sát thương nhân với mức uống đều, ở phòng thử, Cố vấn và "Hợp build?". Cố vấn không nhận thay đổi làm một trong hai mức đang đủ thành thiếu. "Chỗ yếu" báo khi mức không uống flask chưa đủ, và ghi cả hai mức. Số 40 là giả định (`mana_flask`), chưa đọc từ flask đang mang, và hiện trên màn hình.
+- Dòng "if Empowered" (Unerring Power, Rakiata's Flow, Aftershock của Empowered Slam) khi Empowered chỉ đến theo nhịp: Ancestral Call I, II, Fist of War I, II, III, và node Ancestral Empowerment. Path of Building cộng đủ cho mọi đòn; app (`EMPOWER` trong `runeglass_pob.lua`) tính một lần có, một lần không có các dòng đó rồi lấy trung bình theo tỉ lệ đòn Empowered (thời gian một đòn chia số giây giữa hai lần Boost, tối đa 1, do Path of Building tính). Vì sửa ngay trong phép tính nên mọi nơi chọn support đều theo: thay, thêm, Đánh đổi, dựng build. Mọi đòn đều Empowered (The Empty Roar, Crescendo III ở Final Strike, hoặc người chơi tự tích trong Path of Building) thì giữ số của Path of Building. Không có tỉ lệ thì không cộng. App ghi rõ tỉ lệ đó dưới bảng số.
+- Ancestral Aid và Ahuana's Aid làm mọi đòn của skill được Boost, nhưng Path of Building 0.28.1 chưa đọc dòng này của hai viên, nên dòng "if Empowered" đi cùng chúng không được cộng gì. App chưa bù.
 - Phạt thiếu thuộc tính trong điểm, cũng dùng chung cả ba nơi: khi đồ chưa chọn thì phòng thử bỏ qua 30 điểm đầu, mỗi điểm thiếu thêm trừ 0,004; khi đang chọn đồ thì không bỏ qua điểm nào, mỗi điểm trừ 0,02. Với build của người chơi, app không bỏ qua điểm nào; Cố vấn trừ 0,004 ở các bước trước bước trang bị, còn bước trang bị và "Hợp build?" trừ 0,02. Các mức này do app đặt.
 - Phạt thiếu kháng nguyên tố, cũng dùng chung cả ba nơi: mỗi điểm Fire, Cold, Lightning dưới 75% trừ 0,01, tính riêng từng hệ, không tính Chaos (`resistPenalty`). Riêng Cố vấn ở các bước trước bước trang bị chỉ trừ 0,002, vì đồ bù kháng rẻ hơn. Các mức này do app đặt.
 - Trước bước trang bị, Cố vấn có xét rune cho ổ rune đang trống; bước đó dùng mức trừ đủ (0,02 cho thuộc tính, 0,01 cho kháng) vì rune là đồ.
@@ -459,7 +461,7 @@ Vì vậy, với build người chơi nhập vào:
 
 - Notable có dòng PoB không đọc được, hoặc có dòng theo điều kiện mà bỏ đi PoB thấy không mất gì, thì không bị đề nghị bỏ. App liệt kê chúng ở cuối phần "Nên đổi".
 - Tự thay support không được làm DPS giảm quá 0,1%, kể cả khi thiếu mana.
-- `CHECK` trong `runeglass_pob.lua` báo thứ không chạy hoặc chống nhau: skill giữ Spirit cần Impale mà build không gây Impale; dòng cho Rage trong build dùng Darkness; ổ rune đang trống.
+- `CHECK` trong `runeglass_pob.lua` báo thứ không chạy hoặc chống nhau: skill giữ Spirit cần Impale mà build không gây Impale; dòng cho Rage trong build dùng Darkness, ở đồ, support, passive hay skill (`CHECK.gives_rage`; không báo Inner Rage, vì nó đổi Darkness đã tiêu thành Rage); ổ rune đang trống.
 - Món mới làm mất ô charm đang dùng (mỗi ô 0,1) hoặc làm thiếu Spirit (mỗi điểm 0,02) bị trừ trong `objective`. Hai mức này do app tự đặt.
 - Gem chính lên được level cao hơn mà app không tự đổi thì nêu DPS tăng, mana mỗi đòn, và thuộc tính còn thiếu nếu có.
 
@@ -467,11 +469,11 @@ Vì vậy, với build người chơi nhập vào:
 
 - App dạy PoB đọc ba loại dòng: "with Ambushing Skills", "to Maximum Darkness", "count as consuming X% increased amount of Darkness" (cả Grim Bargain). PoB đo thêm một lần với điều kiện Ambushing; DPS của PoB không đổi.
 - Một đòn Ambush gồm những gì (`AMBUSH.tune`): phần "Ambushing" của PoB nếu có (Blade of Night), không thì mục `ambush` trong `cycles.lua` (Shadow Assault đánh ngay đòn cuối), không nữa thì một lần đánh của vòng đánh.
-- Đòn Ambush nhân thêm 2% cho mỗi điểm Darkness. Darkness coi như đang đầy khi build có skill gây Engulfed in Darkness. Không có thì chỉ tính phần nhận khi vào Stealth (support Conceal) và phần tự hồi.
+- Đòn Ambush nhân thêm 2% cho mỗi điểm Darkness. Phần chắc chắn có mỗi lần là phần nhận khi vào Stealth (support Conceal) cộng phần tự hồi. Darkness chỉ coi như đang đầy khi build gây Engulfed in Darkness **và** có cách lấy Darkness từ quái đó (`AMBUSH.fills`): Impale nó (mỗi lần 1 Darkness), hoặc tiêu Engulfed (Shadow Extraction) để nó nổ ra Remnant cho 3 Darkness. Mức đầy là **giả định**, vì chưa đo được mỗi giây lấy được bao nhiêu; app hiện kèm số ở mức chắc chắn. Gây Engulfed mà không có hai cách đó thì chỉ tính phần chắc chắn: đánh boss thì quái không chết để nổ. Dọn quái thì quái chết vẫn cho Remnant, và quái bị Immobilised cũng nổ, app chưa tính hai nguồn này.
 - Shade: chỉ tính một Shade do chính skill vào Stealth tạo ra, lặp lại đòn cận chiến với 50% sát thương, coi như nó đứng đủ gần mục tiêu. Hieu đã thử trong game ngày 25/12/2026: Shroud rồi đánh ngay quái đứng gần thì Shade để lại có đánh theo. Mức 50% lấy từ chữ trong game, chưa đo.
 - Shadow Extraction: khi build có skill gây Engulfed in Darkness, cộng đòn đâm lưng của Shade (`fed` trong `cycles.lua`), trừ một nhịp cho mỗi ba lần đánh.
 - Bộ dựng build chọn skill vào Stealth và skill gây Engulfed trước support, cây và đồ (`KIT.partners`). Skill vào Stealth lúc đầu chưa có ích thì dựng thêm một lượt dồn cho Ambush rồi giữ bản mạnh hơn khi đánh boss (`Entry::boss_dps`). Bộ dựng chưa chấm tốc độ dọn quái, là chỗ Ambush mạnh nhất.
-- Dọn quái: mỗi bầy mở đầu bằng một đòn Ambush nếu giết quái làm hồi skill vào Stealth. Đánh boss: mỗi lần hồi được một đòn, trừ đi 0,5 giây vào Stealth (ước lượng) và một nhịp đánh.
+- Dọn quái: mỗi bầy mở đầu bằng một đòn Ambush nếu giết quái làm hồi skill vào Stealth. Đánh boss: mỗi lần hồi được một đòn, trừ đi 0,5 giây vào Stealth (ước lượng) và một nhịp đánh. Hồi chiêu dừng trong lúc đang Stealth, nên khoảng cách giữa hai đòn là hồi chiêu cộng thời gian ở trong Stealth (`AMBUSH.every`). App coi như bạn đánh ngay, tức một nhịp đánh; ở lại lâu hơn thì thưa hơn. Đây là **giả định**, chưa đo trong game.
 - Support thêm điều kiện dùng vào skill chính (Combo Finisher, Culmination, Dauntless, Garukhan's Resolve, Hit and Run, Vruun's Inevitability, Ancestral Aid) thì không cộng Shade, và app nêu tên support đó. Từ khoá Echo ghi "Conditional Skills cannot be Echoed" nhưng không nói về điều kiện do support thêm, nên đây là **giả định**, chưa thử trong game. App xét lại mỗi lần thử đổi support, nên lời khuyên đổi sang một support như vậy cũng đã trừ đòn của Shade.
 - Chọn skill vào Stealth: đường mà chữ trên gem nói rõ (Shroud, Bloodstalker) đứng trước, rồi mới tới hồi chiêu ngắn hơn (`AMBUSH.better`). Shadowstep mang loại `GrantsStealth` nhưng chữ trên gem không nói vào Stealth, nên chỉ được dùng khi build không còn đường nào khác, và app ghi đó là giả định.
 - Mức mặc định của game là tối đa 3 Shade, cộng thêm các dòng "to Shade Limit". App nêu mức tối đa của build cạnh số Shade đang tính và ghi đó là giả định, vì chưa đo được trong trận có mấy Shade đánh theo.
@@ -484,6 +486,8 @@ Vì vậy, với build người chơi nhập vào:
 - Kháng của boss: xem mục "Kháng của boss: PoB đặt cao hơn thật".
 - Mức phạt kháng khi chưa tới khu level 65: app coi khu cùng level với nhân vật. PoB không ghi mức -60% vào file, nên người chơi level thấp cố ý chọn Endgame cũng được tính theo khu.
 - Purple Flame của Into the Breach: Path of Building mặc định coi như luôn đủ 10 ngọn. App đo lại với 0 ngọn và ghi cả hai DPS, kèm số ngọn giữ được trung bình nếu nhặt hết ngay (tốc độ lửa hiện ra, nhân 8 giây, coi như mỗi ngọn hết giờ riêng). Cơ hội tạo thêm Remnant của support, cây và đồ (Abundant Remnants, Remnant Attraction, affix "of Amanamu" trên dagger, rune) được cộng chung; cơ hội nhặt một tính là hai (nhóm affix `RemnantGrantEffectTwiceChance`) nhân riêng. Cách cộng và nhân này suy từ chữ trong game, chưa đo. "Remnants you create to grant their effects twice" (Empowering Remnants) chưa tính, vì chữ trong game không nói có cho hai tầng Purple Flame hay không. Hieu báo ngày 26/12/2026: game không hiện số tầng, nên không đo bằng mắt được. Người chơi nhập số khác trong Path of Building thì theo số đó.
+- Uống flask mana đều được thêm 40 Mana mỗi giây: xem "Phần đủ Mana" ở mục phòng thử.
+- Darkness đầy khi đánh Ambush, và thời gian ở trong Stealth: xem mục trên.
 - Shade lặp lại đòn Ambush, và Shade không lặp lại khi support thêm điều kiện dùng: xem mục trên.
 - Shadowstep đưa vào Stealth, khi build không có đường nào khác: xem mục trên.
 

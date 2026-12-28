@@ -66,7 +66,7 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 
 42. Build dùng Shade, Darkness hoặc Ambush: các notable về chúng nằm ở dòng "Giữ nguyên các notable", không có bước nào bảo bỏ chúng.
 43. Bật Jagged Edge mà build không gây Impale: có dòng báo skill đó không có tác dụng và số Spirit được lại khi tắt.
-44. Jewel hoặc đồ có dòng cho Rage trong build dùng Darkness: có dòng cảnh báo, ghi đúng món.
+44. Jewel hoặc đồ có dòng cho Rage trong build dùng Darkness: có dòng cảnh báo, ghi đúng món. Gắn thêm support Rage I hoặc cộng node "Rage on Melee Hit" rồi nhập lại: có thêm dòng ghi tên support kèm skill, hoặc tên passive.
 45. Đồ đang mặc có ổ rune trống: mục **Ổ rune đang trống, gắn được ngay** ghi rune và dòng nhận được. Không còn ổ trống thì không có mục này.
 46. Bước thêm support ghi là support thứ mấy và Jeweller's Orb cần dùng.
 47. Gem chính còn lên level được: dòng ở "Chỗ yếu" ghi DPS tăng và mana mỗi đòn, chỉ nói thiếu thuộc tính khi thật sự thiếu.
@@ -99,6 +99,8 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 60. Build mở đầu bằng Ambush (có Shroud): dòng "Đòn Ambush sau Shroud" gồm cả một Shade lặp lại đòn. Đã thử trong game ngày 25/12/2026: Shade để lại có đánh theo khi quái đứng gần.
 60a. Thay một support của skill chính bằng Hit and Run hoặc Dauntless trong Path of Building rồi nhập lại: sát thương đòn Ambush giảm khoảng một phần ba, và có dòng "Giả định: không có Shade nào lặp lại đòn Ambush" nêu tên support. **Cần thử trong game:** gắn Hit and Run, vào Stealth bằng Shroud rồi đánh quái đứng cạnh Shade, xem Shade có đánh theo không.
 60b. Build chỉ vào Stealth bằng Shadowstep (từ Nightwalker): có dòng giả định về Shadowstep. **Cần thử trong game:** dùng Shadowstep xem có vào Stealth không.
+60c. Build có Blade of Night và Shadow Extraction (hoặc một skill gây Impale): có dòng "Giả định: đòn Ambush nào cũng có đủ ... Darkness", kèm số chắc chắn có. Tắt Shadow Extraction rồi nhập lại, build không có Impale: dòng đó mất và sát thương Ambush giảm. **Cần thử trong game:** đánh boss, xem Darkness được bao nhiêu trước mỗi lần vào Stealth.
+60d. Số giây giữa hai đòn Ambush dài hơn hồi chiêu của Shroud một chút. **Cần thử trong game:** vào Stealth rồi đứng yên vài giây, xem hồi chiêu của Shroud có đứng lại không.
 61. Mục "Chưa tính đủ ... skill hoặc node Ascendancy": mở ra thì đúng là các skill đang bật (cả skill phụ, aura) và node Ascendancy bạn đang cộng. Skill đã tắt không có trong danh sách.
 61a. Build có Into the Breach: dưới bảng số có dòng "Giả định: bạn luôn giữ 10 Purple Flame", kèm DPS khi không có ngọn nào. Đổi số Purple Flames trong Path of Building rồi nhập lại thì dòng này đổi theo. Build có đòn Ambush cận chiến: có thêm dòng giả định về Shade. Ctrl+D vào một món đồ cũng thấy hai dòng này.
 
@@ -121,6 +123,17 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 70. Chọn The Arbiter of Ash: app ghi Lửa 45%, Lạnh -15%, Sét 0%, Chaos 0%, và DPS đổi theo. Bấm Ctrl+D trên một món rồi xem "Hợp build?", và tính DPS ở trang nhân vật: cùng một mức kháng. Đóng app mở lại vẫn còn lựa chọn.
 71. Tự nhập kháng Fire của kẻ địch trong Path of Building rồi nhập lại build: app giữ số đó và nói rõ hệ nào theo số tự nhập.
 72. **Cần game trả lời:** đánh cùng một skill nguyên tố lên hai boss có kháng gốc khác nhau (ví dụ Lightning lên Arbiter of Divinity 45% và Arbiter of Ash 0%), sát thương có lệch như app tính không.
+
+## Mana
+
+73. Build tốn nhiều mana hơn tự hồi: "Chỗ yếu" ghi mức đủ khi không uống flask và khi uống flask mana đều, đúng bằng hai mức ở dòng "Giả định: uống flask mana đều". Build không tốn mana thì không có cả hai dòng.
+74. Thay một món có leech mana trong "Hợp build?": hai dòng "đủ mana không uống flask" và "đủ mana khi uống flask" đổi theo.
+75. **Cần thử trong game:** đánh liên tục một boss, uống flask mana mỗi khi gần hết. Ghi lại đánh được bao lâu thì cạn, và uống mấy lần. So với hai mức app ghi, để thay số 40.
+
+## Đòn Empowered theo nhịp
+
+76. Build có Ancestral Call hoặc Fist of War và Unerring Power (hoặc Rakiata's Flow) ở skill chính: dưới bảng số ghi viên đó chỉ được tính theo khoảng bao nhiêu % số đòn. Bỏ viên Boost ra thì dòng đó mất.
+77. **Cần thử trong game:** Ancestral Call II với Unerring Power, đánh liên tục và nhìn thanh Mana. Đòn có linh hồn hiện ra tốn ít Mana hơn, các đòn khác tốn như cũ.
 
 ## Phạt kháng theo khu
 

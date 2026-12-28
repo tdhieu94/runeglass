@@ -54,6 +54,31 @@ pub struct SlotValue {
     pub rarity: Option<String>,
 }
 
+/// Mana khi đánh liên tục (`MANA.read` trong runeglass_pob.lua, nơi tính duy nhất).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Mana {
+    /// Tốn và hồi mỗi giây, chưa kể flask.
+    pub cost: f64,
+    pub supply: f64,
+    /// Mana mỗi giây app giả định khi uống flask đều.
+    pub flask: f64,
+    /// Phần thời gian đủ mana (0 đến 1) khi không uống flask, và khi uống đều.
+    pub bare: f64,
+    pub uptime: f64,
+}
+
+impl Default for Mana {
+    fn default() -> Self {
+        Mana {
+            cost: 0.0,
+            supply: 0.0,
+            flask: 0.0,
+            bare: 1.0,
+            uptime: 1.0,
+        }
+    }
+}
+
 /// Số liệu PoB của build (hàm Lua `runeglass_report`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -75,9 +100,7 @@ pub struct Report {
     pub max_hit: MaxHit,
     pub spirit: f64,
     pub spirit_unreserved: f64,
-    pub mana_regen: f64,
-    pub mana_leech: f64,
-    pub mana_cost_per_sec: f64,
+    pub mana_use: Mana,
     pub life_regen: f64,
     pub life_leech: f64,
     pub life_recoup: f64,
@@ -154,10 +177,8 @@ pub enum Finding {
         value: f64,
         missing: f64,
     },
-    Mana {
-        cost: f64,
-        supply: f64,
-    },
+    /// Không uống flask thì không đủ mana; `uptime` nói uống đều thì sao.
+    Mana(Mana),
     WeakHit {
         damage: String,
         value: f64,
@@ -210,12 +231,8 @@ pub fn findings(r: &Report) -> Vec<Finding> {
             missing: RES_CAP - value,
         });
     }
-    let supply = r.mana_regen + r.mana_leech;
-    if r.mana_cost_per_sec > supply {
-        out.push(Finding::Mana {
-            cost: r.mana_cost_per_sec,
-            supply,
-        });
+    if r.mana_use.bare < 1.0 {
+        out.push(Finding::Mana(r.mana_use));
     }
     let hits = r.max_hit.all();
     let average = hits.iter().map(|x| x.1).sum::<f64>() / hits.len() as f64;
@@ -263,8 +280,6 @@ mod tests {
                 lightning: 3000.0,
                 chaos: 3000.0,
             },
-            mana_regen: 50.0,
-            mana_cost_per_sec: 40.0,
             life_regen: 30.0,
             spirit: 100.0,
             spirit_unreserved: 0.0,
@@ -293,7 +308,13 @@ mod tests {
         r.level = 90;
         r.fire = 50.0;
         r.cold = -20.0;
-        r.mana_cost_per_sec = 100.0;
+        r.mana_use = Mana {
+            cost: 100.0,
+            supply: 50.0,
+            flask: 40.0,
+            bare: 0.5,
+            uptime: 0.9,
+        };
         r.spirit_unreserved = -30.0;
         r.attributes.req_dex = 104.0;
         r.life_regen = 0.0;
@@ -340,10 +361,12 @@ mod tests {
 
     #[test]
     fn report_from_lua_json_parses() {
-        let json = r#"{"armour":0,"ascendancy":"Stormweaver","attributes":{"dex":17,"int":25,"req_dex":104,"req_int":121,"req_str":5,"str":7},"chaos":13,"cold":-47,"dps":833.9877,"ehp":918.49,"energy_shield":344,"es_recharge":43,"evasion":7,"fire":-47,"level":70,"life":935,"life_leech":0,"life_recoup":0,"life_regen":0,"lightning":-47,"mana":378,"mana_cost_per_sec":45,"mana_leech":0,"mana_regen":20,"max_hit":{"chaos":1402,"cold":947,"fire":947,"lightning":947,"physical":1392},"skill":"Spark","slots":[{"item":"Sinister Quarterstaff","rarity":"NORMAL","slot":"Weapon 1"},{"slot":"Amulet"}],"spirit":100,"spirit_unreserved":100}"#;
+        let json = r#"{"armour":0,"ascendancy":"Stormweaver","attributes":{"dex":17,"int":25,"req_dex":104,"req_int":121,"req_str":5,"str":7},"chaos":13,"cold":-47,"dps":833.9877,"ehp":918.49,"energy_shield":344,"es_recharge":43,"evasion":7,"fire":-47,"level":70,"life":935,"life_leech":0,"life_recoup":0,"life_regen":0,"lightning":-47,"mana":378,"mana_use":{"cost":45,"supply":20,"flask":40,"bare":0.4444,"uptime":1},"max_hit":{"chaos":1402,"cold":947,"fire":947,"lightning":947,"physical":1392},"skill":"Spark","slots":[{"item":"Sinister Quarterstaff","rarity":"NORMAL","slot":"Weapon 1"},{"slot":"Amulet"}],"spirit":100,"spirit_unreserved":100}"#;
         let r: Report = serde_json::from_str(json).unwrap();
         assert_eq!(r.level, 70);
         assert_eq!(r.slots.len(), 2);
+        // Thiếu khi không uống flask thì vẫn báo, kèm mức khi uống.
+        assert!(findings(&r).contains(&Finding::Mana(r.mana_use)));
         assert!(findings(&r).contains(&Finding::EmptySlot {
             slot: "Amulet".into()
         }));

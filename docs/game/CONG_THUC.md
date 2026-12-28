@@ -133,6 +133,8 @@ Phần đổi loại (ví dụ “20% Physical taken as Fire”) tính trước,
 | Accuracy | 0 (level 1) | 6 | 6 mỗi Dexterity |
 | Evasion | 7 | 0 | 0 |
 
+App hiện nay: Mana hồi được mỗi giây lấy từ PoB (tự hồi, leech, nhận khi đánh trúng), so với Mana tốn mỗi giây. App luôn nêu hai mức: không uống flask, và uống flask đều với giả định thêm 40 mỗi giây (`MANA` trong `runeglass_pob.lua`).
+
 Mana hồi 4% mỗi giây. ES bắt đầu hồi sau 4 giây, mỗi giây 12,5%. Runic Ward hồi 5% mỗi giây.
 
 ES chịu sát thương thay cho Life. Hai luật riêng (từ khóa `EnergyShield`, `Bleeding`, `Poison`):

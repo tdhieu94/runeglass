@@ -13,7 +13,7 @@ import CycleNote from "./CycleNote.vue";
 import Icon from "./Icon.vue";
 import { fmtPrice } from "./money";
 import { currentStage } from "./guideBook";
-import { BOSSES, DAMAGE, FIGHTS, GOALS, STYLE, bossNames, emotionText, flaskNotes, flaskWhy, gearSlot, itemDelta, keptText, purposeNames, statDelta } from "./buildAim";
+import { BOSSES, DAMAGE, FIGHTS, GOALS, STYLE, bossNames, emotionText, flaskNotes, flaskWhy, gearSlot, itemDelta, keptText, purposeNames, sharePct, statDelta } from "./buildAim";
 import type { AdviceRunes, AdviceStats, AdviceStep, BuildAdvice, BuildAim, BuildAxis, Finding, FlaskPick, GearWants, GuideState, PobBuild, Trade } from "./types";
 
 const props = defineProps<{ build: PobBuild; engReady: boolean; guide: GuideState | null; save: () => Promise<void> }>();
@@ -119,7 +119,7 @@ function findingText(x: Finding): string {
     case "weak_hit":
       return t.scWeakHit(t.scEl[x.damage] ?? x.damage, fmtN(x.value), fmtN(x.average));
     case "mana":
-      return t.scMana(x.cost.toFixed(0), x.supply.toFixed(0));
+      return t.scMana(x.cost.toFixed(0), x.supply.toFixed(0), sharePct(x.bare), sharePct(x.uptime));
     case "spirit":
       return t.scSpirit(Math.round(x.over));
     case "attribute":
@@ -266,7 +266,7 @@ const instil = computed(() => {
     delta: itemDelta(i!.base, p.after),
   }));
 });
-const notices = computed(() => (advice.value?.notices ?? []).map((n) => n.kind === "idle" ? t.adIdle(n.name, n.need, Math.round(n.spirit)) : t.adRage(`${gearSlot(n.slot, n.place)}: ${n.name}`, n.line)));
+const notices = computed(() => (advice.value?.notices ?? []).map((n) => n.kind === "idle" ? t.adIdle(n.name, n.need, Math.round(n.spirit)) : t.adRage(n.from === "item" ? `${gearSlot(n.slot, n.place)}: ${n.name}` : (t.adRageFrom[n.from] ?? ((name: string) => name))(n.name, n.slot), n.line)));
 
 const uniqueNotes = computed(() => Object.fromEntries(
   (advice.value?.uniques ?? []).map((u) => [u.slot, [u.variants && t.adUniqueVariants, u.unmeasured.length && t.adUniqueUnknown(u.unmeasured.join("; "))].filter(Boolean).join(" ")]),

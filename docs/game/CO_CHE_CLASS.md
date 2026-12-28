@@ -22,7 +22,7 @@ Mỗi cơ chế dưới đây là một “đồng hồ” riêng mà app phải
 | Dark Whispers | Skill nhóm Curse | 10 | 8 giây, hết thì mất 3% Life, Mana, ES mỗi điểm trong 4 giây | Mỗi điểm +4% độ mạnh của Curse |
 | Reaper’s Touch | Assassin giết quái Rare, Unique | 100 | Mất 1 mỗi Hit lên quái Normal hoặc Magic; mất hết sau 15 giây không có thêm | Hit lên quái Normal, Magic là hạ ngay |
 
-**Ba thứ chiếm chỗ nhau:** Rage và Darkness tranh chung chỗ. Có Valour thì không nhận được Rage hay Darkness. App không nên gợi ý build cần cả hai cùng lúc.
+**Ba thứ chiếm chỗ nhau:** Rage và Darkness tranh chung chỗ. Có Valour thì không nhận được Rage hay Darkness. App không nên gợi ý build cần cả hai cùng lúc. App hiện nay: Cố vấn cảnh báo dòng cho Rage ở đồ, support, passive và skill khi build dùng Darkness.
 
 ## Monster Power
 
@@ -116,6 +116,8 @@ Dùng skill không hợp dạng thì tự trở lại hình người. Unbound Po
 
 - Mỗi địch chỉ chịu một Mark. Mark được kích hoạt thì bị tiêu.
 - **Ancestral Boost:** Strike gọi hai linh hồn đánh lặp; skill khác được thêm 30% sát thương và 25% vùng.
+  Đòn được Boost cũng là đòn Empowered. Ancestral Call I, II cho một đòn mỗi 5, 3 giây; Fist of War I, II, III mỗi 6, 4, 10 giây; Ancestral Aid và Ahuana's Aid thì mọi đòn của skill (nguồn: `codex/supports.json`).
+  App hiện nay: dòng "if Empowered" (Unerring Power, Rakiata's Flow, Aftershock của Empowered Slam) chỉ tính theo tỉ lệ đòn Empowered thật (`EMPOWER` trong `runeglass_pob.lua`). Với Ancestral Aid và Ahuana's Aid thì chưa tính được, vì Path of Building chưa đọc hai viên này.
 - Mỗi lúc chỉ đặt được một Banner. Banner cần đầy Glory mới đặt.
 
 ## Ngưỡng theo độ hiếm của địch
@@ -126,7 +128,7 @@ Dùng skill không hợp dạng thì tự trở lại hình người. Unbound Po
 | Opening Blow khi Life còn từ | 65% | 80% | 90% | 95% |
 | Primed for Stun, Freeze khi thanh đầy | 40% | 50% | 60% | 70% |
 
-**Thêm về Stealth:** skill không hồi trong Stealth (riêng Trap được trả một lần dùng khi vào Stealth), bạn không có Presence, và quái quanh đó cảnh giác cao trong 8 giây với tầm phát hiện rộng hơn 30%.
+**Thêm về Stealth:** skill không hồi trong Stealth (riêng Trap được trả một lần dùng khi vào Stealth; app hiện nay cộng thời gian ở trong Stealth vào hồi chiêu khi tính nhịp Ambush), bạn không có Presence, và quái quanh đó cảnh giác cao trong 8 giây với tầm phát hiện rộng hơn 30%.
 
 ## Từng class và ascendancy
 

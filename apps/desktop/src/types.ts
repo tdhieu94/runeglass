@@ -632,12 +632,22 @@ export interface FilterAutoBuilt {
   version: string | null;
 }
 
+/** Mana khi đánh liên tục (`MANA` trong runeglass_pob.lua): tốn, hồi, và mana flask giả định mỗi giây; `bare`, `uptime`: phần thời gian đủ mana
+ * khi không uống flask và khi uống đều, 0 đến 1. */
+export interface ManaUse {
+  cost: number;
+  supply: number;
+  flask: number;
+  bare: number;
+  uptime: number;
+}
+
 /** Chỗ yếu của build (crates/buildscore). */
 export type Finding =
   | { kind: "resist"; element: "fire" | "cold" | "lightning"; value: number; missing: number }
   | { kind: "chaos"; value: number; target: number }
   | { kind: "weak_hit"; damage: string; value: number; average: number }
-  | { kind: "mana"; cost: number; supply: number }
+  | ({ kind: "mana" } & ManaUse)
   | { kind: "spirit"; over: number }
   | { kind: "attribute"; attr: "str" | "dex" | "int"; have: number; need: number }
   | { kind: "recovery" }
@@ -696,16 +706,20 @@ export interface ItemFit {
 }
 
 // Cố vấn cho build đã import (crates/pobengine/src/advise.rs).
-/** `hit`: mức chịu đòn, chỉ để so với nhau. `uptime`: phần thời gian đủ mana, 0 đến 1.
+/** `hit`: mức chịu đòn, chỉ để so với nhau. `uptime`, `uptime_bare`: phần thời gian đủ mana khi uống flask đều và khi không uống, 0 đến 1.
  * `shares`: phần của từng hệ trong DPS. `clear`: ước lượng tốc độ dọn quái, chỉ để so với nhau. */
 /** Đòn Ambush app tính thêm (`AMBUSH` trong runeglass_pob.lua); `dps` là DPS lên boss khi tính cả đòn đó. */
 export interface AmbushHit {
   skill: string;
   cooldown: number;
+  /** Đánh boss thì mấy giây một đòn (hồi chiêu và thời gian trong Stealth); 0 khi số đo lưu từ bản cũ. */
+  every: number;
   resets: boolean;
   hit: number;
   normal: number;
   darkness: number;
+  /** `darkness` là mức đầy, cao hơn phần chắc chắn có (`Assumes.darkness`). */
+  full: boolean;
   shades: number;
   dps: number;
   /** Lúc bật Eclipse (`Eclipse` trong crates/pobengine/src/advise.rs). Không nằm trong `dps`. */
@@ -725,12 +739,17 @@ export interface BossResist {
 
 /** Giả định trong số đo vì chưa đo được trong game (`Assumes` trong crates/pobengine/src/advise.rs). `without`: DPS khi không có Purple Flame nào. */
 export interface Assumes {
+  mana?: ManaUse | null;
   boss?: BossResist | null;
   /** Mức phạt kháng theo khu, khu coi như cùng level nhân vật. `unsure`: mức nếu tính theo Act. */
   penalty?: { level: number; value: number; next_level: number; next: number; unsure?: number | null } | null;
+  /** Đòn Ambush coi như có `full` Darkness; chắc chắn có `sure`. */
+  darkness?: { by: string; full: number; sure: number; hit: number; sure_hit: number; dps: number; sure_dps: number } | null;
   flames: { skill: string; count: number; dps: number; without: number; kept?: number | null } | null;
   shades: { counted: number; limit: number; blocked?: string | null } | null;
   stealth?: { skill: string } | null;
+  /** Dòng "if Empowered" khi chỉ `share` (0 đến 1) số đòn là Empowered. 0: chưa tính được tỉ lệ, không cộng. */
+  empowered?: { names: string[]; share: number } | null;
   /** Support chưa biết nhóm (Category), coi như gắn chung được với viên khác. */
   category?: string[];
 }
@@ -738,6 +757,7 @@ export interface Assumes {
 export type AdviceStats = Omit<PobStats, "cycle" | "ambush" | "assumes"> & {
   hit: number;
   uptime: number;
+  uptime_bare: number;
   attribute_lack: number;
   shares: Record<string, number>;
   dot: number;
@@ -824,7 +844,7 @@ export interface Toward {
 /** Chỗ nên xem lại mà Path of Building không báo (`Notice` trong crates/pobengine/src/advise.rs). */
 export type BuildNotice =
   | { kind: "idle"; name: string; need: string; spirit: number }
-  | { kind: "rage"; name: string; slot: string; place: string | null; line: string };
+  | { kind: "rage"; from: string; name: string; slot: string; place: string | null; line: string };
 
 /** Rune nên gắn vào một món; `now` và `runes` theo từng ô, "None" là ô trống. */
 export interface AdviceRunes {
