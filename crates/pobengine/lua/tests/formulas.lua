@@ -100,13 +100,13 @@ same("Hai đường chắc chắn thì hồi chiêu ngắn hơn", first(stalker,
 
 -- Đòn Empowered theo nhịp: cost 26, giảm còn 19 ở 1 trên 10 đòn. Trường giống nhau, vô cực và trường chỉ có ở một lần tính thì giữ nguyên.
 local off = { ManaCost = 26, Life = 2000, Time = math.huge, Only = 5 }
-EMPOWER.blend({ ManaCost = 19, Life = 2000, Time = 3 }, off, 0.1)
+EMPOWER.blend({ ManaCost = 19, Life = 2000, Time = 3 }, off, 0.1) -- mức app chọn: số tự đặt để thử công thức
 same("Empowered theo nhịp, cost", off.ManaCost, 25.3)
 same("Empowered theo nhịp, trường không đổi", off.Life, 2000)
 same("Empowered theo nhịp, vô cực", off.Time == math.huge and 1 or 0, 1)
 same("Empowered theo nhịp, trường riêng", off.Only, 5)
 off = { ManaCost = 26 }
-EMPOWER.blend({ ManaCost = 19 }, off, 0)
+EMPOWER.blend({ ManaCost = 19 }, off, 0) -- mức app chọn: số tự đặt để thử công thức
 same("Không có tỉ lệ thì không cộng", off.ManaCost, 26)
 
 -- Mana: build Stealth lưu ngày 24/12/2026 tốn 133,11, tự hồi 45,6 và leech 3,4 mỗi giây.
