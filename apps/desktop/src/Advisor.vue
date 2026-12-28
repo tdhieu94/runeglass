@@ -13,7 +13,7 @@ import CycleNote from "./CycleNote.vue";
 import Icon from "./Icon.vue";
 import { fmtPrice } from "./money";
 import { currentStage } from "./guideBook";
-import { DAMAGE, FIGHTS, GOALS, STYLE, emotionText, flaskNotes, flaskWhy, gearSlot, itemDelta, keptText, purposeNames, sharePct, statDelta } from "./buildAim";
+import { BOSSES, DAMAGE, FIGHTS, GOALS, STYLE, bossNames, emotionText, flaskNotes, flaskWhy, gearSlot, itemDelta, keptText, purposeNames, sharePct, statDelta } from "./buildAim";
 import type { AdviceRunes, AdviceStats, AdviceStep, BuildAdvice, BuildAim, BuildAxis, Finding, FlaskPick, GearWants, GuideState, PobBuild, Trade } from "./types";
 
 const props = defineProps<{ build: PobBuild; engReady: boolean; guide: GuideState | null; save: () => Promise<void> }>();
@@ -24,6 +24,7 @@ const FIELDS: { key: keyof BuildAim; values: string[]; label: () => string; name
   { key: "damage", values: DAMAGE, label: () => t.adDamage, names: () => t.adTypes },
   { key: "style", values: STYLE, label: () => t.adStyle, names: () => t.adStyles },
   { key: "fight", values: FIGHTS, label: () => t.adFight, names: () => t.adFights },
+  { key: "boss", values: BOSSES, label: () => t.adBoss, names: bossNames },
 ];
 const advice = ref<BuildAdvice | null>(null);
 // Lời khuyên chia bốn phần: đổi ngay không tốn tiền, đồ cần tìm, đánh đổi để tự chọn, và vì sao.

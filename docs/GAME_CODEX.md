@@ -110,7 +110,7 @@ Khác việc thì đưa vào mục "Đánh đổi" kèm phần được và mấ
 
 ## Chưa có
 
-- Đòn đánh của từng boss, và phần kháng hay giảm sát thương mà game cộng riêng cho một trận (nếu có). `bosses.json` chỉ là chỉ số gốc.
+- Đòn đánh của từng boss, và phần kháng hay giảm sát thương mà game cộng riêng cho một trận (nếu có). `bosses.json` chỉ là chỉ số gốc. App lấy kháng ở đó khi người chơi chọn boss trong Cố vấn; boss không có trong file thì chưa có số.
 - Tỉ lệ ra affix và tỉ lệ rơi đồ: GGG không công bố. Trọng số trong file game chỉ là ra được hay không, nên các file trên không ghi.
 - Level tối thiểu của dòng khi dùng currency Greater và Perfect: file game mô tả chúng giống bản thường. `crafting.json` ghi số mà ba guide cộng đồng cùng nêu. Riêng Forgemark có số trong `keywords.json` (35 và 50).
 - Dữ liệu chỉ thấy ở trang cộng đồng chưa cho phép dùng lại, nên không đưa vào repo công khai này: tỉ lệ ra affix (Craft of Exile), kháng và đòn của boss campaign và boss map (poe2db), dòng nào thuộc Vaal Unique nào, Alloy nào cho dòng nào, dòng của các Unique trong `unlisted_uniques.json`. Muốn dùng thì xin phép trang đó trước. `bosses.json` cũng từ poe2db (CC BY-NC-SA 3.0): phải ghi nguồn và không dùng cho mục đích thương mại.

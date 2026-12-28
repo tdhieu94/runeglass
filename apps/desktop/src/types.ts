@@ -92,6 +92,8 @@ export interface BuildAim {
   damage: string;
   style: string;
   fight: "both" | "clear" | "boss";
+  /** `id` trong bosses.json; rỗng là chưa chọn. */
+  boss: string;
 }
 
 export interface Settings {
@@ -718,10 +720,21 @@ export interface AmbushHit {
   eclipse?: { skill: string; seconds: number; hit: number; dps: number; glory: number; again?: number | null } | null;
 }
 
+/** Kháng của boss đang tính. `resist`: mức chung; `pob_resist`: mức mặc định của Path of Building; `standard`: Path of Building đang đặt là boss thường. */
+export interface BossResist {
+  resist: number;
+  dps: number;
+  pob: number;
+  pob_resist: number;
+  standard: boolean;
+  /** Boss người chơi chọn. `resist` null: chưa có đủ số; `typed`: hệ người chơi tự nhập trong Path of Building. */
+  chosen: { name: string; resist: Record<"fire" | "cold" | "lightning" | "chaos", number> | null; typed: string[] } | null;
+}
+
 /** Giả định trong số đo vì chưa đo được trong game (`Assumes` trong crates/pobengine/src/advise.rs). `without`: DPS khi không có Purple Flame nào. */
 export interface Assumes {
   mana?: ManaUse | null;
-  boss?: { resist: number; dps: number; pob: number } | null;
+  boss?: BossResist | null;
   flames: { skill: string; count: number; dps: number; without: number; kept?: number | null } | null;
   shades: { counted: number; limit: number; blocked?: string | null } | null;
   stealth?: { skill: string } | null;
@@ -964,6 +977,7 @@ export interface CharacterCalc {
   skills: { group: number; name: string | null; dps: number; speed: number; crit: number; crit_multi: number; hit: number }[];
   /** Node không có trên bản đồ cây (thưởng quest). */
   nodes: { id: number; name: string; stats: string[] }[];
+  assumes: Assumes;
 }
 
 export interface TreeMapNode {

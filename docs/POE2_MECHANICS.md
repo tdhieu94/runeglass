@@ -21,7 +21,7 @@ Danh sách do người dùng đặt ra ngày 23/12/2026. "Có" nghĩa là Cố v
 | 9 | Đồ và affix | Có | `Engine::items`: 1618 loại đồ, 3201 affix, 507 unique | |
 | 10 | Currency, craft | Một phần | Giá; dòng đáng thêm và essence cho món Ctrl+D; tác dụng của mọi currency và Omen (`currencies.json`) | Chưa gợi ý craft bằng Omen, desecration, Forgemark; tỉ lệ ra affix GGG không công bố |
 | 11 | Spirit, Mana | Một phần | Giá Spirit của gem, mana đủ bao lâu khi không uống flask và khi uống đều | Đường tăng Spirit từ đồ |
-| 12 | Quái, boss, endgame | Một phần | Mod map nguy hiểm, theo dõi map; `map_mods.json`, `monster_mods.json`, `bosses.json` | Các file này mới là dữ liệu tra cứu, chưa vào phép tính. Đòn riêng của từng boss chưa có |
+| 12 | Quái, boss, endgame | Một phần | Mod map nguy hiểm, theo dõi map; `map_mods.json`, `monster_mods.json`, `bosses.json` | `bosses.json` cho phép tính kháng của boss; các file còn lại mới là dữ liệu tra cứu. Đòn riêng của từng boss chưa có |
 
 ## Attributes
 
@@ -175,9 +175,20 @@ Mức kháng cũng đổi cách app chọn đồ và node. Dựng 9 build nguyê
 sánh, thường 10 đến 30%, đổi lại EHP thấp hơn khoảng 10%. Hai lần dựng cùng ở mức 50% chỉ lệch nhau tối đa 8%. Lý do chưa rõ hết: nhiều bản vẫn
 lấy lượng xuyên kháng như cũ. Build có dòng đảo ngược kháng của quái (vài build Sorceress) thì giảm khoảng 5%.
 
-App tính boss đỉnh với mức trung bình 11% (`ASSUME.BOSS_RESIST` trong `runeglass_pob.lua`, có test giữ khớp với `bosses.json`), và ghi DPS theo
-mức 50% của PoB ngay cạnh khi hai số khác nhau. Người chơi tự nhập kháng trong Path of Building thì theo số đó. Chưa kiểm trong game: chưa biết
-từng trận có cộng thêm kháng hay không, và Waystone có thể cộng 35 đến 40%.
+App dùng mức kháng nào (`ASSUME.enemy_resist` trong `runeglass_pob.lua`), xét lần lượt:
+
+1. Người chơi tự nhập kháng của một hệ trong Path of Building: theo số đó.
+2. Đã chọn boss ở ô "Kháng của boss" trong Cố vấn (`Settings.build_aim.boss`): kháng cả bốn hệ của boss đó trong `bosses.json`. Boss chưa có đủ số
+   thì app nói là chưa có và dùng mức chung. Cố vấn, "Hợp build?", danh sách đồ đang tìm và DPS ở trang nhân vật cùng theo lựa chọn này.
+3. Chưa chọn boss: mức chung 11% Fire, Cold, Lightning (`ASSUME.BOSS_RESIST`, trung bình của 19 boss, có test giữ khớp với `bosses.json`), Chaos 0%.
+   Mức này áp cho cả ba loại boss của PoB: boss thường (PoB đặt 30%), Pinnacle và Uber (PoB đặt 50%). Boss thường **chưa có số riêng**, vì kháng của
+   boss map và campaign chỉ thấy ở trang chưa rõ quyền dùng lại, và 30% của PoB không có nguồn từ game. Để 30% thì boss thường lại có kháng cao hơn
+   Pinnacle. Phần "nhận ít hơn 70% sát thương" của Uber vẫn theo PoB.
+4. PoB đặt kẻ địch không phải boss: app không đặt kháng nào, trừ khi đã chọn boss.
+
+App ghi đang dùng mức nào, và DPS theo mức mặc định của PoB khi hai số khác nhau. Build do app dựng (danh sách có sẵn, tab Tạo build) luôn dùng mức chung.
+Chọn boss chỉ đổi kháng; giáp, né và sát thương của boss vẫn theo loại boss trong PoB. Chưa kiểm trong game: chưa biết từng trận có cộng thêm kháng hay
+không, và Waystone có thể cộng 35 đến 40%.
 
 ## Impale, PoB chưa tính
 
@@ -470,7 +481,7 @@ Vì vậy, với build người chơi nhập vào:
 
 **Giả định trong số đo** (`ASSUME` trong `runeglass_pob.lua`): thứ phụ thuộc cách chơi mà chưa đo được trong game. App không tự đặt số mới, chỉ ghi rõ đang tính ở mức nào.
 
-- Kháng của boss đỉnh: xem mục "Kháng của boss: PoB đặt cao hơn thật".
+- Kháng của boss: xem mục "Kháng của boss: PoB đặt cao hơn thật".
 - Purple Flame của Into the Breach: Path of Building mặc định coi như luôn đủ 10 ngọn. App đo lại với 0 ngọn và ghi cả hai DPS, kèm số ngọn giữ được trung bình nếu nhặt hết ngay (tốc độ lửa hiện ra, nhân 8 giây, coi như mỗi ngọn hết giờ riêng). Cơ hội tạo thêm Remnant của support, cây và đồ (Abundant Remnants, Remnant Attraction, affix "of Amanamu" trên dagger, rune) được cộng chung; cơ hội nhặt một tính là hai (nhóm affix `RemnantGrantEffectTwiceChance`) nhân riêng. Cách cộng và nhân này suy từ chữ trong game, chưa đo. "Remnants you create to grant their effects twice" (Empowering Remnants) chưa tính, vì chữ trong game không nói có cho hai tầng Purple Flame hay không. Hieu báo ngày 26/12/2026: game không hiện số tầng, nên không đo bằng mắt được. Người chơi nhập số khác trong Path of Building thì theo số đó.
 - Uống flask mana đều được thêm 40 Mana mỗi giây: xem "Phần đủ Mana" ở mục phòng thử.
 - Shade lặp lại đòn Ambush, và Shade không lặp lại khi support thêm điều kiện dùng: xem mục trên.

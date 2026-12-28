@@ -1801,10 +1801,9 @@ local CHARACTER_STATS = {
 	"EnergyShieldRecharge",
 }
 
--- {xml, nodes: [id cần tên]} -> {stats: {khoá: số}, skills: [{group, name, dps, speed, crit, crit_multi, hit}], nodes: [{id, name, stats}]}.
+-- {xml, nodes: [id cần tên], boss} -> {stats: {khoá: số}, skills: [{group, name, dps, speed, crit, crit_multi, hit}], nodes: [{id, name, stats}], assumes}.
 -- PoB chỉ tính một kỹ năng chính mỗi lần, nên lần lượt chọn từng nhóm làm kỹ năng chính rồi trả về như cũ.
-function runeglass_character(json)
-	local req = dkjson.decode(json)
+local function character(req)
 	loadBuildFromXML(req.xml, "runeglass")
 	loadedXml = nil
 	local stats = {}
@@ -1839,7 +1838,13 @@ function runeglass_character(json)
 			nodes[#nodes + 1] = { id = id, name = n.dn, stats = setmetatable(n.sd or {}, { __jsontype = "array" }) }
 		end
 	end
-	return dkjson.encode({ stats = stats, skills = skills, nodes = nodes })
+	rebuild()
+	return dkjson.encode({ stats = stats, skills = skills, nodes = nodes, assumes = { boss = ASSUME.boss(out_dps) } })
+end
+
+function runeglass_character(json)
+	local req = dkjson.decode(json)
+	return ASSUME.against(req.boss, function() return character(req) end)
 end
 
 -- ===== Kiến thức game: kỹ năng, support, aura, passive và cách chúng tác động (cho Cố vấn build) =====
@@ -4261,59 +4266,100 @@ ASSUME = {
 	SHADES = 3,
 	-- Purple Flame kéo dài bao lâu (giây). nguồn: codex/keywords.json, từ khoá FlamesOfChayula (có test giữ khớp)
 	FLAME_SECONDS = 8,
-	-- Kháng nguyên tố của boss đỉnh: trung bình chỉ số gốc của các boss trong crates/buildgen/data/codex/bosses.json (có test giữ
-	-- khớp). PoB mặc định 50%, cao hơn mọi boss trong đó. Chaos là 0% ở cả hai nơi. Chưa kiểm trong game.
+	-- Mức chung khi chưa biết đang đánh boss nào: trung bình kháng Fire, Cold, Lightning của các boss trong
+	-- crates/buildgen/data/codex/bosses.json (có test giữ khớp). PoB đặt 30% cho boss thường, 50% cho Pinnacle và Uber, không có nguồn
+	-- từ game; không boss nào trong file quá 45%. Chưa kiểm trong game.
 	BOSS_RESIST = 11,
-	RESISTS = { "enemyFireResist", "enemyColdResist", "enemyLightningResist" },
+	RESISTS = { fire = "enemyFireResist", cold = "enemyColdResist", lightning = "enemyLightningResist", chaos = "enemyChaosResist" },
+	-- Boss người chơi chọn ({name, resist = {fire, cold, lightning, chaos}}), chỉ có trong lúc chạy `ASSUME.against`.
+	-- Không có `resist` là từ điển chưa đủ số kháng của boss đó.
+	enemy = nil,
+	-- true: bỏ mọi mức app đặt, để đo theo mức mặc định của PoB.
+	raw = false,
 }
 
--- Boss đỉnh (mặc định của PoB) mà người chơi chưa nhập kháng thì tính bằng BOSS_RESIST. Số người chơi nhập được giữ nguyên.
+-- Kháng app đặt cho một hệ khi người chơi chưa tự nhập. nil: để PoB tự đặt. `kind` là loại kẻ địch đang chọn trong PoB.
+function ASSUME.enemy_resist(kind, boss, element)
+	if boss and boss.resist then return boss.resist[element] end
+	if kind == "None" or element == "chaos" then return nil end
+	return ASSUME.BOSS_RESIST
+end
+
+-- Các hệ người chơi tự nhập kháng trong PoB. Build app dựng ghi sẵn cả ba hệ ở mức chung (`ASSUME.config_xml`), đó không phải số tự nhập.
+function ASSUME.typed(input)
+	local out, ours = {}, true
+	for element, var in pairs(ASSUME.RESISTS) do
+		out[element] = input[var] ~= nil or nil
+		if element ~= "chaos" and input[var] ~= ASSUME.BOSS_RESIST then ours = false end
+	end
+	if ours then out.fire, out.cold, out.lightning = nil, nil, nil end
+	return out
+end
+
+-- Mọi lần PoB dựng lại cấu hình đều đi qua đây. Số người chơi nhập được giữ nguyên, và số app đặt không lọt vào build đã lưu.
 function ASSUME.install()
 	local class = common.classes.ConfigTab
 	local original = class.BuildModList
 	class.BuildModList = function(self, ...)
-		local input, mine = self.configSets[self.activeConfigSetId].input, {}
-		if (input.enemyIsBoss or "Pinnacle") == "Pinnacle" then
-			for _, var in ipairs(ASSUME.RESISTS) do
-				if input[var] == nil then input[var], mine[#mine + 1] = ASSUME.BOSS_RESIST, var end
+		local input = self.configSets[self.activeConfigSetId].input
+		local typed, before = ASSUME.typed(input), {}
+		for element, var in pairs(ASSUME.RESISTS) do
+			before[var] = input[var]
+			if not typed[element] then
+				input[var] = not ASSUME.raw and ASSUME.enemy_resist(input.enemyIsBoss or "Pinnacle", ASSUME.enemy, element) or nil
 			end
 		end
 		local r = original(self, ...)
-		for _, var in ipairs(mine) do input[var] = nil end
+		for _, var in pairs(ASSUME.RESISTS) do input[var] = before[var] end
 		return r
 	end
+end
+
+-- Chạy `body` với boss người chơi chọn (nil: chưa chọn), rồi trả về mức chung. `body` phải tự nạp build.
+function ASSUME.against(boss, body)
+	ASSUME.enemy = boss
+	local ok, r = pcall(body)
+	ASSUME.enemy = nil
+	if not ok then error(r, 0) end
+	return r
 end
 
 -- Build do app dựng ghi sẵn mức kháng, để mở trong PoB vẫn ra cùng số.
 function ASSUME.config_xml()
 	local parts = { '<Config activeConfigSet="1"><ConfigSet id="1">' }
-	for _, var in ipairs(ASSUME.RESISTS) do
-		parts[#parts + 1] = string.format('<Input name="%s" number="%d"/>', var, ASSUME.BOSS_RESIST)
+	for _, element in ipairs({ "fire", "cold", "lightning" }) do
+		parts[#parts + 1] = string.format('<Input name="%s" number="%d"/>', ASSUME.RESISTS[element], ASSUME.BOSS_RESIST)
 	end
 	parts[#parts + 1] = "</ConfigSet></Config>\n"
 	return table.concat(parts)
 end
 
--- Kháng của boss đang tính, và DPS nếu dùng mức mặc định của PoB. Build không gây sát thương nguyên tố thì không có gì để nói.
+-- Kháng của boss đang tính, và DPS nếu dùng mức mặc định của PoB. Chưa chọn boss mà hai số như nhau thì không có gì để nói.
 function ASSUME.boss(read)
-	local config = build.configTab
-	if (config.input.enemyIsBoss or "Pinnacle") ~= "Pinnacle" then return nil end
-	local before = {}
-	for _, var in ipairs(ASSUME.RESISTS) do
-		before[var] = config.input[var]
-		if before[var] ~= nil and before[var] ~= ASSUME.BOSS_RESIST then return nil end
-	end
-	local function set(v)
-		for _, var in ipairs(ASSUME.RESISTS) do config.input[var] = v or before[var] end
+	local config, boss = build.configTab, ASSUME.enemy
+	local input = config.configSets[config.activeConfigSetId].input
+	local kind, typed = input.enemyIsBoss or "Pinnacle", ASSUME.typed(input)
+	if not boss and (kind == "None" or typed.fire or typed.cold or typed.lightning) then return nil end
+	local function measure(raw)
+		ASSUME.raw = raw
 		config:BuildModList()
 		rebuild()
+		ASSUME.raw = false
+		return read(build.calcsTab.mainOutput)
 	end
-	local dps = read(build.calcsTab.mainOutput)
-	set(50)
-	local pob = read(build.calcsTab.mainOutput)
-	set(nil)
-	if dps <= 0 or pob >= 0.99 * dps then return nil end
-	return { resist = ASSUME.BOSS_RESIST, dps = dps, pob = pob }
+	local dps, pob = read(build.calcsTab.mainOutput), measure(true)
+	local default = num(config.configSets[config.activeConfigSetId].placeholder.enemyFireResist)
+	measure(false)
+	if not boss and (dps <= 0 or math.abs(pob - dps) < 0.01 * dps) then return nil end
+	local out = { resist = ASSUME.BOSS_RESIST, dps = dps, pob = pob, pob_resist = default, standard = kind == "Boss" }
+	if boss then
+		local mine = setmetatable({}, { __jsontype = "array" })
+		for _, element in ipairs({ "fire", "cold", "lightning", "chaos" }) do
+			if typed[element] then mine[#mine + 1] = element end
+		end
+		out.chosen = { name = boss.name, resist = boss.resist, typed = mine }
+	end
+	return out
 end
 
 -- Purple Flame của Into the Breach: PoB coi như luôn đủ 10 khi người chơi chưa tự nhập số khác.
@@ -5459,8 +5505,7 @@ end
 --   slots[]: từng ô đang mặc gì và món rare tầm trung tốt nhất hơn bao nhiêu,
 --   gear[]: món nên thay, theo thứ tự có ích, unspent: số điểm passive chắc chắn còn dư, ascendancy_spent,
 --   xml: build sau phần không cần mua đồ, xml_full: kèm cả đồ giả định }.
-function runeglass_advise(json)
-	local req = dkjson.decode(json)
+local function advise(req)
 	local w = math.min(1, math.max(0, tonumber(req.weight) or 0.5))
 	local seconds = math.min(120, math.max(1, tonumber(req.seconds) or 20))
 	local function within(share) return os.clock() + seconds * share end
@@ -5857,6 +5902,11 @@ function runeglass_advise(json)
 	end)
 end
 
+function runeglass_advise(json)
+	local req = dkjson.decode(json)
+	return ASSUME.against(req.boss, function() return advise(req) end)
+end
+
 -- ===== Craft: thêm dòng nào vào món đồ thì lợi nhất cho build =====
 -- Chỉ đo cái được và cái mất. Tỉ lệ ra từng dòng không có trong dữ liệu (trọng số chỉ là 0 hoặc 1) nên không nói tỉ lệ.
 local CRAFT = { MIN_GAIN = 0.01, LINES = 4, ESSENCES = 2 }
@@ -6024,15 +6074,16 @@ end
 
 -- ===== "Hợp build?": một món đồ so với món đang mặc, cùng cách chấm với cố vấn =====
 
--- {xml, item, weight, damage, style, clear, archetypes} -> {item, direction, report, base, min_gain, best,
+-- {xml, item, weight, damage, style, clear, archetypes, boss} -> {item, direction, report, base, min_gain, best,
 --   slots: [{slot, equipped, gain, off_aim, after, report, rule (flask, charm)}], lines: [{text, gain}] cho ô `best`}.
 -- `gain` cùng thang với gear[].gain của cố vấn; `lines[].gain` là phần build mất đi nếu món thiếu dòng đó.
-function runeglass_item_fit(json)
-	local req = dkjson.decode(json)
+local function item_fit(req)
 	local w = math.min(1, math.max(0, tonumber(req.weight) or 0.5))
-	if req.xml ~= loadedXml then
+	-- Đổi boss thì phải nạp lại, vì kháng của boss cũ còn nằm trong build đang mở.
+	local loading = req.xml .. (req.boss and "\n" .. req.boss.name or "")
+	if loading ~= loadedXml then
 		loadBuildFromXML(req.xml, "runeglass")
-		loadedXml = req.xml
+		loadedXml = loading
 	end
 	local raw = req.item:gsub("\r\n", "\n")
 	local item = new("Item"):Item(raw)
@@ -6111,4 +6162,9 @@ function runeglass_item_fit(json)
 			min_gain = SOCKET.min_gain(item), best = best and best - 1, slots = slots, lines = lines,
 		}
 	end)
+end
+
+function runeglass_item_fit(json)
+	local req = dkjson.decode(json)
+	return ASSUME.against(req.boss, function() return item_fit(req) end)
 end

@@ -195,7 +195,8 @@ pub async fn character(app: &AppHandle) -> Result<runeglass_pobengine::Character
         .map_err(|e| e.to_string())?
         .nodes;
     nodes.retain(|n| !index.contains_key(n));
-    with_engine(app, move |e| e.character(&xml, &nodes)).await
+    let aim = aim(&app.state::<AppState>());
+    with_engine(app, move |e| e.character(&xml, &nodes, &aim)).await
 }
 
 /// Băm build đã lưu: biết build có đổi từ lúc xem không.

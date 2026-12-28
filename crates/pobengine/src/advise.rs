@@ -3,7 +3,7 @@
 
 use crate::{Engine, EngineError, Stats};
 use runeglass_buildgen::{
-    archetype, ascendancy_points, data,
+    archetype, ascendancy_points, codex, data,
     dest::{pob_slot, Dest},
     lab::{extra_pool, GearPiece},
     support_pool,
@@ -85,6 +85,8 @@ pub struct Aim {
     /// "auto", "any", "crit" hoặc "dot".
     pub style: String,
     pub fight: Fight,
+    /// `id` của boss trong từ điển (`codex::bosses`) để tính theo kháng của nó; trống là chưa chọn, dùng mức chung.
+    pub boss: String,
 }
 
 impl Default for Aim {
@@ -94,6 +96,7 @@ impl Default for Aim {
             damage: "auto".into(),
             style: "auto".into(),
             fight: Fight::default(),
+            boss: String::new(),
         }
     }
 }
@@ -117,6 +120,11 @@ impl Aim {
         }
     }
 
+    /// Boss đang chọn; None khi chưa chọn hoặc từ điển không còn boss đó.
+    pub fn enemy(&self) -> Option<&'static codex::Boss> {
+        codex::bosses().iter().find(|b| b.id == self.boss)
+    }
+
     /// Phần chung của mọi yêu cầu chấm build người chơi gửi cho PoB.
     fn request(&self, xml: &str) -> serde_json::Value {
         serde_json::json!({
@@ -125,6 +133,7 @@ impl Aim {
             "damage": self.damage,
             "style": self.style,
             "clear": self.clear(),
+            "boss": self.enemy(),
             "archetypes": archetype::all(),
         })
     }
@@ -303,12 +312,38 @@ pub struct Assumes {
     pub category: Vec<String>,
 }
 
-/// Kháng nguyên tố của boss đang tính (%), DPS với mức đó và DPS với mức mặc định của PoB (50%).
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+/// Kháng của boss đang tính: DPS với mức app dùng và DPS với mức mặc định của PoB.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BossResist {
+    /// Mức chung cho Fire, Cold, Lightning (%), dùng khi chưa có số riêng của boss.
     pub resist: f64,
     pub dps: f64,
     pub pob: f64,
+    /// Mức mặc định của PoB cho loại boss đang chọn trong PoB (%). Build lưu từ bản cũ chỉ có mức 50% của boss đỉnh.
+    #[serde(default = "pinnacle_default")]
+    pub pob_resist: f64,
+    /// PoB đang đặt là boss thường (Standard Boss).
+    #[serde(default)]
+    pub standard: bool,
+    /// Boss người chơi chọn; None là đang dùng mức chung.
+    #[serde(default)]
+    pub chosen: Option<ChosenBoss>,
+}
+
+fn pinnacle_default() -> f64 {
+    // nguồn: Path of Building PoE2 0.28.1, `enemyIsBoss` trong Modules/ConfigOptions.lua
+    50.0
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ChosenBoss {
+    pub name: String,
+    /// None: từ điển chưa đủ số kháng của boss này, đang dùng mức chung.
+    #[serde(default)]
+    pub resist: Option<codex::Resist>,
+    /// Hệ người chơi tự nhập kháng trong PoB ("fire"...): theo số đó, không theo boss.
+    #[serde(default)]
+    pub typed: Vec<String>,
 }
 
 /// Purple Flame: số ngọn đang tính, DPS với số đó và DPS khi không nhặt ngọn nào. `kept`: trung bình giữ được nếu nhặt hết ngay khi hiện.
@@ -354,7 +389,7 @@ impl Uncounted {
     /// Chỉ giữ dòng làm đổi sát thương hoặc độ sống sót.
     fn keep_what_matters(list: &mut Vec<Uncounted>) {
         for u in list.iter_mut() {
-            u.lines.retain(|l| runeglass_buildgen::codex::matters(l));
+            u.lines.retain(|l| codex::matters(l));
         }
         list.retain(|u| !u.lines.is_empty());
     }
@@ -769,7 +804,7 @@ fn ask(
     let mut req = aim.request(xml);
     req["seconds"] = seconds.into();
     req["support_pool"] = support_pool(level).into();
-    req["purposes"] = runeglass_buildgen::codex::supports()
+    req["purposes"] = codex::supports()
         .iter()
         .map(|s| (s.id.clone(), serde_json::json!(s.meaning)))
         .collect::<serde_json::Map<_, _>>()
@@ -890,6 +925,35 @@ pub fn item_fit(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_chosen_boss_sends_its_own_resistances() {
+        let mut aim = Aim::default();
+        assert!(aim.request("")["boss"].is_null());
+        aim.boss = "DemonClawBoss".into();
+        let sent = &aim.request("")["boss"];
+        assert_eq!(sent["name"], "The Arbiter of Ash");
+        let raw: serde_json::Value =
+            serde_json::from_str(include_str!("../../buildgen/data/codex/bosses.json")).unwrap();
+        let ash = raw["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|b| b["id"] == "DemonClawBoss")
+            .unwrap();
+        for e in ["fire", "cold", "lightning", "chaos"] {
+            assert_eq!(sent["resist"][e].as_f64(), ash["resist"][e].as_f64(), "{e}");
+        }
+        // Boss không còn trong từ điển: về mức chung.
+        aim.boss = "Gone".into();
+        assert!(aim.request("")["boss"].is_null());
+    }
+
+    #[test]
+    fn a_note_saved_by_an_older_version_still_reads() {
+        let b: BossResist = serde_json::from_str(r#"{"resist":11,"dps":2,"pob":1}"#).unwrap();
+        assert_eq!((b.pob_resist, b.chosen), (50.0, None));
+    }
 
     #[test]
     fn missing_settings_mean_the_default_direction() {
