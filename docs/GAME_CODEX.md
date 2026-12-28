@@ -73,7 +73,7 @@ bước nữa; mức tin của cả chuỗi là mức thấp nhất trong chuỗ
 | `meanings_vi.json` | Câu tiếng Việt cho từng dòng trong `lines.json` | 5745 |
 | `names_vi.json` | Tiếng Việt của currency, từ khoá; công dụng của vật phẩm khác (chìa boss, Uncut Gem, mảnh ghép) | |
 | `links.json` | Mục nào nối với mục nào, dựng từ các file trên. `kinds` nói nghĩa và mức tin của từng kiểu nối, `missing` là tên chưa tìm thấy mục tương ứng | 13 kiểu |
-| `corrections.json` | Chữ trong file game đã cũ: câu cũ, giá trị đúng, nguồn. Không sửa file gốc, vì lần dựng sau sẽ mất | 1 |
+| `corrections.json` | Chữ trong file game đã cũ, hoặc mâu thuẫn với chỗ khác trong file game: câu gốc, app hiểu thế nào, nguồn. Không sửa file gốc, vì lần dựng sau sẽ mất | 4 |
 | `purposes.json` | Danh sách công dụng, luật đọc dòng, phần ghi tay cho support và cho từng dòng | |
 
 ## Số của skill

@@ -39,7 +39,7 @@ Không tắt, nới hay lách bước kiểm này để CI xanh. Quy tắc sai t
 | Notable gắn lên dây chuyền (anoint), dây mới giữ notable cũ | `INSTIL` trong `runeglass_pob.lua` | Cố vấn, "Hợp build?" |
 | Spirit còn trống: giá trị và skill dùng được | `spare_spirit`, `CHECK.spare` trong `runeglass_pob.lua` | Cố vấn, "Hợp build?" |
 | Đòn Ambush, Darkness, Shade lặp lại đòn, Eclipse, nguồn Engulfed (PoB không tính): cách đọc dòng, sát thương, bao lâu một lần | `AMBUSH` trong `runeglass_pob.lua`, hiện bằng `CycleNote.vue`; bộ dựng build chọn skill đi kèm bằng `KIT.partners` | Cố vấn, "Hợp build?", dựng build |
-| Giả định trong số đo vì chưa đo được trong game (kháng của boss, số Purple Flame, số Shade lặp lại đòn) | `ASSUME` trong `runeglass_pob.lua`, hiện bằng `AssumeNote.vue`; có số đo từ game thì sửa ở đây | Cố vấn, "Hợp build?", tab Tạo build |
+| Giả định trong số đo vì chưa đo được trong game (kháng của boss, số Purple Flame, số Shade lặp lại đòn, Shadowstep vào Stealth) | `ASSUME` trong `runeglass_pob.lua`, hiện bằng `AssumeNote.vue`; có số đo từ game thì sửa ở đây | Cố vấn, "Hợp build?", tab Tạo build |
 | Dòng của mọi skill đang bật và của Ascendancy mà cả PoB lẫn app chưa tính | `CODEX.uncounted` trong `runeglass_pob.lua`, lọc bằng `codex::matters` | Cố vấn |
 | Unique đáng thử cho một ô | `unique_tips` trong `runeglass_pob.lua` | Cố vấn, dựng build |
 | Flask và charm: quy tắc chấm, mức cần của từng charm (PoB không đo được) | `FLASK` trong `runeglass_pob.lua`; lý do viết ra chữ bằng `flaskWhy` trong `buildAim.ts` | Cố vấn, "Hợp build?" |
@@ -47,6 +47,7 @@ Không tắt, nới hay lách bước kiểm này để CI xanh. Quy tắc sai t
 | Mục nào nối với mục nào (support gắn vào skill nào, từ khoá nằm ở đâu, đồ cho skill gì) | `codex/links.json`, dựng bằng `tools/knowledge/links.py`, tra bằng `tools/knowledge/look.py` | Người và Claude sửa app, CI (`knowledge.yml`) |
 | Nguồn, mức tin và bản game đã soát của từng file dữ liệu; các số giả định trong code | `tools/knowledge/sources.json`, kiểm bằng `tools/knowledge/check.py` | CI (`knowledge.yml`), nội dung PR của `Codex` và `Data pack` |
 | Cơ chế class, công thức, luật ghép support, quy trình craft viết thành trang | `docs/game/`; công thức và ví dụ để kiểm: `codex/formulas.json`; luật từng currency: `codex/crafting.json` | Người và Claude sửa app |
+| Support có gắn được vào skill không khi app khuyên dùng (loại skill và chữ trên gem) | `can_support` trong `runeglass_pob.lua` | Cố vấn, dựng build |
 | Hai support có thay nhau được không | `ROLE` trong `runeglass_pob.lua`, theo công dụng trong từ điển | Cố vấn |
 | Craft tiếp một món: đếm affix, dòng đáng thêm, essence | `CRAFT` trong `runeglass_pob.lua` | "Hợp build?" |
 | Jewel, rune, anoint, flask và charm của build app dựng | `KIT` trong `runeglass_pob.lua` (chấm bằng `SOCKET`, `INSTIL`, `FLASK`), lưu ở `kit` trong `poe2_lab.json` | Tab Tạo build, Build Planner, mã PoB |

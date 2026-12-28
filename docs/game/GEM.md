@@ -30,6 +30,8 @@ Mỗi support có điều kiện viết bằng loại skill. App kiểm hai bư�
 1. Skill có loại nằm trong danh sách **cấm** thì loại support đó.
 2. Skill phải khớp danh sách **cần**. Danh sách này có phép “và”, “hoặc”, “không”. Danh sách trống nghĩa là skill nào cũng được.
 
+Ba support có chữ ghi không hỗ trợ skill có hồi chiêu mà danh sách cấm trong file game không có loại `Cooldown`: Dauntless, Tul’s Avalanche, Zarokh’s Revolt. PoB 0.28.1, RePoE và poe2db đều chép đúng danh sách đó, nên không phải từ điển chép sai: hai chỗ trong chính file game nói khác nhau. Chưa thử trong game, nên app theo chữ, là bên chặt hơn: không khuyên gắn ba viên này vào skill có hồi chiêu (`can_support` trong `runeglass_pob.lua`, `fits` trong `links.py`). `exclude` trong `supports.json` giữ nguyên như file game.
+
 Một gem có thể gồm nhiều phần, ví dụ Fireball có quả cầu, vụ nổ và mảnh lửa. Chỉ cần một phần khớp là gắn được.
 
 Mình đã chạy hai bước này cho mọi cặp và so với danh sách support mà game tự gợi ý: khớp 6.753 trên 6.763 cặp có đủ hai đầu trong từ điển. 10 cặp lệch thì theo gợi ý của game, `links.json` ghi chúng kèm `by`:

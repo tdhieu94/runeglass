@@ -26,7 +26,11 @@ AMBUSH = {
 	ENTER = 0.5,
 	-- Dòng hồi Darkness của Grim Bargain, và điều kiện phải bật trong PoB thì dòng đó mới được cộng (xem `CODEX.uncounted`).
 	REGEN = { stat = "skill_buff_grants_base_darkness_regeneration_per_minute_if_have_crit_recently", need = "CritRecently" },
-	-- {skill, ratio, cooldown, resets, shades, filled, gain}: chỉ có khi build có skill vào Stealth, xem `AMBUSH.detect`.
+	-- Skill mang loại GrantsStealth trong file game mà chữ trên gem không nói nó đưa bạn vào Stealth. Chỉ dùng khi build không còn
+	-- đường nào khác, và người chơi thấy đó là giả định (`ASSUME.stealth`). giả định: shadowstep_stealth
+	UNSURE = { ["Metadata/Items/Gem/SkillGemShadowstep"] = true },
+	-- {skill, inst, unsure, ratio, cooldown, resets, shades, filled, gain}: chỉ có khi build có skill vào Stealth, xem `AMBUSH.detect`.
+	-- `shades` là số Shade skill đó để lại; bao nhiêu Shade thật sự lặp lại đòn thì xem `AMBUSH.echoes`.
 	on = nil,
 }
 
@@ -135,7 +139,8 @@ function AMBUSH.install()
 		local darkness = held * (1 + actor.modDB:Sum("INC", nil, "DarknessEffect") / 100)
 		finish()
 		out.AmbushDarkness = darkness
-		out.AmbushHit = hit * on.ratio * (1 + AMBUSH.PER_DARKNESS * darkness) * (1 + AMBUSH.ECHO * on.shades)
+		out.AmbushShades = AMBUSH.echoes(env, on)
+		out.AmbushHit = hit * on.ratio * (1 + AMBUSH.PER_DARKNESS * darkness) * (1 + AMBUSH.ECHO * out.AmbushShades)
 		if on.eclipse then
 			-- Trong lúc Eclipse mọi đòn đều tính như dùng hết Darkness tối đa, dù ngoài đời đang có bao nhiêu.
 			local full = most * (1 + actor.modDB:Sum("INC", nil, "DarknessEffect") / 100)
@@ -1086,6 +1091,35 @@ function AMBUSH.can(types)
 	return types[SkillType.Attack] and not types[SkillType.DoesNotBreakStealth] and not types[SkillType.ThrowsTrap]
 end
 
+-- Tên support làm skill chính thành skill có điều kiện dùng (Combo Finisher, Dauntless, Hit and Run...), nil khi không có. Đọc skill
+-- PoB đang tính chứ không đọc lúc `detect`, vì cố vấn và phòng thử đổi support liên tục sau đó. PoB chỉ để trong `effectList` những
+-- support thật sự gắn được. nguồn: `addSkillTypes` của PoB, chính là `adds` trong crates/buildgen/data/codex/supports.json
+function AMBUSH.added_condition(env, inst)
+	for _, active in ipairs(env.player.activeSkillList) do
+		local main = active.activeEffect
+		if main.srcInstance == inst and main.grantedEffect.id == inst.gemData.grantedEffect.id then
+			for _, e in ipairs(active.effectList) do
+				for _, t in ipairs(e.grantedEffect.support and e.grantedEffect.addSkillTypes or {}) do
+					if t == SkillType.HasUsageCondition then return e.grantedEffect.name end
+				end
+			end
+		end
+	end
+	return nil
+end
+
+-- Mấy Shade lặp lại đòn Ambush. nguồn: codex/keywords.json, Echo ("Conditional Skills cannot be Echoed")
+-- giả định: shade_condition. Chữ đó không nói rõ điều kiện do support thêm vào có tính không, nên app không cộng Shade.
+function AMBUSH.echoes(env, on)
+	return on.shades > 0 and not AMBUSH.added_condition(env, on.inst) and on.shades or 0
+end
+
+-- Skill vào Stealth `a` đáng dùng hơn `b`: đường chắc chắn vào được Stealth đứng trước, rồi mới tới hồi chiêu ngắn hơn.
+function AMBUSH.better(a, b)
+	if a.unsure ~= b.unsure then return not a.unsure end
+	return a.cooldown < b.cooldown
+end
+
 -- Build mở trận bằng Ambush khi skill chính là đòn đánh và có skill tự bấm để vào Stealth (Shroud, Bloodstalker).
 -- `inst` là gem skill chính. Đặt `AMBUSH.on`: bao lâu vào Stealth lại được, giết quái có hồi ngay không, mấy Shade lặp lại đòn,
 -- Darkness có được nạp đầy không. `ratio` do `AMBUSH.tune` đo.
@@ -1094,7 +1128,7 @@ function AMBUSH.detect(inst)
 	local effect = inst.gemData.grantedEffect
 	if not AMBUSH.can(effect.skillTypes) then return end
 	local enter
-	local mainGroup, best = build.mainSocketGroup, nil
+	local mainGroup = build.mainSocketGroup
 	for i, g in ipairs(build.skillsTab.socketGroupList) do
 		for _, gem in ipairs(g.enabled and i ~= mainGroup and g.gemList or {}) do
 			local e = gem.enabled and gem.gemData and gem.gemData.grantedEffect
@@ -1107,12 +1141,14 @@ function AMBUSH.detect(inst)
 				for _, set in ipairs(e.statSets) do
 					for _, stat in ipairs(set.stats or {}) do resets = resets or stat:find("^skill_reset_a_cooldown_charge.*on_kill") ~= nil end
 				end
-				if cooldown > 0 and (not best or cooldown < best) then
-					best = cooldown
-					-- Shade chỉ lặp lại đòn cận chiến, và không lặp lại skill Conditional (cần Glory, Combo...; PoB gọi là HasUsageCondition).
-					local echo = e.skillTypes[SkillType.CreatesShades] and effect.skillTypes[SkillType.Melee] and not effect.skillTypes[SkillType.HasUsageCondition]
-					enter = { cooldown = cooldown, resets = resets, skill = gem.gemData.name, shades = echo and 1 or 0, gain = AMBUSH.gain(g) }
-				end
+				-- Shade chỉ lặp lại đòn cận chiến, và không lặp lại skill Conditional (cần Glory, Combo...; PoB gọi là HasUsageCondition).
+				-- Đây là loại của chính gem; điều kiện do support thêm thì `AMBUSH.echoes` xét.
+				local echo = e.skillTypes[SkillType.CreatesShades] and effect.skillTypes[SkillType.Melee] and not effect.skillTypes[SkillType.HasUsageCondition]
+				local way = {
+					cooldown = cooldown, resets = resets, skill = gem.gemData.name, inst = inst, shades = echo and 1 or 0, gain = AMBUSH.gain(g),
+					unsure = AMBUSH.UNSURE[gem.gemData.gameId] or false,
+				}
+				if cooldown > 0 and (not enter or AMBUSH.better(way, enter)) then enter = way end
 			end
 		end
 	end
@@ -1164,7 +1200,7 @@ end
 function AMBUSH.info(o)
 	local on = AMBUSH.on
 	if not on or num(o.AmbushHit) <= 0 then return nil end
-	return { skill = on.skill, cooldown = on.cooldown, resets = on.resets, hit = o.AmbushHit, normal = AMBUSH.per_use(o), darkness = o.AmbushDarkness, shades = on.shades, dps = AMBUSH.dps(o, out_dps(o)), eclipse = AMBUSH.eclipse_info(o) }
+	return { skill = on.skill, cooldown = on.cooldown, resets = on.resets, hit = o.AmbushHit, normal = AMBUSH.per_use(o), darkness = o.AmbushDarkness, shades = o.AmbushShades, dps = AMBUSH.dps(o, out_dps(o)), eclipse = AMBUSH.eclipse_info(o) }
 end
 
 -- Eclipse để riêng, không cộng vào DPS: chưa biết đánh boss bao lâu thì đủ Glory để bật lại. `again` là lâu nhất bao nhiêu giây,
@@ -1396,6 +1432,14 @@ local function optimize_tree(w, deadline, log, steps, maxSteps)
 	return rounds, evals
 end
 
+-- Support gắn được vào skill không, để app khuyên dùng: theo loại skill như PoB, và theo chữ trên gem. Dauntless ghi không hỗ trợ skill
+-- có hồi chiêu mà danh sách loại bị cấm trong file game lại không có mục đó, nên PoB vẫn cho gắn. Chưa thử trong game thì không khuyên.
+-- nguồn: crates/buildgen/data/codex/corrections.json, mục Dauntless
+local function can_support(effect, active)
+	if effect.support and active.skillTypes[SkillType.Cooldown] and (effect.description or ""):find("Cannot Support[^%.]-Cooldown") then return false end
+	return calcLib.canGrantedEffectSupportActiveSkill(effect, active)
+end
+
 local function gem_family(id)
 	return (id:gsub("Three$", ""):gsub("Two$", ""))
 end
@@ -1491,7 +1535,7 @@ local function optimize_supports(w, pool, deadline, log, group, steps)
 		local gem = v and (v[1] or select(2, next(v)))
 		if gem and gem.grantedEffect and gem.grantedEffect.support
 			and (minionMain or not (gem.tags and gem.tags.minion))
-			and calcLib.canGrantedEffectSupportActiveSkill(gem.grantedEffect, main) then
+			and can_support(gem.grantedEffect, main) then
 			fits[#fits + 1] = { id = id, gem = gem }
 		end
 	end
@@ -2042,7 +2086,7 @@ function runeglass_synergy(json)
 		local gem = v and (v[1] or select(2, next(v)))
 		local e = gem and gem.grantedEffect
 		if e and e.support and not used[gem_family(id)] and (minionMain or not (gem.tags and gem.tags.minion))
-			and calcLib.canGrantedEffectSupportActiveSkill(e, main) then
+			and can_support(e, main) then
 			local inst = new_gem(gem, 1)
 			build.skillsTab:ProcessSocketGroup({ gemList = { inst }, enabled = true })
 			cands[#cands + 1] = { kind = "support", id = id, name = gem.name, family = gem_family(id), inst = inst }
@@ -3444,7 +3488,7 @@ local function lab_stats()
 	return s
 end
 
--- Thời gian đánh riêng của skill mà PoB 0.27 bỏ qua: "+350%" nghĩa là mỗi lần đánh lâu gấp 4,5.
+-- Thời gian đánh riêng của skill mà PoB bỏ qua (soát ở 0.28.1): "+350%" nghĩa là mỗi lần đánh lâu gấp 4,5.
 local function attack_slowdown(gemId)
 	local g = gem_of(gemId)
 	local set = g and g.grantedEffect and g.grantedEffect.statSets and g.grantedEffect.statSets[1]
@@ -4279,16 +4323,23 @@ function ASSUME.flames_kept()
 end
 
 -- Shade lặp lại đòn Ambush: app chỉ tính số Shade do skill vào Stealth để lại, build có thể giữ được nhiều hơn.
+-- `blocked`: support thêm điều kiện dùng nên app không cộng Shade nào.
 function ASSUME.shades()
-	local counted = AMBUSH.on and num(AMBUSH.on.shades) or 0
-	if counted <= 0 then return nil end
+	if not AMBUSH.on or AMBUSH.on.shades <= 0 then return nil end
+	local env = build.calcsTab.mainEnv
+	local counted, blocked = AMBUSH.echoes(env, AMBUSH.on), AMBUSH.added_condition(env, AMBUSH.on.inst)
 	local limit = ASSUME.SHADES
 	each_line(function(l) limit = limit + (tonumber(l:match("^%+(%d+) to Shade Limit$")) or 0) end)
-	return { counted = counted, limit = limit }
+	return { counted = counted, limit = limit, blocked = blocked }
+end
+
+-- Đường duy nhất vào Stealth là skill chưa chắc đưa vào Stealth (`AMBUSH.UNSURE`).
+function ASSUME.stealth()
+	return AMBUSH.on and AMBUSH.on.unsure and { skill = AMBUSH.on.skill } or nil
 end
 
 function ASSUME.list(read)
-	return { boss = ASSUME.boss(read), flames = ASSUME.flames(read), shades = ASSUME.shades() }
+	return { boss = ASSUME.boss(read), flames = ASSUME.flames(read), shades = ASSUME.shades(), stealth = ASSUME.stealth() }
 end
 
 -- Dòng nói đòn đánh gây Impale (khác với dòng chỉ làm Impale mạnh thêm).
@@ -4840,7 +4891,7 @@ function TRADE.supports(w, group, pool, out)
 				local new = gem_of(id)
 				if new and new.grantedEffect and new.grantedEffect.support and (minion or not (new.tags and new.tags.minion))
 					and (not used[gem_family(id)] or gem_family(id) == gem_family(gem.gameId or "")) and new ~= gem
-					and calcLib.canGrantedEffectSupportActiveSkill(new.grantedEffect, main) then
+					and can_support(new.grantedEffect, main) then
 					inst.gemData, inst.level = new, 1
 					local ok, o = pcall(calc, nil, false, nil, false)
 					if ok and TRADE.valid(o, base) then
@@ -5028,7 +5079,7 @@ function TRADE.skills(group, pool)
 					local new = gem_of(id)
 					if new and new.grantedEffect and new.grantedEffect.support and new ~= gem and ROLE.same(gem, new) and not (new.tags and new.tags.minion)
 						and (not used[gem_family(id)] or gem_family(id) == gem_family(gem.gameId or ""))
-						and calcLib.canGrantedEffectSupportActiveSkill(new.grantedEffect, main) then
+						and can_support(new.grantedEffect, main) then
 						weak.gemData, weak.level = new, 1
 						local fine, o = pcall(calc, nil, false, nil, false)
 						if fine and AIM.targets(o) >= 0.95 * AIM.targets(now) and AIM.area(o) >= 0.9 * AIM.area(now) and TRADE.valid(o, now) then
@@ -5467,7 +5518,7 @@ function runeglass_advise(json)
 			for _, g in ipairs(group.gemList) do if g.gemData then used[gem_family(g.gemData.gameId or "")] = true end end
 			for _, id in ipairs(req.support_pool or {}) do
 				local gem = gem_of(id)
-				if gem and gem.grantedEffect and not used[gem_family(id)] and calcLib.canGrantedEffectSupportActiveSkill(gem.grantedEffect, main) then first = gem break end
+				if gem and gem.grantedEffect and not used[gem_family(id)] and can_support(gem.grantedEffect, main) then first = gem break end
 			end
 			if not first then break end
 			local kept = {}

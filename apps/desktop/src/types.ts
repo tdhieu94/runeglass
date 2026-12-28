@@ -712,7 +712,8 @@ export interface AmbushHit {
 export interface Assumes {
   boss?: { resist: number; dps: number; pob: number } | null;
   flames: { skill: string; count: number; dps: number; without: number; kept?: number | null } | null;
-  shades: { counted: number; limit: number } | null;
+  shades: { counted: number; limit: number; blocked?: string | null } | null;
+  stealth?: { skill: string } | null;
 }
 
 export type AdviceStats = Omit<PobStats, "cycle" | "ambush" | "assumes"> & {

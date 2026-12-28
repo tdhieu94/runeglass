@@ -137,8 +137,9 @@ fn remeasure(e: &mut Engine, b: &Entry) -> Result<Entry, String> {
     if off(&b, &full(e, &b)?) > 0.01 {
         lab::complete(e, &mut b).map_err(|x| x.to_string())?;
     }
-    if b.packs == 0.0 {
-        lab::count_packs(e, &mut b).map_err(|x| x.to_string())?;
+    // DPS và EHP không cho thấy cách tính đòn Ambush đã đổi, nên build có đòn này luôn đo lại phần đó.
+    if b.packs == 0.0 || b.opener_dps > 0.0 {
+        lab::count_extras(e, &mut b).map_err(|x| x.to_string())?;
     }
     Ok(b)
 }
