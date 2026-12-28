@@ -491,6 +491,7 @@ window.addEventListener("keydown", (e) => {
               <div v-for="l in craft.lines" :key="l.text" class="fit-mod"><span class="chip useful">{{ l.kind }}</span><span class="small">{{ l.text }}</span></div>
               <p v-if="craft.lines.length" class="small quiet">{{ craft.magic ? t.crMagic : t.crRare }}</p>
               <p v-else-if="craft.prefix + craft.suffix" class="small quiet">{{ t.crNothing }}</p>
+              <p v-if="craft.crafted" class="small quiet">{{ t.crCrafted }}</p>
               <p v-for="e in craft.essences" :key="e.name" class="small">{{ e.worst === null ? t.crEssence(e.name, e.text) : t.crPerfect(e.name, e.text, e.worst < 0) }}</p>
             </template>
           </div>

@@ -218,7 +218,7 @@ cargo run -p runeglass-buildmind --example impale -- impale.json
 
 ## Phòng thủ
 
-- Kháng nguyên tố bị trừ dần theo act, tới -60% ở endgame. Trần mặc định 75%, tối đa 90%.
+- Kháng nguyên tố bị trừ dần theo level khu, tới -60% từ khu level 65. Trần mặc định 75%, tối đa 90%. Path of Building để -60% cho mọi build chưa chọn mức, kể cả nhân vật level thấp; app tính theo khu, xem [CONG_THUC.md](game/CONG_THUC.md), mục Kháng.
 - Armour giảm `armour / (armour + 10 × sát thương đòn)`, trần 90%: tốt với đòn nhỏ, kém với đòn lớn.
 - Evasion trần 95% né. Deflect giảm 40% sát thương.
 - Energy Shield hồi 12,5% mỗi giây, bắt đầu sau 4 giây.
@@ -484,6 +484,7 @@ Vì vậy, với build người chơi nhập vào:
 **Giả định trong số đo** (`ASSUME` trong `runeglass_pob.lua`): thứ phụ thuộc cách chơi mà chưa đo được trong game. App không tự đặt số mới, chỉ ghi rõ đang tính ở mức nào.
 
 - Kháng của boss: xem mục "Kháng của boss: PoB đặt cao hơn thật".
+- Mức phạt kháng khi chưa tới khu level 65: app coi khu cùng level với nhân vật. PoB không ghi mức -60% vào file, nên người chơi level thấp cố ý chọn Endgame cũng được tính theo khu.
 - Purple Flame của Into the Breach: Path of Building mặc định coi như luôn đủ 10 ngọn. App đo lại với 0 ngọn và ghi cả hai DPS, kèm số ngọn giữ được trung bình nếu nhặt hết ngay (tốc độ lửa hiện ra, nhân 8 giây, coi như mỗi ngọn hết giờ riêng). Cơ hội tạo thêm Remnant của support, cây và đồ (Abundant Remnants, Remnant Attraction, affix "of Amanamu" trên dagger, rune) được cộng chung; cơ hội nhặt một tính là hai (nhóm affix `RemnantGrantEffectTwiceChance`) nhân riêng. Cách cộng và nhân này suy từ chữ trong game, chưa đo. "Remnants you create to grant their effects twice" (Empowering Remnants) chưa tính, vì chữ trong game không nói có cho hai tầng Purple Flame hay không. Hieu báo ngày 26/12/2026: game không hiện số tầng, nên không đo bằng mắt được. Người chơi nhập số khác trong Path of Building thì theo số đó.
 - Uống flask mana đều được thêm 40 Mana mỗi giây: xem "Phần đủ Mana" ở mục phòng thử.
 - Darkness đầy khi đánh Ambush, và thời gian ở trong Stealth: xem mục trên.
@@ -498,6 +499,8 @@ Vì vậy, với build người chơi nhập vào:
 
 - Game chỉ ghi các dòng, nên app thử mọi cách ghép dòng thành affix ra được trên base đó. Ra nhiều đáp án khác nhau về số prefix, suffix, hoặc không ghép được (dòng do cơ chế khác thêm vào) thì nói là không đoán được.
 - Thử thêm từng affix còn ra được ở item level của món (bậc tầm trung), nêu tối đa 4 dòng tăng từ 1%.
+- Số chỗ trống tính cả dòng thêm hoặc bớt chỗ ("+1 Prefix Modifier allowed") ở dòng gốc, dòng thường và rune (`CRAFT.limits`).
+- Mỗi món chỉ một dòng Crafted, trừ khi có dòng cho phép thêm (rune Astrid's Creativity). Đã đủ thì không gợi ý essence nào. Nhận ra dòng Crafted bằng chữ "(crafted)", hoặc vì dòng đó chỉ essence hay liquid emotion mới cho.
 - Essence Lesser, thường, Greater: nâng đồ magic lên rare kèm một dòng chắc chắn. Perfect Essence: dùng cho đồ rare, bỏ ngẫu nhiên một dòng (cùng loại nếu loại đó đã đầy) rồi thêm dòng của nó, nên mức tăng là trung bình của mọi khả năng, coi các dòng có khả năng bị bỏ như nhau. Luật lấy từ hướng dẫn cộng đồng (Mobalytics, tháng 9/2025), chưa kiểm trong game ở bản 1.0.
 - Không xét essence Corrupted, essence tăng phòng thủ hoặc thuộc tính (PoB ghi chung chung), omen, desecration.
 

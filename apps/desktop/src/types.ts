@@ -680,6 +680,8 @@ export interface FitSlot {
 export interface Craft {
   known: boolean;
   magic: boolean;
+  /** Đã đủ dòng Crafted, nên không gợi ý essence. */
+  crafted: boolean;
   prefix: number;
   suffix: number;
   lines: { kind: "Prefix" | "Suffix"; text: string; gain: number }[];
@@ -739,6 +741,8 @@ export interface BossResist {
 export interface Assumes {
   mana?: ManaUse | null;
   boss?: BossResist | null;
+  /** Mức phạt kháng theo khu, khu coi như cùng level nhân vật. `unsure`: mức nếu tính theo Act. */
+  penalty?: { level: number; value: number; next_level: number; next: number; unsure?: number | null } | null;
   /** Đòn Ambush coi như có `full` Darkness; chắc chắn có `sure`. */
   darkness?: { by: string; full: number; sure: number; hit: number; sure_hit: number; dps: number; sure_dps: number } | null;
   flames: { skill: string; count: number; dps: number; without: number; kept?: number | null } | null;

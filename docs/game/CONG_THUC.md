@@ -113,6 +113,7 @@ Block = (gốc của khiên + added) × (1 + tổng increased) × more, làm tr�
 
 - Bảy mức phạt lấy từ PoB (`resistancePenalty` trong `ConfigOptions.lua`, mức `pob`). Mốc level lấy từ trang [Resistances](https://conquestcapped.com/guides/path-of-exile-2/resistances/) của Conquest Capped, cập nhật 13/12/2026 (mức `community`), chưa thử trong game.
 - **Chưa rõ:** Act 3 có khu level 45 và 46 (The Black Chambers, Atziri's Temple), Act 5 có khu level 60 (Noble Terraces, Square of the Saviour…). Tính theo level và tính theo Act cho hai mức phạt khác nhau ở các khu này. Mở bảng nhân vật trong game mới biết bên nào đúng.
+- **Mức app đang dùng:** đúng bảng trên (`ASSUME.PENALTY` trong `runeglass_pob.lua`, có test giữ khớp `formulas.json`). File build không ghi đang ở khu nào, nên app coi khu cùng level với nhân vật và nói đó là giả định. Ở ba level chưa rõ (45, 46, 60) app tính theo level và ghi mức nếu tính theo Act. Người chơi chọn mức khác trong PoB thì theo mức đó.
 - Penetration không kéo kháng của địch xuống dưới 0. Exposure và Curse thì có thể.
 
 ## Sát thương bạn nhận

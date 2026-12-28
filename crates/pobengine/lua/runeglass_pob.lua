@@ -635,7 +635,7 @@ local function to_xml(req)
 	add(string.format('<Tree activeSpec="1"><Spec treeVersion="%s" classInternalId="%s" ascendancyInternalId="%s" nodes="%s"/></Tree>\n',
 		esc(build.spec.treeVersion), tostring(class.integerId), esc(req.ascendancy_id), table.concat(nodes, ",")))
 	add(string.format('<Items activeItemSet="1">\n%s\n<ItemSet id="1">%s</ItemSet></Items>\n', itemsXml, slotsXml))
-	add(ASSUME.config_xml())
+	add(ASSUME.config_xml(req.level))
 	add('</PathOfBuilding2>\n')
 	return table.concat(parts)
 end
@@ -650,6 +650,7 @@ function runeglass_calc_gen(json)
 	loadBuildFromXML(xml, "runeglass")
 	local s = stats()
 	s.xml = xml
+	s.assumes = { penalty = ASSUME.penalty_now() }
 	return dkjson.encode(s)
 end
 
@@ -1034,7 +1035,7 @@ local function objective(o, w)
 		-- Mỗi 5 điểm thuộc tính thiếu quá mức bỏ qua mất 2%; khi đồ đã chọn thì thiếu là không mặc được, nên phạt nặng hơn.
 		lack = attribute_lack(o)
 		lack = ((attributeSlack > 0 or gearLater) and 0.004 or 0.02) * math.max(0, lack - attributeSlack)
-		-- Endgame cần đủ 75% kháng nguyên tố: mỗi điểm thiếu mất 1%.
+		-- Cần đủ 75% kháng nguyên tố sau mức phạt của khu (`ASSUME.player_penalty`): mỗi điểm thiếu mất 1%.
 		for _, k in ipairs({ "FireResist", "ColdResist", "LightningResist" }) do lack = lack + resistPenalty * math.max(0, 75 - num(o[k])) end
 	end
 	return -lack - room_lost(o) - 3 * drift + w * AIM.offence(o, uptime) + (1 - w) * defence_score(o)
@@ -2017,7 +2018,7 @@ local function character(req)
 		end
 	end
 	rebuild()
-	return dkjson.encode({ stats = stats, skills = skills, nodes = nodes, assumes = { boss = ASSUME.boss(out_dps) } })
+	return dkjson.encode({ stats = stats, skills = skills, nodes = nodes, assumes = { boss = ASSUME.boss(out_dps), penalty = ASSUME.penalty_now() } })
 end
 
 function runeglass_character(json)
@@ -4454,7 +4455,48 @@ ASSUME = {
 	enemy = nil,
 	-- true: bỏ mọi mức app đặt, để đo theo mức mặc định của PoB.
 	raw = false,
+	-- Phạt kháng Fire, Cold, Lightning của người chơi: {từ khu level, %}. nguồn: codex/formulas.json, resist_penalty_by_area_level
+	-- (có test giữ khớp).
+	PENALTY = { { 1, 0 }, { 16, -10 }, { 33, -20 }, { 45, -30 }, { 54, -40 }, { 60, -50 }, { 65, -60 } },
+	-- Khu level này nằm ở cuối một Act: tính theo level hay theo Act ra hai mức khác nhau, chưa biết bên nào đúng.
+	-- nguồn: docs/game/CONG_THUC.md, mục Kháng
+	PENALTY_UNSURE = { [45] = true, [46] = true, [60] = true },
+	-- Mức PoB dùng khi không ai chọn. PoB không ghi mức này vào file, nên thấy nó thì không biết là chọn hay mặc định.
+	-- nguồn: Path of Building PoE2 0.28.1, `resistancePenalty` trong Modules/ConfigOptions.lua
+	PENALTY_DEFAULT = -60,
 }
+
+-- Mức phạt kháng ở khu level `area`, và vị trí của nó trong `ASSUME.PENALTY`.
+function ASSUME.penalty_at(area)
+	local at = 1
+	for i, step in ipairs(ASSUME.PENALTY) do if area >= step[1] then at = i end end
+	return ASSUME.PENALTY[at][2], at
+end
+
+-- Mức phạt dùng để tính: số người chơi đã chọn trong PoB, không thì theo khu.
+-- File build không ghi đang ở khu nào, nên coi khu cùng level với nhân vật. giả định: area_by_level
+function ASSUME.player_penalty(input, level)
+	local chosen, ours = input.resistancePenalty, ASSUME.penalty_at(level)
+	-- Build app dựng ghi sẵn đúng mức của khu (`ASSUME.config_xml`): đó không phải số người chơi chọn.
+	if chosen and chosen ~= ASSUME.PENALTY_DEFAULT and chosen ~= ours then return chosen, true end
+	return ours, false
+end
+
+-- Để nói cho người chơi: {level, value, unsure (mức nếu tính theo Act), next_level, next}. nil: đã tới mức cuối, hoặc người chơi tự chọn.
+function ASSUME.penalty(input, level)
+	local value, chosen = ASSUME.player_penalty(input, level)
+	local _, at = ASSUME.penalty_at(level)
+	local after = ASSUME.PENALTY[at + 1]
+	if chosen or not after then return nil end
+	return {
+		level = level, value = value, next_level = after[1], next = after[2],
+		unsure = ASSUME.PENALTY_UNSURE[level] and ASSUME.PENALTY[at - 1][2] or nil,
+	}
+end
+
+function ASSUME.penalty_now()
+	return ASSUME.penalty(build.configTab.input, build.characterLevel)
+end
 
 -- Kháng app đặt cho một hệ khi người chơi chưa tự nhập. nil: để PoB tự đặt. `kind` là loại kẻ địch đang chọn trong PoB.
 function ASSUME.enemy_resist(kind, boss, element)
@@ -4491,6 +4533,18 @@ function ASSUME.install()
 		for _, var in pairs(ASSUME.RESISTS) do input[var] = before[var] end
 		return r
 	end
+	-- PoB chỉ đọc mức phạt kháng lúc bắt đầu một lần tính. Đặt đúng lúc đó rồi trả lại, để số app đặt không lọt vào build đã lưu.
+	local calcs = require("Modules.CalcBase")
+	local initEnv = calcs.initEnv
+	calcs.initEnv = function(b, ...)
+		local input = b.configTab.input
+		local before = input.resistancePenalty
+		input.resistancePenalty = ASSUME.player_penalty(input, b.characterLevel)
+		local out = { pcall(initEnv, b, ...) }
+		input.resistancePenalty = before
+		if not out[1] then error(out[2], 0) end
+		return unpack(out, 2, table.maxn(out))
+	end
 end
 
 -- Chạy `body` với boss người chơi chọn (nil: chưa chọn), rồi trả về mức chung. `body` phải tự nạp build.
@@ -4502,12 +4556,14 @@ function ASSUME.against(boss, body)
 	return r
 end
 
--- Build do app dựng ghi sẵn mức kháng, để mở trong PoB vẫn ra cùng số.
-function ASSUME.config_xml()
+-- Build do app dựng ghi sẵn mức kháng của boss và mức phạt kháng, để mở trong PoB vẫn ra cùng số.
+function ASSUME.config_xml(level)
 	local parts = { '<Config activeConfigSet="1"><ConfigSet id="1">' }
 	for _, element in ipairs({ "fire", "cold", "lightning" }) do
 		parts[#parts + 1] = string.format('<Input name="%s" number="%d"/>', ASSUME.RESISTS[element], ASSUME.BOSS_RESIST)
 	end
+	local penalty = ASSUME.penalty_at(level)
+	if penalty ~= ASSUME.PENALTY_DEFAULT then parts[#parts + 1] = string.format('<Input name="resistancePenalty" number="%d"/>', penalty) end
 	parts[#parts + 1] = "</ConfigSet></Config>\n"
 	return table.concat(parts)
 end
@@ -4642,7 +4698,7 @@ function ASSUME.empowered()
 end
 
 function ASSUME.list(read)
-	return { darkness = ASSUME.darkness(), empowered = ASSUME.empowered(), mana = ASSUME.mana(), boss = ASSUME.boss(read), flames = ASSUME.flames(read), shades = ASSUME.shades(), stealth = ASSUME.stealth(), category = FAMILY.unsure() }
+	return { darkness = ASSUME.darkness(), empowered = ASSUME.empowered(), mana = ASSUME.mana(), boss = ASSUME.boss(read), penalty = ASSUME.penalty_now(), flames = ASSUME.flames(read), shades = ASSUME.shades(), stealth = ASSUME.stealth(), category = FAMILY.unsure() }
 end
 
 -- Dòng nói đòn đánh gây Impale (khác với dòng chỉ làm Impale mạnh thêm).
@@ -6168,15 +6224,55 @@ local function line_matches(shape, values, want, ranges)
 	return true
 end
 
--- Game chỉ ghi các dòng, không ghi affix. Thử mọi cách ghép dòng thành affix ra được trên base này.
--- Trả về {Prefix, Suffix, groups, kinds (theo dòng)}, hoặc nil khi không ghép được hay có nhiều đáp án khác nhau.
-function CRAFT.affixes(item, maxKind)
-	local lines = {}
+-- Mọi dòng đổi luật craft của món: dòng gốc, dòng thường, rune, enchant.
+function CRAFT.each_rule(item, see)
+	for _, list in ipairs({ "implicitModLines", "explicitModLines", "runeModLines", "enchantModLines" }) do
+		for _, l in ipairs(item[list] or {}) do if not l.disabled then see(l.line) end end
+	end
+end
+
+-- Món có tối đa mấy prefix, mấy suffix: Magic 1 và 1, Rare 3 và 3, jewel Rare 2 và 2, rồi cộng trừ theo dòng
+-- "+1 Suffix Modifier allowed". nguồn: codex/crafting.json, limits; codex/keywords.json, từ khoá AllowedModCountChange
+function CRAFT.limits(item, rarity)
+	local base = rarity == "MAGIC" and 1 or item.base.type == "Jewel" and 2 or 3
+	local most = { Prefix = base, Suffix = base }
+	CRAFT.each_rule(item, function(line)
+		local n, kind = line:match("([+-]%d+) (%a+) Modifiers? allowed")
+		if most[kind] then most[kind] = most[kind] + tonumber(n) end
+	end)
+	return { Prefix = math.max(0, most.Prefix), Suffix = math.max(0, most.Suffix) }
+end
+
+-- Món được mang mấy dòng Crafted. nguồn: codex/keywords.json, từ khoá Crafted; codex/runes.json, Astrid's Creativity
+function CRAFT.crafted_limit(item)
+	local most = 1
+	CRAFT.each_rule(item, function(line) most = most + (tonumber(line:match("Can have (%d+) additional Crafted Modifier")) or 0) end)
+	return most
+end
+
+-- Mã affix mà essence và liquid emotion thêm vào: dòng loại đó không ra tự nhiên được, nên có nó tức là món đã có dòng Crafted,
+-- kể cả khi game chỉ ghi "(fractured)" (Potent Liquid Contempt, Essence of the Breach).
+function CRAFT.sources()
+	if CRAFT.made then return CRAFT.made end
+	CRAFT.made = {}
+	local function walk(v)
+		if type(v) == "table" then for _, x in pairs(v) do walk(x) end else CRAFT.made[v] = true end
+	end
+	for _, list in ipairs({ data.essences, data.emotions or {} }) do for _, e in pairs(list) do walk(e.mods) end end
+	return CRAFT.made
+end
+
+-- Game chỉ ghi các dòng, không ghi affix. Thử mọi cách ghép dòng thành affix ra được trên base này. `most`: xem `CRAFT.limits`.
+-- Trả về {Prefix, Suffix, groups, kinds (theo dòng), crafted (số dòng Crafted chắc chắn có)}, hoặc nil khi không ghép được hay có
+-- nhiều đáp án khác nhau.
+function CRAFT.affixes(item, most)
+	local lines, flagged = {}, false
 	for i, l in ipairs(item.explicitModLines) do
 		local shape, values = line_shape(l.line)
-		lines[i] = { shape = shape, values = values }
+		flagged = flagged or l.crafted
+		lines[i] = { shape = shape, values = values, crafted = l.crafted }
 	end
-	local options, seen = {}, {}
+	local options, seen, made = {}, {}, CRAFT.sources()
 	for _, id in ipairs(sorted_keys(data.itemMods[item.base.type] or data.itemMods.Item)) do
 		local m = (data.itemMods[item.base.type] or data.itemMods.Item)[id]
 		if m.type == "Prefix" or m.type == "Suffix" then
@@ -6184,13 +6280,16 @@ function CRAFT.affixes(item, maxKind)
 			for i, tag in ipairs(m.weightKey or {}) do
 				if item.base.tags[tag] or tag == "default" then weight = m.weightVal[i] break end
 			end
-			local used, ok = {}, weight > 0 or m.affix == "Essences"
+			-- Affix không ra tự nhiên chỉ nhận khi essence hay emotion cho nó, hoặc game ghi dòng đó là Crafted.
+			local natural, used = weight > 0, {}
+			local flagged_only = not natural and m.affix ~= "Essences" and not made[id]
+			local ok = not flagged_only or flagged
 			for _, whole in ipairs(ok and m or {}) do
 				for part in whole:gmatch("[^\n]+") do
 					local want, ranges = line_shape(part)
 					local at
 					for i, l in ipairs(lines) do
-						if not used[i] and line_matches(l.shape, l.values, want, ranges) then at = i break end
+						if not used[i] and (l.crafted or not flagged_only) and line_matches(l.shape, l.values, want, ranges) then at = i break end
 					end
 					if at then used[at] = true else ok = false break end
 				end
@@ -6201,9 +6300,13 @@ function CRAFT.affixes(item, maxKind)
 				for i in pairs(used) do key[#key + 1] = i end
 				table.sort(key, function(x, y) return tostring(x) < tostring(y) end)
 				key = table.concat(key, "|")
+				local crafted = not natural
+				for i in pairs(used) do crafted = crafted or lines[i].crafted end
 				if not seen[key] then
-					seen[key] = true
-					options[#options + 1] = { kind = m.type, group = m.group, used = used }
+					seen[key] = { kind = m.type, group = m.group, used = used, crafted = crafted }
+					options[#options + 1] = seen[key]
+				elseif not crafted then
+					seen[key].crafted = false
 				end
 			end
 		end
@@ -6215,15 +6318,19 @@ function CRAFT.affixes(item, maxKind)
 		local first
 		for i = 1, #lines do if not covered[i] then first = i break end end
 		if not first then
-			local kinds = {}
-			for _, o in ipairs(chosen) do for i in pairs(o.used) do kinds[i] = o.kind end end
+			local kinds, crafted = {}, 0
+			for _, o in ipairs(chosen) do
+				for i in pairs(o.used) do kinds[i] = o.kind end
+				if o.crafted then crafted = crafted + 1 end
+			end
 			if found and (found.Prefix ~= count.Prefix or found.Suffix ~= count.Suffix) then clash = true return end
-			found = found or { Prefix = count.Prefix, Suffix = count.Suffix, groups = {}, kinds = kinds }
+			found = found or { Prefix = count.Prefix, Suffix = count.Suffix, groups = {}, kinds = kinds, crafted = crafted }
+			found.crafted = math.min(found.crafted, crafted)
 			for g in pairs(groups) do found.groups[g] = true end
 			return
 		end
 		for _, o in ipairs(options) do
-			local free = o.used[first] and count[o.kind] < maxKind and not groups[o.group]
+			local free = o.used[first] and count[o.kind] < most[o.kind] and not groups[o.group]
 			for i in pairs(o.used) do if covered[i] then free = false end end
 			if free then
 				for i in pairs(o.used) do covered[i] = true end
@@ -6241,14 +6348,17 @@ end
 -- `gain(change)`: build tăng bao nhiêu so với chính món này khi sửa danh sách dòng của nó.
 function CRAFT.advise(item, gain)
 	if item.corrupted or item.mirrored or item.sanctified or (item.rarity ~= "MAGIC" and item.rarity ~= "RARE") then return nil end
-	local maxKind = item.base.type == "Jewel" and 2 or 3
-	local has = CRAFT.affixes(item, item.rarity == "MAGIC" and 1 or maxKind)
+	-- Đồ magic tính chỗ trống theo giới hạn khi lên rare.
+	local most = CRAFT.limits(item, "RARE")
+	local has = CRAFT.affixes(item, CRAFT.limits(item, item.rarity))
 	if not has then return { known = false } end
 	local function add(lines)
 		return gain(function(list) for _, l in ipairs(lines) do list[#list + 1] = { line = l, modTags = {} } end end)
 	end
 	local out = {
-		known = true, magic = item.rarity == "MAGIC", prefix = maxKind - has.Prefix, suffix = maxKind - has.Suffix,
+		known = true, magic = item.rarity == "MAGIC", prefix = math.max(0, most.Prefix - has.Prefix), suffix = math.max(0, most.Suffix - has.Suffix),
+		-- Essence thêm dòng Crafted, nên món đã đủ dòng Crafted thì không dùng được nữa.
+		crafted = has.crafted >= CRAFT.crafted_limit(item),
 		lines = setmetatable({}, { __jsontype = "array" }), essences = setmetatable({}, { __jsontype = "array" }),
 	}
 	local room = { Prefix = out.prefix, Suffix = out.suffix }
@@ -6266,7 +6376,7 @@ function CRAFT.advise(item, gain)
 	-- Bảng essence viết liền tên khiên ("CrestShield") và gọi quarterstaff là "Warstaff".
 	local typ = item_kind(item.base) == "Warstaff" and "Warstaff" or item.base.type:gsub(" Shield$", "Shield")
 	local best = {}
-	for _, id in ipairs(sorted_keys(data.essences)) do
+	for _, id in ipairs(out.crafted and {} or sorted_keys(data.essences)) do
 		local e = data.essences[id]
 		local modId = e.mods[typ]
 		local m = modId and (data.itemMods.Item[modId] or data.itemMods.Exclusive[modId])

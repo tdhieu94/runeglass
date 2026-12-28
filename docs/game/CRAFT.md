@@ -14,9 +14,9 @@ flowchart LR
 
 ## Luật cứng
 
-App nên chặn mọi gợi ý trái với các luật này.
+App nên chặn mọi gợi ý trái với các luật này. Mục Craft tiếp của app hiện chặn theo **Số dòng** và **Crafted** (`CRAFT` trong `runeglass_pob.lua`); app chưa gợi ý craft bằng các cách còn lại.
 
-- **Số dòng:** Magic tối đa 1 prefix và 1 suffix. Rare tối đa 3 và 3. Riêng **jewel Rare** tối đa 4 dòng: 2 và 2 (`affixLimit` trong `Item.lua` của PoB, mức `pob`). Jewel có dòng thêm ô của Liquid Contempt thì hơn mức đó.
+- **Số dòng:** Magic tối đa 1 prefix và 1 suffix. Rare tối đa 3 và 3. Riêng **jewel Rare** tối đa 4 dòng: 2 và 2 (`affixLimit` trong `Item.lua` của PoB, mức `pob`). Dòng "+1 Prefix Modifier allowed" (Liquid Contempt trên jewel, base như Dusk Ring, rune Serle's Triumph) cộng trừ vào mức này.
 - **Crafted:** mỗi món chỉ có một dòng Crafted, tức dòng định sẵn từ Essence, Alloy, hoặc liquid emotion dùng lên jewel (loại Ancient cho Time-Lost Jewel). Chữ trên liquid emotion và Essence of the Breach ghi thẳng "Crafted"; Essence khác và Alloy chỉ ghi "guaranteed modifier", hiểu là Crafted theo từ khóa `Crafted`. Rune Astrid’s Creativity cho thêm một dòng nữa.
 - **Vừa Crafted vừa Fractured:** dòng từ Potent Liquid Contempt, Ancient Potent Liquid Contempt (jewel) và Essence of the Breach (Amulet, Ring). Dòng này chiếm chỗ Crafted duy nhất và khóa vĩnh viễn, nên sau đó món cũng không dùng được Fracturing Orb và Forgemark.
 - **Desecrated:** mỗi món một lần. Nếu đã đủ dòng thì mất ngẫu nhiên một dòng. Muốn làm lại phải xóa dòng cũ bằng Orb of Annulment kèm Omen of Light.

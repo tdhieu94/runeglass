@@ -134,3 +134,9 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 
 76. Build có Ancestral Call hoặc Fist of War và Unerring Power (hoặc Rakiata's Flow) ở skill chính: dưới bảng số ghi viên đó chỉ được tính theo khoảng bao nhiêu % số đòn. Bỏ viên Boost ra thì dòng đó mất.
 77. **Cần thử trong game:** Ancestral Call II với Unerring Power, đánh liên tục và nhìn thanh Mana. Đòn có linh hồn hiện ra tốn ít Mana hơn, các đòn khác tốn như cũ.
+
+## Phạt kháng theo khu
+
+80. Nhập build của nhân vật dưới level 65 mà chưa chọn "Elemental Resistance penalty" trong Path of Building: dưới bảng số có dòng giả định ghi level khu, mức phạt và mốc kế tiếp. Kháng khớp bảng nhân vật trong game khi đứng ở khu cùng level.
+81. Chọn một mức khác trong Path of Building rồi nhập lại: app theo mức đó và dòng giả định biến mất. Nhân vật từ level 65: không có dòng này, số không đổi.
+82. **Cần game trả lời:** mở bảng nhân vật ở The Black Chambers (level 45) hoặc Atziri's Temple (level 46) của Act 3, và Noble Terraces (level 60) của Act 5. Phạt -30% và -50% là tính theo level, -20% và -40% là tính theo Act.

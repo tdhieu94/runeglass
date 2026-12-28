@@ -19,4 +19,6 @@ Chuẩn bị: đã cài engine PoB, đã import mã PoB của một build PoE2 c
 13. Ctrl+D trên map, currency, gem hoặc đồ PoE1: không có khung **Hợp build?**. Chưa import build: khung hướng dẫn import ở tab Build.
 14. Ctrl+D vào món rare còn trống affix: mục **Craft tiếp** ghi đúng số prefix và suffix còn trống (so với bản mô tả khi giữ Alt), kèm vài dòng đáng có.
 15. Ctrl+D vào món magic: có thêm essence nâng món lên rare. Dòng essence cho trong game giống dòng app ghi.
+15a. Ctrl+D vào món Rare đã có dòng Crafted (chữ xanh nhạt): **Craft tiếp** ghi món đã có dòng Crafted và không gợi ý essence. Trong bản mô tả của game dòng đó phải có chữ "(crafted)"; không có thì báo lại nguyên văn.
+15b. Jewel có dòng "+1 Prefix Modifier allowed", hoặc Dusk Ring: số prefix, suffix còn trống tính cả dòng đó.
 16. Đồ corrupt, unique, flask, charm: không có mục **Craft tiếp**.
