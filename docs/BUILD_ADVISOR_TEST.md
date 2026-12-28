@@ -121,3 +121,14 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 70. Chọn The Arbiter of Ash: app ghi Lửa 45%, Lạnh -15%, Sét 0%, Chaos 0%, và DPS đổi theo. Bấm Ctrl+D trên một món rồi xem "Hợp build?", và tính DPS ở trang nhân vật: cùng một mức kháng. Đóng app mở lại vẫn còn lựa chọn.
 71. Tự nhập kháng Fire của kẻ địch trong Path of Building rồi nhập lại build: app giữ số đó và nói rõ hệ nào theo số tự nhập.
 72. **Cần game trả lời:** đánh cùng một skill nguyên tố lên hai boss có kháng gốc khác nhau (ví dụ Lightning lên Arbiter of Divinity 45% và Arbiter of Ash 0%), sát thương có lệch như app tính không.
+
+## Mana
+
+73. Build tốn nhiều mana hơn tự hồi: "Chỗ yếu" ghi mức đủ khi không uống flask và khi uống flask mana đều, đúng bằng hai mức ở dòng "Giả định: uống flask mana đều". Build không tốn mana thì không có cả hai dòng.
+74. Thay một món có leech mana trong "Hợp build?": hai dòng "đủ mana không uống flask" và "đủ mana khi uống flask" đổi theo.
+75. **Cần thử trong game:** đánh liên tục một boss, uống flask mana mỗi khi gần hết. Ghi lại đánh được bao lâu thì cạn, và uống mấy lần. So với hai mức app ghi, để thay số 40.
+
+## Đòn Empowered theo nhịp
+
+76. Build có Ancestral Call hoặc Fist of War và Unerring Power (hoặc Rakiata's Flow) ở skill chính: dưới bảng số ghi viên đó chỉ được tính theo khoảng bao nhiêu % số đòn. Bỏ viên Boost ra thì dòng đó mất.
+77. **Cần thử trong game:** Ancestral Call II với Unerring Power, đánh liên tục và nhìn thanh Mana. Đòn có linh hồn hiện ra tốn ít Mana hơn, các đòn khác tốn như cũ.
