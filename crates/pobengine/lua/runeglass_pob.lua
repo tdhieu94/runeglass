@@ -4,7 +4,8 @@ local dkjson
 
 function runeglass_init()
 	dkjson = require "dkjson"
-	-- Trước AMBUSH: mỗi lần đo của AMBUSH cũng phải đi qua phần tính tỉ lệ này.
+	-- Trước EMPOWER và AMBUSH: mỗi lần đo của hai phần đó cũng phải đi qua hai phép tính này.
+	INEXORABLE.install()
 	EMPOWER.install()
 	AMBUSH.install()
 	ASSUME.install()
@@ -661,6 +662,109 @@ local minionCount = 1
 -- Kỹ năng đánh chậm hơn PoB tính bao nhiêu lần (chỉ phòng thử build đặt khác 1).
 local slowdown = 1
 
+-- ===== Inexorable Critical =====
+-- Support này tăng tỉ lệ chí mạng mỗi giây chưa chí mạng, và mất hết ở đòn chí mạng. PoB coi như đã 10 giây chưa chí mạng
+-- (`SecondsSinceInevitableCrit`, Modules/ConfigOptions.lua), tức gần như luôn ở mức tối đa, trong khi skill đánh nhanh thì chí mạng
+-- mỗi một hai giây. App tính số giây đó từ nhịp đánh và tỉ lệ chí mạng của chính build. Người chơi tự nhập số khác 10 thì giữ số của họ;
+-- PoB không ghi số 10 vào file nên không phân biệt được với số mặc định.
+INEXORABLE = { VAR = "SecondsSinceInevitableCrit", DEFAULT = 10 } -- nguồn: Path of Building PoE2 0.28.1, Modules/ConfigOptions.lua
+
+-- Một đòn mỗi `every` giây, đòn nào cũng có thể chí mạng với tỉ lệ `chance(% tăng thêm)`. `gain`, `loss`: {rate, cap} mỗi giây của tỉ lệ
+-- chí mạng và của Critical Damage Bonus. Trả % tăng trung bình ở mọi đòn, % giảm trung bình ở những đòn chí mạng, và bao lâu
+-- mới chí mạng một lần. Tỉ lệ chí mạng tăng đều theo %, nên mức trung bình cho đúng tỉ lệ chí mạng về lâu dài.
+-- giả định: crit_ramp. Tính theo giây trọn như PoB, và cả lần dùng skill chỉ thử chí mạng một lần.
+function INEXORABLE.cycle(every, gain, loss, chance)
+	local left, hits, inc, less = 1, 0, 0, 0
+	for n = 1, math.huge do
+		local t = math.floor(n * every + 1e-9)
+		local up, down = math.min(gain.cap, gain.rate * t), math.max(loss.cap, loss.rate * t)
+		local p = chance(up)
+		if gain.rate * t >= gain.cap and loss.rate * t <= loss.cap then
+			-- Từ đây đòn nào cũng như nhau.
+			if p <= 0 then return { inc = up, less = down, seconds = math.huge } end
+			hits, inc, less = hits + left / p, inc + left / p * up, less + left * down
+			break
+		end
+		hits, inc, less, left = hits + left, inc + left * up, less + left * p * down, left * (1 - p)
+		if left < 1e-9 then break end
+	end
+	return { inc = inc / hits, less = less, seconds = hits * every }
+end
+
+-- Các mod của support ăn theo số giây: `gain` tăng tỉ lệ chí mạng, `loss` giảm Critical Damage Bonus. nil khi skill không có support này.
+function INEXORABLE.mods(skill)
+	local found
+	for key, name in pairs({ gain = "CritChance", loss = "CritMultiplier" }) do
+		EMPOWER.each(skill, name, function(list)
+			for i = 1, #list do
+				local m = list[i]
+				if m.name == name then
+					for _, tag in ipairs(m) do
+						if tag.type == "Multiplier" and tag.var == INEXORABLE.VAR then
+							found = found or {}
+							found[key] = { mod = m, tag = tag, rate = m.value, cap = skill.skillModList:GetMultiplier(tag.limitVar, skill.skillCfg) }
+						end
+					end
+				end
+			end
+		end)
+	end
+	return found and found.gain and found or nil
+end
+
+function INEXORABLE.install()
+	local calcs = require("Modules.CalcBase")
+	local offence = calcs.offence
+	calcs.offence = function(env, actor, skill)
+		local on = INEXORABLE.mods(skill)
+		if not on or build.configTab.input[INEXORABLE.VAR] ~= INEXORABLE.DEFAULT then return offence(env, actor, skill) end
+		local out, mods, keep = actor.output, skill.skillModList, {}
+		local count = #mods
+		for k, v in pairs(out) do keep[k] = v end
+		-- Đặt thẳng mức muốn đo vào mod, thay cho số giây của PoB (PoB cắt số giây về số nguyên).
+		local function set(up, down)
+			on.gain.mod.value, on.gain.tag.type = up, "Runeglass"
+			if on.loss then on.loss.mod.value, on.loss.tag.type = down, "Runeglass" end
+		end
+		local function undo()
+			for _, x in pairs(on) do x.mod.value, x.tag.type = x.rate, "Multiplier" end
+		end
+		-- Tỉ lệ chí mạng mỗi đòn (0 đến 1), đã tính cả lần đòn trượt.
+		local function crit(up)
+			set(up, 0)
+			offence(env, actor, skill)
+			local sum, n = 0, 0
+			for _, hand in ipairs({ "MainHand", "OffHand" }) do
+				local o = out[hand]
+				if type(o) == "table" and o.CritChance then sum, n = sum + o.CritChance * (o.HitChance or 100), n + 1 end
+			end
+			local v = n > 0 and sum / n or num(out.CritChance) * (out.HitChance or 100)
+			local speed = num(out.HitSpeed) > 0 and num(out.HitSpeed) or num(out.Speed)
+			for i = #mods, count + 1, -1 do mods[i] = nil end
+			for k in pairs(out) do out[k] = nil end
+			for k, w in pairs(keep) do out[k] = w end
+			return v / 10000, speed / slowdown
+		end
+		local ok, r = pcall(function()
+			-- Nhịp chí mạng là của đòn đánh thường: đòn Ambush chỉ là một đòn xen vào.
+			local ambushing = actor.modDB.conditions.Ambushing
+			actor.modDB.conditions.Ambushing = nil
+			local low, speed = crit(0)
+			local high = crit(on.gain.cap)
+			actor.modDB.conditions.Ambushing = ambushing
+			-- PoB không cho nhịp đánh thì coi như một đòn mỗi giây: không có nhịp thì DPS cũng bằng 0.
+			local loss = on.loss or { rate = 0, cap = 0 }
+			local x = INEXORABLE.cycle(1 / (speed > 0 and speed or 1), on.gain, loss, function(up) return low + (high - low) * up / on.gain.cap end)
+			set(x.inc, x.less)
+			offence(env, actor, skill)
+			return x
+		end)
+		undo()
+		if not ok then error(r, 0) end
+		out.Inexorable = { support = line_source(on.gain.mod.source), seconds = r.seconds < math.huge and r.seconds or nil, inc = r.inc, most = on.gain.cap, less = -r.less }
+	end
+end
+
 -- ===== Vòng đánh =====
 -- PoB chỉ cho DPS của một phần skill. Skill thật là cả vòng đánh: chuỗi đòn, vụ nổ trễ, sát thương kéo dài, nhịp dành cho
 -- skill khác. `CYCLES` (cycles.lua) nói cách ghép, `CYCLE.measure` đo từng phần bằng PoB rồi ghép lại.
@@ -742,6 +846,7 @@ local playing = false
 
 -- EHP của PoB đếm theo số đòn nguyên nên nhảy bậc: thêm máu có khi làm nó giảm. Khi chọn đồ và passive,
 -- phần lớn điểm phòng thủ lấy từ đòn lớn nhất chịu được (tăng đều) và tỉ lệ né, chặn.
+-- giả định: defence_hits
 local MAX_HITS = { Physical = 1, Fire = 1, Cold = 1, Lightning = 1, Chaos = 0.5 }
 local function defence_score(o)
 	local ehp = math.log(num(o.TotalEHP) + 1)
@@ -757,17 +862,22 @@ local function defence_score(o)
 	local hold = sum / weight - math.log(math.max(0.01, taken))
 	-- Có Runic Ward thì PoB đếm số đòn chịu được nhảy vọt (25 Ward làm EHP gấp đôi, một rune khác làm gấp 14 lần),
 	-- nên chỉ tin EHP tới mức thường thấy so với đòn lớn nhất. Ward vẫn được tính trong đòn lớn nhất.
+	-- giả định: ward_ehp
 	if num(o.Ward) > 0 then ehp = math.min(ehp, hold + math.log(1.2)) end
+	-- giả định: defence_mix
 	return 0.25 * ehp + 0.75 * hold
 end
 
 -- Thiếu bao nhiêu thuộc tính thì còn bỏ qua: 30 khi đồ chưa chọn (đồ sẽ bù), 0 khi đang chọn đồ.
+-- giả định: attribute_slack
 local attributeSlack = 30
 -- Mỗi điểm kháng nguyên tố thiếu so với 75% trừ bao nhiêu điểm.
+-- giả định: resist_loss
 local resistPenalty = 0.01
 -- Cố vấn, trước bước trang bị: đồ sẽ bù thuộc tính rẻ hơn gem và passive, nên thiếu thì phạt nhẹ.
 local gearLater = false
 -- Cố vấn: DPS và mức chịu đòn không được tụt quá 5% so với lúc bắt đầu một nhóm thay đổi.
+-- giả định: keep_floor
 local FLOOR = math.log(0.95)
 
 -- ===== Hướng build (cố vấn, "Hợp build?" và phòng thử build dùng chung) =====
@@ -844,6 +954,7 @@ function AIM.targets(o)
 	if num(m.ProjectileCount) > 0 then
 		n = num(m.ProjectileCount) ^ 0.7 * (1 + 0.5 * math.min(4, num(m.ChainMax)) + 0.5 * num(m.ForkCountMax) + 0.25 * math.min(4, num(m.PierceCount)))
 	end
+	-- giả định: area_hits
 	n = n + 0.6 * AIM.area(o)
 	-- Càng phủ rộng thì phần thêm càng ít ích; không bao giờ vượt quá cả bầy.
 	return math.max(1, 10 * (1 - math.exp(-n / 10)))
@@ -862,6 +973,7 @@ function AIM.clear(o)
 	if CYCLE.on then dps, speed = dps * CYCLE.on.clear, speed * CYCLE.on.pace end
 	-- Đánh dư sát thương thì thời gian do tốc độ đánh quyết định, thiếu thì do DPS.
 	local swing = 1 / speed + life / dps
+	-- giả định: pack_walk
 	local fight, walk = 10 / AIM.targets(o) * swing, 2 / math.max(0.3, num(o.MovementSpeedMod))
 	local on, hit = AMBUSH.on, num(o.AmbushHit) * pack
 	if on and hit > 0 then
@@ -878,6 +990,7 @@ function AIM.detect(o)
 	local share, dot, crit, effect = AIM.split(o)
 	local typ
 	for _, t in ipairs(AIM.TYPES) do if share[t] >= 0.5 and (not typ or share[t] > share[typ]) then typ = t end end
+	-- giả định: aim_detect
 	local style = dot >= 0.5 and "dot" or (crit >= 30 and effect >= 1.3) and "crit" or nil
 	return typ, style
 end
@@ -975,6 +1088,7 @@ function AIM.damage(o)
 	local share, dot, _, effect = AIM.split(o)
 	if aim.type then dps = dps * (share[aim.type] + AIM.OFF_TYPE * (1 - share[aim.type])) end
 	if aim.style == "dot" then dps = dps * (dot + AIM.OFF_STYLE * (1 - dot))
+	-- giả định: crit_weight
 	elseif aim.style == "crit" then dps = dps * effect ^ 0.25 end
 	return dps
 end
@@ -983,6 +1097,7 @@ end
 function AIM.drift(o)
 	if not aim then return 0 end
 	local share, dot, crit = AIM.split(o)
+	-- giả định: drift_room
 	local off = aim.type and math.max(0, aim.floor.share - 0.05 - share[aim.type]) or 0
 	if aim.style == "crit" then off = off + math.max(0, 0.95 - crit / math.max(1, aim.floor.crit))
 	elseif aim.style == "dot" then off = off + math.max(0, aim.floor.dot - 0.1 - dot) end
@@ -994,11 +1109,13 @@ function AIM.offence(o, uptime)
 	local v = math.log(AIM.damage(o) * uptime + 1)
 	local c = aim and aim.clear or 0
 	if c <= 0 then return v end
+	-- giả định: clear_weight
 	return (1 - c) * v + c * 2 * math.log(AIM.clear(o) * uptime + 0.01)
 end
 
 -- Khi ưu tiên dọn quái thì được đổi bớt DPS lấy tầm đánh, tối đa một phần tư.
 function AIM.dps_floor()
+	-- giả định: clear_floor
 	return aim and aim.clear >= 0.5 and math.log(0.75) or FLOOR
 end
 
@@ -1012,6 +1129,7 @@ end
 -- Món mới làm build của người chơi mất chỗ cho thứ đang dùng mà PoB không trừ vào số đo:
 -- đai ít ô charm hơn thì mất hẳn một charm mỗi ô, áo hết dòng Spirit thì phải tắt bớt aura (tính theo mỗi điểm thiếu).
 -- Spirit còn trống mà đủ cho một aura cũng có giá: bỏ một node Spirit rồi không gắn được aura nào nữa là mất.
+-- giả định: room_loss
 local CHARM_LOSS, SPIRIT_LOSS, SPARE_LOSS, AURA_COST = 0.1, 0.02, 0.003, 30
 local function spare_spirit(o)
 	return AURA_COST * math.max(0, math.floor(num(o.SpiritUnreserved) / AURA_COST))
@@ -1028,16 +1146,19 @@ local function objective(o, w)
 	if breaks(o) or guard and drift > 0 then return -math.huge end
 	if guard and guard.dps and (math.log((out_dps(o) + 1) / guard.dps) < AIM.dps_floor() or defence_score(o) - guard.defence < FLOOR) then return -math.huge end
 	-- Phạm vi và số quái trúng là thứ người chơi chọn: không tự đổi lấy DPS, trừ khi chỉ đánh boss. Xem `TRADE`.
+	-- giả định: keep_area
 	if guard and guard.targets and aim and aim.clear > 0 and (AIM.targets(o) < 0.95 * guard.targets or AIM.area(o) < 0.9 * guard.area) then return -math.huge end
 	local uptime, lack = 1, 0
 	if planGear then
 		uptime = MANA.uptime(o, MANA.FLASK)
 		-- Mỗi 5 điểm thuộc tính thiếu quá mức bỏ qua mất 2%; khi đồ đã chọn thì thiếu là không mặc được, nên phạt nặng hơn.
 		lack = attribute_lack(o)
+		-- giả định: attribute_loss
 		lack = ((attributeSlack > 0 or gearLater) and 0.004 or 0.02) * math.max(0, lack - attributeSlack)
 		-- Cần đủ 75% kháng nguyên tố sau mức phạt của khu (`ASSUME.player_penalty`): mỗi điểm thiếu mất 1%.
 		for _, k in ipairs({ "FireResist", "ColdResist", "LightningResist" }) do lack = lack + resistPenalty * math.max(0, 75 - num(o[k])) end
 	end
+	-- giả định: drift_loss
 	return -lack - room_lost(o) - 3 * drift + w * AIM.offence(o, uptime) + (1 - w) * defence_score(o)
 end
 
@@ -1904,7 +2025,7 @@ local function extended(o)
 	s.spirit_unreserved = num(o.SpiritUnreserved)
 	s.mana_use = MANA.read(o)
 	s.life_regen = num(o.LifeRegenRecovery)
-	s.life_leech = num(o.LifeLeechRate)
+	s.life_leech = num(o.LifeLeechGainRate)
 	s.life_recoup = num(o.LifeRecoup)
 	s.es_recharge = num(o.EnergyShieldRecharge)
 	s.attributes = {
@@ -2018,7 +2139,7 @@ local function character(req)
 		end
 	end
 	rebuild()
-	return dkjson.encode({ stats = stats, skills = skills, nodes = nodes, assumes = { boss = ASSUME.boss(out_dps), penalty = ASSUME.penalty_now() } })
+	return dkjson.encode({ stats = stats, skills = skills, nodes = nodes, assumes = { boss = ASSUME.boss(out_dps), penalty = ASSUME.penalty_now(), crit_ramp = ASSUME.crit_ramp() } })
 end
 
 function runeglass_character(json)
@@ -3134,6 +3255,7 @@ end
 
 -- ===== Anoint (game gọi là Instil): liquid emotion gắn một notable lên dây chuyền =====
 -- Công thức lấy từ `recipe` của notable. Notable đã cộng trên cây thì gắn thêm không có tác dụng.
+-- giả định: instil_gain
 local INSTIL = { MIN_GAIN = 0.01, MOST = 4 }
 
 function INSTIL.locked(item)
@@ -3976,12 +4098,14 @@ end
 -- ===== Cố vấn: xem build người chơi đang dùng, thử từng thay đổi và giữ thay đổi có ích =====
 
 -- Hai mục tiêu cách nhau dưới mức này thì coi như món đang mặc đã ổn.
+-- giả định: gear_gain
 local GEAR_GAIN = 0.04
 local TREE_STEPS = 8
 
 -- Jewel và rune của người chơi (cố vấn và "Hợp build?").
 local FLASK
 local SOCKET = {
+	-- giả định: socket_gain
 	JEWEL_GAIN = 0.02, RUNE_GAIN = 0.01, OTHERS = 3,
 	SLOTS = { "Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boots" },
 }
@@ -4159,6 +4283,7 @@ end
 -- PoB chỉ cho lượng hồi, số charge và build đang miễn nhiễm gì; nó không đo được uống flask hay charm chặn đóng băng
 -- giúp build bao nhiêu. Nên phần này chấm bằng quy tắc viết rõ ở đây, cố vấn và "Hợp build?" cùng dùng.
 FLASK = {
+	-- giả định: flask_gain
 	MIN_GAIN = 0.1,
 	-- Charge có thêm từ giết quái trong một trận, khi flask chưa có dòng tăng charge; và số giây của trận đó.
 	KILL_CHARGES = 30, FIGHT = 20,
@@ -4228,6 +4353,7 @@ function FLASK.flask(item, o)
 	if not h then return 0 end
 	-- Hồi quá đầy thì thừa.
 	local first, total = math.min(h.first, h.full), math.min(h.total, h.full)
+	-- giả định: flask_score
 	return 0.45 * math.log(first + 1) + 0.3 * math.log(total + 1) + 0.25 * math.log(h.uses)
 end
 
@@ -4249,6 +4375,7 @@ end
 function FLASK.charm(item, o)
 	local need, why, now = FLASK.need(item.baseName, o)
 	local d, life = item.charmData, math.max(1, num(o.Life) + num(o.EnergyShield))
+	-- giả định: charm_score
 	local extra = 0.2 * math.log(FLASK.uses(d) / 2) + 0.2 * math.log(math.max(0.1, d.duration) / item.base.charm.duration)
 	for _, l in ipairs(item.explicitModLines) do
 		local heal = tonumber(l.line:match("Recover ([%d%.]+) Life when Used") or l.line:match("Also grants ([%d%.]+) Guard"))
@@ -4551,8 +4678,12 @@ end
 function ASSUME.against(boss, body)
 	ASSUME.enemy = boss
 	local ok, r = pcall(body)
-	ASSUME.enemy = nil
-	if not ok then error(r, 0) end
+	ASSUME.enemy, ASSUME.raw = nil, false
+	if not ok then
+		-- Build có thể đang dừng giữa lúc đo ở mức khác: lần sau phải nạp lại.
+		loadedXml = nil
+		error(r, 0)
+	end
 	return r
 end
 
@@ -4573,27 +4704,31 @@ function ASSUME.boss(read)
 	local config, boss = build.configTab, ASSUME.enemy
 	local input = config.configSets[config.activeConfigSetId].input
 	local kind, typed = input.enemyIsBoss or "Pinnacle", ASSUME.typed(input)
-	if not boss and (kind == "None" or typed.fire or typed.cold or typed.lightning) then return nil end
+	-- Tự nhập một hệ thì hệ còn lại vẫn theo mức của app: chỉ khi nhập đủ ba hệ mới không còn giả định.
+	if not boss and (kind == "None" or typed.fire and typed.cold and typed.lightning) then return nil end
 	local function measure(raw)
 		ASSUME.raw = raw
-		config:BuildModList()
-		rebuild()
+		local ok, err = pcall(function()
+			config:BuildModList()
+			rebuild()
+		end)
+		-- Lỗi cũng phải trả về mức của app, không thì mọi lần tính sau dùng kháng mặc định của PoB.
 		ASSUME.raw = false
+		if not ok then error(err, 0) end
 		return read(build.calcsTab.mainOutput)
 	end
 	local dps, pob = read(build.calcsTab.mainOutput), measure(true)
 	local default = num(config.configSets[config.activeConfigSetId].placeholder.enemyFireResist)
 	measure(false)
 	if not boss and (dps <= 0 or math.abs(pob - dps) < 0.01 * dps) then return nil end
-	local out = { resist = ASSUME.BOSS_RESIST, dps = dps, pob = pob, pob_resist = default, standard = kind == "Boss" }
-	if boss then
-		local mine = setmetatable({}, { __jsontype = "array" })
-		for _, element in ipairs({ "fire", "cold", "lightning", "chaos" }) do
-			if typed[element] then mine[#mine + 1] = element end
-		end
-		out.chosen = { name = boss.name, resist = boss.resist, typed = mine }
+	local mine = setmetatable({}, { __jsontype = "array" })
+	for _, element in ipairs({ "fire", "cold", "lightning", "chaos" }) do
+		if typed[element] then mine[#mine + 1] = element end
 	end
-	return out
+	return {
+		resist = ASSUME.BOSS_RESIST, dps = dps, pob = pob, pob_resist = default, standard = kind == "Boss", typed = mine,
+		chosen = boss and { name = boss.name, resist = boss.resist } or nil,
+	}
 end
 
 -- Purple Flame của Into the Breach: PoB coi như luôn đủ 10 khi người chơi chưa tự nhập số khác.
@@ -4613,6 +4748,7 @@ function ASSUME.flames(read)
 	set(count)
 	-- Support đổi ngọn lửa sang màu khác thì Purple Flame không có tác dụng gì.
 	if without >= 0.999 * dps then return nil end
+	-- giả định: flames_full
 	return { skill = skill, count = math.min(10, count), dps = dps, without = without, kept = ASSUME.flames_kept() }
 end
 
@@ -4697,8 +4833,13 @@ function ASSUME.empowered()
 	return build.calcsTab.mainOutput.EmpoweredLines
 end
 
+-- Inexorable Critical ở skill chính: bao lâu mới chí mạng một lần, và mức tăng trung bình theo nhịp đó (`INEXORABLE`).
+function ASSUME.crit_ramp()
+	return build.calcsTab.mainOutput.Inexorable
+end
+
 function ASSUME.list(read)
-	return { darkness = ASSUME.darkness(), empowered = ASSUME.empowered(), mana = ASSUME.mana(), boss = ASSUME.boss(read), penalty = ASSUME.penalty_now(), flames = ASSUME.flames(read), shades = ASSUME.shades(), stealth = ASSUME.stealth(), category = FAMILY.unsure() }
+	return { crit_ramp = ASSUME.crit_ramp(), darkness = ASSUME.darkness(), empowered = ASSUME.empowered(), mana = ASSUME.mana(), boss = ASSUME.boss(read), penalty = ASSUME.penalty_now(), flames = ASSUME.flames(read), shades = ASSUME.shades(), stealth = ASSUME.stealth(), category = FAMILY.unsure() }
 end
 
 -- Dòng nói đòn đánh gây Impale (khác với dòng chỉ làm Impale mạnh thêm).
@@ -5205,6 +5346,7 @@ end
 -- làm chìa khoá cho build) thì chỉ nêu ra kèm số của từng mặt, người chơi tự chọn.
 local TRADE = {
 	-- Mặt được phải tăng từ mức này, mặt mất không quá mức này (log), mỗi mặt nêu tối đa mấy thứ.
+	-- giả định: trade_limits
 	WIN = math.log(1.08), LOSE = math.log(0.7), PER_AXIS = 2, PATH = 8,
 	-- Món đồ thay cả một ô nên đòi được nhiều hơn.
 	ITEM_WIN = math.log(1.15),
@@ -5243,6 +5385,7 @@ function TRADE.pick(list, base, win, out)
 				if a[k] - now[k] > gain then main = false end
 			end
 			if main and gain >= win and gain < math.huge and gain == gain and lost >= TRADE.LOSE then
+				-- giả định: trade_rank
 				ranked[#ranked + 1] = { c = c, v = gain + 0.7 * lost }
 			end
 		end end
@@ -5559,11 +5702,14 @@ function TRADE.advise(w, group, pool, level)
 	local nodes = TRADE.nodes(w, picks)
 	TRADE.pairs(nodes, TRADE.uniques(level, picks), picks)
 	local keys = TRADE.keys(group)
+	-- Lời khuyên gắn Inexorable Critical cũng phải kèm giả định về nhịp chí mạng.
+	local ramp
+	for _, c in ipairs(picks) do ramp = ramp or c.kind == "support" and c.o.Inexorable or nil end
 	-- Những thứ chỉ dùng khi tính, không gửi ra ngoài.
 	for _, c in ipairs(picks) do c.o, c.axes, c.add, c.drop, c.item = nil end
 	local skills = TRADE.skills(group, pool)
 	guard = held
-	return { picks = picks, keys = keys, skills = skills, base = player_snapshot(build.calcsTab.mainOutput), close_base = closeBase }
+	return { picks = picks, keys = keys, skills = skills, base = player_snapshot(build.calcsTab.mainOutput), close_base = closeBase }, ramp
 end
 
 -- `dest` {skills: [{id, name, supports: [{id, name}]}], nodes[], later[]}, xem crates/buildgen/src/dest.rs.
@@ -5571,6 +5717,14 @@ local DEST = { MAX_SUPPORTS = 5, MAX_PATH = 8 }
 
 local function is_support(g)
 	return g.gemData and g.gemData.grantedEffect and g.gemData.grantedEffect.support
+end
+
+-- Vì sao support của đích chưa gắn được khi đã đủ level: `list` đang có viên cùng nhóm (`with`), không thì hết ô.
+function DEST.why_not(gem, list)
+	for _, g in ipairs(list) do
+		if FAMILY.clash(gem, g.gemData) then return { name = gem.name, why = "category", with = g.gemData.name } end
+	end
+	return { name = gem.name, why = "full" }
 end
 
 -- Đổi support của skill chính sang support của đích, món nào PoB đo lợi nhất làm trước.
@@ -5593,7 +5747,7 @@ function DEST.supports(dest, group, mainInst, w, step)
 		local gem = gem_of(s.id)
 		if gem and not has(gem) then
 			local first = (gem.grantedEffect.levels or {})[1]
-			if first and num(first.levelRequirement) > build.characterLevel then later[#later + 1] = s.name
+			if first and num(first.levelRequirement) > build.characterLevel then later[#later + 1] = { name = s.name, why = "level" }
 			else missing[#missing + 1] = gem end
 		end
 	end
@@ -5660,7 +5814,7 @@ function DEST.supports(dest, group, mainInst, w, step)
 		if #names > 0 then step({ kind = "support", from = table.concat(names, " + "), to = gem.name })
 		else step({ kind = "support_add", to = gem.name, socket = n + 1 }) end
 	end
-	for _, gem in ipairs(missing) do later[#later + 1] = gem.name end
+	for _, gem in ipairs(missing) do later[#later + 1] = DEST.why_not(gem, group.gemList) end
 	return later
 end
 
@@ -5805,7 +5959,7 @@ local function advise(req)
 		for _, k in ipairs(GUARD_KEYS) do guard[k] = num(o[k]) end
 		local function snapshot() return player_snapshot(build.calcsTab.mainOutput) end
 		step_stats = snapshot
-		-- Đồ sẽ bù kháng rẻ hơn, nên trước bước trang bị không đổi gem hay passive chỉ để lấy kháng.
+		-- Đồ sẽ bù kháng rẻ hơn, nên trước bước trang bị không đổi gem hay passive chỉ để lấy kháng. giả định: resist_loss_early
 		resistPenalty, gearLater = 0.002, true
 		local function hold()
 			local now = build.calcsTab.mainOutput
@@ -6020,7 +6174,10 @@ local function advise(req)
 		local xml = CYCLE.save()
 		-- Flask và charm: chấm trên build đang có, trước khi giả định đồ mới.
 		local flasks = not req.free_only and FLASK.advise(level) or nil
-		local trades = not req.free_only and TRADE.advise(w, group, req.support_pool, level) or nil
+		assumes.crit_ramp = assumes.crit_ramp or ASSUME.crit_ramp()
+		local trades, ramp
+		if not req.free_only then trades, ramp = TRADE.advise(w, group, req.support_pool, level) end
+		assumes.crit_ramp = assumes.crit_ramp or ramp
 
 		guard = nil
 		-- Anoint: cây đã ổn định sau các bước trên, và notable của đích sẽ cộng trên cây thì không gắn.
@@ -6194,6 +6351,7 @@ end
 
 -- ===== Craft: thêm dòng nào vào món đồ thì lợi nhất cho build =====
 -- Chỉ đo cái được và cái mất. Tỉ lệ ra từng dòng không có trong dữ liệu (trọng số chỉ là 0 hoặc 1) nên không nói tỉ lệ.
+-- giả định: craft_gain
 local CRAFT = { MIN_GAIN = 0.01, LINES = 4, ESSENCES = 2 }
 
 -- "+(20-30) to maximum Life" -> "+# to maximum Life", {{20, 30}}.

@@ -102,7 +102,7 @@ impl Default for Aim {
 }
 
 impl Aim {
-    /// Phần của sát thương trong điểm mục tiêu.
+    /// Phần của sát thương trong điểm mục tiêu. giả định: aim_weight
     pub fn weight(&self) -> f64 {
         match self.goal {
             Goal::Balanced => 0.5,
@@ -111,7 +111,7 @@ impl Aim {
         }
     }
 
-    /// Phần của tốc độ dọn quái trong điểm tấn công, 0 (chỉ boss) đến 1.
+    /// Phần của tốc độ dọn quái trong điểm tấn công, 0 (chỉ boss) đến 1. giả định: aim_clear
     pub fn clear(&self) -> f64 {
         match self.fight {
             Fight::Both => 0.3,
@@ -325,6 +325,7 @@ pub struct Assumes {
     pub shades: Option<Shades>,
     pub stealth: Option<UnsureStealth>,
     pub empowered: Option<EmpoweredLines>,
+    pub crit_ramp: Option<CritRamp>,
     /// Support chưa biết nhóm (Category) mà build hoặc lời khuyên đang dùng, coi như gắn chung được với viên khác.
     pub category: Vec<String>,
 }
@@ -358,6 +359,9 @@ pub struct BossResist {
     /// PoB đang đặt là boss thường (Standard Boss).
     #[serde(default)]
     pub standard: bool,
+    /// Hệ người chơi tự nhập kháng trong PoB ("fire"...): theo số đó, không theo mức chung hay boss đã chọn.
+    #[serde(default)]
+    pub typed: Vec<String>,
     /// Boss người chơi chọn; None là đang dùng mức chung.
     #[serde(default)]
     pub chosen: Option<ChosenBoss>,
@@ -374,9 +378,6 @@ pub struct ChosenBoss {
     /// None: từ điển chưa đủ số kháng của boss này, đang dùng mức chung.
     #[serde(default)]
     pub resist: Option<codex::Resist>,
-    /// Hệ người chơi tự nhập kháng trong PoB ("fire"...): theo số đó, không theo boss.
-    #[serde(default)]
-    pub typed: Vec<String>,
 }
 
 /// Purple Flame: số ngọn đang tính, DPS với số đó và DPS khi không nhặt ngọn nào. `kept`: trung bình giữ được nếu nhặt hết ngay khi hiện.
@@ -425,6 +426,20 @@ pub struct EmpoweredLines {
     pub names: Vec<String>,
     /// Phần số đòn là Empowered (0 đến 1). 0: chưa tính được tỉ lệ nên không cộng dòng đó.
     pub share: f64,
+}
+
+/// Inexorable Critical: tỉ lệ chí mạng tăng dần tới lần chí mạng kế tiếp, tính theo nhịp của build (`INEXORABLE` trong runeglass_pob.lua).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CritRamp {
+    pub support: String,
+    /// Bao lâu mới chí mạng một lần (giây). None: không bao giờ chí mạng.
+    #[serde(default)]
+    pub seconds: Option<f64>,
+    /// % tăng tỉ lệ chí mạng trung bình, và mức tối đa của support.
+    pub inc: f64,
+    pub most: f64,
+    /// Critical Damage Bonus bị giảm trung bình bao nhiêu % (Avowed).
+    pub less: f64,
 }
 
 /// Skill hoặc node Ascendancy có dòng mà cả PoB lẫn app chưa tính (`CODEX.uncounted` trong runeglass_pob.lua).
@@ -776,8 +791,8 @@ pub struct Advice {
 pub struct Toward {
     /// Đích có dùng skill chính của người chơi không; không thì chưa so được support.
     pub same_skill: bool,
-    /// Support của đích chưa gắn được (chưa đủ level hoặc hết ô).
-    pub later: Vec<String>,
+    /// Support của đích chưa gắn được, kèm lý do.
+    pub later: Vec<Later>,
     /// Số node passive của đích còn chưa cộng sau các bước trên.
     pub nodes_left: u32,
     /// Skill và node Ascendancy của đích mà build chưa có.
@@ -786,6 +801,27 @@ pub struct Toward {
     /// Đồ của đích, theo tên ô của PoB.
     #[serde(default)]
     pub items: Vec<DestItem>,
+}
+
+/// Vì sao một support của đích chưa gắn được (`DEST.why_not` trong runeglass_pob.lua).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Later {
+    pub name: String,
+    pub why: LaterWhy,
+    /// Viên cùng Category đang chiếm chỗ.
+    #[serde(default)]
+    pub with: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LaterWhy {
+    /// Chưa đủ level.
+    Level,
+    /// Cùng Category với viên đang gắn, game không cho đi chung.
+    Category,
+    /// Hết ô support.
+    Full,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

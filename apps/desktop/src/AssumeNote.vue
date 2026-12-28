@@ -15,6 +15,7 @@ const fmt = (n: number) => Math.round(n).toLocaleString();
   <p v-if="assumes?.darkness" class="small">{{ t.asDarkness(Math.round(assumes.darkness.full), Math.round(assumes.darkness.sure), t.asDarknessBy[assumes.darkness.by] ?? "", fmt(assumes.darkness.hit), fmt(assumes.darkness.sure_hit)) }}<template v-if="fmt(assumes.darkness.dps) !== fmt(assumes.darkness.sure_dps)"> {{ t.asDarknessBoss(fmt(assumes.darkness.dps), fmt(assumes.darkness.sure_dps)) }}</template></p>
   <p v-if="assumes?.stealth" class="small">{{ t.asStealth(assumes.stealth.skill) }}</p>
   <p v-if="assumes?.empowered" class="small">{{ assumes.empowered.share > 0 ? t.asEmpowered(assumes.empowered.names.join(", "), Math.max(1, sharePct(assumes.empowered.share))) : t.asEmpoweredNone(assumes.empowered.names.join(", ")) }}</p>
+  <p v-if="assumes?.crit_ramp" class="small">{{ t.asCritRamp(assumes.crit_ramp.support, assumes.crit_ramp.seconds?.toFixed(1) ?? null, Math.round(assumes.crit_ramp.inc), Math.round(assumes.crit_ramp.most), Math.round(assumes.crit_ramp.less)) }}</p>
   <p v-if="assumes?.shades" class="small">{{ assumes.shades.blocked ? t.asShadesBlocked(assumes.shades.blocked) : t.asShades(assumes.shades.counted, assumes.shades.limit) }}</p>
   <p v-if="assumes?.category?.length" class="small">{{ t.asCategory(assumes.category.join(", ")) }}</p>
 </template>

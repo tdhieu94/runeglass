@@ -17,9 +17,10 @@ ASSUME.PENALTY = assert(loadstring("return " .. assert(source:match("\n\tPENALTY
 ASSUME.PENALTY_UNSURE = assert(loadstring("return " .. assert(source:match("\n\tPENALTY_UNSURE = (%b{}),"), "không thấy PENALTY_UNSURE")))()
 ASSUME.PENALTY_DEFAULT = tonumber((assert(source:match("\n\tPENALTY_DEFAULT = (%-%d+),"), "không thấy PENALTY_DEFAULT")))
 CRAFT = {}
+INEXORABLE = {}
 for _, name in ipairs({ "AMBUSH.refill", "AMBUSH.eclipse_seconds", "AMBUSH.added_condition", "AMBUSH.echoes", "AMBUSH.better", "ASSUME.flames_held", "ASSUME.enemy_resist", "ASSUME.typed",
 	"ASSUME.penalty_at", "ASSUME.player_penalty", "ASSUME.penalty", "CRAFT.each_rule", "CRAFT.limits", "CRAFT.crafted_limit",
-	"MANA.supply", "MANA.uptime", "MANA.read", "MANA.lost", "EMPOWER.blend", "AMBUSH.every", "AMBUSH.effect_ways", "CHECK.gives_rage" }) do
+	"INEXORABLE.cycle", "ASSUME.against", "MANA.supply", "MANA.uptime", "MANA.read", "MANA.lost", "EMPOWER.blend", "AMBUSH.every", "AMBUSH.effect_ways", "CHECK.gives_rage" }) do
 	local code = source:match("\n(function " .. name:gsub("%.", "%%.") .. "%(.-\nend)\n")
 	-- `effect_ways` nhớ kết quả trong một biến ở ngoài hàm.
 	assert(loadstring("local effectWays = {}\n" .. assert(code, "không thấy hàm " .. name), name))()
@@ -212,6 +213,32 @@ for field, times in pairs({ ManaPerSecondCost = 2, ManaRegenRecovery = 1, ManaLe
 	local _, seen = source:gsub("o%." .. field .. "%f[%W]", "")
 	same("số nơi đọc " .. field, seen, times)
 end
+
+-- Inexorable Critical: số đúng tính riêng bằng chuỗi đòn (giữ tỉ lệ còn chưa chí mạng sau từng đòn), không dùng hàm của app.
+-- `rate`, `cap`: % tăng tỉ lệ chí mạng mỗi giây và mức tối đa của viên thường (10, 100) và Avowed (40, 200).
+-- nguồn: codex/supports.json, Inexorable Critical, Avowed Inexorable Critical
+local function ramp(what, every, base, rate, cap, inc, less, seconds)
+	local r = INEXORABLE.cycle(every, { rate = rate, cap = cap }, { rate = -10, cap = -50 }, function(g) return math.min(1, base * (1 + g / 100)) end)
+	same(what .. ", tăng tỉ lệ", r.inc, inc)
+	same(what .. ", giảm thưởng ở đòn chí mạng", r.less, -less)
+	same(what .. ", số giây giữa hai lần chí mạng", r.seconds, seconds)
+end
+-- mức app chọn: số ví dụ để kiểm công thức.
+ramp("Đánh 1 lần mỗi giây, chí mạng gốc 10%", 1, 0.1, 40, 200, 123.6106, 35.223, 4.4721)
+ramp("Đánh 2 lần mỗi giây, chí mạng gốc 5%, viên thường", 0.5, 0.05, 10, 100, 47.6384, 37.7014, 6.7733)
+ramp("Đánh 2 giây một lần, chí mạng gốc 50%", 2, 0.5, 40, 200, 87.2727, 22, 2.2)
+ramp("Đánh 5 lần mỗi giây, chí mạng gốc 40%", 0.2, 0.4, 40, 200, 3.8819, 1.3174, 0.4813)
+-- nguồn: như trên, viên Avowed
+local never = INEXORABLE.cycle(1, { rate = 40, cap = 200 }, { rate = -10, cap = -50 }, function() return 0 end)
+same("Không bao giờ chí mạng thì giữ mức tối đa", never.inc, 200)
+
+-- Lỗi giữa lúc đo không được để lại boss, mức kháng mặc định của PoB hay build dở dang cho lần sau.
+ASSUME.enemy, ASSUME.raw, loadedXml = nil, false, "build"
+local fine = pcall(ASSUME.against, { name = "A" }, function() ASSUME.raw = true error("x") end)
+same("Lỗi vẫn được báo ra", fine and 1 or 0, 0)
+same("Lỗi giữa lúc đo: về lại mức của app", ASSUME.raw and 1 or 0, 0)
+same("Lỗi giữa lúc đo: bỏ boss đã chọn", ASSUME.enemy and 1 or 0, 0)
+same("Lỗi giữa lúc đo: lần sau nạp lại build", loadedXml and 1 or 0, 0)
 
 if failed > 0 then os.exit(1) end
 print("Công thức Lua: đạt")

@@ -116,12 +116,15 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 
 67. Mọi support Cố vấn đề nghị (đổi, thêm, "Đánh đổi", skill phụ): xem dòng Category của gem trong game, không viên nào trùng Category với viên khác trên cùng skill.
 68. Theo guide dùng một support cùng Category với viên bạn đang gắn (ví dụ guide có Rage III, bạn có Bloodthirst): bước đổi ghi thay đúng viên đó, dù còn ô trống.
+68a. Guide ghi hai support cùng Category cho một skill: dòng "Support chưa gắn được" nêu đúng viên đang chiếm chỗ. Viên chưa đủ level và viên hết ô có lý do riêng.
+68b. Gắn Inexorable Critical (hoặc bản Avowed) vào skill chính: dưới bảng số có dòng giả định ghi khoảng bao nhiêu giây mới chí mạng một lần. **Cần thử trong game:** đánh liên tục một mục tiêu 30 giây, đếm số lần chí mạng.
 
 ## Kháng của boss
 
 69. Ô **Kháng của boss** để "Chưa chọn": dưới bảng số ghi mức chung 11%. Đổi "Is the enemy a Boss?" trong Path of Building sang Standard Boss rồi nhập lại: vẫn 11%, và app nói chưa có số riêng cho boss thường.
 70. Chọn The Arbiter of Ash: app ghi Lửa 45%, Lạnh -15%, Sét 0%, Chaos 0%, và DPS đổi theo. Bấm Ctrl+D trên một món rồi xem "Hợp build?", và tính DPS ở trang nhân vật: cùng một mức kháng. Đóng app mở lại vẫn còn lựa chọn.
 71. Tự nhập kháng Fire của kẻ địch trong Path of Building rồi nhập lại build: app giữ số đó và nói rõ hệ nào theo số tự nhập.
+71a. Chưa chọn boss, chỉ tự nhập kháng Fire: dòng giả định vẫn hiện mức chung cho các hệ còn lại và ghi hệ nào theo số tự nhập. Dòng này chỉ hiện khi mức chung làm DPS lệch từ 1% so với mức của Path of Building.
 72. **Cần game trả lời:** đánh cùng một skill nguyên tố lên hai boss có kháng gốc khác nhau (ví dụ Lightning lên Arbiter of Divinity 45% và Arbiter of Ash 0%), sát thương có lệch như app tính không.
 
 ## Mana

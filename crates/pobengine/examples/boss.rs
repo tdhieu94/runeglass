@@ -117,10 +117,11 @@ fn main() {
             let resist = b.resist.unwrap();
             let (got, note) = dps(&mut e, &plain, &b.id);
             let want = dps(&mut e, &config(&built, None, &all(resist)), "").0;
-            let said = note.and_then(|n| n.chosen);
+            let (said, typed) = note.map_or((None, vec![]), |n| (n.chosen, n.typed));
             check(
                 same(got, want)
-                    && said.is_some_and(|c| c.resist == Some(resist) && c.typed.is_empty()),
+                    && said.is_some_and(|c| c.resist == Some(resist))
+                    && typed.is_empty(),
                 format!("{name}, {}: {got:.1}, tự nhập ra {want:.1}", b.name),
             );
         }
@@ -141,10 +142,27 @@ fn main() {
         let mine = config(&built, None, &typed);
         let (got, note) = dps(&mut e, &mine, "DemonClawBoss");
         let want = dps(&mut e, &mine, "").0;
-        let said = note.unwrap().chosen.unwrap().typed;
+        let said = note.unwrap().typed;
         check(
             same(got, want) && said == ["fire", "lightning"],
             format!("{name}: giữ kháng tự nhập {said:?}"),
+        );
+
+        // Tự nhập một hệ mà chưa chọn boss: hệ còn lại vẫn ở mức chung, và người chơi phải thấy điều đó. Skill một hệ thì nhập hệ khác, để
+        // phần còn là giả định làm đổi DPS.
+        let mine = config(&built, None, &[("Cold", 60.0)]);
+        let (got, note) = dps(&mut e, &mine, "");
+        check(
+            note.as_ref().is_some_and(|n| {
+                same(n.dps, got) && n.pob < n.dps && n.chosen.is_none() && n.typed == ["cold"]
+            }),
+            format!("{name}: chỉ nhập Cold thì vẫn nêu giả định {note:?}"),
+        );
+        let three = [("Fire", 60.0), ("Cold", 60.0), ("Lightning", 60.0)];
+        let (_, note) = dps(&mut e, &config(&built, None, &three), "");
+        check(
+            note.is_none(),
+            format!("{name}: tự nhập đủ ba hệ thì không còn giả định"),
         );
 
         // "Hợp build?" dùng lại build đang mở: đổi boss vẫn phải ra số mới.
