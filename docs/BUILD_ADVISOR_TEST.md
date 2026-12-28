@@ -2,7 +2,11 @@
 
 Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhân vật bạn đang chơi, chọn đúng skill chính trong PoB trước khi xuất mã.
 
-1. Bấm **Xem build giúp tôi**. Ghi lại thời gian (máy thử: 15 đến 35 giây). Trong lúc chờ, cửa sổ app vẫn bấm được.
+1. Bấm **Xem build giúp tôi**. Ghi lại thời gian (máy thử: khoảng 40 giây tới hơn 2 phút tuỳ build). Trong lúc chờ, cửa sổ app vẫn bấm được.
+1a. Bấm xem hai lần, lần sau trong lúc máy bận (đang mở game hoặc giải nén file lớn): hai lần ra đúng cùng lời khuyên và cùng số.
+1b. Trong lúc Cố vấn đang chạy, Ctrl+D một món rồi mở "Hợp build?": có kết luận sau khoảng 10 giây ở lần đầu (app mở Path of Building thứ hai), các lần sau nhanh hơn, không phải chờ Cố vấn xong. Xem RAM trong Cài đặt hoặc Task Manager: lúc đó có hai Path of Building, Cố vấn xong thì còn một.
+1c. Trong lúc Cố vấn đang chạy, bấm **Đã mặc vào** hoặc nhập build khác: Cố vấn báo build đã đổi và bảo bấm xem lại, không hiện lời khuyên của build cũ.
+1d. Máy rất chậm: nếu có dòng "Chưa tìm hết" ở đầu lời khuyên thì ghi lại bước nào và thời gian.
 2. Bảng số dòng "Hiện tại" khớp DPS, EHP, kháng trong Path of Building của bạn.
 3. "Chỗ yếu" đúng với nhân vật: kháng thiếu, thiếu Str/Dex/Int, hết mana, điểm passive chưa cộng.
 4. "Nên đổi, không cần mua đồ" có ba nhóm: gem và support, cây passive, aura và skill phụ. Mỗi dòng ghi DPS và chịu đòn thay đổi bao nhiêu. Ghi lại dòng nào bạn thấy vô lý.

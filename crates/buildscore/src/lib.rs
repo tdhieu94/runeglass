@@ -145,7 +145,7 @@ fn benchmarks() -> &'static Benchmarks {
     })
 }
 
-/// Kháng chaos nên có ở `level`.
+/// Kháng chaos nên có ở `level`. giả định: chaos_goal
 fn chaos_target(b: &Benchmarks, level: u32) -> f64 {
     let lv = (level as f64).clamp(b.points[0].level, b.points[b.points.len() - 1].level);
     let i = b
@@ -236,6 +236,7 @@ pub fn findings(r: &Report) -> Vec<Finding> {
     }
     let hits = r.max_hit.all();
     let average = hits.iter().map(|x| x.1).sum::<f64>() / hits.len() as f64;
+    // giả định: weak_hit
     if let Some((damage, value)) = hits
         .into_iter()
         .min_by(|x, y| x.1.total_cmp(&y.1))

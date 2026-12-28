@@ -18,9 +18,10 @@ ASSUME.PENALTY_UNSURE = assert(loadstring("return " .. assert(source:match("\n\t
 ASSUME.PENALTY_DEFAULT = tonumber((assert(source:match("\n\tPENALTY_DEFAULT = (%-%d+),"), "không thấy PENALTY_DEFAULT")))
 CRAFT = {}
 INEXORABLE = {}
+LIMIT = {}
 for _, name in ipairs({ "AMBUSH.refill", "AMBUSH.eclipse_seconds", "AMBUSH.added_condition", "AMBUSH.echoes", "AMBUSH.better", "ASSUME.flames_held", "ASSUME.enemy_resist", "ASSUME.typed",
 	"ASSUME.penalty_at", "ASSUME.player_penalty", "ASSUME.penalty", "CRAFT.each_rule", "CRAFT.limits", "CRAFT.crafted_limit",
-	"INEXORABLE.cycle", "ASSUME.against", "MANA.supply", "MANA.uptime", "MANA.read", "MANA.lost", "EMPOWER.blend", "AMBUSH.every", "AMBUSH.effect_ways", "CHECK.gives_rage" }) do
+	"INEXORABLE.cycle", "ASSUME.against", "LIMIT.new", "MANA.supply", "MANA.uptime", "MANA.read", "MANA.lost", "EMPOWER.blend", "AMBUSH.every", "AMBUSH.effect_ways", "CHECK.gives_rage" }) do
 	local code = source:match("\n(function " .. name:gsub("%.", "%%.") .. "%(.-\nend)\n")
 	-- `effect_ways` nhớ kết quả trong một biến ở ngoài hàm.
 	assert(loadstring("local effectWays = {}\n" .. assert(code, "không thấy hàm " .. name), name))()
@@ -239,6 +240,31 @@ same("Lỗi vẫn được báo ra", fine and 1 or 0, 0)
 same("Lỗi giữa lúc đo: về lại mức của app", ASSUME.raw and 1 or 0, 0)
 same("Lỗi giữa lúc đo: bỏ boss đã chọn", ASSUME.enemy and 1 or 0, 0)
 same("Lỗi giữa lúc đo: lần sau nạp lại build", loadedXml and 1 or 0, 0)
+
+-- Mức trần của Cố vấn: chưa chạm thì không báo gì, chạm thì ghi mỗi bước dở đúng một lần.
+do
+	local real, now = os.clock, 100
+	os.clock = function() return now end
+	local limit = LIMIT.new(120) -- mức app chọn: số ví dụ
+	same("Mức trần tính từ lúc bắt đầu", limit.at, 220)
+	now = 219
+	local a, b = limit.run("support", function(x) return x, 7 end, 5)
+	same("Chạy bước và trả kết quả của nó", a * 10 + b, 57)
+	same("Chưa chạm mức trần", #limit.cut, 0)
+	now = 220
+	limit.run("passive", function() end)
+	limit.over("passive")
+	limit.over("aura")
+	same("Chạm mức trần: hai bước dở", #limit.cut, 2)
+	same("Bước dở đầu tiên là passive", limit.cut[1] == "passive" and 1 or 0, 1)
+	os.clock = real
+	-- Cố vấn không tự chia giờ: chỉ `LIMIT` được đọc đồng hồ, và không bước nào dừng ở một số lần đổi mà không báo.
+	local body = assert(source:match("\nlocal function advise%(req%)\n.-\nend\n"), "không thấy hàm advise")
+	same("Cố vấn không đọc đồng hồ", select(2, body:gsub("os%.clock", "")), 0)
+	same("Cố vấn lập mức trần một lần", select(2, body:gsub("LIMIT%.new%(", "")), 1)
+	local tree = assert(source:match("\nlocal function optimize_tree%(.-\nend\n"), "không thấy hàm optimize_tree")
+	same("Đổi passive không giới hạn số lần", select(2, tree:gsub("maxSteps", "")), 0)
+end
 
 if failed > 0 then os.exit(1) end
 print("Công thức Lua: đạt")

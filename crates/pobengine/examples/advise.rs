@@ -27,7 +27,7 @@ fn main() {
     let mut e = runeglass_pobengine::Engine::spawn(&exe, std::path::Path::new(&a[1])).unwrap();
     let t = std::time::Instant::now();
     let r =
-        runeglass_pobengine::advise::advise(&mut e, &xml, level, &aim, dest.as_ref(), 15).unwrap();
+        runeglass_pobengine::advise::advise(&mut e, &xml, level, &aim, dest.as_ref(), 120).unwrap();
     eprintln!("{:?}", t.elapsed());
     // Tính lại hai bản đã lưu: phải ra đúng chỉ số đã báo.
     for (name, x, want) in [

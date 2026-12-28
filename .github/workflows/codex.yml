@@ -16,6 +16,7 @@ on:
       - crates/buildgen/src/codex.rs
       - crates/pobengine/examples/boss.rs
       - crates/pobengine/examples/codex.rs
+      - crates/pobengine/examples/complete.rs
       - crates/pobengine/examples/craft.rs
       - crates/pobengine/examples/crit.rs
       - crates/pobengine/examples/penalty.rs
@@ -68,7 +69,7 @@ jobs:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release -p runeglass-pobengine --example install --example codex --example supports --example shade --example boss --example darkness --example mana --example empowered --example penalty --example craft --example crit
+      - run: cargo build --release -p runeglass-pobengine --example install --example codex --example supports --example shade --example boss --example darkness --example mana --example empowered --example penalty --example craft --example crit --example complete
       - name: Install Path of Building
         run: target/release/examples/install.exe "$RUNNER_TEMP/engine"
       - name: Advice never puts two supports of one category together
@@ -87,6 +88,8 @@ jobs:
         run: target/release/examples/empowered.exe "$RUNNER_TEMP/engine"
       - name: Inexorable Critical from the build's own hit rate
         run: target/release/examples/crit.exe "$RUNNER_TEMP/engine"
+      - name: Advice searches to the end, on a busy machine too
+        run: target/release/examples/complete.exe "$RUNNER_TEMP/engine"
       - name: One mana calculation everywhere, Mana and Life leech included
         run: target/release/examples/mana.exe "$RUNNER_TEMP/engine"
       - name: Build the codex
