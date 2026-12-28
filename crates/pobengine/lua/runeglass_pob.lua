@@ -4478,6 +4478,7 @@ end
 -- `sure`: Darkness chắc chắn có mỗi lần (tự hồi, và nhận khi vào Stealth), `sure_hit`, `sure_dps`: đòn Ambush và DPS lên boss ở mức đó.
 function ASSUME.darkness()
 	local o = build.calcsTab.mainOutput
+	-- giả định: darkness_full
 	if not AMBUSH.on or num(o.AmbushHit) <= 0 or num(o.DarknessHeld) <= num(o.DarknessSure) then return nil end
 	local sure = AMBUSH.dps({ AmbushHit = o.AmbushSureHit, Speed = o.Speed }, out_dps(o))
 	return { by = AMBUSH.fills(build.calcsTab.mainEnv), full = o.DarknessHeld, sure = o.DarknessSure, hit = o.AmbushHit, sure_hit = o.AmbushSureHit, dps = AMBUSH.dps(o, out_dps(o)), sure_dps = sure }
