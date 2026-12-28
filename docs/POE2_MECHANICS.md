@@ -1,6 +1,6 @@
 # Cơ chế PoE2 mà Cố vấn build dựa vào
 
-Các phép đo làm ngày 23/12/2026 với Path of Building PoE2 0.27.0 (dữ liệu game 1.0); luật từ khoá soát lại ngày 27/12/2026 với bản 1.0.1 (PoB 0.28.1). Cây passive theo bản xuất "1.0.0 preview" của GGG.
+Luật từ khoá, số đếm về đồ, passive, skill và các chỗ nói PoB thiếu gì: soát lại ngày 27/12/2026 trên Path of Building PoE2 0.28.1 (bản game 1.0.1). Riêng bảng trong mục Đo mức hợp nhau đo ngày 23/12/2026 trên bản cũ 0.27.0, chưa đo lại. Phép đo khác ghi ngày ngay cạnh số. Cây passive theo bản xuất "1.0.0 preview" của GGG.
 File này ghi những gì app cần biết để tính build như **một khối**. Số liệu lấy từ mã nguồn và dữ liệu của PoB; đó là cách
 cộng đồng tái dựng cơ chế game, không phải công thức GGG công bố.
 
@@ -12,13 +12,13 @@ Danh sách do người dùng đặt ra ngày 23/12/2026. "Có" nghĩa là Cố v
 | --- | --- | --- | --- | --- |
 | 1 | Class | Có | `poe2_graph.json`: 10 class, chỉ số gốc, điểm xuất phát, node riêng | Điểm mạnh/yếu phải rút ra từ kết quả đo |
 | 2 | Ascendancy | Có | `poe2_graph.json`, `Engine::knowledge` | Tác dụng đặc biệt mà PoB chưa tính |
-| 3 | Attributes | Có | PoB | Phòng thử build đã tính thiếu STR/DEX/INT; phần chấm build nhập vào thì chưa |
+| 3 | Attributes | Có | PoB | Bộ dựng build, Cố vấn và "Hợp build?" đều trừ điểm khi thiếu STR/DEX/INT, mức trừ do app đặt (xem Giới hạn của danh mục build) |
 | 4 | Skill gem | Có | `Engine::knowledge`: mọi kỹ năng, loại, mod | |
 | 5 | Support gem | Có | `Engine::knowledge`: mọi support, luật gắn | |
 | 6 | Passive tree | Có | `poe2_graph.json`, `Engine::knowledge` | |
-| 7 | Sát thương | Một phần | PoB, `buildmind::impale` | Ambush, Darkness; tự bật đúng điều kiện của build |
-| 8 | Phòng thủ | Một phần | PoB: EHP, kháng, hồi phục | Phòng thử build giữ kháng nguyên tố 75%; chưa xét từng loại đòn của boss |
-| 9 | Đồ và affix | Có | `Engine::items`: 1609 loại đồ, 3199 affix, 507 unique | |
+| 7 | Sát thương | Một phần | PoB, `CYCLE` và `AMBUSH` trong `runeglass_pob.lua`; `buildmind::impale` chỉ chạy bằng công cụ dòng lệnh | Impale chưa vào điểm của app. Ambush, Darkness và một Shade lặp lại đòn đã tính; phần còn thiếu của chúng ở cuối mục Đòn Ambush. Cố vấn và "Hợp build?" dùng điều kiện đặt sẵn trong PoB, chỉ bộ dựng build tự bật điều kiện build tạo được (Cố vấn chỉ bật cái mà skill mở đường nó đề nghị thêm tạo ra) |
+| 8 | Phòng thủ | Một phần | PoB: EHP, kháng, hồi phục | Bộ dựng build, Cố vấn và "Hợp build?" đều trừ điểm khi kháng Fire, Cold, Lightning dưới 75%, mức trừ do app đặt (xem Giới hạn của danh mục build); chưa xét từng loại đòn của boss |
+| 9 | Đồ và affix | Có | `Engine::items`: 1618 loại đồ, 3201 affix, 507 unique | |
 | 10 | Currency, craft | Một phần | Giá; dòng đáng thêm và essence cho món Ctrl+D; tác dụng của mọi currency và Omen (`currencies.json`) | Chưa gợi ý craft bằng Omen, desecration, Forgemark; tỉ lệ ra affix GGG không công bố |
 | 11 | Spirit, Mana | Một phần | Giá Spirit của gem, kiểm tra mana | Đường tăng Spirit từ đồ |
 | 12 | Quái, boss, endgame | Một phần | Mod map nguy hiểm, theo dõi map; `map_mods.json`, `monster_mods.json`, `bosses.json` | Các file này mới là dữ liệu tra cứu, chưa vào phép tính. Đòn riêng của từng boss chưa có |
@@ -33,7 +33,7 @@ Danh sách do người dùng đặt ra ngày 23/12/2026. "Có" nghĩa là Cố v
 - Rare tối đa 3 prefix và 3 suffix, jewel 2 và 2, Magic 1 và 1. Mỗi món chỉ có một affix của mỗi nhóm (`group`).
 - Item level quyết định bậc cao nhất ra được. `Items::best_affixes` trả lời "loại đồ này ở item level này ra được gì tốt nhất".
 - Trọng số trong dữ liệu chỉ là 1/0 (ra được hay không), không suy ra được tỉ lệ khi craft.
-- 230 affix và 283 unique có ít nhất một dòng PoB không hiểu. `unknown` ghi lại các dòng đó để Cố vấn không coi chúng là vô dụng.
+- 227 affix và 271 unique có ít nhất một dòng PoB không hiểu (đếm bằng `Engine::items`, gồm affix của đồ, jewel, flask và charm; từ điển có thêm các nhóm Desecrated, Corruption, Prospero's Coin và Bloodmarked nên số lớn hơn). `unknown` ghi lại các dòng đó để Cố vấn không coi chúng là vô dụng.
 
 ## Cây passive
 
@@ -44,19 +44,19 @@ Danh sách do người dùng đặt ra ngày 23/12/2026. "Có" nghĩa là Cố v
   Duelist 16, Shadow 12), số còn lại chỉ khác id.
 - Mỗi ascendancy có cây riêng, 8 điểm. Oracle còn mở thêm các node trên cây chính mà class khác không cộng được.
 - Tối đa 99 điểm từ level và 24 điểm từ quest theo bảng của PoB. Điểm weapon set cho phép hai bộ vũ khí dùng hai nhánh khác nhau.
-- 662 trên 4.779 mục passive (tính cả bản riêng theo class) có ít nhất một dòng **chỉ chạy khi có điều kiện**: đang biến hình, có companion ở gần, đang dùng khiên, kẻ địch bị Shock…
+- 680 trên 4.793 mục passive (tính cả bản riêng theo class) có ít nhất một dòng **chỉ chạy khi có điều kiện** (mod mang tag `Condition` hoặc `ActorCondition` trong PoB): đang biến hình, có companion ở gần, đang dùng khiên, kẻ địch bị Shock…
 
 ## Skill và support
 
 - Số kỹ năng và support hiện có: bảng "Từng file có gì" trong [GAME_CODEX.md](GAME_CODEX.md).
 - Support gắn được hay không do **loại kỹ năng** quyết định: mỗi support có biểu thức "cần" và "cấm", ví dụ cần Projectile, cấm Persistent.
   Support có thể gắn thêm loại mới cho kỹ năng, mở đường cho support khác.
-- Các bậc I, II, III của cùng nhóm không dùng chung trên một kỹ năng, chỉ một bậc có tác dụng.
+- Hai support có chung ít nhất một mã trong `family` thì không dùng chung trên một kỹ năng, kể cả khi khác tên. Các bậc I, II, III chỉ là một trường hợp. Xem mục Category của support trong [GEM.md](game/GEM.md).
 - 90 support là Lineage, hiếm và đắt. Gợi ý phải tách riêng để không đề xuất thứ người chơi không mua nổi.
 
 ## Aura, herald và Spirit
 
-- 163 kỹ năng là loại bền (aura, herald, buff, minion thường trực). 73 kỹ năng giữ Spirit cố định, phần lớn 30, một số 60 hoặc 100;
+- 164 kỹ năng là loại bền (aura, herald, buff, minion thường trực). 73 kỹ năng giữ Spirit cố định, phần lớn 30, một số 60 hoặc 100;
   minion giữ theo từng con.
 - Spirit là ngân sách chung. Thêm aura là bỏ aura khác, hoặc phải lấy Spirit từ đồ và passive.
 - Nhiều buff lấy chỉ số khác làm gốc. Archmage cho 4% sát thương thành Lightning **với mỗi 100 mana tối đa**, chỉ cho spell không channel,
@@ -80,7 +80,7 @@ Hệ quả khi chọn đồ và passive:
 
 | Ailment | Mỗi giây, so với sát thương đòn đánh | Kéo dài |
 | --- | --- | --- |
-| Bleed | 30% | 8 giây (lên người chơi: 5 giây) |
+| Bleed | 30%, thêm 100% (thành 60%) khi mục tiêu di chuyển hoặc Bleed bị Aggravated | 8 giây (lên người chơi: 5 giây) |
 | Poison | 20% | 4 giây |
 | Ignite | 20% | 5 giây |
 
@@ -93,7 +93,7 @@ app đang làm khác luật được ghi ở cột cuối.
 | --- | --- | --- |
 | Glory | Tích theo Power của quái, mỗi skill tối đa một lần mỗi 0,5 giây trên một quái. Quá 15 giây không tích thì mất 2 mỗi giây. Skill đang chạy thì không tích thêm cho chính nó (trừ banner). Mỗi skill có Glory riêng | Chỉ tính cho Eclipse: lâu nhất bao lâu thì bật lại được |
 | Combo | Tích khi đánh trúng bằng đòn Strike (cận chiến, không tính Slam), bằng đúng vũ khí gắn với skill. 6 giây không tích thêm hoặc đổi vũ khí thì mất hết | Không tính: app không biết bao lâu dùng lại được skill cần Combo |
-| Skill có điều kiện (Conditional) | Chỉ dùng được khi đủ điều kiện, ví dụ Glory hoặc Combo. Shade và Ancestral Spirit không lặp lại được | Đúng luật từ 26/12/2026 |
+| Skill có điều kiện (Conditional) | Chỉ dùng được khi đủ điều kiện, ví dụ Glory hoặc Combo. Shade và Ancestral Spirit không lặp lại được | Shade: đúng với gem tự có điều kiện (loại `HasUsageCondition` của chính gem). Điều kiện do support thêm vào thì app chưa xem, nên vẫn cộng đòn của Shade dù game không cho lặp lại. Mười support như vậy: Ancestral Aid, Combo Finisher I và II, Culmination I và II, Dauntless, Echoing Cry, Garukhan's Resolve, Hit and Run, Vruun's Inevitability |
 | Monster Power | Thường 1, Magic nhân 2, Rare nhân 5, Unique 20 | PoB đặt 20 khi đánh boss; dọn quái chưa dùng số thấp |
 | Elemental Infusion | Nhặt Remnant mới có, giữ 20 giây, tối đa 3 mỗi loại. Skill lặp lại thì mỗi lần tiêu một cái | Phần cần Infusion được nêu là có điều kiện, không cộng |
 | Archon | 10 giây, sau đó 20 giây không nhận Archon nào. Tức là nhiều nhất khoảng một phần ba thời gian nếu không có dòng kéo dài hay rút ngắn | Chưa tính |
@@ -187,12 +187,13 @@ Theo [poe2db](https://poe2db.tw/us/Impale):
 - Spectral Impale cộng Chaos thay vì Physical, vụ nổ bằng 60% phần đã lưu.
 
 Vì vậy build Impale chia làm hai việc: một skill bắn nhiều hit để chất đầy, một skill khác để rút. Sát thương nằm ở **cả vòng**, không ở
-DPS của một skill. PoB 0.27.0 đặt cứng `ImpaleChance = 0` trong `CalcOffence.lua` và không đọc được các dòng "Maximum Impales", "Impale
-Magnitude", "Extract", "Ambushing", nên những lựa chọn cốt lõi của build kiểu này đều ra 0.
+DPS của một skill. PoB 0.28.1 vẫn đặt cứng `ImpaleChance = 0` trong `CalcOffence.lua` và không đọc được các dòng "Maximum Impales", "Impale
+Magnitude", "extract an additional Impale", nên những lựa chọn cốt lõi của build kiểu này đều ra 0. PoB cũng không đọc "with Ambushing Skills",
+nhưng dòng này app đã dạy thêm (xem Đòn Ambush).
 
-Runeglass tự tính vòng này: `Engine::impale` lấy hit gốc của từng skill ở từng bộ vũ khí từ PoB, `crates/buildmind/src/impale.rs` ghép
+Runeglass có công cụ dòng lệnh tính vòng này (Cố vấn, "Hợp build?" và bộ dựng build chưa dùng): `Engine::impale` lấy hit gốc của từng skill ở từng bộ vũ khí từ PoB, `crates/buildmind/src/impale.rs` ghép
 skill chất với skill rút rồi thử bỏ từng support, từng notable. Kết quả là sát thương **trước giảm trừ của mục tiêu**, chỉ dùng để so các
-lựa chọn. Giả định một nửa số projectile trúng cùng mục tiêu và mục tiêu dính Poison; hai số này chưa đo trong game. Chưa tính: Ambush và
+lựa chọn. Giả định một nửa số projectile trúng cùng mục tiêu và mục tiêu dính Poison; hai số này chưa đo trong game. Công cụ này chưa tính: Ambush và
 Darkness, Fork, cơ hội nhân đôi projectile, Festering Wounds, sát thương Poison, và các dòng Impale có điều kiện ("per Impale extracted").
 
 ```
@@ -350,14 +351,18 @@ Chạy lại: `cargo run --release -p runeglass-pobengine --example lab -- <thư
 
 Giới hạn:
 
-- EHP của PoB đếm theo số đòn nguyên nên nhảy bậc, có khi thêm máu lại làm EHP giảm. Bộ tối ưu của phòng thử lấy 75% điểm phòng thủ từ đòn lớn nhất chịu được (5 hệ, chaos nửa trọng số) cùng tỉ lệ né và chặn, 25% từ EHP. Số EHP hiện trên thẻ vẫn là số của PoB.
+- EHP của PoB đếm theo số đòn nguyên nên nhảy bậc, có khi thêm máu lại làm EHP giảm. Vì vậy điểm phòng thủ (`defence_score`) lấy 75% từ đòn lớn nhất chịu được (5 hệ, chaos nửa trọng số) cùng tỉ lệ né và chặn, 25% từ EHP. Không chỉ phòng thử: Cố vấn và "Hợp build?" cũng dùng, vì `with_player_build` bật cùng cờ `planGear`. Số EHP hiện trên thẻ vẫn là số của PoB.
 - DPS là của cả vòng đánh của skill chính, nên có thể khác số trong PoB. Sát thương riêng của skill phụ không được cộng vào.
 - Chưa tính giá: 5 affix đúng ý trên mọi món là mục tiêu để tìm dần, không phải đồ mua ngay.
-- Kỹ năng có "+X% attack time" riêng (Oil Barrage: +350%) bị PoB 0.27.0 bỏ qua, nên phòng thử chia DPS cho 1 + X/100. Dán mã sang PoB sẽ thấy số cao hơn đúng tỉ lệ đó.
-- Skill có Impale, Ambush, Darkness bị đánh giá thấp vì PoB chưa tính các cơ chế này.
+- Kỹ năng có "+X% attack time" riêng (Oil Barrage: +350%) bị PoB bỏ qua (0.28.1 vẫn vậy), nên phòng thử, Cố vấn và "Hợp build?" chia DPS cho 1 + X/100. Dán mã sang PoB sẽ thấy số cao hơn đúng tỉ lệ đó.
+- Skill có Impale bị đánh giá thấp vì cả PoB lẫn điểm của app chưa tính Impale. Ambush, Darkness và một Shade lặp lại đòn thì app đã tính thêm; phần còn thiếu ở cuối mục Đòn Ambush.
 - Chỉ có mốc level 90. Đường đi leveling được suy từ thứ tự cộng điểm, chưa đo riêng từng chặng.
 - DPS gấp hơn 3 lần nhóm đầu của class bị gắn dấu ngờ (`doubtful`), không bị loại.
-- Mana bình (40 mỗi giây) và mức thiếu thuộc tính bù được bằng đồ (60) là ước lượng.
+- Phần đủ Mana (`mana_uptime`) = (hồi + leech + 40 mỗi giây từ bình) / tốn, tối đa 1, nhân vào phần sát thương của điểm. Cố vấn và "Hợp build?" cũng dùng. Số 40 là ước lượng.
+- Phạt thiếu thuộc tính trong điểm, cũng dùng chung cả ba nơi: khi đồ chưa chọn thì phòng thử bỏ qua 30 điểm đầu, mỗi điểm thiếu thêm trừ 0,004; khi đang chọn đồ thì không bỏ qua điểm nào, mỗi điểm trừ 0,02. Với build của người chơi, app không bỏ qua điểm nào; Cố vấn trừ 0,004 ở các bước trước bước trang bị, còn bước trang bị và "Hợp build?" trừ 0,02. Các mức này do app đặt.
+- Phạt thiếu kháng nguyên tố, cũng dùng chung cả ba nơi: mỗi điểm Fire, Cold, Lightning dưới 75% trừ 0,01, tính riêng từng hệ, không tính Chaos (`resistPenalty`). Riêng Cố vấn ở các bước trước bước trang bị chỉ trừ 0,002, vì đồ bù kháng rẻ hơn. Các mức này do app đặt.
+- Trước bước trang bị, Cố vấn có xét rune cho ổ rune đang trống; bước đó dùng mức trừ đủ (0,02 cho thuộc tính, 0,01 cho kháng) vì rune là đồ.
+- Mức thiếu thuộc tính tối đa khi thêm skill phụ hay aura: phòng thử 60 (ước lượng đồ bù được), build của người chơi thì không được thiếu hơn mức đang thiếu.
 
 ## Cố vấn cho build đang chơi
 
@@ -462,7 +467,7 @@ Vì vậy, với build người chơi nhập vào:
 - Purple Flame của Into the Breach: Path of Building mặc định coi như luôn đủ 10 ngọn. App đo lại với 0 ngọn và ghi cả hai DPS, kèm số ngọn giữ được trung bình nếu nhặt hết ngay (tốc độ lửa hiện ra, nhân 8 giây, coi như mỗi ngọn hết giờ riêng). Cơ hội tạo thêm Remnant của support, cây và đồ (Abundant Remnants, Remnant Attraction, affix "of Amanamu" trên dagger, rune) được cộng chung; cơ hội nhặt một tính là hai (nhóm affix `RemnantGrantEffectTwiceChance`) nhân riêng. Cách cộng và nhân này suy từ chữ trong game, chưa đo. "Remnants you create to grant their effects twice" (Empowering Remnants) chưa tính, vì chữ trong game không nói có cho hai tầng Purple Flame hay không. Hieu báo ngày 26/12/2026: game không hiện số tầng, nên không đo bằng mắt được. Người chơi nhập số khác trong Path of Building thì theo số đó.
 - Shade lặp lại đòn Ambush: xem mục trên.
 
-**Withered** (chữ trong game): mỗi lần tăng 5% sát thương theo thời gian phải chịu, tối đa 10 lần. Đòn đánh trúng không hưởng gì, trừ khi build có dòng "Withered you inflict also increases Chaos (hoặc Fire) Hit Damage Taken". Vì vậy cố vấn chỉ giữ node Wither cho build sát thương theo thời gian hoặc build có dòng đó (`AIM.withers`).
+**Withered** (chữ của từ khóa; chữ trên skill Wither lại ghi khác, xem mục Chưa biết trong [CO_CHE_CLASS.md](game/CO_CHE_CLASS.md)): mỗi lần tăng 5% sát thương theo thời gian phải chịu, tối đa 10 lần. Đòn đánh trúng không hưởng gì, trừ khi build có dòng "Withered you inflict also increases Chaos (hoặc Fire) Hit Damage Taken". Vì vậy cố vấn chỉ giữ node Wither cho build sát thương theo thời gian hoặc build có dòng đó (`AIM.withers`).
 
 ### Craft tiếp một món (Ctrl+D)
 

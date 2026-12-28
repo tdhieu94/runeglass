@@ -25,6 +25,7 @@ local eclipse = { grace = 3, drain = 8, more = 1 }
 same("Eclipse, 42 Darkness (mất 8 + 16, còn 18 trong giây mất 24)", AMBUSH.eclipse_seconds(eclipse, 42), 5.75)
 same("Eclipse, 24 Darkness (hết đúng sau hai giây)", AMBUSH.eclipse_seconds(eclipse, 24), 5)
 same("Eclipse, 4 Darkness (hết trong giây đầu)", AMBUSH.eclipse_seconds(eclipse, 4), 3.5)
+-- mức app chọn: số ví dụ để kiểm công thức, app không dùng.
 same("Eclipse, mức mất không tăng", AMBUSH.eclipse_seconds({ grace = 3, drain = 8, more = 0 }, 40), 8)
 
 -- Bao lâu đủ 100 Glory để bật lại, mỗi Darkness nhận được cho 1 Glory.

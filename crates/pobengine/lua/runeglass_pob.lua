@@ -560,7 +560,8 @@ local function breaks(o)
 	return false
 end
 
--- Phòng thử build bật cờ này: đồ ở đó là giả định nên mục tiêu phải tự lo mana và thuộc tính.
+-- Bật cờ này thì điểm phòng thủ lấy 75% từ đòn lớn nhất chịu được và 25% từ EHP, sát thương nhân phần đủ mana, thiếu thuộc tính và kháng
+-- thì trừ điểm. Phòng thử build bật (đồ ở đó là giả định); Cố vấn và "Hợp build?" cũng bật, qua `with_player_build`.
 local planGear = false
 -- Đang xem build của người chơi (`with_player_build`): không tự bán thứ họ chọn mà PoB không đo được.
 local playing = false
@@ -2454,6 +2455,8 @@ function CODEX.gems()
 			if e.support then
 				r.lineage, r.require, r.exclude, r.adds, r.spirit = e.isLineage or nil, type_names(e.requireSkillTypes), type_names(e.excludeSkillTypes), type_names(e.addSkillTypes), spirit_cost(e, 1)
 				r.ignore_minion_types = e.ignoreMinionTypes and true or nil
+				-- Hai support có chung một mã trong `family` thì không gắn chung một skill (`addBestSupport` trong CalcSetup.lua). `category` là chữ game hiện.
+				r.family, r.category = e.gemFamily, gem.gemFamily
 				supports[#supports + 1] = r
 			else
 				r.kind, r.types, r.weapons, r.cast = gem.gemType, CODEX.types(e.skillTypes), e.weaponTypes and sorted_keys(e.weaponTypes) or nil, e.castTime

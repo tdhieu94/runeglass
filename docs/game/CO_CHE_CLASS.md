@@ -56,7 +56,7 @@ Skill đang chạy thì không tích được Glory cho chính nó, trừ Banner
 
 | Charge | Skill tạo | Skill tiêu |
 | --- | --- | --- |
-| Frenzy | Combat Frenzy, Sniper’s Mark, Cull The Weak, Rending Dash, Engage, Disengage, Blood Rage, Mist Raven | Barrage, Spiral Volley, Rain of Arrows, Lightning Spear, Glacial Lance, Storm Lance, Whirlwind Lance, Explosive Spear, Spear Throw, Eviscerate, Echoing Strikes, Slicing Winds, Bloodied Blade, Wind Serpent’s Fury |
+| Frenzy | Combat Frenzy, Sniper’s Mark, Cull The Weak, Rending Dash, Engage, Disengage, Blood Rage, Mist Raven | Barrage, Spiral Volley, Rain of Arrows, Lightning Spear, Glacial Lance, Storm Lance, Whirlwind Lance, Explosive Spear, Spear Throw, Eviscerate, Echoing Strikes, Slicing Winds, Bloodied Blade, Wind Serpent’s Fury, Gladiator’s Prowess, Sand Scour, Ice-Tipped Arrows (dùng để bỏ qua thời gian hồi) |
 | Power | Killing Palm, Siphoning Strike, Power Siphon, Profane Ritual, Power Leylines, Devour, Lingering Illusion, Wing Blast | Falling Thunder, Flicker Strike, Charged Staff, Bonestorm, Pinnacle of Power, Raise Zombie, Hollow Form, Oil Barrage, Flame Breath, Rend, Moonbeams, Abyssal Apparition, Spell Totem |
 | Endurance | Boneshatter, Magma Barrier, dạng Bear (1 mỗi 15 Rage đã tiêu) | Ancestral Warrior Totem (3), Spell Totem, Crater, Ancestral Cry; Seismic, Infernal, Fortifying Cry, Intimidate, Ferocious Roar, Arctic Howl dùng để bỏ qua thời gian hồi |
 
@@ -66,7 +66,9 @@ Các skill hạ gục cho Charge theo độ hiếm: Normal, Magic 1, Rare 2, Uni
 
 - **Tiêu Infusion:** Fireball (Fire), Comet (Fire), Ball Lightning (Fire), Incinerate (Fire), Candlemaker’s Incinerate (Fire), Arc (Lightning), Flame Wall (Lightning), Frost Wall (Lightning), Ember Fusillade (Lightning), Spark (Cold), Ice Nova (Cold), Frost Darts (Cold), Shard of Winter (Cold), Arohongui’s Bloodmoon (Cold), Firestorm (Fire, Cold, Lightning), Skyfall (Verisium).
   Loại ghi theo chữ trên gem (`text`) và `hidden`. Loại Infusion thường khác hệ của skill: Comet tiêu Fire, Spark tiêu Cold.
-- **Tạo Remnant:** Siphon Elements, Living Bomb và các support Infusion.
+- **Tạo Infusion:** Siphon Elements (Fire, Cold, Lightning), Living Bomb (Fire), Frost Bomb (Cold), Orb of Storms (Lightning), Lightning Warp (Lightning), Snap, Powered by Verisium (Verisium).
+  Phần lớn để lại Remnant phải nhặt. Lightning Warp và Powered by Verisium cho Infusion ngay, theo chữ trên gem. Snap ăn Freeze, Shock hoặc Ignite rồi để lại Remnant, chữ trên gem không nói loại nào.
+  Support tạo Remnant chỉ có Runic Extraction: 35% cơ hội ra Remnant Verisium khi giết.
 - **Archon:** buff 10 giây, xong phải chờ 20 giây mới nhận được Archon nào khác. Mỗi lúc chỉ có một Archon.
 - Skill lặp lại thì mỗi lần lặp phải tiêu một Infusion riêng.
 
@@ -166,6 +168,7 @@ Chữ đầy đủ của node ascendancy: `passives.json`. Cách app tính Ambus
 ## Chưa biết
 
 - **Unique có bị Blind không:** từ khóa `HighAlert` nói quái Unique đang High Alert không thể bị Blind, và vào Stealth là quái quanh đó có High Alert 8 giây. Từ khóa `EngulfedInDarkness` và mô tả Shroud lại nói có Blind mà không trừ Unique. Chưa rõ bên nào thắng.
+- **Wither và Withered:** skill Wither ghi "6% increased Chaos Damage taken", còn từ khóa `Withered` ghi 5% increased Damage Over Time Taken, tối đa 10 lần. Hai chữ khác cả số lẫn loại sát thương. Chưa rõ trong game tính theo bên nào.
 - **Shadowstep** có tự đưa vào Stealth không (xem mục Stealth).
 
 **Nguồn:** chữ giải thích và skill của bản 1.0.1 trong Path of Building PoE2 0.28.1, dữ liệu game RePoE 1.0.1.2.2, và cây passive GGG xuất ra. Chưa thử lại trong game.

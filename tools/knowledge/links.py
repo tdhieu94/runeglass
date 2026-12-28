@@ -22,10 +22,12 @@ KINDS = {
     "see": ("từ khoá nhắc từ khoá khác", "từ khoá được nhắc trong", "game"),
     "mentions": ("nhắc từ khoá (dò theo chữ)", "được nhắc trong (dò theo chữ)", "game"),
     "fits": ("gắn được vào skill", "gắn được support", "game"),
+    "same_category": ("cùng Category, không gắn chung một skill với", "cùng Category, không gắn chung một skill với", "pob"),
     "locks": ("thêm loại làm skill không gắn được support", "không gắn được khi skill có support", "game"),
     "weapon": ("cần cầm", "là vũ khí của skill", "game"),
     "grants": ("cho skill", "có từ", "game"),
-    "rolls_on": ("ra trên đồ có tag", "có dòng", "game"),
+    "has_line": ("có dòng", "nằm trên", "game"),
+    "rolls_on": ("ra trên đồ có tag", "có affix", "game"),
     "tag_of": ("là tag của loại đồ", "có tag", "inferred"),
     "base": ("dùng base", "là base của Unique", "game"),
     "craft": ("theo luật craft", "là luật của", "game"),
@@ -161,7 +163,7 @@ def key(name: str, x: dict) -> str:
 
 
 def build(root: Path) -> dict:
-    c = {n: load(root, n) for n in ("keywords", "skills", "supports", "passives", "uniques", "bases", "affixes", "lines", "currencies", "essences")}
+    c = {n: load(root, n) for n in ("keywords", "skills", "supports", "passives", "uniques", "bases", "affixes", "lines", "currencies", "essences", "emotions", "runes")}
     crafting = json.loads((root / f"{CODEX}crafting.json").read_text(encoding="utf-8"))["currencies"]
     formulas = {f["id"] for f in json.loads((root / f"{CODEX}formulas.json").read_text(encoding="utf-8"))["formulas"]}
     links, missing = [], defaultdict(Counter)
@@ -212,6 +214,15 @@ def build(root: Path) -> dict:
                 extra[f"supports:{r}"].append(f"skills:{g['id']}")
     grouped("fits", extra.items(), by="gợi ý của game, dù loại skill không khớp")
 
+    same, called = defaultdict(list), {}
+    for p in sorted(c["supports"], key=lambda p: p["id"]):
+        for f, shown in zip(p.get("family", []), p.get("category", "").split(", ")):
+            same[f].append(node("supports", p))
+            called[f] = shown
+    for f, all in sorted(same.items()):
+        for i, p in enumerate(all):
+            add("same_category", [p], all[i + 1 :], via=called[f])
+
     for p in c["supports"]:
         for t in p.get("adds", []):
             add("locks", [node("supports", p)], [node("supports", q) for q in c["supports"] if q is not p and matches(q.get("exclude", []), {t})], via=t)
@@ -238,6 +249,18 @@ def build(root: Path) -> dict:
         # Dòng chỉ ghi tên. Nhiều skill trùng tên thì nối tới tất cả và ghi là chưa chắc.
         add("grants", grants[skill, sure], named[skill], **({} if sure else {"level": "inferred"}))
 
+    known_lines, has, other = {x["line"] for x in c["lines"]}, defaultdict(set), defaultdict(set)
+    for name in ("affixes", "uniques", "runes", "passives", "essences", "emotions", "bases"):
+        for x in c[name]:
+            for t in x.get("lines", []):
+                has[normal(t)].add(node(name, x))
+            for o in x.get("other", []):
+                other[normal(o["line"])].add(node(name, x))
+    missing["has_line"].update(t for t in {*has, *other} if t not in known_lines)
+    for t in sorted({*has, *other} & known_lines):
+        add("has_line", has[t], [f"lines:{t}"])
+        add("has_line", other[t] - has[t], [f"lines:{t}"], via="chỉ ở biến thể khác")
+
     tags = {t for a in c["affixes"] for t in a["on"]}
     grouped("rolls_on", [(node("affixes", a), [f"tags:{t}" for t in a["on"]]) for a in c["affixes"]])
     grouped("tag_of", [(f"tags:{t}", [f"types:{b}" for b in types if b.lower().replace(" ", "_") == t]) for t in tags])
@@ -248,7 +271,7 @@ def build(root: Path) -> dict:
     essences = {x["name"] for x in c["essences"]}
 
     def level(rule):
-        return "inferred" if rule.get("inferred") else "community" if rule.get("min_mod_level") else None
+        return "inferred" if rule.get("inferred") or rule.get("unclear") else "community" if rule.get("min_mod_level") else None
 
     rules = {r["currency"] for r in crafting}
     for r in crafting:
@@ -260,6 +283,9 @@ def build(root: Path) -> dict:
         elif n == "Corrupted Essence":
             # Essence không có bản Greater là essence corrupt; file game không ghi thẳng điều này.
             a, lv = [f"essences:{e}" for e in essences if e.startswith("Essence") and f"Greater {e}" not in essences and e not in rules], "inferred"
+        elif n.endswith("Liquid Emotion"):
+            # "Ancient Liquid Emotion" là loại cho Time-Lost Jewel. Món có luật riêng thì không tính vào nhóm.
+            a = [i for name, i in names.items() if "DistilledEmotion" in i and ("TimeLost" in i) == n.startswith("Ancient") and name not in rules]
         elif n.endswith("Essence"):
             a = [f"essences:{e}" for e in essences if e.startswith(n + " of ") and (n != "Essence" or f"Greater {e}" in essences)]
         else:

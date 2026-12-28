@@ -142,6 +142,15 @@ class Check(unittest.TestCase):
         self.git("reset", "-q", "--hard")
         self.edit(doc, "Spark (Cold), ", "")
         self.fails(check.skill_lists, "thiếu Spark")
+        self.git("reset", "-q", "--hard")
+        self.edit(doc, "Orb of Storms (Lightning), ", "")
+        self.fails(check.skill_lists, '"Tạo Infusion" thiếu Orb of Storms')
+        self.git("reset", "-q", "--hard")
+        self.edit(doc, "Sand Scour, ", "")
+        self.fails(check.skill_lists, '"Tiêu Frenzy Charge" thiếu Sand Scour')
+        self.git("reset", "-q", "--hard")
+        self.edit(doc, "| Barrage, Spiral Volley", "| Fireball, Barrage, Spiral Volley")
+        self.fails(check.skill_lists, '"Tiêu Frenzy Charge" có Fireball')
 
     def look(self, *args):
         r = subprocess.run([sys.executable, "-I", str(HERE / "look.py"), *args, "--json"], cwd=self.root, capture_output=True, encoding="utf-8")
@@ -170,6 +179,27 @@ class Check(unittest.TestCase):
         c = json.loads((self.root / check.CODEX / "corrections.json").read_text(encoding="utf-8"))["items"][0]
         _, d = self.look(c["id"], "--sau", "0")
         self.assertIn(c, [x for e in d["found"] for x in e["corrections"]])
+
+    def test_look_by_line(self):
+        code, d = self.look("15% increased Evasion Rating")
+        found = {x["ref"].split(":")[0] for x in d["found"][0]["links"]}
+        self.assertEqual(code, 0)
+        self.assertLessEqual({"affixes", "uniques", "passives", "runes", "keywords"}, found)
+        code, d = self.look("increased Evasion Rat")
+        self.assertEqual(code, 1)
+        self.assertIn("#% increased Evasion Rating", d["near"])
+
+    def test_supports_of_one_category(self):
+        def same(name):
+            links = check.tool("look").Codex(self.root)
+            ref = next(r for r in links.find(name) if r.startswith("supports:"))
+            return {x["name"] for x in links.steps(ref, 1) if x["path"][0]["kind"] == "same_category"}
+
+        self.assertIn("Brutality II", same("Brutality I"))
+        self.assertIn("Brutality I", same("Brutality II"))
+        # Expanse thuộc hai nhóm, tên không giống ai trong nhóm.
+        self.assertIn("Magnified Area I", same("Expanse"))
+        self.assertNotIn("Expanse", same("Brutality I"))
 
     def test_look_at_level(self):
         _, d = self.look("Blade of Night", "--level", "17", "--sau", "0")

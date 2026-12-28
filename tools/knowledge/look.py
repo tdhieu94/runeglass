@@ -5,6 +5,7 @@ Cách chạy (ở thư mục gốc của repo):
   python3 -I tools/knowledge/look.py "Spell Echo"            chữ gốc, ghi chú, mối nối, công thức, mức tin, file và mã
   python3 -I tools/knowledge/look.py Stealth --sau 2         đi tiếp hai bước theo mối nối
   python3 -I tools/knowledge/look.py "Blade of Night" --level 17   số của skill ở level đó
+  python3 -I tools/knowledge/look.py "15% increased Evasion Rating"   một dòng chỉ số: nằm trên affix, Unique, rune, node nào
   thêm --het để in hết danh sách dài, --json để máy đọc
 Không thấy thì in "chưa có dữ liệu", gợi ý tên gần giống và trả về mã lỗi 1.
 """
@@ -84,7 +85,9 @@ class Codex:
     def near(self, text: str) -> list:
         names = {n.casefold(): n for n in self.names.values()}
         want = text.casefold()
-        return list(dict.fromkeys([names[n] for n in difflib.get_close_matches(want, names, 6, 0.6)] + sorted(v for k, v in names.items() if want in k)[:6]))[:8]
+        # Gõ một đoạn của dòng chỉ số: gợi ý các dòng có đoạn đó, tra tiếp dòng nào thì chép nguyên dòng ấy.
+        lines = [r[6:] for r in self.line_refs if links.normal(want) in r[6:].casefold()][:6]
+        return list(dict.fromkeys([names[n] for n in difflib.get_close_matches(want, names, 6, 0.6)] + sorted(v for k, v in names.items() if want in k)[:6]))[:8] + lines
 
     def file(self, ref: str) -> str:
         name = ref.split(":", 1)[0]

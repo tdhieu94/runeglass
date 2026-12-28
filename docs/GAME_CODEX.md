@@ -13,7 +13,7 @@ python3 -I tools/knowledge/look.py Stealth --sau 2
 python3 -I tools/knowledge/look.py "Blade of Night" --level 17
 ```
 
-Lệnh nhận tên hoặc mã, in chữ gốc, ghi chú sửa chữ cũ, công thức, mức tin, file chứa nó và mọi mục nối với nó. `--sau 2` đi tiếp một
+Lệnh nhận tên, mã hoặc nguyên một dòng chỉ số (số bao nhiêu cũng được), in chữ gốc, ghi chú sửa chữ cũ, công thức, mức tin, file chứa nó và mọi mục nối với nó. `--sau 2` đi tiếp một
 bước nữa; mức tin của cả chuỗi là mức thấp nhất trong chuỗi. `--het` in hết danh sách dài, `--json` để máy đọc. Không thấy thì lệnh in
 "chưa có dữ liệu" kèm tên gần giống: khi đó không đoán, đi tìm nguồn.
 
@@ -29,7 +29,8 @@ bước nữa; mức tin của cả chuỗi là mức thấp nhất trong chuỗ
 | Cơ chế riêng của một class, ascendancy | [game/CO_CHE_CLASS.md](game/CO_CHE_CLASS.md), chữ gốc ở `passives.json` |
 | Sát thương, giáp, né, ailment tính thế nào | [game/CONG_THUC.md](game/CONG_THUC.md), `formulas.json` |
 | App tính một skill thế nào, chỗ nào khác PoB | [POE2_MECHANICS.md](POE2_MECHANICS.md) |
-| Dòng này có trên đồ nào, level bao nhiêu | `affixes.json`; relic, Vaal Unique, corrupt nâng cấp: `other_mods.json` |
+| Hai support có đi chung một skill được không | `family` trong `supports.json`, kiểu nối `same_category` |
+| Dòng này có trên đồ nào, level bao nhiêu | `look.py "<dòng>"`, hoặc `affixes.json`; relic, Vaal Unique, corrupt nâng cấp: `other_mods.json` |
 | Dòng này làm gì | `lines.json` (công dụng), `meanings_vi.json` và mục `lines` của `purposes.json` (câu tiếng Việt) |
 | Unique có những dòng gì, bản cũ và biến thể ra sao | `uniques.json` (`other` là dòng của biến thể khác), `unlisted_uniques.json` |
 | Đồ gốc, đồ runeforge ra gì | `bases.json`, `runeforge.json` |
@@ -45,7 +46,7 @@ bước nữa; mức tin của cả chuỗi là mức thấp nhất trong chuỗ
 | `classes.json` | Class, chỉ số gốc, ascendancy | 10 |
 | `skills.json` | Skill gem: mô tả, tag, loại, vũ khí, chi phí, mọi dòng ở level 20. `from_item` là skill chỉ có khi mặc món đồ, `internal` là phần game tự kích hoạt. `attack_damage` và các trường khác: xem "Số của skill" bên dưới | 597 |
 | `skill_levels.json` | Số của skill từ level 1 đến 40: % sát thương đòn đánh, crit, hồi chiêu, chi phí và số trong từng dòng. Chỉ ghi thứ đổi theo level | 632 |
-| `supports.json` | Support: mô tả, mọi dòng, gắn được vào loại nào. `ignore_minion_types`: không xét loại skill của đệ | 658 |
+| `supports.json` | Support: mô tả, mọi dòng, gắn được vào loại nào. `family` và `category`: nhóm của support, cùng nhóm thì không gắn chung một skill. `ignore_minion_types`: không xét loại skill của đệ | 658 |
 | `passives.json` | Cây passive: node nhỏ, notable, keystone, ascendancy, bản riêng theo class, công thức anoint | 5164 |
 | `bases.json` | Loại đồ, vũ khí, jewel, flask, charm: implicit, chỉ số gốc, yêu cầu. `hidden` là base chỉ có trên Unique hoặc không rơi thường, phân biệt bằng `id` | 1937 |
 | `affixes.json` | Prefix, suffix của đồ, jewel, flask, charm; dòng corrupt, desecrated, bloodmarked: bậc, ra ở đâu | 4173 |
@@ -68,10 +69,10 @@ bước nữa; mức tin của cả chuỗi là mức thấp nhất trong chuỗ
 | `areas.json` | Khu: act, level, nối tới đâu, boss | 540 |
 | `unlisted_uniques.json` | Unique có tên trong game mà chưa có dòng nào ở `uniques.json`. Gặp chúng thì app nói "chưa có dữ liệu" | 7 |
 | `formulas.json` | Công thức, hằng số, quái theo level, ví dụ có đáp án. Từ mã PoB, cộng đồng đo | 14 công thức |
-| `crafting.json` | Điều kiện, số dòng thêm và bớt của từng currency. `group` là tên của cả nhóm; `min_mod_level` là số của cộng đồng | 50 |
+| `crafting.json` | Điều kiện, số dòng thêm và bớt của từng currency. `group` là tên của cả nhóm; `min_mod_level` là số của cộng đồng, điều kiện đi kèm ở `minimum_modifier_level`. `unclear`: trường chưa biết chắc | 54 |
 | `meanings_vi.json` | Câu tiếng Việt cho từng dòng trong `lines.json` | 5745 |
 | `names_vi.json` | Tiếng Việt của currency, từ khoá; công dụng của vật phẩm khác (chìa boss, Uncut Gem, mảnh ghép) | |
-| `links.json` | Mục nào nối với mục nào, dựng từ các file trên. `kinds` nói nghĩa và mức tin của từng kiểu nối, `missing` là tên chưa tìm thấy mục tương ứng | 11 kiểu |
+| `links.json` | Mục nào nối với mục nào, dựng từ các file trên. `kinds` nói nghĩa và mức tin của từng kiểu nối, `missing` là tên chưa tìm thấy mục tương ứng | 13 kiểu |
 | `corrections.json` | Chữ trong file game đã cũ: câu cũ, giá trị đúng, nguồn. Không sửa file gốc, vì lần dựng sau sẽ mất | 1 |
 | `purposes.json` | Danh sách công dụng, luật đọc dòng, phần ghi tay cho support và cho từng dòng | |
 
@@ -101,7 +102,7 @@ bước nữa; mức tin của cả chuỗi là mức thấp nhất trong chuỗ
   (`CODEX.LOOKS`). `hidden` là chỗ tìm cơ chế còn thiếu, chưa phải kết luận: phải tra thêm trước khi tính.
 - Cố vấn báo cho người chơi các dòng `unmeasured` của mọi skill đang bật và của node Ascendancy đang cộng (`CODEX.uncounted`), sau khi bỏ
   dòng app đã tự tính (`counts` trong `cycles.lua`) và dòng không đổi sát thương hay sống sót (`codex::matters`).
-- Dòng được đọc bằng luật theo chữ, nên có dòng đọc sai: soát ngẫu nhiên 60 dòng thì khoảng 5 dòng thừa hoặc lệch một công dụng. Riêng support: 657 support đều phải có nghĩa (có test), nhóm
+- Dòng được đọc bằng luật theo chữ, nên có dòng đọc sai: soát ngẫu nhiên 60 dòng thì khoảng 5 dòng thừa hoặc lệch một công dụng. Riêng support: 658 support đều phải có nghĩa (có test), nhóm
   nào luật đọc sai thì ghi tay ở mục `supports` của `purposes.json`.
 
 Cố vấn dùng `gain` và `lose` của support (`ROLE` trong `runeglass_pob.lua`): chỉ tự thay một support bằng support làm cùng việc.
