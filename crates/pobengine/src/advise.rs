@@ -329,6 +329,9 @@ pub struct Uncounted {
     /// "skill" hoặc "ascendancy".
     pub kind: String,
     pub lines: Vec<String>,
+    /// App biết tính các dòng này, nhưng build chưa bật "Have you Crit Recently?" trong PoB.
+    #[serde(default)]
+    pub off: bool,
 }
 
 impl Uncounted {

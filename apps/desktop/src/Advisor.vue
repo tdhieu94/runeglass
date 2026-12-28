@@ -355,7 +355,7 @@ const summary = computed(() => {
       <AssumeNote :assumes="advice.assumes" />
       <details v-if="advice.uncounted.length" class="small">
         <summary>{{ t.adUncounted(advice.uncounted.length) }}<Hint :text="t.adUncountedHint" /></summary>
-        <ul class="ad-list small"><li v-for="u in advice.uncounted" :key="u.kind + u.name">{{ u.name }}: <span class="quiet">{{ u.lines.join("; ") }}</span></li></ul>
+        <ul class="ad-list small"><li v-for="u in advice.uncounted" :key="u.kind + u.name + u.off">{{ u.name }}: <span class="quiet">{{ u.lines.join("; ") }}</span><template v-if="u.off"> {{ t.adSwitchedOff }}</template></li></ul>
       </details>
       <div class="views" role="tablist">
         <button role="tab" :aria-selected="part === 'free'" :class="{ on: part === 'free' }" @click="part = 'free'">{{ t.adChange }}</button>

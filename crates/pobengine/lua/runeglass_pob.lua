@@ -24,6 +24,8 @@ AMBUSH = {
 	DARKNESS = 30, PER_DARKNESS = 0.02, ECHO = 0.5,
 	-- Thời gian bấm skill vào Stealth (giây). PoB chỉ cho thời gian hồi, nên đây là ước lượng.
 	ENTER = 0.5,
+	-- Dòng hồi Darkness của Grim Bargain, và điều kiện phải bật trong PoB thì dòng đó mới được cộng (xem `CODEX.uncounted`).
+	REGEN = { stat = "skill_buff_grants_base_darkness_regeneration_per_minute_if_have_crit_recently", need = "CritRecently" },
 	-- {skill, ratio, cooldown, resets, shades, filled, gain}: chỉ có khi build có skill vào Stealth, xem `AMBUSH.detect`.
 	on = nil,
 }
@@ -88,8 +90,8 @@ function AMBUSH.install()
 		modLib.createMod("DarknessEffect", "INC", nil, "", 0, 0, { type = "GlobalEffect", effectType = "Buff" }),
 	}
 	-- Grim Bargain: hồi Darkness khi vừa chí mạng.
-	data.skillStatMap["skill_buff_grants_base_darkness_regeneration_per_minute_if_have_crit_recently"] = {
-		modLib.createMod("DarknessRegen", "BASE", nil, "", 0, 0, { type = "Condition", var = "CritRecently" }, { type = "GlobalEffect", effectType = "Buff" }),
+	data.skillStatMap[AMBUSH.REGEN.stat] = {
+		modLib.createMod("DarknessRegen", "BASE", nil, "", 0, 0, { type = "Condition", var = AMBUSH.REGEN.need }, { type = "GlobalEffect", effectType = "Buff" }),
 		div = 60,
 	}
 	local calcs = require("Modules.CalcBase")
@@ -128,7 +130,8 @@ function AMBUSH.install()
 		local hit = measure(AMBUSH.per_use)
 		actor.modDB.conditions.Ambushing = nil
 		local most = AMBUSH.DARKNESS + actor.modDB:Sum("BASE", nil, "MaxDarkness")
-		local held = on.filled and most or math.min(most, on.gain + on.cooldown * actor.modDB:Sum("BASE", nil, "DarknessRegen"))
+		local refill = AMBUSH.refill(most, on.gain, on.cooldown, actor.modDB:Sum("BASE", nil, "DarknessRegen"))
+		local held = on.filled and most or refill
 		local darkness = held * (1 + actor.modDB:Sum("INC", nil, "DarknessEffect") / 100)
 		finish()
 		out.AmbushDarkness = darkness
@@ -139,13 +142,19 @@ function AMBUSH.install()
 			out.EclipseHit = out.AmbushHit * (1 + AMBUSH.PER_DARKNESS * full) / (1 + AMBUSH.PER_DARKNESS * darkness)
 			out.EclipseSeconds = AMBUSH.eclipse_seconds(on.eclipse, most)
 			-- Darkness chắc chắn có mỗi giây khi đánh boss: tự hồi, và phần nhận mỗi lần vào Stealth. Remnant và Impale thì chưa tính.
-			out.DarknessPerSecond = actor.modDB:Sum("BASE", nil, "DarknessRegen") + on.gain / on.cooldown
+			out.DarknessPerSecond = refill / on.cooldown
 		end
 	end
 end
 
+-- Darkness chắc chắn có lại giữa hai lần vào Stealth: phần nhận khi vào Stealth cộng phần tự hồi, không vượt Darkness tối đa.
+function AMBUSH.refill(most, gain, cooldown, regen)
+	return math.min(most, gain + cooldown * regen)
+end
+
 -- Eclipse kéo dài bao lâu (giây) khi bật với `darkness` Darkness và không nhận thêm: `grace` giây đầu không mất gì, sau đó mỗi
--- giây mất `drain`, giây sau nhiều hơn giây trước một lượng bằng `drain * more`.
+-- giây mất `drain`, giây sau nhiều hơn giây trước một lượng bằng `drain * more`
+-- (gem ghi "increasing by 100% each second", hiểu là cộng dồn đều: 1, 2, 3 lần; chữ trong game không nói rõ).
 function AMBUSH.eclipse_seconds(e, darkness)
 	local seconds, rate = e.grace, e.drain
 	if rate <= 0 then return seconds end
@@ -2327,6 +2336,11 @@ function CODEX.looks(stat)
 	return false
 end
 
+-- Một dòng đọc được: bỏ dấu ngoặc của từ khoá; một chỉ số là một câu, xuống dòng chỉ để vừa khung.
+local function plain_line(l)
+	return (l:gsub("%[([^%]|]*)|?([^%]]*)%]", function(a, b) return b ~= "" and b or a end):gsub("%s*\n%s*", " "))
+end
+
 -- Dòng chữ của một gem, kèm dòng PoB không tính (không có quy đổi chỉ số), và chỉ số ẩn: không có dòng chữ, PoB cũng không tính.
 -- `counted`: chỉ số app đã tự tính (`counts` trong cycles.lua), không coi là còn thiếu. `all`: giữ cả dòng trùng chữ của các phần khác nhau.
 function CODEX.gem_lines(e, level, counted, all)
@@ -2345,8 +2359,7 @@ function CODEX.gem_lines(e, level, counted, all)
 		for _, stat in pairs(ok and from or {}) do told[stat] = true end
 		for s in pairs(stats) do if not measured[s] and not told[s] and not CODEX.looks(s) then hidden[s] = true end end
 		for _, l in ipairs(ok and text or {}) do
-			-- Một chỉ số là một câu, xuống dòng chỉ để vừa khung.
-			local line = l:gsub("%[([^%]|]*)|?([^%]]*)%]", function(a, b) return b ~= "" and b or a end):gsub("%s*\n%s*", " ")
+			local line = plain_line(l)
 			if all or not seen[line] then
 				seen[line] = true
 				lines[#lines + 1] = line
@@ -4125,13 +4138,13 @@ local function each_gem(see)
 end
 
 -- Gọi `see(dòng, tên)` với mọi dòng của node đã cộng và đồ đang mặc. `tên` chỉ có với đồ.
-local function each_line(see)
-	for _, node in pairs(build.spec.allocNodes) do for _, l in ipairs(node.sd or {}) do see(l) end end
+local function each_line(see, nodes)
+	for _, node in pairs(nodes or build.spec.allocNodes) do for _, l in ipairs(node.sd or {}) do see(l) end end
 	for _, slot in ipairs(build.itemsTab.orderedSlots) do
 		local item = build.itemsTab.items[slot.selItemId]
 		if item and not slot.inactive and (not slot.nodeId or build.spec.allocNodes[slot.nodeId]) then
 			for _, list in ipairs({ item.enchantModLines or {}, item.runeModLines or {}, item.implicitModLines or {}, item.explicitModLines or {} }) do
-				for _, l in ipairs(list) do if item:CheckModLineVariant(l) then see(l.line, item.name, slot.slotName) end end
+				for _, l in ipairs(list) do if item:CheckModLineVariant(l) then see(l.line, item.name, slot.slotName, l) end end
 			end
 		end
 	end
@@ -4220,8 +4233,27 @@ function ASSUME.flames(read)
 	return { skill = skill, count = math.min(10, count), dps = dps, without = without, kept = ASSUME.flames_kept() }
 end
 
--- Trung bình giữ được mấy Purple Flame nếu nhặt hết ngay khi hiện và ngọn nào cũng màu tím: số ngọn hiện ra trong lúc một ngọn còn tác dụng.
+-- Phần trăm thêm Remnant từ cây và đồ: cơ hội tạo thêm một Remnant, và cơ hội nhặt một được tính là hai (nhóm affix
+-- RemnantGrantEffectTwiceChance). nguồn: codex/passives.json, affixes.json, runes.json
+function ASSUME.remnants()
+	local create, twice = 0, 0
+	each_line(function(l, _, _, mod)
+		-- Dòng trên món đồ có thể còn ghi khoảng, ví dụ (10-20)%.
+		if mod and l:find("additional Remnant", 1, true) then l = itemLib.applyRange(l, mod.range or 0.5, mod.valueScalar or 1) end
+		create = create + (tonumber(l:match("^([%d%.]+)%% chance to create an additional Remnant$")) or 0)
+		twice = twice + (tonumber(l:match("^([%d%.]+)%% chance for Remnants you pick up to count as picking up an additional Remnant$")) or 0)
+	-- Danh sách node lúc PoB tính: có cả notable gắn lên dây chuyền (Remnant Attraction gắn được).
+	end, build.calcsTab.mainEnv.allocNodes)
+	return create, twice
+end
+
+-- Cứ `every` mili giây hiện một ngọn, mỗi ngọn có tác dụng FLAME_SECONDS giây, tối đa 10 ngọn. nguồn: codex/keywords.json, FlamesOfChayula
 -- giả định: flame_expiry
+function ASSUME.flames_held(every, create, twice)
+	return math.min(10, ASSUME.FLAME_SECONDS * 1000 / every * (1 + create / 100) * (1 + twice / 100))
+end
+
+-- Trung bình giữ được mấy Purple Flame nếu nhặt hết ngay khi hiện và ngọn nào cũng màu tím. Cộng cơ hội thêm Remnant của support, cây và đồ.
 function ASSUME.flames_kept()
 	for _, active in ipairs(build.calcsTab.mainEnv.player.activeSkillList) do
 		local e = active.activeEffect
@@ -4229,13 +4261,13 @@ function ASSUME.flames_kept()
 			local row = set.levels and (set.levels[e.level] or set.levels[1])
 			for i, name in ipairs(set.stats or {}) do
 				if name == "breach_flame_spawn_rate_ms" and row and num(row[i]) > 0 then
-					local extra = 0
+					local extra, twice = ASSUME.remnants()
 					for _, support in ipairs(active.effectList) do
 						for _, s in ipairs(support.grantedEffect.support and support.grantedEffect.statSets or {}) do
 							for _, c in ipairs(s.constantStats or {}) do if c[1] == "chance_%_to_create_additional_remnant" then extra = extra + c[2] end end
 						end
 					end
-					return math.min(10, ASSUME.FLAME_SECONDS * 1000 / row[i] * (1 + extra / 100))
+					return ASSUME.flames_held(row[i], extra, twice)
 				end
 			end
 		end
@@ -4591,6 +4623,21 @@ end
 
 -- Dòng của mọi skill đang bật và của node Ascendancy đang cộng mà PoB lẫn app đều không tính. Skill chính đứng đầu.
 -- `pobengine::advise` bỏ bớt dòng không ảnh hưởng sát thương hay sống sót.
+-- Dòng app biết tính nhưng đang bỏ qua, vì build chưa bật điều kiện của nó trong PoB (hồi Darkness của Grim Bargain).
+function CODEX.switched_off(e, level)
+	if build.calcsTab.mainEnv.player.modDB:Flag(nil, "Condition:" .. AMBUSH.REGEN.need) then return nil end
+	local out = CODEX.list()
+	for _, set in ipairs(e.statSets or {}) do
+		local row = set.levels and (set.levels[level] or set.levels[1]) or {}
+		local v
+		for _, s in ipairs(set.constantStats or {}) do if s[1] == AMBUSH.REGEN.stat then v = s[2] end end
+		for i, name in ipairs(set.stats or {}) do if name == AMBUSH.REGEN.stat then v = row[i] end end
+		local ok, text = pcall(data.describeStats, { [AMBUSH.REGEN.stat] = v }, set.statDescriptionScope)
+		for _, l in ipairs(v and ok and text or {}) do out[#out + 1] = plain_line(l) end
+	end
+	return #out > 0 and out or nil
+end
+
 function CODEX.uncounted(main)
 	local out, seen = CODEX.list(), {}
 	local function skill(inst)
@@ -4601,6 +4648,8 @@ function CODEX.uncounted(main)
 				seen[e.name] = true
 				local _, unknown = CODEX.gem_lines(e, inst.level, counted)
 				if unknown then out[#out + 1] = { name = e.name, kind = "skill", lines = unknown } end
+				local off = CODEX.switched_off(e, inst.level)
+				if off then out[#out + 1] = { name = e.name, kind = "skill", lines = off, off = true } end
 			end
 		end
 	end

@@ -893,7 +893,7 @@ export interface BuildAdvice {
   /** Vòng đánh của skill chính trong build gốc. */
   cycle: SkillCycle | null;
   /** Dòng của skill chính và Ascendancy mà số đo chưa tính tới. */
-  uncounted: { name: string; kind: "skill" | "ascendancy"; lines: string[] }[];
+  uncounted: { name: string; kind: "skill" | "ascendancy"; lines: string[]; off: boolean }[];
   /** Notable có dòng PoB không đọc được, nên không đề nghị bỏ. */
   kept_nodes: string[];
   /** Rune PoB không hiểu nên giữ nguyên. */
