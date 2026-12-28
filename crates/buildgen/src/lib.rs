@@ -600,19 +600,20 @@ fn gem_pick(id: &str) -> GemPick {
     }
 }
 
-/// Mã gem bỏ phần bậc, và bậc đó. Chỉ để rút gọn danh sách cần thử, không nói được hai support có gắn chung được không
-/// (xem `codex::clash`): Rage I và Bloodthirst cùng nhóm, còn Inferno (mã `EternalFlameThree`) khác nhóm với Eternal Flame II.
-fn tier(id: &str) -> (&str, u8) {
-    let ranks = [("Three", 3), ("Two", 2)];
-    ranks
+/// Tên support bỏ số La Mã ở cuối, và bậc đó: game ghi bậc bằng số này ("Rage III"), như `FAMILY.same_gem` trong runeglass_pob.lua.
+/// Không đọc bậc từ mã gem: Projectile Acceleration, Phasing và Ballistics có mã nối tiếp nhau mà là ba viên khác hẳn.
+fn tier(name: &str) -> (&str, u8) {
+    [("I", 1), ("II", 2), ("III", 3), ("IV", 4), ("V", 5)]
         .iter()
-        .find_map(|(end, n)| Some((id.strip_suffix(end)?, *n)))
-        .unwrap_or((id, 1))
+        .find_map(|(end, n)| Some((name.strip_suffix(end)?.strip_suffix(' ')?, *n)))
+        .unwrap_or((name, 1))
 }
 
-/// Cùng dãy bậc và cùng nhóm: chỉ cần viên bậc cao nhất.
-fn line(id: &str) -> (&str, &'static [String]) {
-    (tier(id).0, codex::families(id))
+/// Cùng tên và cùng nhóm: chỉ là các bậc của một viên. Viên chưa biết nhóm thì chỉ là bậc của chính nó.
+fn line(g: &Gem) -> (&str, &'static [String], &str) {
+    let groups = codex::families(&g.id);
+    let own = if groups.is_empty() { g.id.as_str() } else { "" };
+    (tier(&g.name).0, groups, own)
 }
 
 /// Tối đa 5 support: theo thứ tự GGG gợi ý, mỗi support lấy bậc cao nhất có trong danh sách
@@ -625,8 +626,8 @@ fn supports(main: &Gem, level: u32) -> Vec<GemPick> {
         if !s.support || s.lineage || s.unlock_level() > level {
             continue;
         }
-        match best.iter_mut().find(|g| line(&g.id) == line(&s.id)) {
-            Some(g) if tier(&s.id).1 > tier(&g.id).1 => *g = s,
+        match best.iter_mut().find(|g| line(g) == line(s)) {
+            Some(g) if tier(&s.name).1 > tier(&g.name).1 => *g = s,
             Some(_) => {}
             None => best.push(s),
         }
@@ -777,19 +778,16 @@ pub fn generate(req: &Request) -> Result<Generated, GenError> {
     })
 }
 
-/// Support có thể thử khi tối ưu bằng PoB: không lineage, mỗi dãy bậc cùng nhóm chỉ lấy bậc cao nhất. Support cùng nhóm vẫn ở
+/// Support có thể thử khi tối ưu bằng PoB: không lineage, mỗi viên chỉ lấy bậc cao nhất. Support cùng nhóm vẫn ở
 /// đây để chọn viên tốt nhất; nơi ghép mới chặn, xem `codex::clash`. PoB tự lọc những gem không hợp với kỹ năng chính.
-///
-/// Còn sót: vài support khác hẳn nhau có mã nối tiếp (Phasing và Ballistics) nên chỉ viên mã cao được thử. Bỏ chỗ này thì
-/// Inexorable Critical vào danh sách, mà PoB tính nó như đã 10 giây chưa crit, nên phải sửa cách đo trước.
 pub fn support_pool(level: u32) -> Vec<String> {
-    let mut best: HashMap<(&str, &[String]), &Gem> = HashMap::new();
+    let mut best: HashMap<(&str, &[String], &str), &Gem> = HashMap::new();
     for g in &gems().list {
         if !g.support || g.lineage || g.unlock_level() > level {
             continue;
         }
-        let e = best.entry(line(&g.id)).or_insert(g);
-        if tier(&g.id).1 > tier(&e.id).1 {
+        let e = best.entry(line(g)).or_insert(g);
+        if tier(&g.name).1 > tier(&e.name).1 {
             *e = g;
         }
     }
@@ -1258,6 +1256,19 @@ mod tests {
         assert!(has("Rage III") && !has("Rage II") && !has("Rage I"));
         assert!(has("Bloodthirst") && has("Magnified Area II") && has("Expanse"));
         assert!(has("Eternal Flame II") && has("Inferno"));
+        // Mã nối tiếp nhau mà khác tên thì là viên khác, không phải bậc cao hơn.
+        for n in [
+            "Phasing",
+            "Ballistics",
+            "Projectile Acceleration",
+            "Inexorable Critical",
+            "Avowed Inexorable Critical",
+            "Brutality II",
+            "Pure Brutality",
+        ] {
+            assert!(has(n), "{n}");
+        }
+        assert!(has("Bleed IV") && !has("Bleed III") && !has("Bleed I"));
         // Bậc III thuộc thêm một nhóm, nên có skill chỉ gắn được bậc II.
         assert!(has("Alignment III") && has("Alignment II"));
     }

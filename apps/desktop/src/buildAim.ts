@@ -27,7 +27,7 @@ export function bossText(b: BossResist): string {
     !c ? t.asBoss(b.resist, bosses.length) : !res ? t.asBossUnknown(c.name, b.resist)
       : t.asBossChosen(c.name, (["fire", "cold", "lightning", "chaos"] as const).map((e) => `${element(e)} ${res[e]}%`).join(", ")),
     !c && b.standard && t.asBossStandard,
-    c?.typed.length && t.asBossTyped(c.typed.map(element).join(", ")),
+    b.typed.length && t.asBossTyped(b.typed.map(element).join(", ")),
     n(b.dps) !== n(b.pob) && t.asBossDps(n(b.dps), b.pob_resist, n(b.pob)),
   ].filter(Boolean).join(" ");
 }

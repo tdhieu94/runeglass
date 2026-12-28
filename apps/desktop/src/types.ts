@@ -733,8 +733,10 @@ export interface BossResist {
   pob: number;
   pob_resist: number;
   standard: boolean;
-  /** Boss người chơi chọn. `resist` null: chưa có đủ số; `typed`: hệ người chơi tự nhập trong Path of Building. */
-  chosen: { name: string; resist: Record<"fire" | "cold" | "lightning" | "chaos", number> | null; typed: string[] } | null;
+  /** Hệ người chơi tự nhập trong Path of Building. */
+  typed: string[];
+  /** Boss người chơi chọn. `resist` null: chưa có đủ số. */
+  chosen: { name: string; resist: Record<"fire" | "cold" | "lightning" | "chaos", number> | null } | null;
 }
 
 /** Giả định trong số đo vì chưa đo được trong game (`Assumes` trong crates/pobengine/src/advise.rs). `without`: DPS khi không có Purple Flame nào. */
@@ -750,6 +752,8 @@ export interface Assumes {
   stealth?: { skill: string } | null;
   /** Dòng "if Empowered" khi chỉ `share` (0 đến 1) số đòn là Empowered. 0: chưa tính được tỉ lệ, không cộng. */
   empowered?: { names: string[]; share: number } | null;
+  /** Inexorable Critical: bao lâu mới chí mạng một lần (null: không bao giờ), % tăng tỉ lệ chí mạng trung bình trên mức tối đa `most`. */
+  crit_ramp?: { support: string; seconds?: number | null; inc: number; most: number; less: number } | null;
   /** Support chưa biết nhóm (Category), coi như gắn chung được với viên khác. */
   category?: string[];
 }
@@ -834,7 +838,8 @@ export interface Flasks {
 /** Build còn cách "Build đang theo" những gì (crates/pobengine/src/advise.rs). */
 export interface Toward {
   same_skill: boolean;
-  later: string[];
+  /** Support chưa gắn được. `with`: viên cùng Category đang chiếm chỗ. */
+  later: { name: string; why: "level" | "category" | "full"; with?: string | null }[];
   nodes_left: number;
   skills: string[];
   ascendancy: string[];

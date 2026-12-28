@@ -10,6 +10,7 @@ use serde_json::json;
 
 const ASSAULT: &str = "Metadata/Items/Gem/SkillGemShadowAssault";
 const RAPID: &str = "Metadata/Items/Gems/SupportGemMartialTempoTwo";
+const LIFE_RING: &str = "Rarity: RARE\nThu leech\nIron Ring\nItem Level: 80\nImplicits: 0\nLeech 10% of Physical Attack Damage as Life\n";
 const RING: &str = "Rarity: RARE\nThu\nIron Ring\nItem Level: 80\nImplicits: 0\n";
 
 /// Số PoB tự ghi trong file build.
@@ -95,6 +96,16 @@ fn main() {
         check(
             shown == (m.bare < 1.0).then_some(m),
             format!("Chỗ yếu: {shown:?}"),
+        );
+        // Leech máu: "Chỗ yếu" đọc đúng số PoB tự ghi, không phải 0.
+        let xml_life = e.equip_item(&xml, LIFE_RING, "Ring 1").unwrap();
+        let r: Report = serde_json::from_str(&e.report(&xml_life).unwrap()).unwrap();
+        // PoB ghi số vào file trước khi tính lại món vừa thay, nên số của build này nằm ở lần ghi kế tiếp.
+        let saved = e.equip_item(&xml_life, RING, "Ring 2").unwrap();
+        let leech = stat(&saved, "LifeLeechGainRate");
+        check(
+            leech > 0.0 && same(r.life_leech, leech),
+            format!("leech Life {:.2}, PoB ghi {leech:.2}", r.life_leech),
         );
         // "Hợp build?" với một nhẫn trắng: build gốc và giả định phải ra đúng hai mức đó.
         let f = item_fit(&mut e, &xml, RING, &Aim::default()).unwrap();

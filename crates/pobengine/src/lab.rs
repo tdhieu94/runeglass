@@ -1,7 +1,7 @@
 //! Dựng một build hoàn chỉnh từ class, Ascendancy và skill chính bằng phép tính của PoB.
 //! Dùng chung cho danh sách build có sẵn (example `lab`) và build người chơi tự chọn skill trong app.
 
-use crate::{Engine, EngineError, LabBuild, LabStats};
+use crate::{Engine, EngineError, LabBuild, LabStats, Stats};
 use runeglass_buildgen::{
     ascendancy_points, data, generate,
     lab::{catalog, extra_pool, open, style, Entry, Extra, GearPiece, Plan, Play, UniqueTip},
@@ -79,12 +79,8 @@ pub fn complete(engine: &mut Engine, entry: &mut Entry) -> Result<(), EngineErro
     entry.kit = None;
     measure(engine, entry)?;
     entry.kit = Some(out.kit);
-    let full = pob_request(&open(entry).map_err(bad)?);
-    let s = engine.calc_gen(&serde_json::to_string(&full).map_err(bad)?)?;
+    measure_kit(engine, entry)?;
     if let Some(k) = &mut entry.kit {
-        (k.dps, k.ehp) = (s.dps.round(), s.ehp.round());
-        (k.life, k.energy_shield) = (s.life.round(), s.energy_shield.round());
-        k.packs = round_packs(s.packs);
         for j in &mut k.jewels {
             j.piece.gain = (j.piece.gain * 1000.0).round() / 1000.0;
         }
@@ -106,6 +102,29 @@ fn measure(engine: &mut Engine, entry: &mut Entry) -> Result<(), EngineError> {
     entry.life = s.life.round();
     entry.energy_shield = s.energy_shield.round();
     weigh(engine, entry)
+}
+
+/// Đo lại mọi số của một build đã lưu bằng cách tính hiện tại, giữ nguyên gem, cây, đồ và phần hoàn thiện.
+pub fn renumber(engine: &mut Engine, entry: &mut Entry) -> Result<(), EngineError> {
+    measure(engine, entry)?;
+    let s = measure_kit(engine, entry)?;
+    entry.mana_uptime = s
+        .assumes
+        .and_then(|a| a.mana)
+        .map_or(1.0, |m| (m.uptime * 100.0).round() / 100.0);
+    Ok(())
+}
+
+/// Số của build kèm phần hoàn thiện, ghi vào `kit`.
+fn measure_kit(engine: &mut Engine, entry: &mut Entry) -> Result<Stats, EngineError> {
+    let full = pob_request(&open(entry).map_err(bad)?);
+    let s = engine.calc_gen(&serde_json::to_string(&full).map_err(bad)?)?;
+    if let Some(k) = &mut entry.kit {
+        (k.dps, k.ehp) = (s.dps.round(), s.ehp.round());
+        (k.life, k.energy_shield) = (s.life.round(), s.energy_shield.round());
+        k.packs = round_packs(s.packs);
+    }
+    Ok(s)
 }
 
 /// Đo lại số bầy dọn được và đòn Ambush của build đã lưu từ trước khi app đo chúng, hoặc bằng cách tính cũ.
@@ -150,6 +169,7 @@ fn starts(own: Defence) -> Vec<Defence> {
 }
 
 /// Dựng thử từ mọi điểm xuất phát, giữ bản mạnh nhất; skill đánh được từ Stealth thì thử thêm một lượt dồn cho đòn Ambush. `req` lập yêu cầu cho một điểm xuất phát.
+/// So các bản bằng `Play::strength` (EHP thô) và trừ điểm thiếu thuộc tính, không phải bằng `objective` đã dùng lúc dựng từng bản.
 fn best_start(
     engine: &mut Engine,
     b: &Generated,
@@ -157,6 +177,7 @@ fn best_start(
     play: Play,
     req: impl Fn(&Generated) -> Result<String, EngineError>,
 ) -> Result<LabBuild, EngineError> {
+    // giả định: lab_shortage_penalty
     let value = |r: &LabBuild| {
         play.strength(r.after.offence(play), r.after.stats.ehp) - 0.02 * r.after.attribute_shortage
     };

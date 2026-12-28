@@ -220,7 +220,7 @@ const left = computed(() => {
   if (!x) return [];
   const out: string[] = [];
   if (!x.same_skill) out.push(t.twdSkill(advice.value!.skill));
-  if (x.later.length) out.push(t.twdLater(x.later.join(", ")));
+  if (x.later.length) out.push(t.twdLater(x.later.map((l) => `${l.name} (${t.twdWhy[l.why](l.with ?? "")})`).join(", ")));
   if (x.nodes_left) out.push(t.twdNodes(x.nodes_left));
   if (x.skills.length) out.push(t.twdMissing(x.skills.join(", ")));
   if (x.ascendancy.length) out.push(t.twdAsc(x.ascendancy.join(", ")));

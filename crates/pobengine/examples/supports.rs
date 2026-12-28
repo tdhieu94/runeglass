@@ -15,6 +15,16 @@ const MAGNIFIED: &str = "Metadata/Items/Gems/SupportGemMagnifiedEffectTwo";
 const CONCENTRATED: &str = "Metadata/Items/Gems/SupportGemConcentratedEffect";
 const SIEGE: &str = "Metadata/Items/Gem/SupportGemVoranasSiege";
 
+/// Sáu support khác nhóm, đều gắn được vào Boneshatter ở level 70.
+const SIX: [&str; 6] = [
+    RAGE_THREE,
+    RAPID,
+    MAGNIFIED,
+    CONCENTRATED,
+    "Metadata/Items/Gems/SupportGemBrutalityTwo",
+    "Metadata/Items/Gem/SupportGemHeft",
+];
+
 struct Groups {
     of: HashMap<String, HashSet<String>>,
     name: HashMap<String, String>,
@@ -200,13 +210,39 @@ fn main() {
     for (now, want) in [
         (vec![BLOODTHIRST], vec![RAGE_THREE]),
         (vec![MAGNIFIED, CONCENTRATED], vec![SIEGE]),
-        // Guide ghi hai support cùng nhóm: chỉ gắn một.
+        // Guide ghi hai support cùng nhóm: chỉ gắn một, và nói đúng vì sao bỏ viên kia.
         (vec![], vec![RAGE_THREE, BLOODTHIRST]),
+        // Guide ghi nhiều hơn năm ô: viên thừa là hết ô, không phải cùng nhóm.
+        (vec![], SIX.to_vec()),
     ] {
         let xml = build(&mut e, &now);
         let r = ask(&mut e, &xml, &pool, Some(&want));
         c.advice("theo guide", &xml, &r);
         let after = r["xml"].as_str().unwrap_or(&xml);
+        let on = &sockets(after)[0];
+        for l in r["toward"]["later"].as_array().unwrap() {
+            let id = l["name"].as_str().unwrap();
+            let id = c.groups.name.get(id).map_or(id, String::as_str);
+            let rival = on.iter().find(|g| c.groups.clash(g, id));
+            let right = match rival {
+                Some(g) => {
+                    l["why"] == "category"
+                        && c.groups.name[l["with"].as_str().unwrap_or_default()] == *g
+                }
+                None => l["why"] == "full" && on.len() == 6,
+            };
+            if !right {
+                c.wrong.push(format!("theo guide: lý do bỏ sai: {l}"));
+            }
+        }
+        if want.len() == 6 || want.contains(&BLOODTHIRST) {
+            let n = r["toward"]["later"].as_array().unwrap().len();
+            if n != 1 {
+                c.wrong.push(format!(
+                    "theo guide {want:?}: {n} viên chưa gắn được, phải là 1"
+                ));
+            }
+        }
         let has = sockets(after)[0].iter().any(|g| want.contains(g));
         if !has {
             c.wrong

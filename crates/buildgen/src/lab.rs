@@ -252,7 +252,9 @@ impl Play {
         dps.max(0.0).powf(1.0 - c) * packs.max(0.0).powf(2.0 * c)
     }
 
-    /// Điểm của một build, cùng cách chấm với `objective` trong runeglass_pob.lua.
+    /// Điểm để so các build đã dựng xong. **Không giống** `objective` trong runeglass_pob.lua: ở đây phòng thủ là EHP thô của PoB, còn `objective`
+    /// lấy 75% từ đòn lớn nhất chịu được và 25% từ EHP (`defence_score`), rồi trừ điểm khi thiếu kháng, thuộc tính. Vì vậy bản
+    /// được giữ có thể khác bản mà `objective` cho điểm cao nhất. Gộp hai cách chấm là việc riêng, chưa làm.
     pub fn strength(self, offence: f64, ehp: f64) -> f64 {
         self.weight() * offence.max(1.0).ln() + (1.0 - self.weight()) * ehp.max(1.0).ln()
     }

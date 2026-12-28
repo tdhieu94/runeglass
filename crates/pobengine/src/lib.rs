@@ -258,7 +258,7 @@ pub struct CharacterCalc {
     pub skills: Vec<SkillDps>,
     #[serde(default)]
     pub nodes: Vec<NamedNode>,
-    /// Chỉ có phần kháng của boss, tính cho skill chính.
+    /// Phần kháng của boss, phạt kháng và Inexorable Critical, tính cho skill chính.
     #[serde(default)]
     pub assumes: advise::Assumes,
 }

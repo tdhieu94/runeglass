@@ -4,6 +4,7 @@
 //! `lab -- <thư mục engine> check <file.json>`: tính lại từng build đã lưu, báo build nào lệch số.
 //! `lab -- <thư mục engine> one <class> <ascendancy> <id gem> [level]`: dựng một build, in ra JSON.
 //! `lab -- <thư mục engine> gains <file.json>`: tính lại đóng góp của từng món đồ, ghi đè file.
+//! `lab -- <thư mục engine> numbers <file.json>`: chỉ đo lại số của từng build theo cách tính hiện tại, giữ nguyên build và danh sách.
 //! `lab -- <thư mục engine> parts <poe2_plans.json>`: DPS từng phần skill của các build trong danh mục.
 //! `lab -- <thư mục engine> plans <file.json>`: dựng lại các build của danh mục (poe2_plans.json), ghi vào file.
 //! `lab -- <thư mục engine> kit <file.json> [số build]`: làm lại phần jewel, rune, anoint, flask, charm; không dựng lại build.
@@ -430,6 +431,19 @@ fn main() {
                 *old = new;
             }
         }
+        std::fs::write(&a[3], Catalog::new(c.version, builds).to_json().unwrap()).unwrap();
+        return;
+    }
+    if a[2] == "numbers" {
+        let c: Catalog = Catalog::parse(&std::fs::read_to_string(&a[3]).unwrap()).unwrap();
+        let mut engines: Vec<Engine> = (0..env("WORKERS", 4))
+            .map(|_| Engine::spawn(&exe, std::path::Path::new(&a[1])).unwrap())
+            .collect();
+        let builds = spread(&mut engines, &c.builds, |e, b| {
+            let mut b = b.clone();
+            lab::renumber(e, &mut b).unwrap();
+            b
+        });
         std::fs::write(&a[3], Catalog::new(c.version, builds).to_json().unwrap()).unwrap();
         return;
     }

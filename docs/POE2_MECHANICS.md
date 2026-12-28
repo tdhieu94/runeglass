@@ -53,9 +53,11 @@ Danh sách do người dùng đặt ra ngày 23/12/2026. "Có" nghĩa là Cố v
   Support có thể gắn thêm loại mới cho kỹ năng, mở đường cho support khác.
 - Hai support có chung ít nhất một mã trong `family` thì không dùng chung trên một kỹ năng, kể cả khi khác tên. Các bậc I, II, III chỉ là một trường hợp. Xem mục Category của support trong [GEM.md](game/GEM.md).
   App chặn theo đúng luật này ở mọi lời khuyên (`codex::clash`, `FAMILY.clash`).
-- Khi tìm support, app chỉ thử bậc cao nhất của mỗi dãy mã gem cùng nhóm, nên vài support khác tên chưa được thử: Phasing (có mã nối với Ballistics), Inexorable Critical (có mã
-  nối với Avowed Inexorable Critical). Muốn thử hết thì phải sửa cách đo trước: PoB tính Inexorable Critical như đã 10 giây chưa chí mạng (`SecondsSinceInevitableCrit`),
-  trong khi skill đánh nhanh chí mạng khoảng mỗi giây một lần.
+- Khi tìm support, app chỉ thử bậc cao nhất của mỗi tên (Rage III thay cho Rage I, II). Các support khác tên đều được thử, kể cả khi cùng Category, ví dụ Phasing và Ballistics,
+  hoặc Inexorable Critical và Avowed Inexorable Critical. Luật Category chỉ chặn việc gắn chung.
+- **Inexorable Critical** (`INEXORABLE` trong `runeglass_pob.lua`): PoB tính như đã 10 giây chưa chí mạng (`SecondsSinceInevitableCrit`). App tính theo nhịp đánh và tỉ lệ chí mạng
+  của chính build: tỉ lệ chí mạng tăng dần tới đòn chí mạng kế tiếp rồi về mức gốc, bản Avowed còn giảm Critical Damage Bonus theo cùng số giây. App lấy trung bình của cả hai trên mọi đòn.
+  Người chơi tự nhập số giây khác 10 trong Path of Building thì theo số đó. Đây là giả định (`crit_ramp`), app hiện dưới bảng số, và coi mỗi lần dùng skill chỉ thử chí mạng một lần.
 - 90 support là Lineage, hiếm và đắt. Gợi ý phải tách riêng để không đề xuất thứ người chơi không mua nổi.
 
 ## Aura, herald và Spirit
@@ -361,6 +363,7 @@ Build đánh boss mạnh nhất thường không phải build dọn quái nhanh 
 - Skill có nhiều phần (chuông rung, vụ nổ của bẫy, cú dậm của totem) thì `part` chỉ phần dùng để tính DPS. PoB mặc định lấy phần đầu, nên totem và chuông từng ra 0. Không ghi `part` mà phần đầu không có sát thương thì phòng thử lấy phần mạnh nhất.
 - `note` ghi điều chưa tính được của build đó, app hiện ngay trên thẻ.
 - Xem DPS từng phần để chọn gem: `lab -- <thư mục engine> parts crates/buildgen/data/poe2_plans.json`.
+- Chỉ đo lại số của kho sau khi cách tính đổi, giữ nguyên build và danh sách: `lab -- <thư mục engine> numbers crates/buildgen/data/poe2_lab.json`.
 - Tính lại: `lab -- <thư mục engine> plans crates/buildgen/data/poe2_lab.json`, thêm `ONLY=<id,...>` để tính vài build.
 
 Chạy lại: `cargo run --release -p runeglass-pobengine --example lab -- <thư mục engine> /tmp/moi.json 4`, rồi `lab -- <thư mục engine> merge crates/buildgen/data/poe2_lab.json /tmp/moi.json` để mỗi skill giữ bản mạnh hơn (mỗi lượt tìm chọn khác nhau, lượt sau không chắc hơn lượt trước). Kiểm bằng `lab -- <thư mục engine> check <file>`.
@@ -481,12 +484,13 @@ Vì vậy, với build người chơi nhập vào:
 - Bật lại Eclipse cần 100 Glory, mỗi Darkness nhận được cho 1 Glory. App ghi mức lâu nhất khi đánh boss, chỉ kể Darkness tự hồi (Grim Bargain hồi 3 mỗi giây khi vừa chí mạng) và Darkness nhận khi vào Stealth. Giữa hai lần vào Stealth, hai phần này cộng lại không vượt Darkness tối đa (`AMBUSH.refill`). Dòng hồi của Grim Bargain chỉ được cộng khi build bật "Have you Crit Recently?" trong Path of Building; chưa bật thì Cố vấn nêu dòng đó trong danh sách chưa tính. Remnant và Impale chưa tính, nên Eclipse để riêng, không cộng vào DPS và không dùng để chấm build.
 - Chưa tính: Shade tạo từ trước, dòng "with Shades", Corrupted Blood, Poison và Bleed từ đòn Ambush, dòng chỉ của một vũ khí (sát thương Lucky, phá giáp).
 
-**Giả định trong số đo** (`ASSUME` trong `runeglass_pob.lua`): thứ phụ thuộc cách chơi mà chưa đo được trong game. App không tự đặt số mới, chỉ ghi rõ đang tính ở mức nào.
+**Giả định trong số đo** (`ASSUME` trong `runeglass_pob.lua`): thứ phụ thuộc cách chơi mà chưa đo được trong game. App không tự đặt số mới, chỉ ghi rõ đang tính ở mức nào. Mọi số app tự chọn, kể cả mức trừ điểm khi chấm build, có một dòng lý do trong `assumptions` của `tools/knowledge/sources.json`.
 
-- Kháng của boss: xem mục "Kháng của boss: PoB đặt cao hơn thật".
+- Kháng của boss: xem mục "Kháng của boss: PoB đặt cao hơn thật". Người chơi chỉ tự nhập một hoặc hai hệ thì các hệ còn lại vẫn theo mức chung, và app ghi rõ hệ nào theo số tự nhập.
 - Mức phạt kháng khi chưa tới khu level 65: app coi khu cùng level với nhân vật. PoB không ghi mức -60% vào file, nên người chơi level thấp cố ý chọn Endgame cũng được tính theo khu.
 - Purple Flame của Into the Breach: Path of Building mặc định coi như luôn đủ 10 ngọn. App đo lại với 0 ngọn và ghi cả hai DPS, kèm số ngọn giữ được trung bình nếu nhặt hết ngay (tốc độ lửa hiện ra, nhân 8 giây, coi như mỗi ngọn hết giờ riêng). Cơ hội tạo thêm Remnant của support, cây và đồ (Abundant Remnants, Remnant Attraction, affix "of Amanamu" trên dagger, rune) được cộng chung; cơ hội nhặt một tính là hai (nhóm affix `RemnantGrantEffectTwiceChance`) nhân riêng. Cách cộng và nhân này suy từ chữ trong game, chưa đo. "Remnants you create to grant their effects twice" (Empowering Remnants) chưa tính, vì chữ trong game không nói có cho hai tầng Purple Flame hay không. Hieu báo ngày 26/12/2026: game không hiện số tầng, nên không đo bằng mắt được. Người chơi nhập số khác trong Path of Building thì theo số đó.
 - Uống flask mana đều được thêm 40 Mana mỗi giây: xem "Phần đủ Mana" ở mục phòng thử.
+- Inexorable Critical: bao lâu mới chí mạng một lần, xem mục "Skill và support".
 - Darkness đầy khi đánh Ambush, và thời gian ở trong Stealth: xem mục trên.
 - Shade lặp lại đòn Ambush, và Shade không lặp lại khi support thêm điều kiện dùng: xem mục trên.
 - Shadowstep đưa vào Stealth, khi build không có đường nào khác: xem mục trên.
