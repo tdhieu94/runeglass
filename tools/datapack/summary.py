@@ -17,6 +17,9 @@ LISTS = [
     ("Dòng Waystone PoE2", "crates/buildgen/data/codex/map_mods.json", "items", "id"),
     ("Dòng Tablet PoE2", "crates/buildgen/data/codex/tablet_mods.json", "items", "id"),
     ("Dòng của quái PoE2", "crates/buildgen/data/codex/monster_mods.json", "items", "id"),
+    ("Dòng từ nguồn riêng PoE2", "crates/buildgen/data/codex/other_mods.json", "items", "id"),
+    ("Khu PoE2", "crates/buildgen/data/codex/areas.json", "items", "id"),
+    ("Unique chưa có dòng", "crates/buildgen/data/codex/unlisted_uniques.json", "items", "id"),
 ]
 SHOWN = 15
 

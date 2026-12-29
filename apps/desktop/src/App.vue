@@ -1284,7 +1284,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
         </section>
       </div>
       <template v-if="pobBuild">
-        <CharacterView v-show="tab === 'build'" :build="pobBuild" :name="pobName" :icons="pobIcons" :eng-ready="engReady" :guide="guide" :part="view.build">
+        <CharacterView v-show="tab === 'build'" :build="pobBuild" :name="pobName" :icons="pobIcons" :eng-ready="engReady" :guide="guide" :part="view.build" :boss="settings.build_aim.boss">
           <template #actions>
             <button :aria-expanded="pobOpen" @click="pobOpen = !pobOpen">{{ t.chReimport }}</button>
             <button @click="clearPob">{{ t.pobClear }}</button>
@@ -1367,7 +1367,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
                 </select>
               </label>
             </div>
-            <div class="gen-cols quiet small"><span>{{ t.labCount(labShown.length, labOfPlay.length) }}<Hint :text="t.labHint" /></span><span>DPS<br />EHP</span></div>
+            <div class="gen-cols quiet small"><span>{{ t.labCount(labShown.length, labOfPlay.length) }}<Hint :text="t.labHint" /></span><span>DPS<br />{{ t.rsHit }}</span></div>
             <p v-if="labError" class="error small">{{ labError }}</p>
             <p v-if="labOfPlay.length && !labShown.length" class="quiet small">{{ t.labNone }}</p>
             <template v-if="myClassCards.length">
@@ -1376,7 +1376,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
               <button :class="['gen-item', { on: labOpened === c }]" :aria-pressed="labOpened === c" @click="openLab(c)">
                 <img v-if="c.skill.icon" :src="c.skill.icon" alt="" /><span v-else />
                 <span class="gen-name">{{ c.skill.name }}<span class="quiet small">{{ c.ascendancy }} · {{ t.pobLevel(c.level) }}</span></span>
-                <span class="gen-nums"><span class="accent">{{ fmtN(c.dps) }}</span><span class="quiet small">{{ fmtN(c.ehp) }}</span></span>
+                <span class="gen-nums"><span class="accent">{{ fmtN(c.dps) }}</span><span class="quiet small">{{ c.hit ? fmtN(c.hit) : "–" }}</span></span>
               </button>
               <button class="x" :title="t.labForget" :aria-label="t.labForget" @click="saveMine(myCards.filter((x) => x !== c))"><Icon name="close" /></button>
               </div>
@@ -1386,7 +1386,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
               <button :class="['gen-item', { on: labOpened === c }]" :aria-pressed="labOpened === c" @click="openLab(c)">
                 <img v-if="c.skill.icon" :src="c.skill.icon" alt="" /><span v-else />
                 <span class="gen-name">{{ c.plan?.[lang] ?? c.skill.name }}<span class="quiet small">{{ c.ascendancy }}<template v-if="c.plan"> · {{ t.labDifficulty[c.plan.difficulty] }}</template><template v-if="playOf(c) === 'clear' && c.packs"> · {{ t.labPacks(Math.round(c.packs)) }}</template></span></span>
-                <span class="gen-nums"><span class="accent">{{ fmtN(c.dps) }}</span><span class="quiet small">{{ fmtN(c.ehp) }}</span></span>
+                <span class="gen-nums"><span class="accent">{{ fmtN(c.dps) }}</span><span class="quiet small">{{ c.hit ? fmtN(c.hit) : "–" }}</span></span>
               </button>
             </template>
           </div>
@@ -1420,6 +1420,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
             <template v-if="genStats">
               <div class="tiles">
                 <div class="tile"><span class="label">{{ genStats.cycle?.dps ? t.stCycle : t.stDps }}</span><strong class="accent">{{ fmtN(genStats.dps) }}</strong></div>
+                <div v-if="genStats.hit" class="tile"><span class="label">{{ t.rsHit }}</span><strong>{{ fmtN(genStats.hit) }}</strong></div>
                 <div class="tile"><span class="label">{{ t.stEhp }}</span><strong>{{ fmtN(genStats.ehp) }}</strong></div>
                 <div v-if="genStats.packs && labOpened && playOf(labOpened) === 'clear'" class="tile"><span class="label">{{ t.adClearCol }}<Hint :text="t.labPacksHint" /></span><strong>{{ t.labPacks(Math.round(genStats.packs)) }}</strong></div>
                 <div class="tile"><span class="label">{{ t.stLife }} / {{ t.stEs }} / {{ t.stMana }}</span><strong>{{ fmtN(genStats.life) }} / {{ fmtN(genStats.energy_shield) }} / {{ fmtN(genStats.mana) }}</strong></div>
@@ -1434,7 +1435,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
               <li v-if="labOpened.plan?.note">{{ labOpened.plan.note[lang] }}</li>
               <li v-if="labOpened.minions > 1">{{ t.labMinions(labOpened.minions) }}</li>
               <li v-if="labOpened.shortage > 0">{{ t.labShortage(Math.ceil(labOpened.shortage)) }}</li>
-              <li v-if="labOpened.mana_uptime < 0.95">{{ t.labMana(Math.round(labOpened.mana_uptime * 100)) }}</li>
+              <li v-if="labOpened.mana_uptime < 0.95 && !genStats?.assumes?.mana">{{ t.labMana(Math.round(labOpened.mana_uptime * 100)) }}</li>
               <li v-if="labOpened.doubtful">{{ t.labDoubt }}</li>
               <li v-if="labOpened.dps < 1">{{ t.labNoDps }}</li>
             </ul>

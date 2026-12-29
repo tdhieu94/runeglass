@@ -1,7 +1,7 @@
 //! Dựng một build hoàn chỉnh từ class, Ascendancy và skill chính bằng phép tính của PoB.
 //! Dùng chung cho danh sách build có sẵn (example `lab`) và build người chơi tự chọn skill trong app.
 
-use crate::{Engine, EngineError, LabBuild, LabStats};
+use crate::{Engine, EngineError, LabBuild, LabStats, Stats};
 use runeglass_buildgen::{
     ascendancy_points, data, generate,
     lab::{catalog, extra_pool, open, style, Entry, Extra, GearPiece, Plan, Play, UniqueTip},
@@ -79,12 +79,8 @@ pub fn complete(engine: &mut Engine, entry: &mut Entry) -> Result<(), EngineErro
     entry.kit = None;
     measure(engine, entry)?;
     entry.kit = Some(out.kit);
-    let full = pob_request(&open(entry).map_err(bad)?);
-    let s = engine.calc_gen(&serde_json::to_string(&full).map_err(bad)?)?;
+    measure_kit(engine, entry)?;
     if let Some(k) = &mut entry.kit {
-        (k.dps, k.ehp) = (s.dps.round(), s.ehp.round());
-        (k.life, k.energy_shield) = (s.life.round(), s.energy_shield.round());
-        k.packs = round_packs(s.packs);
         for j in &mut k.jewels {
             j.piece.gain = (j.piece.gain * 1000.0).round() / 1000.0;
         }
@@ -96,25 +92,59 @@ fn round_packs(v: Option<f64>) -> f64 {
     (v.unwrap_or(0.0) * 10.0).round() / 10.0
 }
 
+/// Miễn nhiễm mọi hệ thì không có số: ghi 0, như build chưa đo.
+fn round_hit(v: Option<f64>) -> f64 {
+    v.unwrap_or(0.0).round()
+}
+
 /// Số ghi lại là số đo từ chính bản lưu, đúng như app sẽ tính lại.
 fn measure(engine: &mut Engine, entry: &mut Entry) -> Result<(), EngineError> {
     let s = engine.calc_gen(&bare(entry)?.to_string())?;
     entry.dps = s.dps.round();
     entry.opener_dps = s.ambush.as_ref().map_or(0.0, |a| a.dps.round());
     entry.packs = round_packs(s.packs);
+    entry.hit = round_hit(s.hit);
     entry.ehp = s.ehp.round();
     entry.life = s.life.round();
     entry.energy_shield = s.energy_shield.round();
     weigh(engine, entry)
 }
 
-/// Ghi số bầy dọn được cho build đã lưu từ trước khi app đo nó.
-pub fn count_packs(engine: &mut Engine, entry: &mut Entry) -> Result<(), EngineError> {
-    entry.packs = round_packs(engine.calc_gen(&bare(entry)?.to_string())?.packs);
+/// Đo lại mọi số của một build đã lưu bằng cách tính hiện tại, giữ nguyên gem, cây, đồ và phần hoàn thiện.
+pub fn renumber(engine: &mut Engine, entry: &mut Entry) -> Result<(), EngineError> {
+    measure(engine, entry)?;
+    let s = measure_kit(engine, entry)?;
+    entry.mana_uptime = s
+        .assumes
+        .and_then(|a| a.mana)
+        .map_or(1.0, |m| (m.uptime * 100.0).round() / 100.0);
+    Ok(())
+}
+
+/// Số của build kèm phần hoàn thiện, ghi vào `kit`.
+fn measure_kit(engine: &mut Engine, entry: &mut Entry) -> Result<Stats, EngineError> {
+    let full = pob_request(&open(entry).map_err(bad)?);
+    let s = engine.calc_gen(&serde_json::to_string(&full).map_err(bad)?)?;
+    if let Some(k) = &mut entry.kit {
+        (k.dps, k.ehp) = (s.dps.round(), s.ehp.round());
+        (k.life, k.energy_shield) = (s.life.round(), s.energy_shield.round());
+        k.packs = round_packs(s.packs);
+        k.hit = round_hit(s.hit);
+    }
+    Ok(s)
+}
+
+/// Đo lại số bầy dọn được, đòn Ambush và đòn lớn nhất chịu được của build đã lưu từ trước khi app đo chúng, hoặc bằng cách tính cũ.
+pub fn count_extras(engine: &mut Engine, entry: &mut Entry) -> Result<(), EngineError> {
+    let s = engine.calc_gen(&bare(entry)?.to_string())?;
+    entry.opener_dps = s.ambush.as_ref().map_or(0.0, |a| a.dps.round());
+    entry.packs = round_packs(s.packs);
+    entry.hit = round_hit(s.hit);
     let full = pob_request(&open(entry).map_err(bad)?);
     let s = engine.calc_gen(&serde_json::to_string(&full).map_err(bad)?)?;
     if let Some(k) = &mut entry.kit {
         k.packs = round_packs(s.packs);
+        k.hit = round_hit(s.hit);
     }
     Ok(())
 }
@@ -147,7 +177,41 @@ fn starts(own: Defence) -> Vec<Defence> {
     list
 }
 
-/// Dựng thử từ mọi điểm xuất phát, giữ bản mạnh nhất; skill đánh được từ Stealth thì thử thêm một lượt dồn cho đòn Ambush. `req` lập yêu cầu cho một điểm xuất phát.
+/// Bản nào đáng giữ trong các bản dựng cho cùng một chỗ (cùng skill, class và lối chơi), kèm phần thời gian đủ mana của từng bản.
+/// Theo luật nhận thay đổi của Cố vấn trên ba kết quả (`JUDGE.pick` trong runeglass_pob.lua): bỏ bản phạm điều kiện cứng, bỏ bản mà có bản
+/// khác hơn hẳn. Các bản còn lại là đánh đổi của nhau, lúc đó lối chơi chọn (`Play::strength`). Ngang nhau thì giữ bản đứng trước.
+pub fn pick(engine: &mut Engine, play: Play, list: &[(&Stats, f64)]) -> Result<usize, EngineError> {
+    if list.len() < 2 {
+        return Ok(0);
+    }
+    let marks: Vec<_> = list.iter().map(|(s, _)| &s.mark).collect();
+    let rule = engine.lab_pick(&marks)?;
+    let value = |i: usize| {
+        let (s, uptime) = list[i];
+        // Miễn nhiễm mọi hệ thì đòn chịu được là vô cực.
+        play.strength(s.offence(play, uptime), s.hit.unwrap_or(f64::MAX))
+    };
+    let mut best = *rule
+        .keep
+        .first()
+        .ok_or_else(|| bad("luật không giữ bản nào"))?;
+    for &i in &rule.keep[1..] {
+        if value(i) >= value(best) + rule.least {
+            best = i;
+        }
+    }
+    Ok(best)
+}
+
+fn pick_build(engine: &mut Engine, play: Play, list: &[LabBuild]) -> Result<usize, EngineError> {
+    let list: Vec<_> = list
+        .iter()
+        .map(|r| (&r.after.stats, r.after.mana_uptime))
+        .collect();
+    pick(engine, play, &list)
+}
+
+/// Dựng thử từ mọi điểm xuất phát, giữ bản `pick` chọn; skill đánh được từ Stealth thì thử thêm một lượt dồn cho đòn Ambush. `req` lập yêu cầu cho một điểm xuất phát.
 fn best_start(
     engine: &mut Engine,
     b: &Generated,
@@ -155,10 +219,8 @@ fn best_start(
     play: Play,
     req: impl Fn(&Generated) -> Result<String, EngineError>,
 ) -> Result<LabBuild, EngineError> {
-    let value = |r: &LabBuild| {
-        play.strength(r.after.offence(play), r.after.stats.ehp) - 0.02 * r.after.attribute_shortage
-    };
-    let mut best: Option<(f64, LabBuild, String)> = None;
+    let mut done: Vec<LabBuild> = Vec::new();
+    let mut bodies = Vec::new();
     let mut failed = None;
     let list = if fixed {
         vec![b.defence]
@@ -178,31 +240,28 @@ fn best_start(
         let body = req(&g)?;
         match engine.lab_build(&body) {
             Ok(r) => {
-                let v = value(&r);
-                if best.as_ref().is_none_or(|(x, ..)| v > *x) {
-                    best = Some((v, r, body));
-                }
+                done.push(r);
+                bodies.push(body);
             }
             Err(e) => failed = Some(e),
         }
     }
-    if let Some((v, r, body)) = &mut best {
-        if r.can_ambush {
-            let mut again: serde_json::Value = serde_json::from_str(body).map_err(bad)?;
-            again["ambush"] = true.into();
-            // Lượt thử thêm: không dựng được thì vẫn còn bản đã có.
-            if let Ok(x) = engine.lab_build(&again.to_string()) {
-                if value(&x) > *v {
-                    *r = x;
-                }
-            }
+    if done.is_empty() {
+        return Err(failed.expect("luôn có ít nhất một điểm xuất phát"));
+    }
+    let i = pick_build(engine, play, &done)?;
+    let best = done.swap_remove(i);
+    if best.can_ambush {
+        let mut again: serde_json::Value = serde_json::from_str(&bodies[i]).map_err(bad)?;
+        again["ambush"] = true.into();
+        // Lượt thử thêm: không dựng được thì vẫn còn bản đã có.
+        if let Ok(x) = engine.lab_build(&again.to_string()) {
+            let mut both = vec![best, x];
+            let i = pick_build(engine, play, &both)?;
+            return Ok(both.swap_remove(i));
         }
     }
-    match (best, failed) {
-        (Some((_, r, _)), _) => Ok(r),
-        (None, Some(e)) => Err(e),
-        (None, None) => unreachable!("luôn có ít nhất một điểm xuất phát"),
-    }
+    Ok(best)
 }
 
 /// Dựng build đầy đủ: Ascendancy, support, aura, skill phụ, trang bị, passive.
@@ -338,6 +397,7 @@ fn finish(
         kit: None,
         play,
         packs: 0.0,
+        hit: 0.0,
     };
     complete(engine, &mut entry)?;
     Ok(entry)

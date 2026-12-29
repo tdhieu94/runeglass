@@ -1,8 +1,8 @@
 //! Công cụ dev: "Hợp build?" có khớp với cố vấn không. Lấy từng món cố vấn đề nghị cho build XML, đưa lại như một món
-//! người chơi vừa bấm Ctrl+D. Món đầu phải ra đúng mức tăng cố vấn đã báo. Các món sau được so khi đã mặc món trước,
-//! mà mức giữ hướng tính lại theo build mới, nên con số có thể hơi khác nhưng vẫn phải là đáng đổi.
+//! người chơi vừa bấm Ctrl+D. Món nào cũng phải ra "nên đổi", vì hai bên dùng chung luật `JUDGE`.
+//! Món đầu còn phải ra đúng điểm xếp thứ tự cố vấn đã báo; các món sau đo khi đã mặc món trước nên điểm đó có thể hơi khác.
 //! cargo run --release -p runeglass-pobengine --example fit -- <thư mục engine> <build.xml> [item.txt]
-use runeglass_pobengine::advise::{advise, item_fit, Aim};
+use runeglass_pobengine::advise::{advise, item_fit, Aim, Call};
 
 fn main() {
     let a: Vec<String> = std::env::args().collect();
@@ -26,7 +26,7 @@ fn main() {
         return;
     }
     let level = runeglass_pob::parse_xml(&xml).unwrap().level;
-    let r = advise(&mut e, &xml, level, &aim, None, 15).unwrap();
+    let r = advise(&mut e, &xml, level, &aim, None, 120).unwrap();
     // Món đầu tiên cố vấn đo trên build sau các bước không cần mua đồ; các món sau đo khi đã thay món trước.
     let original = xml.clone();
     let mut now = r.xml.clone().unwrap_or(xml);
@@ -43,14 +43,16 @@ fn main() {
         let t = std::time::Instant::now();
         let f = item_fit(&mut e, &now, &text, &aim).unwrap();
         let s = f.slots.iter().find(|s| s.slot == g.piece.slot).unwrap();
-        let same = (s.gain - g.piece.gain).abs() < 0.005 || i > 0 && s.gain >= f.min_gain;
+        let same = s.call == Call::Better && (i > 0 || (s.gain - g.piece.gain).abs() < 0.005);
         off += usize::from(!same);
         println!(
-            "{} {}: cố vấn {:.3}, Hợp build {:.3} ({:?}) {}",
+            "{} {}: cố vấn {:.3}, Hợp build {:.3} {:?} {:?} ({:?}) {}",
             g.piece.slot,
             g.piece.base,
             g.piece.gain,
             s.gain,
+            s.call,
+            s.broken,
             t.elapsed(),
             if same { "khớp" } else { "LỆCH" }
         );

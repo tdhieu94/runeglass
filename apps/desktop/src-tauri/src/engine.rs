@@ -6,24 +6,73 @@
 use crate::AppState;
 use runeglass_buildgen::lab::GearPiece;
 use runeglass_buildscore::fit::{self, Verdict, Warning};
-use runeglass_pobengine::advise::{Aim, FlaskPick, Upgrade};
+use runeglass_pobengine::advise::{Aim, Call, FlaskPick, Upgrade};
 use runeglass_pobengine::install::{self, Installed};
 use runeglass_pobengine::{Engine, EngineError, Stats};
 use runeglass_trade::shopping::{coverage, Coverage, Want};
 use serde::Serialize;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, MutexGuard, TryLockError};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
 const IDLE: Duration = Duration::from_secs(5 * 60);
 
+type Worker = Option<(Engine, Instant)>;
+
 #[derive(Default)]
 pub struct EngineSlot {
-    inner: Mutex<Option<(Engine, Instant)>>,
+    inner: Mutex<Worker>,
+    /// PoB thứ hai, chỉ khởi động khi có việc ngắn (Ctrl+D) đến lúc `inner` bận việc lâu; hết việc lâu thì tắt để trả RAM.
+    spare: Mutex<Worker>,
+    /// Số việc lâu (Cố vấn, dựng build) đang chạy hoặc đang chờ `inner`.
+    long: AtomicUsize,
     installing: Mutex<bool>,
     /// Các dòng của món đồ xem gần nhất (`item_fit`), để biết món vừa mặc có phải món cố vấn tìm không.
     last_lines: Mutex<Vec<String>>,
+}
+
+impl EngineSlot {
+    /// Chỗ chạy cho một việc. Việc ngắn không bao giờ chờ việc lâu; hai việc ngắn thì chờ nhau.
+    fn take(&self, long: bool) -> MutexGuard<'_, Worker> {
+        if long {
+            return self.inner.lock().unwrap();
+        }
+        match self.inner.try_lock() {
+            Ok(slot) => slot,
+            Err(TryLockError::WouldBlock) if self.long.load(Ordering::SeqCst) > 0 => {
+                self.spare.lock().unwrap()
+            }
+            Err(_) => self.inner.lock().unwrap(),
+        }
+    }
+
+    /// Báo có việc lâu, tính cả lúc còn chờ khoá, để việc ngắn tới sau không xếp hàng sau nó.
+    fn long_job(&self) -> LongJob<'_> {
+        self.long.fetch_add(1, Ordering::SeqCst);
+        LongJob(self)
+    }
+
+    /// Tắt PoB thứ hai nếu không còn việc lâu nào và nó đang rảnh.
+    fn drop_spare(&self) {
+        if self.long.load(Ordering::SeqCst) == 0 {
+            if let Ok(mut spare) = self.spare.try_lock() {
+                if spare.take().is_some() {
+                    log::info!("tắt engine PoB thứ hai");
+                }
+            }
+        }
+    }
+}
+
+struct LongJob<'a>(&'a EngineSlot);
+
+impl Drop for LongJob<'_> {
+    fn drop(&mut self) {
+        self.0.long.fetch_sub(1, Ordering::SeqCst);
+        self.0.drop_spare();
+    }
 }
 
 #[derive(Serialize)]
@@ -49,8 +98,10 @@ pub fn status(state: &AppState) -> EngineStatus {
 
 /// Tắt worker (nếu đang chạy).
 pub fn stop(state: &AppState) {
-    if state.engine.inner.lock().unwrap().take().is_some() {
-        log::info!("tắt engine PoB");
+    for slot in [&state.engine.inner, &state.engine.spare] {
+        if slot.lock().unwrap().take().is_some() {
+            log::info!("tắt engine PoB");
+        }
     }
 }
 
@@ -125,8 +176,25 @@ fn exe() -> Result<PathBuf, String> {
 }
 
 /// Chạy `f` với worker (khởi động nếu chưa chạy). Chạy trên luồng riêng vì PoB mất vài giây.
+/// Dành cho việc xong trong vài giây; đang có việc lâu thì chạy bằng PoB thứ hai thay vì chờ.
 pub async fn with_engine<T: Send + 'static>(
     app: &AppHandle,
+    f: impl FnOnce(&mut Engine) -> Result<T, EngineError> + Send + 'static,
+) -> Result<T, String> {
+    run_engine(app, false, f).await
+}
+
+/// Như `with_engine`, cho việc giữ PoB hàng chục giây trở lên (Cố vấn, dựng build đầy đủ).
+async fn with_engine_long<T: Send + 'static>(
+    app: &AppHandle,
+    f: impl FnOnce(&mut Engine) -> Result<T, EngineError> + Send + 'static,
+) -> Result<T, String> {
+    run_engine(app, true, f).await
+}
+
+async fn run_engine<T: Send + 'static>(
+    app: &AppHandle,
+    long: bool,
     f: impl FnOnce(&mut Engine) -> Result<T, EngineError> + Send + 'static,
 ) -> Result<T, String> {
     let app = app.clone();
@@ -139,7 +207,9 @@ pub async fn with_engine<T: Send + 'static>(
         if install::installed(dir).is_none() {
             return Err("chưa cài engine PoB".to_string());
         }
-        let mut slot = state.engine.inner.lock().unwrap();
+        // Khai báo trước `slot` để khoá được nhả trước khi báo hết việc lâu.
+        let _job = long.then(|| state.engine.long_job());
+        let mut slot = state.engine.take(long);
         if slot.is_none() {
             let t = Instant::now();
             let e = Engine::spawn(&exe()?, dir).map_err(|e| e.to_string())?;
@@ -183,6 +253,9 @@ pub fn reap_idle(app: AppHandle) {
             log::info!("engine PoB rảnh {} phút, tắt", IDLE.as_secs() / 60);
             *slot = None;
         }
+        drop(slot);
+        // Lúc hết việc lâu mà PoB thứ hai còn đang tính thì tắt ở đây.
+        state.engine.drop_spare();
     });
 }
 
@@ -195,7 +268,8 @@ pub async fn character(app: &AppHandle) -> Result<runeglass_pobengine::Character
         .map_err(|e| e.to_string())?
         .nodes;
     nodes.retain(|n| !index.contains_key(n));
-    with_engine(app, move |e| e.character(&xml, &nodes)).await
+    let aim = aim(&app.state::<AppState>());
+    with_engine(app, move |e| e.character(&xml, &nodes, &aim)).await
 }
 
 /// Băm build đã lưu: biết build có đổi từ lúc xem không.
@@ -297,6 +371,9 @@ pub struct ItemFit {
     pub assumes: runeglass_pobengine::advise::Assumes,
     pub lines: Vec<runeglass_pobengine::advise::FitLine>,
     pub craft: Option<runeglass_pobengine::advise::Craft>,
+    /// Kết luận ở ô `best` dựa vào đâu, và các giả định đã thử.
+    pub reason: Option<runeglass_pobengine::reason::Reason>,
+    pub tested: Vec<runeglass_pobengine::reason::Tested>,
     /// Cố vấn đã xem build này theo hướng đang chọn.
     pub advised: bool,
 }
@@ -370,7 +447,15 @@ pub async fn item_fit(app: &AppHandle) -> Result<ItemFit, String> {
         let after = report(s.report.take())?;
         let warnings = fit::warnings(&base, &after);
         slots.push(FitSlot {
-            verdict: fit::verdict(s.gain, raw.min_gain, &warnings),
+            verdict: fit::verdict(
+                match s.call {
+                    Call::Better => Verdict::Upgrade,
+                    Call::Trade => Verdict::Trade,
+                    Call::Same => Verdict::Same,
+                    Call::Worse => Verdict::Worse,
+                },
+                &warnings,
+            ),
             warnings,
             want: wants
                 .as_ref()
@@ -391,6 +476,8 @@ pub async fn item_fit(app: &AppHandle) -> Result<ItemFit, String> {
         assumes: raw.assumes,
         lines: raw.lines,
         craft: raw.craft,
+        reason: raw.reason,
+        tested: raw.tested,
         advised: wants.is_some(),
     })
 }
@@ -429,7 +516,7 @@ pub async fn full_build(
     // Người chơi đã chọn kiểu phòng thủ thì giữ đúng kiểu đó.
     let fixed = req.defence.is_some();
     let t = Instant::now();
-    let mut entry = with_engine(app, move |e| {
+    let mut entry = with_engine_long(app, move |e| {
         runeglass_pobengine::lab::build(e, &base, &tags, FULL_SECONDS, fixed, play)
     })
     .await?;
@@ -450,8 +537,9 @@ pub async fn pob_code(app: &AppHandle, b: runeglass_buildgen::Generated) -> Resu
 
 // ===== Cố vấn cho build đã import =====
 
-/// Thời gian cho phần gem và passive; phần trang bị chạy tới khi xong.
-const ADVISE_SECONDS: usize = 15;
+/// Mức trần cho phần gem, passive, aura và skill phụ, để app không treo; phần này dừng khi đã thử hết, và chạm trần thì màn hình
+/// nói là chưa tìm hết (`Advice::cut`). Phần trang bị luôn chạy tới khi xong. giả định: advise_limit
+const ADVISE_SECONDS: usize = 120;
 
 /// Bản build sau khi đổi, chờ người dùng bấm áp dụng.
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -510,17 +598,29 @@ pub async fn advise(app: &AppHandle, stage: Option<usize>) -> Result<BuildAdvice
     let dest = crate::guide::destination(&state, stage, level);
     let dest_name = dest.as_ref().map(|d| d.name.clone());
     let t = Instant::now();
-    let mut advice = with_engine(app, move |e| {
+    let mut advice = with_engine_long(app, move |e| {
         runeglass_pobengine::advise::advise(e, &xml, level, &used, dest.as_ref(), ADVISE_SECONDS)
     })
     .await?;
     log::info!(
-        "cố vấn build {:?}: {} bước, {} món, {:?}",
+        "cố vấn build {:?}: {} bước, {} món, tìm {:.0} giây, cả lượt {:?}",
         aim,
         advice.steps.len(),
         advice.gear.len(),
+        advice.searched,
         t.elapsed(),
     );
+    if !advice.cut.is_empty() {
+        log::warn!(
+            "cố vấn chạm mức trần {ADVISE_SECONDS} giây ở {:?}",
+            advice.cut
+        );
+    }
+    // Trong lúc Cố vấn tính vẫn mặc món mới hoặc nhập build khác được: lời khuyên cho bản cũ thì bỏ.
+    let now = std::fs::read_to_string(&state.paths.build_xml_file).unwrap_or_default();
+    if source_key(&now) != source {
+        return Err("build đã đổi trong lúc xem, hãy bấm xem lại".into());
+    }
     let report = report(advice.report.take())?;
     let (pending, prev) = tweak_files(&state);
     let tweak = PendingTweak {
@@ -635,6 +735,33 @@ mod tests {
             "slot": slot, "base": kind, "kind": kind, "mods": [line]
         }))
         .unwrap()
+    }
+
+    /// Cố vấn giữ PoB tới vài phút: Ctrl+D phải có chỗ chạy ngay, kể cả khi Cố vấn còn đang chờ khoá.
+    #[test]
+    fn a_short_job_never_waits_for_a_long_one() {
+        let slot = std::sync::Arc::new(EngineSlot::default());
+        let quick = |slot: &std::sync::Arc<EngineSlot>| {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let slot = slot.clone();
+            std::thread::spawn(move || {
+                drop(slot.take(false));
+                let _ = tx.send(());
+            });
+            rx.recv_timeout(Duration::from_secs(2)).is_ok()
+        };
+        let running = slot.take(false);
+        // Việc ngắn đang chạy, không có việc lâu: xếp hàng, không mở thêm PoB.
+        assert!(!quick(&slot));
+        let job = slot.long_job();
+        assert!(quick(&slot));
+        drop(running);
+        let held = slot.take(true);
+        assert!(quick(&slot));
+        drop(held);
+        drop(job);
+        assert_eq!(slot.long.load(Ordering::SeqCst), 0);
+        assert!(quick(&slot));
     }
 
     #[test]

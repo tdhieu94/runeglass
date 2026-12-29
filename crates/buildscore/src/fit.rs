@@ -1,4 +1,4 @@
-//! Kết luận một món đồ có hợp build không, từ mức tăng PoB đo theo hướng build và số liệu trước, sau.
+//! Những thứ hỏng khi thay một món đồ, và kết luận món đó có hợp build không.
 
 use crate::{Report, RES_CAP};
 use serde::Serialize;
@@ -7,6 +7,8 @@ use serde::Serialize;
 #[serde(rename_all = "snake_case")]
 pub enum Verdict {
     Upgrade,
+    /// Có mặt tăng rõ nhưng mất mặt khác: người chơi tự chọn.
+    Trade,
     Same,
     Worse,
 }
@@ -60,18 +62,16 @@ pub fn warnings(base: &Report, after: &Report) -> Vec<Warning> {
     warnings
 }
 
-/// `gain`: build tăng bao nhiêu; `min_gain`: ngưỡng đáng đổi. Cả hai do PoB đo cùng cách với cố vấn, đã trừ
-/// phần kháng tụt. Thiếu thuộc tính hoặc Spirit thì không mặc được nên không bao giờ là nâng cấp.
-pub fn verdict(gain: f64, min_gain: f64, warnings: &[Warning]) -> Verdict {
+/// `measured`: kết luận theo luật của cố vấn (`JUDGE` trong runeglass_pob.lua). Thiếu thuộc tính hoặc Spirit thì không mặc được, nên
+/// không bao giờ là nâng cấp hay đánh đổi.
+pub fn verdict(measured: Verdict, warnings: &[Warning]) -> Verdict {
     let unusable = warnings
         .iter()
         .any(|w| !matches!(w, Warning::Resist { .. }));
-    if unusable || gain <= -min_gain {
+    if unusable {
         Verdict::Worse
-    } else if gain >= min_gain {
-        Verdict::Upgrade
     } else {
-        Verdict::Same
+        measured
     }
 }
 
@@ -95,11 +95,15 @@ mod tests {
     }
 
     #[test]
-    fn verdict_follows_the_measured_gain() {
-        assert_eq!(verdict(0.05, 0.04, &[]), Verdict::Upgrade);
-        assert_eq!(verdict(0.03, 0.04, &[]), Verdict::Same);
-        assert_eq!(verdict(-0.03, 0.04, &[]), Verdict::Same);
-        assert_eq!(verdict(-0.05, 0.04, &[]), Verdict::Worse);
+    fn verdict_follows_the_measured_one() {
+        for v in [
+            Verdict::Upgrade,
+            Verdict::Trade,
+            Verdict::Same,
+            Verdict::Worse,
+        ] {
+            assert_eq!(verdict(v, &[]), v);
+        }
     }
 
     #[test]
@@ -117,7 +121,7 @@ mod tests {
                 to: 60.0
             }]
         );
-        assert_eq!(verdict(0.5, 0.04, &w), Verdict::Upgrade);
+        assert_eq!(verdict(Verdict::Trade, &w), Verdict::Trade);
     }
 
     #[test]
@@ -128,6 +132,7 @@ mod tests {
         assert!(
             matches!(&w[..], [Warning::Attribute { attr, need, .. }] if attr == "dex" && *need == 90.0)
         );
-        assert_eq!(verdict(0.5, 0.04, &w), Verdict::Worse);
+        assert_eq!(verdict(Verdict::Upgrade, &w), Verdict::Worse);
+        assert_eq!(verdict(Verdict::Trade, &w), Verdict::Worse);
     }
 }

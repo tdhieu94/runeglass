@@ -1,8 +1,9 @@
 // Hướng build và cách nói về thay đổi chỉ số, dùng chung cho cố vấn (tab Build) và "Hợp build?" (Ctrl+D).
 // Hướng lưu trong cài đặt (`build_aim`); cách chấm theo hướng nằm ở crates/pobengine/src/advise.rs.
+import { items as bosses } from "../../../crates/buildgen/data/codex/bosses.json";
 import { purposes } from "../../../crates/buildgen/data/codex/purposes.json";
 import { lang, t } from "./i18n";
-import type { AdviceStats, BuildAim, BuildDirection, FlaskPick, FlaskRule, Heal, SkillCycle } from "./types";
+import type { AdviceStats, BossResist, BuildAim, BuildDirection, FlaskPick, FlaskRule, Heal, Outcome, Reason, SkillCycle, Tested } from "./types";
 
 /** Tên công dụng của một dòng chỉ số hay support, lấy từ từ điển game. */
 export const purposeNames = (ids: string[]) => ids.map((id) => purposes.find((p) => p.id === id)?.[lang.value] ?? id).join(", ");
@@ -11,7 +12,25 @@ export const GOALS: BuildAim["goal"][] = ["balanced", "offence", "defence"];
 export const DAMAGE = ["auto", "Physical", "Fire", "Cold", "Lightning", "Chaos", "any"];
 export const STYLE = ["auto", "crit", "dot", "any"];
 export const FIGHTS: BuildAim["fight"][] = ["both", "clear", "boss"];
-export const DEFAULT_AIM: BuildAim = { goal: "balanced", damage: "auto", style: "auto", fight: "both" };
+export const DEFAULT_AIM: BuildAim = { goal: "balanced", damage: "auto", style: "auto", fight: "both", boss: "" };
+/** Boss có trong từ điển, "" là chưa chọn. */
+export const BOSSES = ["", ...[...bosses].sort((a, b) => a.name.localeCompare(b.name)).map((b) => b.id)];
+export const bossNames = (): Record<string, string> => ({ "": t.adBossNone, ...Object.fromEntries(bosses.map((b) => [b.id, b.name])) });
+
+/** Đang tính theo kháng nào, và DPS nếu theo mức mặc định của Path of Building khi hai số khác nhau. */
+export function bossText(b: BossResist): string {
+  const n = (x: number) => Math.round(x).toLocaleString();
+  const element = (e: string) => t.adTypes[e[0].toUpperCase() + e.slice(1)];
+  const c = b.chosen;
+  const res = c?.resist;
+  return [
+    !c ? t.asBoss(b.resist, bosses.length) : !res ? t.asBossUnknown(c.name, b.resist)
+      : t.asBossChosen(c.name, (["fire", "cold", "lightning", "chaos"] as const).map((e) => `${element(e)} ${res[e]}%`).join(", ")),
+    !c && b.standard && t.asBossStandard,
+    b.typed.length && t.asBossTyped(b.typed.map(element).join(", ")),
+    n(b.dps) !== n(b.pob) && t.asBossDps(n(b.dps), b.pob_resist, n(b.pob)),
+  ].filter(Boolean).join(" ");
+}
 
 /** Tên ô đồ của PoB cho người đọc. Ổ jewel ("Jewel 1234") gọi theo notable gần nhất. */
 export const gearSlot = (slot: string, place: string | null = null) => (slot.startsWith("Jewel ") ? t.jewelSlot(place) : t.scSlots[slot] ?? slot);
@@ -42,7 +61,7 @@ export const keptText = (d: BuildDirection) => [d.type && t.adTypes[d.type], d.s
 
 /** Hướng đầy đủ kèm mục tiêu, để ghi cạnh kết quả. */
 export const aimText = (a: BuildAim, d: BuildDirection) =>
-  [keptText(d) || t.adTypes.any, t.adGoals[a.goal], `${t.adFight}: ${t.adFights[a.fight]}`].join(" · ");
+  [keptText(d) || t.adTypes.any, t.adGoals[a.goal], `${t.adFight}: ${t.adFights[a.fight]}`, a.boss && bossNames()[a.boss]].filter(Boolean).join(" · ");
 
 /** Cả vòng khác với phần Path of Building tính: nhiều phần, hoặc một phần trúng nhiều nhát. */
 export const cycleJoined = (c: SkillCycle) => c.parts.length > 1 || c.parts.some((p) => (p.hits ?? 1) > 1);
@@ -58,10 +77,54 @@ export const cycleParts = (c: SkillCycle) =>
     return `${p.label}: ${share}%${how && `, ${how}`}`;
   });
 
-/** Thay đổi đáng kể từ `a` sang `b`. */
+/** Phần thời gian (0 đến 1) thành phần trăm, chưa đủ thì không bao giờ ghi 100%. */
+export const sharePct = (x: number) => (x >= 1 ? 100 : Math.min(99, Math.round(100 * x)));
+
+const whole = (n: number) => Math.round(n).toLocaleString();
+/** "Chaos 2,087"; `null` là miễn nhiễm mọi hệ. */
+export const hitText = (o: Outcome) => (o.hit === null ? t.rsImmune : `${o.lowest.map((e) => t.adTypes[e]).join(", ")} ${whole(o.hit)}`);
+export const packsText = (o: Outcome) => o.packs.toLocaleString(undefined, { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+
+export interface ResultRow {
+  label: string;
+  from: string;
+  to: string;
+  /** Rỗng khi số không đổi. */
+  change: string;
+  good: boolean;
+}
+const resultRow = (label: string, x: number | null, y: number | null, from: string, to: string): ResultRow => {
+  const p = x !== null && y !== null && x > 0 ? (100 * (y - x)) / x : 0;
+  // Đổi dưới 0,5% thì vẫn hiện hai số, nhưng không gọi là tăng hay giảm.
+  return { label, from, to, change: Math.abs(p) >= 0.5 ? `${p > 0 ? "+" : ""}${p.toFixed(0)}%` : "", good: p > 0 };
+};
+/** Ba kết quả trước và sau một thay đổi, luôn đủ ba dòng. */
+export const resultRows = (a: Outcome, b: Outcome): ResultRow[] => [
+  resultRow(b.each_minion ? t.rsBossEach : t.rsBoss, a.boss, b.boss, whole(a.boss), whole(b.boss)),
+  resultRow(t.rsHit, a.hit, b.hit, hitText(a), hitText(b)),
+  resultRow(t.rsPacks, a.packs, b.packs, packsText(a), packsText(b)),
+];
+/** Đòn chịu được của từng hệ, khi nó đổi khác hẳn hệ thấp nhất: dòng trên không nói thay được. Luật nhận thay đổi xét cả năm hệ. */
+const otherHits = (a: Outcome, b: Outcome): ResultRow[] => {
+  const change = (x: number | null, y: number | null) => (x === null || y === null ? (x === y ? 0 : y === null ? 100 : -100) : (100 * (y - x)) / x);
+  const low = change(a.hit, b.hit);
+  const text = (x: number | null) => (x === null ? t.rsImmune : whole(x));
+  return Object.keys(b.hits)
+    .filter((e) => Math.abs(change(a.hits[e], b.hits[e])) >= 1 && Math.abs(change(a.hits[e], b.hits[e]) - low) >= 1)
+    .map((e) => resultRow(t.rsHitOf(t.adTypes[e]), a.hits[e], b.hits[e], text(a.hits[e]), text(b.hits[e])));
+};
+/** Đòn từng hệ, né, chặn và EHP: chỉ nêu số nào đổi. */
+export const resultAside = (a: Outcome, b: Outcome): ResultRow[] => [
+  ...otherHits(a, b),
+  resultRow(t.rsEvade, a.evade, b.evade, `${Math.round(a.evade)}%`, `${Math.round(b.evade)}%`),
+  resultRow(t.rsBlock, a.block, b.block, `${Math.round(a.block)}%`, `${Math.round(b.block)}%`),
+  resultRow("EHP", a.ehp, b.ehp, whole(a.ehp), whole(b.ehp)),
+].filter((r) => r.from !== r.to);
+
+/** Thay đổi đáng kể từ `a` sang `b`, ngoài ba kết quả (`resultRows`) và phần để riêng (`resultAside`). */
 export function statDelta(a: AdviceStats, b: AdviceStats): Delta[] {
   const out: Delta[] = [];
-  for (const [label, x, y] of [["DPS", a.dps, b.dps], [t.adAmbush, a.ambush, b.ambush], [t.adHit, a.hit, b.hit], [t.adMana, a.uptime, b.uptime], [t.adClear, a.clear, b.clear], [t.adArea, a.area, b.area], [t.adTargets, a.targets, b.targets], [t.adCrit, a.crit, b.crit]] as [string, number, number][]) {
+  for (const [label, x, y] of [[t.adAmbush, a.ambush, b.ambush], [t.adManaBare, a.uptime_bare, b.uptime_bare], [t.adMana, a.uptime, b.uptime], [t.adArea, a.area, b.area], [t.adTargets, a.targets, b.targets], [t.adCrit, a.crit, b.crit]] as [string, number, number][]) {
     const p = x > 0 ? (100 * (y - x)) / x : 0;
     if (Math.abs(p) >= 0.5) out.push({ label, text: `${p > 0 ? "+" : ""}${p.toFixed(0)}%`, good: p > 0 });
   }
@@ -79,3 +142,26 @@ export function itemDelta(a: AdviceStats, b: AdviceStats): Delta[] {
   }
   return out;
 }
+
+/** Hai bộ chỉ số không khác gì đáng nói. */
+export const sameStats = (a: AdviceStats, b: AdviceStats) =>
+  !itemDelta(a, b).length && !resultAside(a.result, b.result).length && resultRows(a.result, b.result).every((r) => r.from === r.to);
+
+// Lý do và mức tin của câu khuyên, hiện bằng `WhyNote.vue`. Tên giả định theo id trong tools/knowledge/sources.json.
+/** Dòng game có thể xuống hàng giữa chừng. */
+export const oneLine = (l: string[]) => l.join("; ").replaceAll("\n", ", ");
+const whyName = (id: string) => t.whyNames[id] ?? id;
+const whyValue = (id: string, v: number) => (id === "darkness_full" ? t.whyDarkness[v ? 1 : 0] : `${v}${t.whyUnit[id] ?? ""}`);
+/** Các giả định câu khuyên dựa vào, mỗi cái một lần. */
+export const whyNames = (r: Reason) => [...new Set([...r.flips.map((f) => f.id), ...r.rests])].map(whyName).join(", ");
+/** Số nào làm câu khuyên đổi. */
+export const whyFlips = (r: Reason) => r.flips.map((f) => {
+  const at = [whyName(f.id), f.id !== "darkness_full" && t.whyIs, whyValue(f.id, f.value)].filter(Boolean).join(" ");
+  return f.other ? t.whyOther(at, f.other, oneLine(f.limits)) : t.whyFlip(at);
+});
+/** Phần này làm mặt nào tăng, hoặc giữ điều kiện nào. */
+export const whyLine = (l: Reason["lines"][number]) =>
+  [l.on && `${t.trAxisShort[l.on]} +${Math.max(1, Math.round(100 * Math.expm1(l.gain)))}%`, l.need && t.whyNeed[l.need]].filter(Boolean).join(", ");
+/** Các giả định đã thử mà câu khuyên vẫn đúng ở cả hai đầu. */
+export const heldText = (r: Reason, tested: Tested[]) => tested.filter((x) => !r.flips.some((f) => f.id === x.id))
+  .map((x) => `${whyName(x.id)} ${t.whyRange(whyValue(x.id, x.low), whyValue(x.id, x.high))}`).join(", ");

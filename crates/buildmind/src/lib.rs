@@ -78,7 +78,7 @@ pub struct Support {
     pub name: String,
     #[serde(default)]
     pub text: String,
-    /// Các bậc I, II, III cùng nhóm không dùng chung trên một kỹ năng.
+    /// Các nhóm (Category). Hai support có chung một nhóm thì không gắn chung một kỹ năng.
     #[serde(default)]
     pub family: Vec<String>,
     #[serde(default)]

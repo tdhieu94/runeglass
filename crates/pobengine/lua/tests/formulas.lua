@@ -1,0 +1,611 @@
+-- Kiểm các công thức thuần số và luật không cần đo trong runeglass_pob.lua mà không cần Path of Building. Chạy từ gốc repo, trong CI ở knowledge.yml:
+--   lua5.1 crates/pobengine/lua/tests/formulas.lua
+-- Hàm được cắt nguyên văn từ file thật rồi chạy, nên sửa công thức sai thì kiểm tra này đỏ.
+local file = assert(io.open("crates/pobengine/lua/runeglass_pob.lua"))
+local source = file:read("*a"):gsub("\r\n", "\n")
+file:close()
+
+AMBUSH = { ENTER = tonumber((assert(source:match("ENTER = ([%d%.]+),"), "không thấy ENTER"))) }
+CHECK = {}
+MANA = { FLASK = tonumber((assert(source:match("\nMANA = { FLASK = (%d+) }"), "không thấy MANA.FLASK"))) }
+function num(v) return tonumber(v) or 0 end
+EMPOWER = {}
+ASSUME = { FLAME_SECONDS = tonumber((assert(source:match("\n\tFLAME_SECONDS = (%d+),"), "không thấy FLAME_SECONDS"))) }
+ASSUME.BOSS_RESIST = tonumber((assert(source:match("\n\tBOSS_RESIST = (%d+),"), "không thấy BOSS_RESIST")))
+ASSUME.RESISTS = assert(loadstring("return " .. assert(source:match("\n\tRESISTS = (%b{}),"), "không thấy RESISTS")))()
+ASSUME.PENALTY = assert(loadstring("return " .. assert(source:match("\n\tPENALTY = (%b{}),"), "không thấy PENALTY")))()
+ASSUME.PENALTY_UNSURE = assert(loadstring("return " .. assert(source:match("\n\tPENALTY_UNSURE = (%b{}),"), "không thấy PENALTY_UNSURE")))()
+ASSUME.PENALTY_DEFAULT = tonumber((assert(source:match("\n\tPENALTY_DEFAULT = (%-%d+),"), "không thấy PENALTY_DEFAULT")))
+CRAFT = {}
+USAGE = assert(loadstring("return " .. assert(source:match("\nUSAGE = (%b{})\n"), "không thấy USAGE")))()
+SOCKET = {}
+INEXORABLE = {}
+LIMIT = {}
+JUDGE = assert(loadstring("return " .. assert(source:match("\nJUDGE = (%b{})\n"), "không thấy JUDGE")))()
+JUDGE.FAULTS = assert(loadstring("return " .. assert(source:match("\nJUDGE%.FAULTS = (%b{})\n"), "không thấy JUDGE.FAULTS")))()
+TRADE = assert(loadstring("return " .. assert(source:match("\nlocal TRADE = (%b{})\n"), "không thấy TRADE")))()
+RESULT = { HITS = assert(loadstring("return " .. assert(source:match("\nRESULT = { HITS = (%b{}) }"), "không thấy RESULT.HITS")))() }
+TRUST = assert(loadstring("return " .. assert(source:match("\nTRUST = (%b{})\n"), "không thấy TRUST")))()
+for _, name in ipairs({ "AMBUSH.hit", "TRUST.list", "TRUST.note", "TRUST.start", "TRUST.stop", "TRUST.tested", "TRUST.at", "TRUST.output", "TRUST.anchor", "TRUST.fine", "TRUST.only_packs",
+	"TRUST.follow", "TRUST.take", "TRUST.mana_full", "TRUST.probe", "TRUST.effects", "JUDGE.spend", "JUDGE.raise", "JUDGE.anchor", "AMBUSH.refill", "AMBUSH.eclipse_seconds", "AMBUSH.added_condition", "AMBUSH.echoes", "AMBUSH.better", "ASSUME.flames_held", "ASSUME.enemy_resist", "ASSUME.typed",
+	"ASSUME.penalty_at", "ASSUME.player_penalty", "ASSUME.penalty", "CRAFT.each_rule", "CRAFT.limits", "CRAFT.crafted_limit",
+	"INEXORABLE.cycle", "ASSUME.against", "LIMIT.new", "RESULT.boss", "RESULT.hits", "MANA.supply", "MANA.uptime", "MANA.read", "MANA.lost", "MANA.shield", "EMPOWER.blend", "AMBUSH.every", "AMBUSH.effect_ways", "CHECK.gives_rage",
+	"JUDGE.change", "JUDGE.broken", "JUDGE.call", "JUDGE.accept", "JUDGE.helps", "JUDGE.useful", "JUDGE.pick", "TRADE.note", "USAGE.kind", "USAGE.of", "USAGE.added", "TRUST.runes", "MANA.install" }) do
+	local code = source:match("\n(function " .. name:gsub("%.", "%%.") .. "%(.-\nend)\n")
+	-- `effect_ways` nhớ kết quả trong một biến ở ngoài hàm.
+	assert(loadstring("local effectWays = {}\n" .. assert(code, "không thấy hàm " .. name), name))()
+end
+
+local failed = 0
+local function same(what, got, want)
+	if math.abs(got - want) > 0.005 then
+		failed = failed + 1
+		print(("SAI %s: ra %.3f, đúng ra %.3f"):format(what, got, want))
+	end
+end
+
+-- Eclipse: 3 giây đầu không mất gì, rồi mỗi giây mất 8, 16, 24... Darkness.
+local eclipse = { grace = 3, drain = 8, more = 1 }
+same("Eclipse, 42 Darkness (mất 8 + 16, còn 18 trong giây mất 24)", AMBUSH.eclipse_seconds(eclipse, 42), 5.75)
+same("Eclipse, 24 Darkness (hết đúng sau hai giây)", AMBUSH.eclipse_seconds(eclipse, 24), 5)
+same("Eclipse, 4 Darkness (hết trong giây đầu)", AMBUSH.eclipse_seconds(eclipse, 4), 3.5)
+-- mức app chọn: số ví dụ để kiểm công thức, app không dùng.
+same("Eclipse, mức mất không tăng", AMBUSH.eclipse_seconds({ grace = 3, drain = 8, more = 0 }, 40), 8)
+
+-- Bao lâu đủ 100 Glory để bật lại, mỗi Darkness nhận được cho 1 Glory.
+local function again(most, gain, cooldown, regen) return 100 / (AMBUSH.refill(most, gain, cooldown, regen) / cooldown) end
+same("Bật lại khi Darkness đầy trước lúc skill hồi xong (10 + 27, chỉ giữ được 30)", again(30, 10, 9, 3), 30)
+same("Bật lại khi Darkness chưa đầy", again(42, 10, 6.435, 3), 21.96)
+same("Bật lại khi không tự hồi", again(30, 10, 9, 0), 90)
+
+-- Hồi chiêu của skill vào Stealth dừng trong lúc đang Stealth: mỗi lần lâu hơn hồi chiêu một nhịp đánh.
+same("Shroud hồi 9 giây, đánh 2 nhát mỗi giây", AMBUSH.every(9, 2), 9.5)
+same("Hồi chiêu ngắn hơn lúc bấm skill thì tính lúc bấm", AMBUSH.every(0.1, 4), AMBUSH.ENTER + 0.25)
+same("PoB không cho tốc độ đánh", AMBUSH.every(9, 0), 19)
+
+-- Skill lấy Darkness từ quái bằng cách nào. mức app chọn: số ví dụ để kiểm luật.
+local function ways(what, stat, description, wantImpale, wantConsume)
+	local impale, consume = AMBUSH.effect_ways({ description = description, statSets = { { stats = { stat } } } })
+	if (impale or false) ~= wantImpale or (consume or false) ~= wantConsume then
+		failed = failed + 1
+		print(("SAI %s: ra %s, %s"):format(what, tostring(impale), tostring(consume)))
+	end
+end
+ways("Whirling Blades gây Impale", "inflict_impale_X_times_on_hit", "", true, false)
+ways("Rút Impale không phải gây Impale", "extract_up_to_X_additional_impale_stacks_on_hit", "", false, false)
+ways("Shadow Extraction tiêu Engulfed", "base_consume_engulfed_in_darkness_on_hit", "", false, true)
+ways("Blade of Night chỉ gây Engulfed", "base_melee_dash_range", "Cleave with your dagger, Triggering Grasp of Darkness on enemies Hit.", false, false)
+
+-- Dòng cho Rage. nguồn: chữ trong codex/supports.json, passives.json, skills.json, bases.json
+for line, want in pairs({
+	["Gain 1 Rage on Melee Hit"] = true, ["Gain 3 Rage when Hit by an Enemy"] = true, ["Gain (1-2) Rage when Hit by an Enemy"] = true,
+	["Supported Skills grant 3 Rage on Melee Hit"] = true, ["Supported Skills grant 6 Rage on Hitting a Bleeding enemy"] = true,
+	["Regenerate 6% of your maximum Rage per second"] = true, ["Regenerate 5 Rage per second"] = true, ["Buff grants 5 Rage regenerated per second"] = true,
+	["Notable Passive Skills in Radius also grant Gain 1 Rage on Melee Hit"] = true, ["Warcries grant (1-2) Rage per 5 Power of Enemies in range"] = true,
+	["Every Rage also grants 1% increased Armour"] = false, ["+5 to Maximum Rage"] = false, ["Cannot gain Rage while using this Skill"] = false,
+	["Allies in your Presence Regenerate 5 Rage per second if you have gained Rage Recently"] = false,
+	["Regenerate 1 Rage per second per 4 Rage spent Recently"] = false, ["Supported Skills grant Rage equal to 100% of Darkness Consumed"] = false,
+	["4% chance that if you would gain Rage on Hit, you instead gain up to your maximum Rage"] = false,
+}) do same("Dòng Rage: " .. line, CHECK.gives_rage(line) and 1 or 0, want and 1 or 0) end
+
+-- Kháng của boss. Loại nào trong PoB cũng cùng mức chung, để boss thường không có kháng cao hơn Pinnacle.
+local function resist(what, kind, boss, element, want)
+	local got = ASSUME.enemy_resist(kind, boss, element)
+	if got ~= want then
+		failed = failed + 1
+		print(("SAI %s: ra %s, đúng ra %s"):format(what, tostring(got), tostring(want)))
+	end
+end
+-- mức app chọn: số ví dụ để kiểm luật, không phải số của boss nào.
+local known = { name = "A", resist = { fire = 45, cold = -15, lightning = 0, chaos = 5 } }
+for _, kind in ipairs({ "Boss", "Pinnacle", "Uber" }) do
+	resist("Chưa chọn boss, " .. kind, kind, nil, "fire", ASSUME.BOSS_RESIST)
+	resist("Chưa chọn boss, Chaos theo PoB, " .. kind, kind, nil, "chaos", nil)
+	resist("Boss đã chọn, Cold âm, " .. kind, kind, known, "cold", -15)
+	resist("Boss đã chọn, Lightning 0, " .. kind, kind, known, "lightning", 0)
+	resist("Boss đã chọn, Chaos, " .. kind, kind, known, "chaos", 5)
+	resist("Boss chưa có số thì theo mức chung, " .. kind, kind, { name = "B" }, "fire", ASSUME.BOSS_RESIST)
+end
+resist("Quái thường không bị đặt kháng của boss", "None", nil, "fire", nil)
+local function typed(what, input, want)
+	local got = {}
+	for _, element in ipairs({ "fire", "cold", "lightning", "chaos" }) do if ASSUME.typed(input)[element] then got[#got + 1] = element end end
+	if table.concat(got, " ") ~= want then
+		failed = failed + 1
+		print(("SAI %s: ra '%s', đúng ra '%s'"):format(what, table.concat(got, " "), want))
+	end
+end
+local ours = ASSUME.BOSS_RESIST
+typed("Không nhập gì", {}, "")
+typed("Chỉ nhập Fire 0", { enemyFireResist = 0 }, "fire")
+typed("Build app dựng ghi sẵn mức chung", { enemyFireResist = ours, enemyColdResist = ours, enemyLightningResist = ours }, "")
+typed("Đổi một hệ của build app dựng", { enemyFireResist = ours, enemyColdResist = 40, enemyLightningResist = ours }, "fire cold lightning")
+
+-- Purple Flame: mỗi ngọn còn tác dụng 8 giây.
+same("Lửa, không có gì thêm", ASSUME.flames_held(1600, 0, 0), 5)
+same("Lửa, 35% từ support và 20% từ cây", ASSUME.flames_held(1600, 55, 0), 7.75)
+same("Lửa, 20% nhặt một tính hai", ASSUME.flames_held(1600, 0, 20), 6)
+same("Lửa, tối đa 10 ngọn", ASSUME.flames_held(800, 50, 20), 10)
+
+-- Shade lặp lại đòn Ambush, trừ khi support gắn vào skill chính thêm điều kiện dùng. `effectList` giả đúng hình của PoB.
+SkillType = { HasUsageCondition = 1, Melee = 2 }
+local inst = { gemData = { grantedEffect = { id = "Assault" } } }
+local function support(name, adds) return { grantedEffect = { name = name, support = true, addSkillTypes = adds } } end
+local function shades(count, supports, owner)
+	local main = { srcInstance = owner or inst, grantedEffect = { id = "Assault", skillTypes = {} } }
+	return AMBUSH.echoes({ player = { activeSkillList = { { activeEffect = main, effectList = { main, unpack(supports) } } } } }, { shades = count, inst = inst })
+end
+same("Shade, support thường", shades(1, { support("Rapid Attacks", { 2 }) }), 1)
+same("Shade, Hit and Run đứng sau support thường", shades(1, { support("Rapid Attacks", {}), support("Hit and Run", { 1 }) }), 0)
+same("Shade, Hit and Run gắn ở skill khác", shades(1, { support("Hit and Run", { 1 }) }, {}), 1)
+same("Shade, skill vào Stealth không để lại Shade", shades(0, {}), 0)
+local function stat(name, key) return { grantedEffect = { name = name, support = true, statSets = { { constantStats = { { key, 30 } } } } } } end
+same("Shade, support bắt có Glory", shades(1, { stat("Meginord's Pride", "active_skill_requires_X_glory") }), 0)
+same("Shade, Cadence không làm skill thành Conditional", shades(1, { stat("Cadence", "support_measured_speed_disabled_ms") }), 1)
+
+-- Support thêm điều kiện dùng: nhận ra bằng loại skill hoặc hai chỉ số, cùng một viên ở bậc khác là cùng một điều kiện.
+do
+	local function on(...) return USAGE.of({ effectList = { ... } }) end
+	local one, two = support("Combo Finisher I", { 1 }), support("Combo Finisher II", { 1 })
+	one.grantedEffect.gemFamily, two.grantedEffect.gemFamily = { "ComboFinisher" }, { "ComboFinisher" }
+	local function added(what, was, now, want) same("Điều kiện dùng: " .. what, USAGE.added(was, now) and 1 or 0, want) end
+	added("support thường", on(), on(support("Rapid Attacks", { 2 })), 0)
+	added("Hit and Run", on(), on(support("Hit and Run", { 1 })), 1)
+	added("Cadence", on(), on(stat("Cadence", "support_measured_speed_disabled_ms")), 1)
+	added("Glory", on(), on(stat("Meginord's Pride", "active_skill_requires_X_glory")), 1)
+	added("đã có sẵn thì không phải thêm", on(support("Hit and Run", { 1 })), on(support("Hit and Run", { 1 })), 0)
+	added("lên bậc", on(one), on(two), 0)
+	added("đổi sang điều kiện khác", on(support("Hit and Run", { 1 })), on(one), 1)
+	added("bỏ bớt", on(one), on(), 0)
+	-- Đủ các support mà chữ trên gem nói có điều kiện, không thừa. Đọc `lines`, còn Lua đọc loại skill và chỉ số của PoB.
+	-- nguồn: codex/supports.json
+	local file = assert(io.open("crates/buildgen/data/codex/supports.json"))
+	local gems, seen = file:read("*a"), 0
+	file:close()
+	for gem in gems:gmatch("\n{[^\n]*") do
+		local lines, adds = (gem:match('"lines":(%b[])') or ""):lower(), gem:match('"adds":(%b[])') or ""
+		local says = lines:find("cannot be used un") or lines:find("become usable after") or lines:find("are unusable for") or lines:find("expend all combo on use")
+			or lines:find("supported skills require %d+ %a+ to use")
+		local knows = adds:find("HasUsageCondition", 1, true) or adds:find("CanGainGlory", 1, true) or gem:find('"name":"Cadence"', 1, true)
+		if (says ~= nil) ~= (knows and true or false) then
+			failed = failed + 1
+			print("SAI Điều kiện dùng: chữ trên gem và cách nhận khác nhau: " .. (gem:match('"name":"([^"]+)') or "?"))
+		end
+		seen = seen + (says and 1 or 0)
+	end
+	-- mức app chọn: 13 là số viên có trong từ điển lúc viết, để chắc là đã đọc được file.
+	same("Đọc được các support có điều kiện dùng", seen >= 13 and 1 or 0, 1)
+end
+
+-- Rune mới có dòng PoB không đọc được thì ghi vào lý do. nguồn: codex/runes.json, Idol of Thruldana
+do
+	local lines = { Idol = { "30% increased Magnitude of Poison you inflict", "Poisons you inflict deal Damage 10% slower" }, Old = { "Không đọc được" } }
+	local effects, held, known = TRUST.effects, build, understood
+	SOCKET.effects = function(_, rune) return { lines[rune] or {} } end
+	understood = function(l) return l:find("Magnitude") ~= nil end
+	build = { calcsTab = { GetMiscCalculator = function() end } }
+	TRUST.effects = function(why) return why end
+	local item = { BuildRaw = function() end }
+	local why = TRUST.runes(TRUST.note(), "Weapon 1", item, { now = { "None", "Old" }, runes = { "Idol", "Old" } })
+	same("Rune: dòng chưa tính của rune mới", #why.missing, 1)
+	same("Rune: đúng dòng mặt trái", why.missing[1] == lines.Idol[2] and 1 or 0, 1)
+	TRUST.effects, build, understood, SOCKET.effects = effects, held, known, nil
+end
+
+-- Mức thử không có flask mana bỏ cả hai ô người chơi tự tích, rồi trả lại đúng như cũ.
+do
+	local seen
+	local calcs = { offence = function() end, initEnv = function() end }
+	local real, tab = require, { BuildModList = function(self) seen = {} for k, v in pairs(self.configSets[1].input) do seen[k] = v end end }
+	require, common = function() return calcs end, { classes = { ConfigTab = tab } }
+	MANA.install()
+	require = real
+	local input = { conditionUsingManaFlask = true, conditionUsedManaFlaskInPast8Sec = true, enemyFireResist = 5 } -- mức app chọn: số ví dụ
+	local config = { activeConfigSetId = 1, configSets = { { input = input } } }
+	for try, want in pairs({ [0] = 0, [80] = 2 }) do
+		MANA.try = try
+		tab.BuildModList(config)
+		same("Flask mana ở mức thử " .. try .. ": số ô còn bật", (seen.conditionUsingManaFlask and 1 or 0) + (seen.conditionUsedManaFlaskInPast8Sec and 1 or 0), want)
+		same("Thử xong thì ô người chơi tích còn nguyên", input.conditionUsingManaFlask and input.conditionUsedManaFlaskInPast8Sec and seen.enemyFireResist and 1 or 0, 1)
+	end
+	MANA.try, common = nil, nil
+end
+
+-- Đường chắc chắn vào Stealth đứng trước, rồi mới tới hồi chiêu ngắn hơn.
+local function first(a, b) return AMBUSH.better(a, b) and 1 or 0 end
+local shroud, step, stalker = { cooldown = 9, unsure = false }, { cooldown = 4, unsure = true }, { cooldown = 7, unsure = false }
+same("Shroud trước Shadowstep", first(shroud, step), 1)
+same("Shadowstep không thay Shroud", first(step, shroud), 0)
+same("Hai đường chắc chắn thì hồi chiêu ngắn hơn", first(stalker, shroud), 1)
+
+-- Mức phạt kháng theo khu: đúng bảng trong từ điển.
+local codex = assert(io.open("crates/buildgen/data/codex/formulas.json"))
+local steps = assert(codex:read("*a"):match('"resist_penalty_by_area_level": %[(%b[].-)%]%s*,%s*"'), "từ điển không có mức phạt kháng")
+codex:close()
+local at = 0
+for level, value in steps:gmatch("%[(%d+), (%-?%d+)%]") do
+	at = at + 1
+	same("Mốc phạt kháng thứ " .. at, ASSUME.PENALTY[at] and ASSUME.PENALTY[at][1] or -1, tonumber(level))
+	same("Mức phạt kháng thứ " .. at, ASSUME.PENALTY[at] and ASSUME.PENALTY[at][2] or 1, tonumber(value))
+end
+same("Số mốc phạt kháng", #ASSUME.PENALTY, at)
+local function penalty(level, chosen) return (ASSUME.player_penalty({ resistancePenalty = chosen }, level)) end
+same("Khu level 40", penalty(40), -20)
+same("Khu level 40, PoB để mặc định", penalty(40, -60), -20)
+same("Khu level 40, người chơi chọn Act 1", penalty(40, 0), 0)
+same("Khu level 72", penalty(72, -60), -60)
+-- Khu cuối Act 3 và Act 5: chưa rõ tính theo level hay theo Act. Phải nói ra, và nêu mức còn lại.
+for _, x in ipairs({ { 44 }, { 45, -20 }, { 46, -20 }, { 47 }, { 59 }, { 60, -40 }, { 61 } }) do
+	same("Chưa rõ ở khu level " .. x[1], ASSUME.penalty({}, x[1]).unsure or 1, x[2] or 1)
+end
+same("Mức kế tiếp sau khu level 40", ASSUME.penalty({}, 40).next, -30)
+same("Endgame thì không có gì để nói", ASSUME.penalty({}, 65) and 1 or 0, 0)
+-- mức app chọn: số ví dụ để kiểm luật.
+same("Người chơi tự chọn thì không phải giả định", ASSUME.penalty({ resistancePenalty = -10 }, 40) and 1 or 0, 0)
+
+-- Craft: số chỗ prefix, suffix và số dòng Crafted của món.
+local function room(what, kind, rarity, lists, prefix, suffix, crafted)
+	local item = { base = { type = kind } }
+	for list, lines in pairs(lists) do
+		item[list] = {}
+		for i, l in ipairs(lines) do item[list][i] = { line = l } end
+	end
+	local most = CRAFT.limits(item, rarity)
+	same(what .. ", prefix", most.Prefix, prefix)
+	same(what .. ", suffix", most.Suffix, suffix)
+	same(what .. ", Crafted", CRAFT.crafted_limit(item), crafted or 1)
+end
+room("Nhẫn Rare", "Ring", "RARE", {}, 3, 3)
+room("Nhẫn Magic", "Ring", "MAGIC", {}, 1, 1)
+room("Jewel Rare", "Jewel", "RARE", {}, 2, 2)
+room("Jewel có Potent Liquid Contempt", "Jewel", "RARE", { explicitModLines = { "+1 Prefix Modifier allowed" } }, 3, 2)
+room("Dusk Ring", "Ring", "RARE", { implicitModLines = { "+1 Prefix Modifier allowed", "-1 Suffix Modifier allowed" } }, 4, 2)
+room("Tenebrous Ring Magic", "Ring", "MAGIC", { implicitModLines = { "-2 Prefix Modifiers allowed", "+2 Suffix Modifiers allowed" } }, 0, 3)
+room("Serle's Triumph và Astrid's Creativity", "Gloves", "RARE",
+	{ runeModLines = { "+1 Suffix Modifier allowed", "Can have 1 additional Crafted Modifier" } }, 3, 4, 2)
+
+-- Đòn Empowered theo nhịp: cost 26, giảm còn 19 ở 1 trên 10 đòn. Trường giống nhau, vô cực và trường chỉ có ở một lần tính thì giữ nguyên.
+local off = { ManaCost = 26, Life = 2000, Time = math.huge, Only = 5 }
+EMPOWER.blend({ ManaCost = 19, Life = 2000, Time = 3 }, off, 0.1) -- mức app chọn: số tự đặt để thử công thức
+same("Empowered theo nhịp, cost", off.ManaCost, 25.3)
+same("Empowered theo nhịp, trường không đổi", off.Life, 2000)
+same("Empowered theo nhịp, vô cực", off.Time == math.huge and 1 or 0, 1)
+same("Empowered theo nhịp, trường riêng", off.Only, 5)
+off = { ManaCost = 26 }
+EMPOWER.blend({ ManaCost = 19 }, off, 0) -- mức app chọn: số tự đặt để thử công thức
+same("Không có tỉ lệ thì không cộng", off.ManaCost, 26)
+
+-- Mana: build Stealth lưu ngày 24/12/2026 tốn 133,11, tự hồi 45,6 và leech 3,4 mỗi giây.
+local function mana(cost, regen, leech) return { ManaPerSecondCost = cost, ManaRegenRecovery = regen, ManaLeechGainRate = leech } end
+local stealth = MANA.read(mana(133.11, 45.6, 3.4))
+same("Mana, không uống flask", stealth.bare, 0.368)
+same("Mana, uống flask đều", stealth.uptime, 0.669)
+same("Mana, skill không tốn", MANA.uptime(mana(0, 0, 0), 0), 1)
+same("Mana, thừa thì vẫn là 1", MANA.uptime(mana(10, 50, 0), 0), 1)
+-- Đủ hay thiếu trong luật giữ phải trùng với hai mức hiện trên màn hình.
+local function lost(a, b) return MANA.lost(a, b) and 1 or 0 end
+same("Đủ khi không uống, thành phải uống", lost(mana(40, 45, 0), mana(60, 45, 0)), 1)
+same("Đủ nhờ flask, thành thiếu cả khi uống", lost(mana(60, 45, 0), mana(100, 45, 0)), 1)
+same("Đang thiếu sẵn cả hai mức", lost(mana(133, 45, 0), mana(150, 45, 0)), 0)
+same("Vẫn đủ nhờ flask", lost(mana(60, 45, 0), mana(70, 45, 0)), 0)
+same("Leech bù phần hồi mất đi", lost(mana(40, 45, 0), mana(40, 20, 25)), 0)
+-- Không nơi nào ngoài `MANA` tự tính lại: tên trường của PoB chỉ được đọc trong hàm của nó (`JUDGE.KEEP` chỉ chép tên).
+for field, times in pairs({ ManaPerSecondCost = 2, ManaRegenRecovery = 1, ManaLeechGainRate = 1 }) do
+	local _, seen = source:gsub("o%." .. field .. "%f[%W]", "")
+	same("số nơi đọc " .. field, seen, times)
+end
+
+-- Inexorable Critical: số đúng tính riêng bằng chuỗi đòn (giữ tỉ lệ còn chưa chí mạng sau từng đòn), không dùng hàm của app.
+-- `rate`, `cap`: % tăng tỉ lệ chí mạng mỗi giây và mức tối đa của viên thường (10, 100) và Avowed (40, 200).
+-- nguồn: codex/supports.json, Inexorable Critical, Avowed Inexorable Critical
+local function ramp(what, every, base, rate, cap, inc, less, seconds)
+	local r = INEXORABLE.cycle(every, { rate = rate, cap = cap }, { rate = -10, cap = -50 }, function(g) return math.min(1, base * (1 + g / 100)) end)
+	same(what .. ", tăng tỉ lệ", r.inc, inc)
+	same(what .. ", giảm thưởng ở đòn chí mạng", r.less, -less)
+	same(what .. ", số giây giữa hai lần chí mạng", r.seconds, seconds)
+end
+-- mức app chọn: số ví dụ để kiểm công thức.
+ramp("Đánh 1 lần mỗi giây, chí mạng gốc 10%", 1, 0.1, 40, 200, 123.6106, 35.223, 4.4721)
+ramp("Đánh 2 lần mỗi giây, chí mạng gốc 5%, viên thường", 0.5, 0.05, 10, 100, 47.6384, 37.7014, 6.7733)
+ramp("Đánh 2 giây một lần, chí mạng gốc 50%", 2, 0.5, 40, 200, 87.2727, 22, 2.2)
+ramp("Đánh 5 lần mỗi giây, chí mạng gốc 40%", 0.2, 0.4, 40, 200, 3.8819, 1.3174, 0.4813)
+-- nguồn: như trên, viên Avowed
+local never = INEXORABLE.cycle(1, { rate = 40, cap = 200 }, { rate = -10, cap = -50 }, function() return 0 end)
+same("Không bao giờ chí mạng thì giữ mức tối đa", never.inc, 200)
+
+-- Lỗi giữa lúc đo không được để lại boss, mức kháng mặc định của PoB hay build dở dang cho lần sau.
+ASSUME.enemy, ASSUME.raw, loadedXml = nil, false, "build"
+local fine = pcall(ASSUME.against, { name = "A" }, function() ASSUME.raw = true error("x") end)
+same("Lỗi vẫn được báo ra", fine and 1 or 0, 0)
+same("Lỗi giữa lúc đo: về lại mức của app", ASSUME.raw and 1 or 0, 0)
+same("Lỗi giữa lúc đo: bỏ boss đã chọn", ASSUME.enemy and 1 or 0, 0)
+same("Lỗi giữa lúc đo: lần sau nạp lại build", loadedXml and 1 or 0, 0)
+
+-- Mức trần của Cố vấn: chưa chạm thì không báo gì, chạm thì ghi mỗi bước dở đúng một lần.
+do
+	local real, now = os.clock, 100
+	os.clock = function() return now end
+	local limit = LIMIT.new(120) -- mức app chọn: số ví dụ
+	same("Mức trần tính từ lúc bắt đầu", limit.at, 220)
+	now = 219
+	local a, b = limit.run("support", function(x) return x, 7 end, 5)
+	same("Chạy bước và trả kết quả của nó", a * 10 + b, 57)
+	same("Chưa chạm mức trần", #limit.cut, 0)
+	now = 220
+	limit.run("passive", function() end)
+	limit.over("passive")
+	limit.over("aura")
+	same("Chạm mức trần: hai bước dở", #limit.cut, 2)
+	same("Bước dở đầu tiên là passive", limit.cut[1] == "passive" and 1 or 0, 1)
+	os.clock = real
+	-- Cố vấn không tự chia giờ: chỉ `LIMIT` được đọc đồng hồ, và không bước nào dừng ở một số lần đổi mà không báo.
+	local body = assert(source:match("\nlocal function advise%(req%)\n.-\nend\n"), "không thấy hàm advise")
+	same("Cố vấn không đọc đồng hồ", select(2, body:gsub("os%.clock", "")), 0)
+	same("Cố vấn lập mức trần một lần", select(2, body:gsub("LIMIT%.new%(", "")), 1)
+	local tree = assert(source:match("\nlocal function optimize_tree%(.-\nend\n"), "không thấy hàm optimize_tree")
+	same("Đổi passive không giới hạn số lần", select(2, tree:gsub("maxSteps", "")), 0)
+end
+
+-- Ba kết quả hiện ra. mức app chọn: số ví dụ để kiểm luật.
+do
+	local o = { PhysicalMaximumHitTaken = 900, FireMaximumHitTaken = 700, ColdMaximumHitTaken = 700, LightningMaximumHitTaken = 800, ChaosMaximumHitTaken = math.huge }
+	local hits, least, lowest = RESULT.hits(o)
+	same("Đòn lớn nhất: lấy số thấp nhất", least, 700)
+	same("Đòn lớn nhất: nêu cả hai hệ cùng thấp nhất", table.concat(lowest, " ") == "Fire Cold" and 1 or 0, 1)
+	same("Đòn lớn nhất: miễn nhiễm Chaos không phải là yếu nhất", hits.Chaos == math.huge and 1 or 0, 1)
+	RESULT.dps = function() return 1000 end
+	local short = mana(100, 30, 20)
+	same("DPS lên boss khi không uống flask: đủ Mana một nửa thời gian", RESULT.boss(short, 0), 500)
+	same("DPS lên boss khi uống flask đều", RESULT.boss(short), 1000 * MANA.uptime(short, MANA.FLASK))
+	-- Số hiện ra không được dính phần chấm điểm, và phần gửi ra màn hình chỉ lấy ba số ở `RESULT`.
+	local shown = assert(source:match("\nfunction RESULT%.dps%(.-\nfunction AIM%.damage%("), "không thấy khối RESULT")
+	for _, name in ipairs({ "AIM%.damage%(o", "AIM%.offence", "defence_score%(", "objective%(", "OFF_TYPE", "OFF_STYLE", "MAX_HITS" }) do
+		same("Khối RESULT không dùng " .. name, select(2, shown:gsub(name, "")), 0)
+	end
+	same("Số bầy mỗi phút chỉ lấy qua RESULT.packs", select(2, source:gsub("AIM%.clear%(o%)", "")), 2)
+end
+
+-- Luật nhận thay đổi: ba kết quả tách riêng, không gộp điểm. mức app chọn: số ví dụ để kiểm luật.
+do
+	local function build(change)
+		local m = { boss = 0, packs = 0, leak = 0, hit = 0, lack = 0, spare = 0, drift = 0, targets = 3, area = 1, charms = 2,
+			FireResist = 60, ColdResist = 80, LightningResist = 75, SpiritUnreserved = 10, ManaRegenRecovery = 60, ManaLeechGainRate = 0, ManaPerSecondCost = 45 }
+		for _, k in ipairs({ "Physical", "Fire", "Cold", "Lightning", "Chaos" }) do m[k] = 0 end
+		for k, v in pairs(change or {}) do m[k] = v end
+		return m
+	end
+	local was, up = build(), JUDGE.UP.gear
+	local function says(what, change, want, early)
+		local got = JUDGE.call(was, build(change), up, early)
+		same("Luật: " .. what .. " (ra " .. got .. ")", got == want and 1 or 0, 1)
+	end
+	local little, much = JUDGE.DOWN / 2, 2 * JUDGE.DOWN
+	for _, k in ipairs(JUDGE.RESULTS) do
+		says(k .. " tăng rõ", { [k] = 2 * up }, "better")
+		says(k .. " tăng chưa rõ", { [k] = up / 2 }, "same")
+		says(k .. " giảm quá mức", { [k] = -much }, "worse")
+		says(k .. " tăng rõ, mặt khác giảm chút", { [k] = 2 * up, [k == "boss" and "packs" or "boss"] = -little }, "better")
+		-- Được nhiều tới đâu cũng không bù ngầm cho mặt bị mất: hỏng ngay khi ai đó gộp điểm trở lại.
+		says(k .. " tăng gấp nhiều lần, mặt khác giảm quá mức", { [k] = 3, [k == "boss" and "packs" or "boss"] = -much }, "trade")
+	end
+	says("găng tay thêm 38% DPS, đòn lớn nhất từ 2486 xuống 2309", { boss = math.log(23099 / 16717), Chaos = math.log(2309 / 2486), hit = math.log(2309 / 2486) }, "trade")
+	says("anoint mất 10% DPS, chỉ thêm chặn", { boss = math.log(29746 / 33177), leak = -0.17 }, "worse")
+	says("lọt thêm nhiều sát thương qua né và chặn", { boss = 1, leak = 2 * JUDGE.LEAK }, "trade")
+	says("cùng miễn nhiễm một hệ", { Chaos = 0, boss = 1 }, "better")
+	was.Chaos = math.huge
+	says("cùng miễn nhiễm một hệ, vô cực", { Chaos = math.huge, boss = 1 }, "better")
+	says("mất miễn nhiễm", { Chaos = 5, boss = 1 }, "trade")
+	was = build()
+	for name, change in pairs({
+		resist = { FireResist = 55 }, attribute = { lack = 5 }, spirit = { SpiritUnreserved = -5 }, mana = { ManaRegenRecovery = 1 },
+		aim = { drift = 0.1 }, charm = { charms = 1 }, spare = { spare = -1 }, usage = { usage = { HitAndRun = "Hit and Run" } },
+	}) do
+		playing = { charms = 2 }
+		change.boss = 1
+		says("DPS tăng nhiều nhưng phạm điều kiện " .. name, change, "trade")
+		same("Luật: nêu đúng điều kiện " .. name, table.concat(JUDGE.broken(was, build(change)), " ") == name and 1 or 0, 1)
+		change.boss = 0
+		says("không được gì, phạm điều kiện " .. name, change, "worse")
+	end
+	-- Phòng thử build: nhiều bản dựng cho cùng một chỗ.
+	local function left(what, list, want)
+		local marks = {}
+		for i, change in ipairs(list) do marks[i] = build(change) end
+		local got = table.concat(JUDGE.pick(marks), " ")
+		same("Chọn bản dựng: " .. what .. " (còn " .. got .. ")", got == want and 1 or 0, 1)
+	end
+	left("ngang nhau thì giữ cả", { {}, { boss = JUDGE.UP.swap / 2 } }, "1 2")
+	left("bản hơn hẳn", { {}, { boss = 1 } }, "2")
+	left("được mặt này mất mặt kia thì còn cả hai", { {}, { boss = 1, Chaos = -much } }, "1 2")
+	left("mạnh gấp nhiều lần mà thiếu kháng", { {}, { boss = 3, FireResist = 20 } }, "1")
+	left("mạnh gấp nhiều lần mà thiếu thuộc tính", { { boss = 3, lack = 20 }, {} }, "2")
+	left("mỗi bản thiếu một thứ", { { lack = 20 }, { FireResist = 20 } }, "1 2")
+	left("bớt Spirit trống không phải là lỗi", { { spare = 1 }, { boss = 1 } }, "1 2")
+	left("EHP không có tiếng nói", { { TotalEHP = 1 }, { TotalEHP = 1e6 } }, "1 2") -- mức app chọn: số ví dụ
+	left("ba bản", { { boss = 3, SpiritUnreserved = -5 }, {}, { packs = 1 } }, "3")
+	says("kháng thừa trên 75% bớt đi thì không tính là tụt", { boss = 1, ColdResist = 75 }, "better")
+	aim = { clear = 0.3 } -- mức app chọn: chỉ cần khác 0
+	says("đổi vùng đánh lấy DPS", { boss = 1, area = 0.8 }, "trade")
+	aim = { clear = 0 }
+	says("chỉ đánh boss thì không giữ vùng đánh", { boss = 1, area = 0.8 }, "better")
+	aim, playing = nil, nil
+	-- Trước bước trang bị, đòn chịu được chỉ tính là tăng khi hệ thấp nhất tăng; giảm thì hệ nào cũng tính.
+	says("gem và passive thêm kháng một hệ không phải yếu nhất", { Fire = 1 }, "same", true)
+	says("gem và passive nâng hệ thấp nhất", { Fire = 1, hit = 2 * up }, "better", true)
+	says("gem và passive làm giảm một hệ", { boss = 1, Fire = -much }, "trade", true)
+	-- Cả chuỗi lời khuyên không bào mòn dần: mốc giữ mức cao nhất từng mặt đã đạt.
+	JUDGE.ref = was
+	local mark = JUDGE.mark
+	JUDGE.mark = function(m) return m end
+	-- mức app chọn: mỗi lần mất 80% mức cho phép, hai lần cộng lại thì quá.
+	JUDGE.accept(build({ boss = 1, Chaos = -0.8 * JUDGE.DOWN }))
+	was = JUDGE.ref
+	-- mức app chọn: như trên
+	says("lần sau mất thêm một chút nữa thì cộng dồn", { packs = 1, Chaos = -1.6 * JUDGE.DOWN, boss = 1 }, "trade")
+	same("Mốc giữ DPS cao nhất", JUDGE.ref.boss, 1)
+	same("Mốc không hạ theo đòn chịu được", JUDGE.ref.Chaos, 0)
+	-- Thứ bỏ đi mà build không kém (hay còn tốt lên) thì lo việc PoB không đo, không được gọi là yếu.
+	-- mức app chọn: số ví dụ, chỉ cần lớn hơn `JUDGE.UP.seen`.
+	same("Bỏ đi thì DPS giảm", JUDGE.helps(build(), build({ boss = -0.1 })) and 1 or 0, 1)
+	-- mức app chọn: như trên
+	same("Bỏ đi thì DPS tăng", JUDGE.helps(build(), build({ boss = 0.1 })) and 1 or 0, 0)
+	-- Điểm passive còn dư: có ích ở mặt nào cũng cộng, dù chưa tới mức tăng rõ; giảm quá mức hoặc phạm điều kiện cứng thì không.
+	JUDGE.ref = build()
+	local function spend(what, change, want)
+		change.TotalEHP = change.TotalEHP or 1000 -- mức app chọn: số ví dụ
+		same("Điểm dư: " .. what, JUDGE.useful(build({ TotalEHP = 1000 }), build(change)) and 1 or 0, want)
+	end
+	local bit = JUDGE.UP.seen / 5
+	for _, k in ipairs(JUDGE.RESULTS) do
+		spend(k .. " tăng một chút", { [k] = bit }, 1)
+		spend(k .. " tăng, mặt khác giảm trong mức cho phép", { [k] = bit, [k == "boss" and "packs" or "boss"] = -little }, 1)
+		spend(k .. " tăng, mặt khác giảm quá mức", { [k] = 1, [k == "boss" and "packs" or "boss"] = -much }, 0)
+	end
+	spend("né hoặc chặn thêm một chút", { leak = -bit }, 1)
+	spend("chỉ EHP tăng", { TotalEHP = 1010 }, 1) -- mức app chọn: số ví dụ
+	spend("không được gì", {}, 0)
+	spend("chỉ mất", { boss = -little }, 0)
+	spend("phạm điều kiện cứng", { boss = 1, lack = 5 }, 0)
+	-- Phần giảm tính từ mức cao nhất đã đạt, nên cộng nhiều điểm liền nhau cũng không bào mòn dần.
+	JUDGE.ref = build({ boss = little })
+	spend("giảm dần quá mức so với mốc", { packs = 1, boss = -1.5 * little }, 0)
+	JUDGE.mark, JUDGE.ref = mark, nil
+	-- Đánh đổi: món rare mà luật xếp là đánh đổi thì luôn nêu, dù mặt tăng nằm ngoài ba mặt đang hiện hay mặt mất rất nhiều.
+	TRADE.axes, player_snapshot, TRADE.why = function(o) return o end, function(o) return o end, function() end
+	local function noted(what, kind, after, win, axis)
+		local out = {}
+		TRADE.note(out, { kind = kind, o = after }, { dps = 0, clear = 0, hit = 0 }, win)
+		same("Đánh đổi: " .. what, (out[1] and out[1].axis or "không nêu") == axis and 1 or 0, 1)
+	end
+	noted("đồ vừa đủ mức tăng rõ", "rare", { dps = 1.1 * up, clear = 0, hit = -much }, up, "dps")
+	noted("đồ chỉ tăng đòn của hệ không thấp nhất", "rare", { dps = -much, clear = up / 2, hit = 0 }, up, "hit")
+	noted("đồ mất nhiều một mặt", "rare", { dps = 1, clear = 2 * TRADE.LOSE, hit = 0 }, up, "dps") -- mức app chọn: số ví dụ
+	noted("anoint tăng chưa đủ", "anoint", { dps = TRADE.WIN / 2, clear = 0, hit = -much }, TRADE.WIN, "không nêu") -- mức app chọn: số ví dụ
+	noted("anoint mất quá nhiều", "anoint", { dps = 1, clear = 2 * TRADE.LOSE, hit = 0 }, TRADE.WIN, "không nêu") -- mức app chọn: số ví dụ
+	same("Mức giảm cho phép không quá mức tăng nhỏ nhất khi đổi thứ khác", JUDGE.DOWN <= JUDGE.UP.swap and 1 or 0, 1)
+	-- Điểm gộp chỉ để dò và xếp thứ tự: luật không được đọc nó.
+	for _, name in ipairs({ "change", "broken", "call", "ok", "accept", "helps", "useful", "spend", "raise" }) do
+		local code = assert(source:match("\nfunction JUDGE%." .. name .. "%(.-\nend\n"), name)
+		same("JUDGE." .. name .. " không dùng điểm gộp", select(2, code:gsub("objective", "")) + select(2, code:gsub("defence_score", "")) + select(2, code:gsub("AIM%.offence", "")), 0)
+	end
+end
+
+-- Mức tin của câu khuyên. Khoảng thử phải đúng như sổ giả định.
+do
+	local held = assert(io.open("tools/knowledge/sources.json"))
+	local ledger, seen = held:read("*a"), 0
+	held:close()
+	for id, low, high in ledger:gmatch('{"id": "([%w_]+)",[^\n]-"range": {"low": (%d+), "high": (%d+), "why": "[^"]+"}') do
+		seen = seen + 1
+		local at
+		for _, x in ipairs(TRUST.RANGES) do if x.id == id then at = x end end
+		same("Khoảng thử của " .. id .. " như trong sổ", at and at.low == tonumber(low) and at.high == tonumber(high) and 1 or 0, 1)
+	end
+	same("Khoảng thử nào cũng có trong sổ", seen, #TRUST.RANGES)
+
+	-- Một build giả: DPS và số bầy phụ thuộc thẳng vào từng giả định. mức app chọn: số ví dụ để kiểm luật.
+	local level, mark, split = { flask = 40, resist = 11 }, JUDGE.mark, AIM and AIM.split
+	local pob, built = 11, 0
+	AIM = AIM or {}
+	AIM.split = function() return {}, 0, 0 end
+	aim = { clear = 0 }
+	local function outcome(o) return { shield = o.shield, boss = o.boss + (o.flask or 0) * level.flask / 40 + (o.resist or 0) * (o.at or pob) / 11, packs = o.packs or 0 } end
+	JUDGE.mark = function(o)
+		local m = { hit = 0, leak = 0, lack = 0, spare = 0, drift = 0, targets = 3, area = 1, charms = 0, TotalEHP = 1000,
+			FireResist = 75, ColdResist = 75, LightningResist = 75, SpiritUnreserved = 0, ManaRegenRecovery = 60, ManaLeechGainRate = 0, ManaPerSecondCost = 45 }
+		for _, k in ipairs(JUDGE.RESULTS) do m[k] = 0 end -- mức app chọn: số ví dụ
+		for k, v in pairs(outcome(o)) do m[k] = v end
+		return m
+	end
+	local now = { boss = 0 }
+	build = { configTab = { BuildModList = function() pob, built = level.resist, built + 1 end }, calcsTab = {} }
+	function build.calcsTab:GetMiscCalculator()
+		-- Như PoB: hàm thì tính lại theo mức đang đặt, còn số đi kèm là số giữ từ lần dựng build trước.
+		local function at(level)
+			local o = { at = level }
+			for k, v in pairs(now) do o[k] = v end
+			return o
+		end
+		return function() return at(pob) end, at(11)
+	end
+	playing = { charms = 0 }
+	TRUST.knob = function(id)
+		if id == "mana_flask" then return 40, function(v) level.flask = v end end
+		if id == "boss_resist" then return 11, function(v) level.resist = v end end
+	end
+	local function flips(why)
+		local out = {}
+		for _, f in ipairs(why.flips) do out[#out + 1] = f.id .. "=" .. f.value .. (f.other and " " .. f.other or "") end
+		return table.concat(out, ", ")
+	end
+	local function says(what, got, want) same("Mức tin: " .. what .. " (ra \"" .. got .. "\")", got == want and 1 or 0, 1) end
+	TRUST.start()
+	JUDGE.anchor(now)
+	same("Chỉ thử giả định có trong build, hai đầu mỗi cái", #TRUST.ends, 4)
+	local last
+	local function accept(o, least)
+		now = o
+		JUDGE.accept(o, least or JUDGE.UP.add)
+		last = TRUST.take()
+		return last
+	end
+	says("không dựa vào giả định nào", flips(accept({ boss = 0.1 })), "")
+	says("mất phần được khi không uống flask", flips(accept({ boss = 0.1, flask = 0.1 })), "mana_flask=0")
+	says("câu sau không bị trách lây", flips(accept({ boss = 0.2, flask = 0.1 })), "")
+	says("phần Path of Building phải tính lại", flips(accept({ boss = 0.2, flask = 0.1, resist = 0.1 })), "boss_resist=0")
+	TRUST.rivals = { [1] = { name = "Lifetap", limits = { "dòng chưa tính" } } }
+	says("ở một đầu app chọn support khác", flips(accept({ boss = 0.3, flask = 0.1, resist = 0.1 })), "mana_flask=0 Lifetap")
+	same("Kèm dòng chưa tính của support khác", #last.flips[1].limits, 1)
+	says("support khác chỉ tính cho đúng câu đó", flips(accept({ boss = 0.4, flask = 0.1, resist = 0.1 })), "")
+	says("điểm passive còn dư: có ích một chút là đủ", flips(accept({ boss = 0.401, flask = 0.1, resist = 0.1 }, "spend")), "")
+	says("chỉ tăng số bầy thì dựa vào số quái trúng mỗi đòn", table.concat(accept({ boss = 0.401, flask = 0.1, resist = 0.1, packs = 0.1 }).rests), "pack_hits")
+	says("tăng cả DPS thì không", table.concat(accept({ boss = 0.5, flask = 0.1, resist = 0.1, packs = 0.2 }).rests), "") -- mức app chọn: số ví dụ
+	-- Mana đỡ đòn thay Life. mức app chọn: số ví dụ
+	says("Mana đỡ thêm, thiếu Mana thì mất phần được", table.concat(accept({ boss = 0.5, flask = 0.2, resist = 0.1, packs = 0.2, shield = 500 }).rests), "mana_full")
+	says("Mana đỡ thêm mà vẫn được khi thiếu Mana", table.concat(accept({ boss = 0.6, flask = 0.2, resist = 0.1, packs = 0.2, shield = 900 }).rests), "")
+	says("mất phần được khi thiếu Mana nhưng Mana không đỡ thêm", table.concat(accept({ boss = 0.6, flask = 0.3, resist = 0.1, packs = 0.2, shield = 900 }).rests), "")
+	same("Phần Mana đỡ lấy hệ được đỡ nhiều nhất", MANA.shield({ LifeRecoverable = 1000, FireManaEffectiveLife = 1300, ChaosManaEffectiveLife = 1100 }), 300)
+	-- mức app chọn: số ví dụ
+	same("Không có dòng nào thì Mana không đỡ", MANA.shield({ LifeRecoverable = 1000, FireManaEffectiveLife = 1000 }), 0)
+	says("lấy rồi thì không còn ghi chú cũ", TRUST.take() and "còn" or "hết", "hết")
+	now = { boss = 0 }
+	says("đo thử một món", flips(TRUST.probe({ boss = 0 }, { boss = 0, flask = 0.1 }, function() return { boss = 0, flask = 0.1 } end, function(a, b) return b.boss - a.boss > 0.01 end)), "mana_flask=0") -- mức app chọn: số ví dụ
+	same("Thử xong về lại mức của app", level.flask == 40 and level.resist == 11 and pob == 11 and 1 or 0, 1)
+	local fine = pcall(TRUST.at, TRUST.ends[1], function() error("x") end)
+	same("Lỗi giữa lúc thử: vẫn báo lỗi, và về lại mức của app", not fine and level.flask == 40 and 1 or 0, 1)
+	local tested = TRUST.tested()
+	same("Ghi đúng khoảng đã thử", #tested == 2 and tested[1].low == 0 and tested[1].high == 80 and tested[1].chosen == 40 and 1 or 0, 1)
+	-- Dòng nào tạo ra thay đổi. mức app chọn: số ví dụ
+	local why = TRUST.effects(TRUST.note(), { boss = 1 }, {
+		{ text = "mạnh", without = function() return { boss = 0.5 } end },
+		{ text = "không đổi gì", without = function() return { boss = 1 } end },
+		{ text = "có hại", without = function() return { boss = 1.2 } end },
+		{ text = "lỗi", without = function() error("x") end },
+	})
+	says("chỉ nêu dòng làm một kết quả tăng", why.lines[1].text .. #why.lines, "mạnh1")
+	TRUST.stop()
+	JUDGE.accept({ boss = 9 }) -- mức app chọn: số ví dụ
+	says("ngoài build của người chơi thì không thử gì", TRUST.now and "có" or "không", "không")
+	JUDGE.mark, AIM.split, aim, playing, JUDGE.ref = mark, split, nil, nil, nil
+
+	-- Đòn Ambush ở mức đang thử: ECHO là phần sát thương mỗi Shade lặp lại.
+	AMBUSH.ECHO, AMBUSH.try = 0.5, {} -- nguồn: AMBUSH.ECHO trong runeglass_pob.lua
+	local o = { AmbushHit = 150, AmbushSureHit = 120, AmbushShades = 1 }
+	same("Ambush, mức app chọn", AMBUSH.hit(o), 150)
+	AMBUSH.try = { shades = 0 }
+	same("Ambush, không Shade nào", AMBUSH.hit(o), 100)
+	AMBUSH.try = { shades = 3 } -- mức app chọn: số ví dụ
+	same("Ambush, ba Shade", AMBUSH.hit(o), 250)
+	same("Support thêm điều kiện dùng: mức nào cũng không có Shade", AMBUSH.hit({ AmbushHit = 100, AmbushShades = 0 }), 100)
+	AMBUSH.try = { sure = true, shades = 0 }
+	same("Ambush, chỉ phần Darkness chắc chắn, không Shade nào", AMBUSH.hit(o), 80)
+	AMBUSH.try = {}
+	-- Hai nơi đọc đòn Ambush để chấm phải đi qua đây, không thì thử mức khác mà số không đổi.
+	for _, name in ipairs({ "AIM.clear", "AMBUSH.dps" }) do
+		local code = assert(source:match("\nfunction " .. name:gsub("%.", "%%.") .. "%(.-\nend\n"), name)
+		same(name .. " đọc đòn Ambush qua AMBUSH.hit", select(2, code:gsub("AmbushHit", "")) == 0 and code:find("AMBUSH.hit(o)", 1, true) and 1 or 0, 1)
+	end
+end
+
+if failed > 0 then os.exit(1) end
+print("Công thức Lua: đạt")

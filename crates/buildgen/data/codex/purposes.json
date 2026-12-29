@@ -62,6 +62,26 @@
   {"id": "placement", "vi": "Chỗ skill xuất hiện", "en": "Where the skill appears"},
   {"id": "info", "vi": "Thông số riêng của skill", "en": "The skill's own numbers"}
  ],
+ "downside": {
+  "never": [
+   "doesn't prevent|unlucky|recoup(ed)?\\b|does not interrupt",
+   "\\bnot (expend|consume|remove|destroy)|not (consumed|removed) |ignored for|resets this skill's cooldown",
+   "^no \\b.*(penalty|requirement)|^requires no|^ignore |no recovery period|no base reservation",
+   "you cannot be\\b|^cannot be (light stunned|critically hit)|cannot (be inflicted on|inflict \\w+ on) you|cannot be (damaged|killed|broken|rerolled|destroyed|modified to below)|totems cannot die|cannot bypass your",
+   "^((pinned|debuffed) )?(enemies|targets)\\b.*(cannot (leech|evade|deal|regenerate|perform|ever)|reduced|less|lose|-#)|regeneration rate of targets|causes enemies to|reflected to attacker|^reflects # ",
+   "less (life loss|knockback|energy$|glory)|reduced additional life loss|^take (#% less|-#)|less damage taken|(minions?|zombies) take #%|costs? #% less\\b[^#]*$",
+   "^-# seconds? to|cooldown use$|recovers? (up to |between )?#%.*\\bcost\\b|per second of cooldown|gain a base duration",
+   "nearest shade's life|taken by your|^used when you|contributes to electrocution|copied by mirrors|lose all entropic wasting"
+  ],
+  "always": [
+   "\\b(cannot|can't|can only|must|unusable|no longer)\\b|\\bonly use\\b|usable after",
+   "^(supported|grenade) skills require (consuming )?#( |$)|harder to meet|less durability|less effect of archon",
+   "\\bsacrifices? (#|a )",
+   "^((supported|damaging|fire|warcry|warcries) ?)+(skills|spells|attacks)?( which .*?)? (consume|spend)s? (a|an|all|#) .*(charge|rage|ward)|^spells which .* consume a|consume all your|^consume (all|#)|instead consume",
+   "to you when|applied to you$|instead of you$|allies in your presence gain that charge instead|die # seconds after|occur # seconds after",
+   "^\\+?-#%? to |^destroys |destroys the item"
+  ]
+ },
  "rules": [
   {"find": "^(limited to|radius: |requires class|item level|quality|corrupted$|mirrored|unidentified|can't use other|bejewelled|raven-touched|historic|can roll |has no |only affects|this item|upgrades radius|unmodifiable|can be modified|catalysts can|incubating|desecration|legacy of|target: |has \\d|can have ).*", "purpose": "socket", "when": "good"},
   {"find": "^((small|notable|conquered|attribute|keystone)? ?(attribute )?passive skills|passives?) in radius (also )?grant", "purpose": "", "when": "skip"},
@@ -275,6 +295,23 @@
   "Zerphi's Infamy": {"gain": ["area", "damage"], "lose": ["condition"]}
  },
  "lines": {
+  "# Ravens depart when Commanded": {"vi": "Ra lệnh thì # con quạ bay đi.", "gain": ["info"]},
+  "# Volleys": {"vi": "Bắn # loạt.", "gain": ["hits"]},
+  "# seconds between each Volley": {"vi": "Cách # giây một loạt.", "gain": ["info"]},
+  "Creates # erupting blades": {"vi": "Tạo # lưỡi kiếm trồi lên.", "gain": ["hits"]},
+  "Fires tendrils at up to +# Targets": {"vi": "Phóng xúc tu vào thêm tối đa # mục tiêu.", "gain": ["projectiles"]},
+  "Flock Hits every # seconds": {"vi": "Đàn quạ đánh trúng # giây một lần.", "gain": ["hits"]},
+  "Mirror width is # metres": {"vi": "Gương rộng # mét.", "gain": ["area"]},
+  "Tornadoes Hit enemies every # seconds": {"vi": "Lốc đánh trúng quái # giây một lần.", "gain": ["hits"]},
+  "Volley length is # metres": {"vi": "Loạt bắn dài # mét.", "gain": ["area"]},
+  "Volley width is # metres": {"vi": "Loạt bắn rộng # mét.", "gain": ["area"]},
+  "-# to maximum Valour": {"vi": "Giảm # điểm Valour tối đa. Valour là điểm để đặt Banner, nên Banner yếu hoặc ngắn hơn.", "gain": [], "lose": ["resource"]},
+  "Enemies you kill while they are affected by Abyssal Wasting grant #% increased Flask Charges": {"vi": "Quái đang dính Abyssal Wasting mà bị bạn giết thì cho flask thêm #% charge.", "gain": ["flask"]},
+  "Knocks Enemies Back on Hit": {"vi": "Đòn trúng đẩy lùi quái.", "gain": ["control"]},
+  "Lose all Fragile Regrowth when Hit": {"vi": "Bị đánh trúng thì mất hết Fragile Regrowth (điểm hồi máu và mana đang tích).", "gain": [], "lose": ["recovery"]},
+  "Projectiles do one of the following at random:": {"vi": "Mỗi projectile làm ngẫu nhiên một trong các việc ở những dòng ngay sau.", "gain": ["projectiles"]},
+  "Remembrancing # songworthy deeds by the line of Medved": {"vi": "Số của Timeless Jewel, tên Medved: số này quyết định passive trong vòng đổi thành gì, tên quyết định keystone.", "gain": ["info"]},
+  "Remembrancing # songworthy deeds by the line of Vorana": {"vi": "Số của Timeless Jewel, tên Vorana: số này quyết định passive trong vòng đổi thành gì, tên quyết định keystone.", "gain": ["info"]},
   "# maximum Fury": {"vi": "Giới hạn # điểm Fury của skill Savage Fury. Dùng skill này sẽ xả Fury để hoá thú, được thêm sát thương nhưng mất máu dần. Không phải Rage.", "gain": ["resource"]},
   "# seconds after being Damaged by an Enemy Hit, take Damage equal to #% of that Hit's Damage": {"vi": "Sau # giây kể từ khi bị quái đánh trúng, nhận thêm sát thương bằng #% đòn đó. Đi cùng dòng \"Take #% less Damage\" của node, nên là hoãn sát thương chứ không giảm hẳn.", "gain": [], "lose": ["mitigation"]},
   "#% Surpassing Chance per enemy Power to gain an Endurance Charge on Heavy Stunning with Supported Skills": {"vi": "#% tỷ lệ (có thể vượt 100%) mỗi điểm Sức mạnh (Power) địch để nhận 1 Endurance Charge khi gây Choáng Nặng (Heavy Stun) bằng kỹ năng được hỗ trợ.", "gain": ["charges"]},

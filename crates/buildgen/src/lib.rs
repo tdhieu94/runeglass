@@ -600,39 +600,45 @@ fn gem_pick(id: &str) -> GemPick {
     }
 }
 
-/// Bỏ hậu tố bậc ("Two", "Three") để mỗi họ support chỉ lấy một bậc.
-fn family(id: &str) -> &str {
-    id.trim_end_matches("Three").trim_end_matches("Two")
+/// Tên support bỏ số La Mã ở cuối, và bậc đó: game ghi bậc bằng số này ("Rage III"), như `FAMILY.same_gem` trong runeglass_pob.lua.
+/// Không đọc bậc từ mã gem: Projectile Acceleration, Phasing và Ballistics có mã nối tiếp nhau mà là ba viên khác hẳn.
+fn tier(name: &str) -> (&str, u8) {
+    [("I", 1), ("II", 2), ("III", 3), ("IV", 4), ("V", 5)]
+        .iter()
+        .find_map(|(end, n)| Some((name.strip_suffix(end)?.strip_suffix(' ')?, *n)))
+        .unwrap_or((name, 1))
 }
 
-fn rank(id: &str) -> u8 {
-    if id.ends_with("Three") {
-        3
-    } else if id.ends_with("Two") {
-        2
-    } else {
-        1
-    }
+/// Cùng tên và cùng nhóm: chỉ là các bậc của một viên. Viên chưa biết nhóm thì chỉ là bậc của chính nó.
+fn line(g: &Gem) -> (&str, &'static [String], &str) {
+    let groups = codex::families(&g.id);
+    let own = if groups.is_empty() { g.id.as_str() } else { "" };
+    (tier(&g.name).0, groups, own)
 }
 
-/// Tối đa 5 support: theo thứ tự GGG gợi ý, mỗi họ lấy bậc cao nhất có trong danh sách
-/// và đã có ở level `level`.
+/// Tối đa 5 support: theo thứ tự GGG gợi ý, mỗi support lấy bậc cao nhất có trong danh sách
+/// và đã có ở level `level`, bỏ viên cùng nhóm với viên đứng trước.
 fn supports(main: &Gem, level: u32) -> Vec<GemPick> {
     let all = gems();
-    let mut best: Vec<(&str, &Gem)> = Vec::new();
+    let mut best: Vec<&Gem> = Vec::new();
     for id in &main.recommended {
         let Some(s) = all.get(id) else { continue };
         if !s.support || s.lineage || s.unlock_level() > level {
             continue;
         }
-        let fam = family(&s.id);
-        match best.iter_mut().find(|(f, _)| *f == fam) {
-            Some(slot) if rank(&s.id) > rank(&slot.1.id) => slot.1 = s,
+        match best.iter_mut().find(|g| line(g) == line(s)) {
+            Some(g) if tier(&s.name).1 > tier(&g.name).1 => *g = s,
             Some(_) => {}
-            None => best.push((fam, s)),
+            None => best.push(s),
         }
     }
-    best.into_iter().take(5).map(|(_, g)| pick(g)).collect()
+    let mut picked: Vec<&Gem> = Vec::new();
+    for s in best {
+        if picked.len() < 5 && !picked.iter().any(|p| codex::clash(&p.id, &s.id)) {
+            picked.push(s);
+        }
+    }
+    picked.into_iter().map(pick).collect()
 }
 
 fn alloc_list(
@@ -772,16 +778,16 @@ pub fn generate(req: &Request) -> Result<Generated, GenError> {
     })
 }
 
-/// Support có thể thử khi tối ưu bằng PoB: không lineage, mỗi họ chỉ bậc cao nhất.
-/// PoB tự lọc những gem không hợp với kỹ năng chính.
+/// Support có thể thử khi tối ưu bằng PoB: không lineage, mỗi viên chỉ lấy bậc cao nhất. Support cùng nhóm vẫn ở
+/// đây để chọn viên tốt nhất; nơi ghép mới chặn, xem `codex::clash`. PoB tự lọc những gem không hợp với kỹ năng chính.
 pub fn support_pool(level: u32) -> Vec<String> {
-    let mut best: HashMap<&str, &Gem> = HashMap::new();
+    let mut best: HashMap<(&str, &[String], &str), &Gem> = HashMap::new();
     for g in &gems().list {
         if !g.support || g.lineage || g.unlock_level() > level {
             continue;
         }
-        let e = best.entry(family(&g.id)).or_insert(g);
-        if rank(&g.id) > rank(&e.id) {
+        let e = best.entry(line(g)).or_insert(g);
+        if tier(&g.name).1 > tier(&e.name).1 {
             *e = g;
         }
     }
@@ -1077,8 +1083,7 @@ mod tests {
         assert!(b.passives.iter().all(|a| a.level <= 90));
         assert_eq!(b.ascendancy_nodes.len(), ASCENDANCY_POINTS);
         assert!(!b.supports.is_empty() && b.supports.len() <= 5);
-        let fams: HashSet<&str> = b.supports.iter().map(|s| family(&s.id)).collect();
-        assert_eq!(fams.len(), b.supports.len());
+        assert_eq!(clash_in(&b.supports), None);
 
         let p = to_planner(&b, "Spark");
         let json = serde_json::to_value(&p).unwrap();
@@ -1195,5 +1200,76 @@ mod tests {
         }
         assert!(support_pool(100).len() > 50);
         assert!(support_pool(20).len() < support_pool(100).len());
+    }
+
+    fn clash_in(list: &[GemPick]) -> Option<(&str, &str)> {
+        let ids: Vec<&str> = list.iter().map(|g| g.id.as_str()).collect();
+        codex::clash_in(&ids)
+    }
+
+    fn support(name: &str) -> &'static str {
+        let s = codex::supports().iter().find(|s| s.name == name);
+        &s.unwrap_or_else(|| panic!("không có support {name}")).id
+    }
+
+    #[test]
+    fn supports_clash_by_their_real_groups() {
+        let clash = |a, b| codex::clash(support(a), support(b));
+        assert!(clash("Rage I", "Rage III"));
+        assert!(clash("Rage I", "Bloodthirst"));
+        assert!(clash("Magnified Area II", "Expanse"));
+        // Thuộc hai nhóm: chặn cả hai phía, mà hai phía vẫn đi chung được với nhau.
+        assert!(clash("Vorana's Siege", "Magnified Area I"));
+        assert!(clash("Vorana's Siege", "Concentrated Area"));
+        assert!(!clash("Magnified Area I", "Concentrated Area"));
+        // Mã gần giống nhau mà khác nhóm.
+        assert!(!clash("Eternal Flame II", "Inferno"));
+        // Chưa biết nhóm không có nghĩa là cùng nhóm với nhau.
+        let unknown: Vec<&str> = codex::supports()
+            .iter()
+            .filter(|s| s.family.is_empty())
+            .map(|s| s.name.as_str())
+            .collect();
+        for a in &unknown {
+            assert!(unknown.iter().all(|b| clash(a, b) == (a == b)), "{a}");
+        }
+    }
+
+    #[test]
+    fn suggested_supports_never_share_a_group() {
+        let mut wrong = Vec::new();
+        for g in gems().list.iter().filter(|g| !g.support) {
+            for level in [10, 25, 45, 60, 90] {
+                if let Some(c) = clash_in(&supports(g, level)) {
+                    wrong.push(format!("{} level {level}: {c:?}", g.name));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{} chỗ: {wrong:#?}", wrong.len());
+    }
+
+    /// Danh sách để thử bỏ bậc thấp, nhưng không để support khác nhóm che mất nhau.
+    #[test]
+    fn support_pool_keeps_every_group() {
+        let pool = support_pool(100);
+        let has = |n| pool.iter().any(|id| id == support(n));
+        assert!(has("Rage III") && !has("Rage II") && !has("Rage I"));
+        assert!(has("Bloodthirst") && has("Magnified Area II") && has("Expanse"));
+        assert!(has("Eternal Flame II") && has("Inferno"));
+        // Mã nối tiếp nhau mà khác tên thì là viên khác, không phải bậc cao hơn.
+        for n in [
+            "Phasing",
+            "Ballistics",
+            "Projectile Acceleration",
+            "Inexorable Critical",
+            "Avowed Inexorable Critical",
+            "Brutality II",
+            "Pure Brutality",
+        ] {
+            assert!(has(n), "{n}");
+        }
+        assert!(has("Bleed IV") && !has("Bleed III") && !has("Bleed I"));
+        // Bậc III thuộc thêm một nhóm, nên có skill chỉ gắn được bậc II.
+        assert!(has("Alignment III") && has("Alignment II"));
     }
 }

@@ -1,37 +1,17 @@
 //! Chỗ yếu của build PoE2 (`findings`) và kết luận cho một món đồ (`fit`), từ số liệu Path of Building
 //! tính được. Không cho điểm build: việc so các phương án do PoB đo theo hướng build (`pobengine::advise`).
 //!
-//! Chỉ là phép tính trên số liệu PoB; không đọc gì từ game. Mức kháng chaos nên có theo level nằm ở
-//! `data/benchmarks.json`, app có thể thay bằng bản tải về (`set_benchmarks_override`).
+//! Chỉ là phép tính trên số liệu PoB; không đọc gì từ game. Chỉ gọi là yếu khi có luật của game làm mốc: trần kháng, thuộc tính đồ và gem
+//! đòi, Spirit, ô trống, đủ Mana. Kháng Chaos và đòn lớn nhất chịu được chưa có mốc nào có nguồn, nên giao diện chỉ nêu số.
+//!
+//! `data/benchmarks.json` không còn ai trong bản này đọc, nhưng các bản app đã cài vẫn tải file đó từ nhánh main: không xoá, không đổi cấu trúc.
 
 use serde::{Deserialize, Serialize};
-use std::sync::OnceLock;
 
 pub mod fit;
 
 /// Kháng nguyên tố tối đa mặc định.
 pub const RES_CAP: f64 = 75.0;
-
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct MaxHit {
-    pub physical: f64,
-    pub fire: f64,
-    pub cold: f64,
-    pub lightning: f64,
-    pub chaos: f64,
-}
-
-impl MaxHit {
-    fn all(&self) -> [(&'static str, f64); 5] {
-        [
-            ("physical", self.physical),
-            ("fire", self.fire),
-            ("cold", self.cold),
-            ("lightning", self.lightning),
-            ("chaos", self.chaos),
-        ]
-    }
-}
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Attributes {
@@ -54,11 +34,35 @@ pub struct SlotValue {
     pub rarity: Option<String>,
 }
 
+/// Mana khi đánh liên tục (`MANA.read` trong runeglass_pob.lua, nơi tính duy nhất).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Mana {
+    /// Tốn và hồi mỗi giây, chưa kể flask.
+    pub cost: f64,
+    pub supply: f64,
+    /// Mana mỗi giây app giả định khi uống flask đều.
+    pub flask: f64,
+    /// Phần thời gian đủ mana (0 đến 1) khi không uống flask, và khi uống đều.
+    pub bare: f64,
+    pub uptime: f64,
+}
+
+impl Default for Mana {
+    fn default() -> Self {
+        Mana {
+            cost: 0.0,
+            supply: 0.0,
+            flask: 0.0,
+            bare: 1.0,
+            uptime: 1.0,
+        }
+    }
+}
+
 /// Số liệu PoB của build (hàm Lua `runeglass_report`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Report {
-    pub level: u32,
     pub dps: f64,
     pub ehp: f64,
     pub life: f64,
@@ -69,69 +73,17 @@ pub struct Report {
     pub fire: f64,
     pub cold: f64,
     pub lightning: f64,
-    pub chaos: f64,
     pub skill: Option<String>,
     pub ascendancy: Option<String>,
-    pub max_hit: MaxHit,
     pub spirit: f64,
     pub spirit_unreserved: f64,
-    pub mana_regen: f64,
-    pub mana_leech: f64,
-    pub mana_cost_per_sec: f64,
+    pub mana_use: Mana,
     pub life_regen: f64,
     pub life_leech: f64,
     pub life_recoup: f64,
     pub es_recharge: f64,
     pub attributes: Attributes,
     pub slots: Vec<SlotValue>,
-}
-
-/// Mốc theo level. File còn có `dps` và `ehp` cho các bản app cũ.
-#[derive(Debug, Clone, Deserialize)]
-struct Point {
-    level: f64,
-    chaos: f64,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-struct Benchmarks {
-    points: Vec<Point>,
-}
-
-static BENCH_OVERRIDE: OnceLock<String> = OnceLock::new();
-const BENCH_BUNDLED: &str = include_str!("../data/benchmarks.json");
-
-/// Dùng bản mốc tải về thay cho bản nhúng (gọi trước lần xem đầu tiên).
-pub fn set_benchmarks_override(json: String) {
-    let _ = BENCH_OVERRIDE.set(json);
-}
-
-fn parse_bench(s: &str) -> Option<Benchmarks> {
-    let b: Benchmarks = serde_json::from_str(s).ok()?;
-    let ok = b.points.len() >= 2 && b.points.windows(2).all(|w| w[1].level > w[0].level);
-    ok.then_some(b)
-}
-
-fn benchmarks() -> &'static Benchmarks {
-    static B: OnceLock<Benchmarks> = OnceLock::new();
-    B.get_or_init(|| {
-        BENCH_OVERRIDE
-            .get()
-            .and_then(|s| parse_bench(s))
-            .unwrap_or_else(|| parse_bench(BENCH_BUNDLED).expect("benchmarks.json nhúng hợp lệ"))
-    })
-}
-
-/// Kháng chaos nên có ở `level`.
-fn chaos_target(b: &Benchmarks, level: u32) -> f64 {
-    let lv = (level as f64).clamp(b.points[0].level, b.points[b.points.len() - 1].level);
-    let i = b
-        .points
-        .windows(2)
-        .position(|w| lv <= w[1].level)
-        .unwrap_or(b.points.len() - 2);
-    let (p, q) = (&b.points[i], &b.points[i + 1]);
-    p.chaos + (q.chaos - p.chaos) * (lv - p.level) / (q.level - p.level)
 }
 
 /// Một chỗ yếu của build.
@@ -154,20 +106,9 @@ pub enum Finding {
         value: f64,
         missing: f64,
     },
-    Mana {
-        cost: f64,
-        supply: f64,
-    },
-    WeakHit {
-        damage: String,
-        value: f64,
-        average: f64,
-    },
+    /// Không uống flask thì không đủ mana; `uptime` nói uống đều thì sao.
+    Mana(Mana),
     Recovery,
-    Chaos {
-        value: f64,
-        target: f64,
-    },
 }
 
 /// Chỗ yếu của build: thứ làm build không chạy được đứng trước, rồi kháng thiếu nhiều nhất.
@@ -210,35 +151,11 @@ pub fn findings(r: &Report) -> Vec<Finding> {
             missing: RES_CAP - value,
         });
     }
-    let supply = r.mana_regen + r.mana_leech;
-    if r.mana_cost_per_sec > supply {
-        out.push(Finding::Mana {
-            cost: r.mana_cost_per_sec,
-            supply,
-        });
-    }
-    let hits = r.max_hit.all();
-    let average = hits.iter().map(|x| x.1).sum::<f64>() / hits.len() as f64;
-    if let Some((damage, value)) = hits
-        .into_iter()
-        .min_by(|x, y| x.1.total_cmp(&y.1))
-        .filter(|(_, v)| *v < 0.9 * average)
-    {
-        out.push(Finding::WeakHit {
-            damage: damage.into(),
-            value,
-            average,
-        });
+    if r.mana_use.bare < 1.0 {
+        out.push(Finding::Mana(r.mana_use));
     }
     if r.life_regen + r.life_leech + r.life_recoup <= 0.0 && r.es_recharge <= 0.0 {
         out.push(Finding::Recovery);
-    }
-    let target = chaos_target(benchmarks(), r.level.max(1));
-    if r.chaos < target {
-        out.push(Finding::Chaos {
-            value: r.chaos,
-            target,
-        });
     }
     out
 }
@@ -249,22 +166,11 @@ mod tests {
 
     fn good() -> Report {
         Report {
-            level: 70,
             dps: 80000.0,
             ehp: 9000.0,
             fire: 75.0,
             cold: 75.0,
             lightning: 75.0,
-            chaos: 10.0,
-            max_hit: MaxHit {
-                physical: 3000.0,
-                fire: 3000.0,
-                cold: 3000.0,
-                lightning: 3000.0,
-                chaos: 3000.0,
-            },
-            mana_regen: 50.0,
-            mana_cost_per_sec: 40.0,
             life_regen: 30.0,
             spirit: 100.0,
             spirit_unreserved: 0.0,
@@ -283,21 +189,33 @@ mod tests {
     #[test]
     fn healthy_build_has_no_findings() {
         assert_eq!(findings(&good()), []);
-        assert_eq!(chaos_target(benchmarks(), 75), 7.5);
-        assert_eq!(chaos_target(benchmarks(), 120), 30.0);
+    }
+
+    /// Kháng Chaos âm ở level 100 và một hệ chịu đòn kém hẳn: chưa có mốc nào có nguồn để gọi là yếu, giao diện chỉ nêu số.
+    #[test]
+    fn numbers_without_a_sourced_yardstick_are_not_weak_spots() {
+        let mut r = serde_json::to_value(good()).unwrap();
+        r["level"] = 100.into();
+        r["chaos"] = (-60).into();
+        r["max_hit"] = serde_json::json!({"physical": 9000, "fire": 9000, "cold": 9000, "lightning": 9000, "chaos": 300});
+        assert_eq!(findings(&serde_json::from_value(r).unwrap()), []);
     }
 
     #[test]
     fn what_stops_the_build_comes_first() {
         let mut r = good();
-        r.level = 90;
         r.fire = 50.0;
         r.cold = -20.0;
-        r.mana_cost_per_sec = 100.0;
+        r.mana_use = Mana {
+            cost: 100.0,
+            supply: 50.0,
+            flask: 40.0,
+            bare: 0.5,
+            uptime: 0.9,
+        };
         r.spirit_unreserved = -30.0;
         r.attributes.req_dex = 104.0;
         r.life_regen = 0.0;
-        r.max_hit.chaos = 900.0;
         r.slots = vec![SlotValue {
             slot: "Belt".into(),
             ..Default::default()
@@ -321,9 +239,7 @@ mod tests {
                 "resist",
                 "resist",
                 "mana",
-                "weak_hit",
-                "recovery",
-                "chaos"
+                "recovery"
             ]
         );
         // Kháng thiếu nhiều nhất đứng trước.
@@ -335,23 +251,33 @@ mod tests {
                 missing: 95.0
             }
         );
-        assert!(matches!(&f[6], Finding::WeakHit { damage, .. } if damage == "chaos"));
     }
 
     #[test]
     fn report_from_lua_json_parses() {
-        let json = r#"{"armour":0,"ascendancy":"Stormweaver","attributes":{"dex":17,"int":25,"req_dex":104,"req_int":121,"req_str":5,"str":7},"chaos":13,"cold":-47,"dps":833.9877,"ehp":918.49,"energy_shield":344,"es_recharge":43,"evasion":7,"fire":-47,"level":70,"life":935,"life_leech":0,"life_recoup":0,"life_regen":0,"lightning":-47,"mana":378,"mana_cost_per_sec":45,"mana_leech":0,"mana_regen":20,"max_hit":{"chaos":1402,"cold":947,"fire":947,"lightning":947,"physical":1392},"skill":"Spark","slots":[{"item":"Sinister Quarterstaff","rarity":"NORMAL","slot":"Weapon 1"},{"slot":"Amulet"}],"spirit":100,"spirit_unreserved":100}"#;
+        let json = r#"{"armour":0,"ascendancy":"Stormweaver","attributes":{"dex":17,"int":25,"req_dex":104,"req_int":121,"req_str":5,"str":7},"cold":-47,"dps":833.9877,"ehp":918.49,"energy_shield":344,"es_recharge":43,"evasion":7,"fire":-47,"life":935,"life_leech":0,"life_recoup":0,"life_regen":0,"lightning":-47,"mana":378,"mana_use":{"cost":45,"supply":20,"flask":40,"bare":0.4444,"uptime":1},"skill":"Spark","slots":[{"item":"Sinister Quarterstaff","rarity":"NORMAL","slot":"Weapon 1"},{"slot":"Amulet"}],"spirit":100,"spirit_unreserved":100}"#;
         let r: Report = serde_json::from_str(json).unwrap();
-        assert_eq!(r.level, 70);
         assert_eq!(r.slots.len(), 2);
+        // Thiếu khi không uống flask thì vẫn báo, kèm mức khi uống.
+        assert!(findings(&r).contains(&Finding::Mana(r.mana_use)));
         assert!(findings(&r).contains(&Finding::EmptySlot {
             slot: "Amulet".into()
         }));
     }
 
+    /// Các bản app đã cài đọc file này từ nhánh main và bỏ bản nào sai cấu trúc: từ hai mốc trở lên, level tăng dần, đủ bốn cột.
     #[test]
-    fn bad_override_falls_back() {
-        assert!(parse_bench("{\"version\":\"x\",\"points\":[]}").is_none());
-        assert!(parse_bench(BENCH_BUNDLED).is_some());
+    fn installed_apps_can_still_read_benchmarks() {
+        let b: serde_json::Value =
+            serde_json::from_str(include_str!("../data/benchmarks.json")).unwrap();
+        assert!(b["version"].is_string());
+        let points = b["points"].as_array().unwrap();
+        for p in points {
+            for k in ["level", "dps", "ehp", "chaos"] {
+                assert!(p[k].is_number(), "{p}: thiếu {k}");
+            }
+        }
+        let level = |p: &serde_json::Value| p["level"].as_f64().unwrap();
+        assert!(points.len() >= 2 && points.windows(2).all(|w| level(&w[1]) > level(&w[0])));
     }
 }

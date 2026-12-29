@@ -13,7 +13,9 @@ import { dragBar } from "./drag";
 import { setLang, t } from "./i18n";
 import { checkItem } from "./guideItem";
 import { clashText, goalGear, slotName } from "./guideBook";
-import { aimText, flaskWhy, gearSlot, itemDelta } from "./buildAim";
+import { aimText, flaskWhy, gearSlot, itemDelta, sameStats } from "./buildAim";
+import ResultDelta from "./ResultDelta.vue";
+import WhyNote from "./WhyNote.vue";
 import type { Game, GuideState, FitSlot, ItemFit, ModLine, ParsedItem, PriceCheckEvent, PriceRef, SearchResult, Settings, StatFilter, Worth } from "./types";
 
 const item = ref<ParsedItem | null>(null);
@@ -247,16 +249,18 @@ function openFit() {
   if (hasBuild.value && !fitData.value && !fitBusy.value) runFit();
 }
 // Craft tiếp: chỉ nói khi có gì để làm.
+// Điều kiện cứng bị phạm; kháng, thuộc tính và Spirit đã có cảnh báo riêng kèm số.
+const lost = computed(() => (bestSlot.value?.broken ?? []).filter((b) => b !== "resist" && b !== "attribute" && b !== "spirit"));
 const craft = computed(() => {
   const c = fitData.value?.craft;
   return c && (!c.known || c.prefix + c.suffix || c.essences.length) ? c : null;
 });
 const otherSlots = computed(() => (fitData.value?.slots ?? []).filter((s) => s !== bestSlot.value));
-// Nhãn từng dòng theo ô lợi nhất: thiếu dòng đó thì build mất bao nhiêu (PoB đo).
+// Nhãn từng dòng theo ô lợi nhất: thiếu dòng đó thì kết quả mất nhiều nhất mất bao nhiêu (PoB đo), hoặc hỏng một điều kiện cứng.
 const modTags = computed(() => {
   const lines = bestSlot.value ? (fitData.value?.lines ?? []) : [];
   const top = Math.max(0, ...lines.map((l) => l.gain));
-  return lines.map((l) => ({ text: l.text, tag: l.gain < 0.003 ? "extra" : l.gain >= top * 0.5 ? "need" : "useful" }));
+  return lines.map((l) => ({ text: l.text, tag: !l.must && l.gain < 0.003 ? "extra" : l.must || l.gain >= top * 0.5 ? "need" : "useful" }));
 });
 function warnText(w: FitSlot["warnings"][number]): string {
   if (w.kind === "resist") return t.fitResist(t.scEl[w.element] ?? w.element, Math.round(w.from), Math.round(w.to));
@@ -462,13 +466,15 @@ window.addEventListener("keydown", (e) => {
           </div>
           <div class="small quiet">{{ bestSlot.equipped ? t.cmpReplacing(bestSlot.equipped) : t.cmpEmpty }}</div>
           <p v-if="bestSlot.rule" class="small">{{ flaskWhy(bestSlot.rule) }}</p>
-          <div v-else class="deltas">
-            <span v-for="d in itemDelta(fitData.base, bestSlot.after)" :key="d.label" :class="d.good ? 'up' : 'down'">{{ d.label }} {{ d.text }}</span>
-            <span v-if="!itemDelta(fitData.base, bestSlot.after).length" class="quiet small">{{ t.cmpSame }}</span>
-          </div>
+          <template v-else>
+            <ResultDelta class="fit-result" :a="fitData.base.result" :b="bestSlot.after.result" :chips="itemDelta(fitData.base, bestSlot.after)" />
+            <p v-if="sameStats(fitData.base, bestSlot.after)" class="quiet small">{{ t.cmpSame }}</p>
+          </template>
           <p v-if="fitData.instilled.length" class="small quiet">{{ t.fitInstilled(fitData.instilled.join(", ")) }}</p>
           <AssumeNote v-if="!bestSlot.rule" :assumes="fitData.assumes" />
-          <p v-if="bestSlot.off_aim" class="small down warn-line"><Icon name="warn" /> {{ t.fitOffAim }}</p>
+          <WhyNote :reason="fitData.reason" :tested="fitData.tested" held="same" />
+          <p v-if="bestSlot.verdict === 'trade'" class="small">{{ t.fitTradeWhy }}</p>
+          <p v-for="b in lost" :key="b" class="small down warn-line"><Icon name="warn" /> {{ t.fitBroken[b] }}</p>
           <p v-for="(w, i) in bestSlot.warnings" :key="i" class="small down warn-line"><Icon name="warn" /> {{ warnText(w) }}</p>
           <div v-if="modTags.length" class="fit-mods">
             <div v-for="m in modTags" :key="m.text" class="fit-mod">
@@ -491,6 +497,7 @@ window.addEventListener("keydown", (e) => {
               <div v-for="l in craft.lines" :key="l.text" class="fit-mod"><span class="chip useful">{{ l.kind }}</span><span class="small">{{ l.text }}</span></div>
               <p v-if="craft.lines.length" class="small quiet">{{ craft.magic ? t.crMagic : t.crRare }}</p>
               <p v-else-if="craft.prefix + craft.suffix" class="small quiet">{{ t.crNothing }}</p>
+              <p v-if="craft.crafted" class="small quiet">{{ t.crCrafted }}</p>
               <p v-for="e in craft.essences" :key="e.name" class="small">{{ e.worst === null ? t.crEssence(e.name, e.text) : t.crPerfect(e.name, e.text, e.worst < 0) }}</p>
             </template>
           </div>
@@ -616,6 +623,7 @@ window.addEventListener("keydown", (e) => {
 .verdict { font-weight: 500; font-size: 16px; line-height: 24px; }
 .verdict.mini { font-size: 12px; line-height: 16px; padding: 0; }
 .verdict.upgrade { color: var(--good); }
+.verdict.trade { color: var(--accent); }
 .verdict.same { color: var(--soft); }
 .verdict.worse { color: var(--bad); }
 .warn-line { margin: 4px 0; }
@@ -627,7 +635,7 @@ window.addEventListener("keydown", (e) => {
 .cmp-slot { padding: 4px 0; border-top: 1px solid var(--line); }
 .up { color: var(--good); }
 .down { color: var(--bad); }
-.deltas { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 8px 0; font-size: 12px; font-variant-numeric: tabular-nums; }
+.fit-result { margin: 8px 0; }
 .mapmods { padding-top: 8px; }
 .mapmods .bad { color: var(--bad); font-weight: 500; }
 .ok { color: var(--good); }

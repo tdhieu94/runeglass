@@ -59,10 +59,19 @@ struct Rule {
 struct File {
     purposes: Vec<Purpose>,
     rules: Vec<Rule>,
+    downside: Downside,
     /// Support đọc từng dòng sẽ sai hoặc thiếu: ghi tay sau khi đọc mô tả.
     supports: HashMap<String, Meaning>,
     /// Dòng không luật nào đọc được, ghi tay (khoá là dòng đã bỏ số).
     lines: BTreeMap<String, Note>,
+}
+
+/// Dòng có phải mặt trái không, ở chỗ luật công dụng (`lose`) không nói đủ. Công dụng chỉ nói một chỉ số giảm, không nói giảm của ai:
+/// "Enemies cannot Leech" là có lợi. Và dòng tốn charge hay chỉ dùng được khi nào thì nó xếp vào `gain`.
+#[derive(Deserialize)]
+struct Downside {
+    never: Vec<String>,
+    always: Vec<String>,
 }
 
 /// Lời giải thích ghi tay cho một dòng.
@@ -81,6 +90,8 @@ struct Reader {
     rules: Vec<(Regex, String, When)>,
     supports: HashMap<String, Meaning>,
     lines: BTreeMap<String, Note>,
+    never: Vec<Regex>,
+    always: Vec<Regex>,
     tag: Regex,
     range: Regex,
     number: Regex,
@@ -104,6 +115,8 @@ fn reader() -> &'static Reader {
             purposes: f.purposes,
             supports: f.supports,
             lines: f.lines,
+            never: f.downside.never.iter().map(|s| re(s)).collect(),
+            always: f.downside.always.iter().map(|s| re(s)).collect(),
             tag: re(r"\{[^}]*\}"),
             range: re(r"\((-?[\d.]+)-(-?[\d.]+)\)"),
             number: re(r"\d+(\.\d+)?"),
@@ -265,6 +278,20 @@ pub fn matters(line: &str) -> bool {
             .any(|p| MATTERS.contains(&p.as_str()))
 }
 
+/// Dòng là mặt trái của thứ mang nó: mất một chỉ số, phải trả giá, hay giới hạn khi dùng. Không rõ thì coi là mặt trái.
+pub fn drawback(line: &str) -> bool {
+    let (r, text) = (reader(), normal(line));
+    if r.never.iter().any(|x| x.is_match(&text)) {
+        return false;
+    }
+    r.always.iter().any(|x| x.is_match(&text)) || !read_skill(line).lose.is_empty()
+}
+
+/// Chưa luật nào đọc được dòng này, nên không biết nó có lợi hay có hại.
+pub fn unread(line: &str) -> bool {
+    read_skill(line).is_empty()
+}
+
 /// Cả một support: bản ghi tay nếu có, không thì gộp các dòng; không có dòng nào thì đọc mô tả.
 pub fn read_support(name: &str, lines: &[String], text: &str) -> Meaning {
     if let Some(m) = reader().supports.get(name) {
@@ -289,6 +316,9 @@ pub struct Support {
     pub lines: Vec<String>,
     #[serde(default)]
     pub text: String,
+    /// Các nhóm (Category) của support. Trống là chưa biết: PoB không ghi nhóm của support đó.
+    #[serde(default)]
+    pub family: Vec<String>,
     #[serde(flatten)]
     pub meaning: Meaning,
 }
@@ -317,6 +347,72 @@ pub fn supports() -> &'static [Support] {
     })
 }
 
+/// Kháng gốc (%) của một boss.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Resist {
+    pub fire: f64,
+    pub cold: f64,
+    pub lightning: f64,
+    pub chaos: f64,
+}
+
+/// Boss endgame trong từ điển (`bosses.json`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Boss {
+    pub id: String,
+    pub name: String,
+    /// None: từ điển chưa có đủ số kháng cả bốn hệ. Khi đó app nói là chưa có, không điền số đoán.
+    #[serde(default, deserialize_with = "whole_resist")]
+    pub resist: Option<Resist>,
+}
+
+fn whole_resist<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Resist>, D::Error> {
+    Ok(serde_json::from_value(serde_json::Value::deserialize(d)?).ok())
+}
+
+/// Mọi boss trong từ điển.
+pub fn bosses() -> &'static [Boss] {
+    static BOSSES: OnceLock<Vec<Boss>> = OnceLock::new();
+    BOSSES.get_or_init(|| {
+        #[derive(Deserialize)]
+        struct File {
+            items: Vec<Boss>,
+        }
+        let f: File = serde_json::from_str(include_str!("../data/codex/bosses.json"))
+            .expect("data/codex/bosses.json");
+        f.items
+    })
+}
+
+/// Các nhóm của một support; trống khi chưa biết.
+pub fn families(id: &str) -> &'static [String] {
+    static BY_ID: OnceLock<HashMap<&str, &[String]>> = OnceLock::new();
+    BY_ID
+        .get_or_init(|| {
+            supports()
+                .iter()
+                .map(|s| (s.id.as_str(), s.family.as_slice()))
+                .collect()
+        })
+        .get(id)
+        .copied()
+        .unwrap_or_default()
+}
+
+/// Hai support không gắn chung một skill: cùng một viên, hoặc có chung ít nhất một nhóm.
+/// Support chưa biết nhóm chỉ trùng với chính nó.
+pub fn clash(a: &str, b: &str) -> bool {
+    a == b || families(a).iter().any(|f| families(b).contains(f))
+}
+
+/// Cặp đầu tiên không gắn chung được trong danh sách support của một skill.
+pub fn clash_in<'a>(ids: &[&'a str]) -> Option<(&'a str, &'a str)> {
+    ids.iter().enumerate().find_map(|(i, a)| {
+        let b = ids[..i].iter().find(|b| clash(a, b))?;
+        Some((*b, *a))
+    })
+}
+
 /// Bản Path of Building mà từ điển được dựng từ đó.
 pub fn version() -> &'static str {
     #[derive(Deserialize)]
@@ -339,6 +435,7 @@ pub fn version() -> &'static str {
 pub fn build(raw: &str) -> serde_json::Result<BTreeMap<String, Vec<serde_json::Value>>> {
     use serde_json::Value;
     let mut files: BTreeMap<String, Vec<Value>> = serde_json::from_str(raw)?;
+    let by_level = files.remove("skill_levels").unwrap_or_default();
     let texts = |v: &Value| -> Vec<String> {
         v["lines"].as_array().map_or(Vec::new(), |a| {
             a.iter()
@@ -387,6 +484,18 @@ pub fn build(raw: &str) -> serde_json::Result<BTreeMap<String, Vec<serde_json::V
                 }
                 *e.1.entry(kind.clone()).or_default() += 1;
             }
+            // Dòng thuộc biến thể khác của Unique: vẫn phải có nghĩa, nhưng không tính vào công dụng của món.
+            for l in item["other"].as_array().into_iter().flatten() {
+                let l = l["line"].as_str().unwrap_or_default();
+                let mut m = read(l);
+                if m.is_empty() {
+                    m = named.get(l).cloned().unwrap_or_default();
+                }
+                let e = lines
+                    .entry(normal(l))
+                    .or_insert_with(|| (m, BTreeMap::new()));
+                *e.1.entry(kind.clone()).or_default() += 1;
+            }
             if kind == "supports" {
                 let s = |k: &str| item[k].as_str().unwrap_or_default().to_owned();
                 whole = read_support(&s("name"), &all, &s("text"));
@@ -417,7 +526,106 @@ pub fn build(raw: &str) -> serde_json::Result<BTreeMap<String, Vec<serde_json::V
         })
         .collect::<serde_json::Result<_>>()?;
     files.insert("lines".into(), list);
+    files.insert(
+        "skill_levels".into(),
+        by_level.iter().filter_map(levels_of).collect(),
+    );
     Ok(files)
+}
+
+/// Các con số của một dòng, đúng thứ tự những dấu `#` trong [`normal`].
+fn numbers(line: &str) -> Vec<serde_json::Value> {
+    let r = reader();
+    let line = r.tag.replace_all(line, "");
+    let line = r.range.replace_all(&line, "$1");
+    r.number
+        .find_iter(&line)
+        .filter_map(|m| serde_json::from_str(m.as_str()).ok())
+        .collect()
+}
+
+/// Một skill ở mọi level: chỉ giữ thứ đổi theo level, mỗi thứ là một danh sách xếp từ level 1.
+/// `null` là ở level đó không có dòng hay con số ấy.
+fn levels_of(skill: &serde_json::Value) -> Option<serde_json::Value> {
+    use serde_json::{json, Map, Value};
+    let levels = skill["levels"].as_array()?;
+    let changes = |v: &[Value]| v.iter().any(|x| *x != v[0]);
+    let column = |at: &dyn Fn(&Value) -> Value| -> Vec<Value> { levels.iter().map(at).collect() };
+    let mut out = Map::new();
+    for field in ["attack_damage", "crit", "cooldown"] {
+        let v = column(&|l| l[field].clone());
+        if changes(&v) {
+            out.insert(field.into(), v.into());
+        }
+    }
+    // Hai phần có thể trùng tên, nên phân biệt bằng tên và lần xuất hiện thứ mấy.
+    fn nth(seen: &mut BTreeMap<String, usize>, key: String) -> (String, usize) {
+        let n = seen.entry(key.clone()).or_default();
+        *n += 1;
+        (key, *n - 1)
+    }
+    let mut parts: Vec<((String, usize), Vec<Value>)> = Vec::new();
+    let mut lines: Vec<((String, usize), Vec<Value>)> = Vec::new();
+    let put = |list: &mut Vec<((String, usize), Vec<Value>)>, key, level: usize, v| {
+        let i = list.iter().position(|(k, _)| *k == key).unwrap_or_else(|| {
+            list.push((key, vec![Value::Null; levels.len()]));
+            list.len() - 1
+        });
+        list[i].1[level] = v;
+    };
+    for (i, l) in levels.iter().enumerate() {
+        let mut seen = BTreeMap::new();
+        for p in l["attack_parts"].as_array().into_iter().flatten() {
+            let name = p["name"].as_str().unwrap_or_default().to_owned();
+            put(&mut parts, nth(&mut seen, name), i, p["damage"].clone());
+        }
+        let mut seen = BTreeMap::new();
+        for t in l["lines"].as_array().into_iter().flatten() {
+            let t = t.as_str().unwrap_or_default();
+            put(&mut lines, nth(&mut seen, normal(t)), i, numbers(t).into());
+        }
+    }
+    let list = |key: &str, value: &str, all: Vec<((String, usize), Vec<Value>)>| {
+        let mut out: Vec<Value> = Vec::new();
+        for ((name, _), v) in all.into_iter().filter(|(_, v)| changes(v)) {
+            let row = json!({ key: name, value: v });
+            if !out.contains(&row) {
+                out.push(row);
+            }
+        }
+        out
+    };
+    for (field, rows) in [
+        ("attack_parts", list("name", "damage", parts)),
+        ("lines", list("line", "values", lines)),
+    ] {
+        if !rows.is_empty() {
+            out.insert(field.into(), rows.into());
+        }
+    }
+    let kinds: BTreeSet<&String> = levels
+        .iter()
+        .filter_map(|l| l["cost"].as_object())
+        .flat_map(|c| c.keys())
+        .collect();
+    let cost: Map<String, Value> = kinds
+        .into_iter()
+        .map(|k| (k.clone(), column(&|l| l["cost"][k].clone())))
+        .filter(|(_, v)| changes(v))
+        .map(|(k, v)| (k, v.into()))
+        .collect();
+    if !cost.is_empty() {
+        out.insert("cost".into(), cost.into());
+    }
+    if out.is_empty() {
+        return None;
+    }
+    for k in ["id", "name", "also"] {
+        if !skill[k].is_null() {
+            out.insert(k.into(), skill[k].clone());
+        }
+    }
+    Some(out.into())
 }
 
 #[cfg(test)]
@@ -481,6 +689,65 @@ mod tests {
     }
 
     #[test]
+    fn tells_a_drawback_from_a_benefit() {
+        for line in [
+            "Supported Skills become usable after you have moved 10 metres\nSupported Skills become unusable again after use",
+            "Supported Skills are unusable for 4 seconds after being used 3 or more times within four seconds",
+            "Supported Skills can only Damage Low Life Enemies",
+            "Supported Skills require 5 Combo to use",
+            "Supported Skills consume a Power Charge on use\nSupported Skills have 30% more duration when consuming a Power Charge",
+            "Supported Skills Sacrifice 10% of Life on use",
+            "Supported Skills deal 20% less Damage",
+            "Ignites you cause are reflected back to you",
+            "Lose 5% of maximum Life and Energy Shield when you use a Chaos Skill",
+            "Skill costs are increased by 40%",
+            "Cannot use Life Flasks",
+        ] {
+            assert!(drawback(line), "{line}");
+        }
+        for line in [
+            "Deal 20% more Damage while in the mood",
+            "Enemies Pinned by you cannot deal Critical Hits",
+            "Enemies you Fully Armour Break cannot Regenerate Life",
+            "You cannot be Light Stunned if you've been Stunned Recently",
+            "Damage of Enemies Hitting you is Unlucky",
+            "Take 10% less Damage over Time if you've started taking Damage over Time in the past second",
+            "Skills have 20% chance to not expend their Cooldowns when used",
+            "Recover 3% of maximum Life for each Endurance Charge consumed",
+            "Projectiles from Supported Skills Fork after hitting a Frozen enemy",
+        ] {
+            assert!(!drawback(line), "{line}");
+        }
+    }
+
+    #[test]
+    fn keeps_only_what_changes_by_level() {
+        let level = |deal: &str, damage: Option<f64>, mana: u32| {
+            serde_json::json!({
+                "lines": [deal, "Fires 3 Projectiles", "Deals 1 to 2 Fire Damage"], "cost": { "Mana": mana, "Life": 5 },
+                "attack_damage": damage, "attack_parts": [{ "name": "Explosion", "damage": 2 }],
+            })
+        };
+        let skill = serde_json::json!({ "id": "a", "name": "A", "levels": [
+            level("Deals 1 to 2 Fire Damage", Some(0.5), 6), level("Deals 4 to 9.5 Fire Damage", None, 7),
+        ]});
+        assert_eq!(
+            levels_of(&skill).unwrap(),
+            serde_json::json!({
+                "id": "a", "name": "A", "attack_damage": [0.5, null], "cost": { "Mana": [6, 7] },
+                "lines": [{ "line": "Deals # to # Fire Damage", "values": [[1, 2], [4, 9.5]] }],
+            })
+        );
+        let same =
+            serde_json::json!({ "id": "a", "levels": [skill["levels"][0], skill["levels"][0]] });
+        assert_eq!(levels_of(&same), None);
+        assert_eq!(
+            levels_of(&serde_json::json!({ "id": "a", "levels": null })),
+            None
+        );
+    }
+
+    #[test]
     fn supports_are_up_to_date() {
         let known: BTreeSet<_> = purposes().iter().map(|p| p.id.as_str()).collect();
         for s in supports() {
@@ -539,6 +806,20 @@ mod tests {
         }
     }
 
+    /// Thiếu một hệ là coi như chưa có số, không điền 0 thay.
+    #[test]
+    fn a_boss_with_a_missing_resistance_has_none() {
+        assert!(bosses().iter().all(|b| b.resist.is_some()));
+        for raw in [
+            r#"{"id":"a","name":"A"}"#,
+            r#"{"id":"a","name":"A","resist":null}"#,
+            r#"{"id":"a","name":"A","resist":{"fire":1,"cold":1,"lightning":1}}"#,
+            r#"{"id":"a","name":"A","resist":{"fire":1,"cold":1,"lightning":1,"chaos":null}}"#,
+        ] {
+            assert_eq!(serde_json::from_str::<Boss>(raw).unwrap().resist, None);
+        }
+    }
+
     /// Phần không đến từ PoB (tools/datapack/world.py, bosses.py): có đủ mục, id không trùng, không còn dấu liên kết từ khoá.
     #[test]
     fn world_data_is_whole() {
@@ -560,6 +841,12 @@ mod tests {
                 50,
             ),
             ("bosses", include_str!("../data/codex/bosses.json"), 15),
+            (
+                "other_mods",
+                include_str!("../data/codex/other_mods.json"),
+                1000,
+            ),
+            ("areas", include_str!("../data/codex/areas.json"), 400),
         ] {
             let d: serde_json::Value = serde_json::from_str(raw).unwrap();
             assert!(d["gameVersion"].as_str().is_some(), "{name}");
