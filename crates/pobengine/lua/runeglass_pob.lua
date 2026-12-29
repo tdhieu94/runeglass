@@ -827,6 +827,7 @@ function MANA.read(o)
 end
 -- Đang đủ mà thành thiếu, ở một trong hai mức: build không cần flask thì không bị đổi thành build phải uống flask.
 function MANA.lost(was, o)
+	-- mức app chọn: 1 là trả đủ mọi lúc, theo định nghĩa của `MANA.uptime`
 	for _, bare in ipairs({ true, false }) do
 		if MANA.uptime(was, bare) >= 1 and MANA.uptime(o, bare) < 1 then return true end
 	end
@@ -975,6 +976,7 @@ function LIFE.read(o)
 end
 -- Đang trả nổi mà thành không trả nổi, ở một trong hai mức (như `MANA.lost`).
 function LIFE.lost(was, o)
+	-- mức app chọn: 1 là trả đủ mọi lúc, theo định nghĩa của `LIFE.uptime`
 	for _, bare in ipairs({ true, false }) do
 		if LIFE.uptime(was, bare) >= 1 and LIFE.uptime(o, bare) < 1 then return true end
 	end
@@ -4758,7 +4760,9 @@ local function attack_slowdown(gemId)
 end
 
 -- Phần hoàn thiện build phòng thử: jewel, rune, anoint, flask và charm. Hàm chấm dùng chung với cố vấn.
-local KIT = { PATH = 5, TRY = 3, planned = {} }
+local KIT = { PATH = 5, TRY = 3 }
+-- Flask tốt nhất đã chọn cho từng level (`KIT.flasks`).
+KIT.planned = {}
 
 -- Đo lại vòng đánh của build phòng thử (`CYCLE.found`) sau mỗi bước làm nó đổi.
 function KIT.cycle(req)

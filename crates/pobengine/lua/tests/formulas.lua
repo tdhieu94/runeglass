@@ -341,7 +341,7 @@ do
 		})
 		return o
 	end
-	-- Số của build Stealth ngày 24/12/2026: flask Mana +67% lượng hồi; flask Life +57%, thắt lưng 32% và passive 30% Life từ flask.
+	-- nguồn: file build Stealth của chủ dự án ngày 24/12/2026: flask Mana +67% lượng hồi; flask Life +57%, thắt lưng 32% và passive 30% Life từ flask.
 	local mine = { flask("life", 840 * 1.57, 4), flask("mana", 310 * 1.67, 3) }
 	local o = worn(mine, { ["INC FlaskLifeRecovery"] = 62, ["INC FlaskManaRecoveryRate"] = 33 })
 	same("Flask Mana: 517,7 mỗi lần, 7 lần trong 120 giây", o.FlaskMana, 310 * 1.67 * 7 / 120)
@@ -350,9 +350,10 @@ do
 	same("Nói rõ uống mấy lần", m.uses, 7)
 	same("Nói rõ mỗi lần hồi bao nhiêu", m.each, 517.7)
 	same("Nói rõ trận dài bao lâu", m.fight, 120)
-	-- Tốc độ hồi chỉ làm hồi xong sớm hơn, không thêm Mana; lượng hồi thì có.
+	-- Tốc độ hồi chỉ làm hồi xong sớm hơn, không thêm Mana; lượng hồi thì có. mức app chọn: 35% là số ví dụ để kiểm công thức, app không dùng.
 	same("Dòng tốc độ hồi không thêm Mana", worn(mine).FlaskMana, o.FlaskMana)
 	same("Dòng lượng hồi", worn(mine, { ["INC FlaskManaRecovery"] = 35 }).FlaskMana, 517.7 * 1.35 * 7 / 120)
+	-- giả định: fight_length
 	DRINK.at = 45
 	same("Trận 45 giây: vẫn 7 lần", worn(mine).FlaskMana, 517.7 * 7 / 45)
 	DRINK.at = 180
@@ -371,8 +372,8 @@ do
 	DRINK.off.mana = true
 	same("Đang thử không uống flask Mana", worn(mine).FlaskMana, 0)
 	DRINK.off.mana = false
-	-- Charge: tốn ít hơn, tự hồi mỗi giây, có lúc không tốn.
 	local function uses(mods) return DRINK.tell(worn(mine, mods), "mana", {}).uses end
+	-- Charge: tốn ít hơn, tự hồi mỗi giây, có lúc không tốn. mức app chọn: số ví dụ để kiểm công thức, app không dùng.
 	same("Tốn ít charge hơn 25%: 7 charge mỗi lần", uses({ ["INC FlaskChargesUsed"] = -25 }), 10)
 	same("Thắt lưng hồi 0,6 charge mỗi giây", uses({ ["BASE FlaskChargesGenerated"] = 0.6 }), 14)
 	same("20% không tốn charge", uses({ ["BASE FlaskChanceNotConsumeCharges"] = 20 }), 7 / 0.8)
