@@ -198,7 +198,7 @@ mod tests {
     #[test]
     fn the_other_pick_keeps_only_its_limits() {
         let r = read(
-            r#"{"flips":[{"id":"mana_flask","value":80,"other":"Hit and Run","limits":["Supported Skills become usable after you have moved 10 metres","Deal 20% more Damage while in the mood"]}]}"#,
+            r#"{"flips":[{"id":"fight_length","value":45,"other":"Hit and Run","limits":["Supported Skills become usable after you have moved 10 metres","Deal 20% more Damage while in the mood"]}]}"#,
         );
         assert_eq!((r.trust, r.flips[0].limits.len()), (Trust::Assumed, 1));
     }

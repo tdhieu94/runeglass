@@ -727,14 +727,19 @@ mod tests {
     fn every_lab_item_can_be_searched_and_weighed() {
         let c: Value =
             serde_json::from_str(include_str!("../../buildgen/data/poe2_lab.json")).unwrap();
-        for g in ["builds", "plays"]
+        for (b, g) in ["builds", "plays"]
             .iter()
             .flat_map(|k| c[*k].as_array().unwrap())
-            .flat_map(|b| b["gear"].as_array().unwrap())
+            .flat_map(|b| b["gear"].as_array().unwrap().iter().map(move |g| (b, g)))
         {
             let w: Want = serde_json::from_value(g.clone()).unwrap();
             assert!(category(&w.kind).is_some(), "{} {}", w.slot, w.kind);
-            assert!(g["gain"].as_f64().unwrap() > 0.0, "{g}");
+            // Món chỉ thêm Mana cho build đã đủ Mana nhờ flask thì đúng là không thêm gì, và `plan` không xếp nó vào danh sách mua.
+            let spare = b["mana_uptime"].as_f64().unwrap_or(1.0) >= 1.0
+                && (g["mods"].as_array().unwrap().iter())
+                    .all(|m| m.as_str().unwrap().contains("Mana"));
+            let gain = g["gain"].as_f64().unwrap();
+            assert!(gain > 0.0 || gain == 0.0 && spare, "{g}");
         }
     }
 }

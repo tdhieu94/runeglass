@@ -137,9 +137,9 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 
 ## Mana
 
-73. Build tốn nhiều mana hơn tự hồi: "Chỗ yếu" ghi mức đủ khi không uống flask và khi uống flask mana đều, đúng bằng hai mức ở dòng "Giả định: uống flask mana đều". Build không tốn mana thì không có cả hai dòng.
+73. Build tốn nhiều Mana hơn tự hồi: "Chỗ yếu" ghi mức đủ khi không uống flask và khi uống flask Mana đều, đúng bằng hai mức ở dòng giả định. Cả hai nơi ghi trận dài bao nhiêu giây, uống mấy lần, mỗi lần hồi bao nhiêu. Build không tốn Mana thì không có cả hai dòng.
 74. Thay một món có leech mana trong "Hợp build?": hai dòng "đủ mana không uống flask" và "đủ mana khi uống flask" đổi theo.
-75. **Cần thử trong game:** đánh liên tục một boss, uống flask mana mỗi khi gần hết. Ghi lại đánh được bao lâu thì cạn, và uống mấy lần. So với hai mức app ghi, để thay số 40.
+75. Đổi flask Mana trong Path of Building rồi nhập lại: số lần uống và Mana mỗi giây đổi theo. Tháo flask Mana ra: app ghi không có flask Mana, và hai mức bằng nhau.
 
 ## Đòn Empowered theo nhịp
 
@@ -166,14 +166,14 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 
 89. Mỗi bước, món đồ, rune, anoint, flask, dòng Đánh đổi có một mức tin: "Theo số đo của Path of Building", "Dựa vào giả định" kèm tên, hoặc "Không đủ căn cứ". Bấm **Vì sao**: có dòng nào tạo ra thay đổi, dòng chưa tính nếu có, và các giả định đã thử: support ghi "Đã thử và vẫn đúng", thứ khác ghi "Đã thử, vẫn có lợi".
 90. Build Stealth: bước thêm Efficiency II ghi "Theo số đo của Path of Building", không còn nhắc tới Lifetap. Lifetap, Price of Freedom và Tukohama's Brew không nằm trong các bước nên làm.
-90a. Build Stealth: hai bước Damage from Mana và anoint Fortified Flask ghi dựa vào "Mana từ flask, Mana còn đầy lúc ăn đòn". Phần giả định ghi đòn lớn nhất chịu được khi Mana đầy và khi Mana cạn.
+90a. Build Stealth: bước nào chỉ đúng khi uống flask Mana, hoặc chỉ đúng ở trận ngắn hay trận dài, thì ghi rõ như vậy kèm số giây. Phần giả định ghi đòn lớn nhất chịu được khi Mana đầy và khi Mana cạn.
 90b. Mục Đánh đổi, Hit and Run: ghi "Không đủ căn cứ" và nêu điều kiện 10 mét ngay ở ngoài, không phải bấm mở.
 91. Chọn một boss có số kháng riêng rồi xem lại: "kháng của boss" không còn trong các giả định đã thử. Nhập số Purple Flame là 0 trong Path of Building: "số Purple Flame" cũng không còn.
 92. Flask và charm: ghi "Không đủ căn cứ" và nói app chọn theo quy tắc riêng.
 93. Đang theo guide: bước nào ba kết quả chưa thấy lợi thì ghi bước đó có trong build đang theo.
 94. Đổi sang tiếng Anh: mọi chữ trên đổi theo.
 95a. **Cần thử trong game:** đánh boss một phút không uống flask mana, xem Mana còn bao nhiêu lúc ăn đòn. App coi như đã cạn.
-95. **Cần thử trong game:** đo Mana hồi được mỗi giây khi uống flask đều (mục 75). Đó là số làm đổi nhiều câu khuyên support nhất.
+95. Câu ghi "chỉ đúng khi trận dài" hoặc "chỉ đúng khi trận ngắn": số giây nêu trong câu là 45 hoặc 180, còn số chính của app tính cho trận 120 giây.
 
 ## Support có điều kiện dùng
 
@@ -190,4 +190,4 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 101. Ctrl+D một món có Blood Magic khi build hồi không kịp: "Hợp build?" là Đánh đổi, ghi mất Life nhanh hơn hồi. Dòng Life mất mỗi giây có số trước và sau.
 102. Build thiếu Mana kể cả khi uống flask, đang để Mana đỡ một phần sát thương: cạnh đòn lớn nhất có thêm số khi Mana cạn, và không bước nào khuyên đổi node chỉ để lấy Damage from Mana.
 103. Mục Đánh đổi: cạnh số của support ghi đo khi đứng sát boss; cạnh số của skill phụ ghi là DPS của riêng skill đó.
-104. **Cần thử trong game:** Lifetap hoặc Blood Magic, đánh liên tục một boss và uống flask Life mỗi khi gần hết. Ghi đánh được bao lâu, uống mấy lần, để thay số 120.
+104. Build tốn Life khi đánh: đổi hoặc tháo flask Life trong Path of Building rồi nhập lại, Life mỗi giây từ flask và phần thời gian trả nổi đổi theo. Tháo ra thì ghi không có flask Life.
