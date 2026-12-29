@@ -62,6 +62,26 @@
   {"id": "placement", "vi": "Chỗ skill xuất hiện", "en": "Where the skill appears"},
   {"id": "info", "vi": "Thông số riêng của skill", "en": "The skill's own numbers"}
  ],
+ "downside": {
+  "never": [
+   "doesn't prevent|unlucky|recoup(ed)?\\b|does not interrupt",
+   "\\bnot (expend|consume|remove|destroy)|not (consumed|removed) |ignored for|resets this skill's cooldown",
+   "^no \\b.*(penalty|requirement)|^requires no|^ignore |no recovery period|no base reservation",
+   "you cannot be\\b|^cannot be (light stunned|critically hit)|cannot (be inflicted on|inflict \\w+ on) you|cannot be (damaged|killed|broken|rerolled|destroyed|modified to below)|totems cannot die|cannot bypass your",
+   "^((pinned|debuffed) )?(enemies|targets)\\b.*(cannot (leech|evade|deal|regenerate|perform|ever)|reduced|less|lose|-#)|regeneration rate of targets|causes enemies to|reflected to attacker|^reflects # ",
+   "less (life loss|knockback|energy$|glory)|reduced additional life loss|^take (#% less|-#)|less damage taken|(minions?|zombies) take #%|costs? #% less\\b[^#]*$",
+   "^-# seconds? to|cooldown use$|recovers? (up to |between )?#%.*\\bcost\\b|per second of cooldown|gain a base duration",
+   "nearest shade's life|taken by your|^used when you|contributes to electrocution|copied by mirrors|lose all entropic wasting"
+  ],
+  "always": [
+   "\\b(cannot|can't|can only|must|unusable|no longer)\\b|\\bonly use\\b|usable after",
+   "^(supported|grenade) skills require (consuming )?#( |$)|harder to meet|less durability|less effect of archon",
+   "\\bsacrifices? (#|a )",
+   "^((supported|damaging|fire|warcry|warcries) ?)+(skills|spells|attacks)?( which .*?)? (consume|spend)s? (a|an|all|#) .*(charge|rage|ward)|^spells which .* consume a|consume all your|^consume (all|#)|instead consume",
+   "to you when|applied to you$|instead of you$|allies in your presence gain that charge instead|die # seconds after|occur # seconds after",
+   "^\\+?-#%? to |^destroys |destroys the item"
+  ]
+ },
  "rules": [
   {"find": "^(limited to|radius: |requires class|item level|quality|corrupted$|mirrored|unidentified|can't use other|bejewelled|raven-touched|historic|can roll |has no |only affects|this item|upgrades radius|unmodifiable|can be modified|catalysts can|incubating|desecration|legacy of|target: |has \\d|can have ).*", "purpose": "socket", "when": "good"},
   {"find": "^((small|notable|conquered|attribute|keystone)? ?(attribute )?passive skills|passives?) in radius (also )?grant", "purpose": "", "when": "skip"},

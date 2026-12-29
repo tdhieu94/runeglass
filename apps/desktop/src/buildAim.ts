@@ -3,7 +3,7 @@
 import { items as bosses } from "../../../crates/buildgen/data/codex/bosses.json";
 import { purposes } from "../../../crates/buildgen/data/codex/purposes.json";
 import { lang, t } from "./i18n";
-import type { AdviceStats, BossResist, BuildAim, BuildDirection, FlaskPick, FlaskRule, Heal, Outcome, SkillCycle } from "./types";
+import type { AdviceStats, BossResist, BuildAim, BuildDirection, FlaskPick, FlaskRule, Heal, Outcome, Reason, SkillCycle, Tested } from "./types";
 
 /** Tên công dụng của một dòng chỉ số hay support, lấy từ từ điển game. */
 export const purposeNames = (ids: string[]) => ids.map((id) => purposes.find((p) => p.id === id)?.[lang.value] ?? id).join(", ");
@@ -146,3 +146,22 @@ export function itemDelta(a: AdviceStats, b: AdviceStats): Delta[] {
 /** Hai bộ chỉ số không khác gì đáng nói. */
 export const sameStats = (a: AdviceStats, b: AdviceStats) =>
   !itemDelta(a, b).length && !resultAside(a.result, b.result).length && resultRows(a.result, b.result).every((r) => r.from === r.to);
+
+// Lý do và mức tin của câu khuyên, hiện bằng `WhyNote.vue`. Tên giả định theo id trong tools/knowledge/sources.json.
+/** Dòng game có thể xuống hàng giữa chừng. */
+export const oneLine = (l: string[]) => l.join("; ").replaceAll("\n", ", ");
+const whyName = (id: string) => t.whyNames[id] ?? id;
+const whyValue = (id: string, v: number) => (id === "darkness_full" ? t.whyDarkness[v ? 1 : 0] : `${v}${t.whyUnit[id] ?? ""}`);
+/** Các giả định câu khuyên dựa vào, mỗi cái một lần. */
+export const whyNames = (r: Reason) => [...new Set([...r.flips.map((f) => f.id), ...r.rests])].map(whyName).join(", ");
+/** Số nào làm câu khuyên đổi. */
+export const whyFlips = (r: Reason) => r.flips.map((f) => {
+  const at = [whyName(f.id), f.id !== "darkness_full" && t.whyIs, whyValue(f.id, f.value)].filter(Boolean).join(" ");
+  return f.other ? t.whyOther(at, f.other, oneLine(f.limits)) : t.whyFlip(at);
+});
+/** Phần này làm mặt nào tăng, hoặc giữ điều kiện nào. */
+export const whyLine = (l: Reason["lines"][number]) =>
+  [l.on && `${t.trAxisShort[l.on]} +${Math.max(1, Math.round(100 * Math.expm1(l.gain)))}%`, l.need && t.whyNeed[l.need]].filter(Boolean).join(", ");
+/** Các giả định đã thử mà câu khuyên vẫn đúng ở cả hai đầu. */
+export const heldText = (r: Reason, tested: Tested[]) => tested.filter((x) => !r.flips.some((f) => f.id === x.id))
+  .map((x) => `${whyName(x.id)} ${t.whyRange(whyValue(x.id, x.low), whyValue(x.id, x.high))}`).join(", ");

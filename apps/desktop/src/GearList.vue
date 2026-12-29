@@ -9,9 +9,10 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { gearSlot } from "./buildAim";
 import { t } from "./i18n";
 import ResultDelta from "./ResultDelta.vue";
-import type { GearPiece, GearPlan, GearPrice, GearTrade } from "./types";
+import WhyNote from "./WhyNote.vue";
+import type { GearPiece, GearPlan, GearPrice, GearTrade, Tested } from "./types";
 
-const props = defineProps<{ gear: GearPiece[]; level: number; storeKey: string | null; notes?: Record<string, string>; simple?: boolean }>();
+const props = defineProps<{ gear: GearPiece[]; level: number; storeKey: string | null; notes?: Record<string, string>; tested?: Tested[]; simple?: boolean }>();
 const slotOf = (s: string) => gearSlot(s, props.gear.find((g) => g.slot === s)?.place);
 const fmtN = (n: number) => Math.round(n).toLocaleString();
 
@@ -150,6 +151,7 @@ watch([gearPrices, gearOwned, gearBudget, gearUnit], async () => {
       <p v-if="notes?.[g.slot]" class="quiet">{{ notes[g.slot] }}</p>
       <p v-if="(!simple || g.name) && gearWhy(g)" class="quiet">{{ t.gpNow }}: {{ gearWhy(g) }}</p>
       <ResultDelta v-if="g.results" :a="g.results.before" :b="g.results.after" />
+      <WhyNote :reason="g.reason" :tested="tested" />
       <p v-if="gearTrades[g.slot]?.lines" class="quiet">{{ t.gpOpened(gearTrades[g.slot].need, gearTrades[g.slot].lines, gearTrades[g.slot].total) }}</p>
       <p v-if="gearErrors[g.slot]" class="error">{{ gearErrors[g.slot] }}</p>
     </div>

@@ -12,6 +12,7 @@ import AssumeNote from "./AssumeNote.vue";
 import CycleNote from "./CycleNote.vue";
 import Icon from "./Icon.vue";
 import ResultDelta from "./ResultDelta.vue";
+import WhyNote from "./WhyNote.vue";
 import { fmtPrice } from "./money";
 import { currentStage } from "./guideBook";
 import { BOSSES, DAMAGE, FIGHTS, GOALS, STYLE, bossNames, emotionText, flaskNotes, flaskWhy, gearSlot, hitText, itemDelta, keptText, packsText, purposeNames, resultRows, sameStats, sharePct, statDelta } from "./buildAim";
@@ -304,6 +305,7 @@ const trades = computed(() => {
       // Món đồ đo sau khi đã theo các lời khuyên khác, nên ghi thêm số của build đang mang.
       now: x.slot ? t.trNow(resultRows(a.before.result, a.before.result).map((r) => `${r.label} ${r.to}`).join(", ")) : "",
       text: tradeText(x),
+      reason: x.reason,
       lines: [...x.lines, ...x.with_lines].join("; "),
       swap: [x.gets.length && t.trGets(purposeNames(x.gets)), x.gives.length && t.trGives(purposeNames(x.gives))].filter(Boolean).join(" "),
       note: [x.variants && t.adUniqueVariants, x.unmeasured.length && t.adUniqueUnknown(x.unmeasured.join("; ")), ...x.broken.map((b) => t.fitBroken[b])].filter(Boolean).join(" "),
@@ -401,6 +403,7 @@ const summary = computed(() => {
               <div>{{ gearSlot(r.slot) }}: {{ r.picks.join(", ") }}</div>
               <div class="quiet small">{{ t.adRuneLines }}: {{ r.lines.join("; ") }}</div>
               <div v-if="r.other" class="quiet small">{{ t.adRuneOther }}: {{ r.other }}</div>
+              <WhyNote :reason="r.reason" :tested="advice.tested" />
             </div>
             <ResultDelta :a="r.results.before" :b="r.results.after" />
           </li>
@@ -412,7 +415,10 @@ const summary = computed(() => {
         <h4 v-if="!advice.toward">{{ t.adGroups[g.id] }}</h4>
         <ol class="steps">
           <li v-for="(r, i) in g.rows" :key="i">
-            <span>{{ stepText(r.step) }}</span>
+            <div>
+              <div>{{ stepText(r.step) }}</div>
+              <WhyNote :reason="r.step.reason" :tested="advice.tested" :held="r.step.kind === 'support' ? 'right' : 'gain'" />
+            </div>
             <span v-if="advice.toward && r.same" class="quiet small">{{ t.twdNoDelta }}</span>
             <ResultDelta v-else :a="r.a" :b="r.b" :chips="r.delta" />
           </li>
@@ -437,7 +443,10 @@ const summary = computed(() => {
         <h4>{{ t.twdOff }}<Hint :text="t.twdOffHint" /></h4>
         <ol class="steps">
           <li v-for="(r, i) in offRows" :key="i">
-            <span>{{ stepText(r.step) }}</span>
+            <div>
+              <div>{{ stepText(r.step) }}</div>
+              <WhyNote :reason="r.step.reason" :tested="advice.tested" :held="r.step.kind === 'support' ? 'right' : 'gain'" />
+            </div>
             <ResultDelta :a="r.a" :b="r.b" :chips="r.delta" />
           </li>
         </ol>
@@ -451,11 +460,11 @@ const summary = computed(() => {
         <p v-if="advice.gear.length" class="quiet small">{{ t.adGearHint }}</p>
       <p v-if="!advice.gear.length" class="quiet small">{{ t.adNoGear }}</p>
       <template v-else>
-        <GearList :gear="advice.gear" :level="advice.level" :store-key="null" :notes="goalNotes" />
+        <GearList :gear="advice.gear" :level="advice.level" :store-key="null" :notes="goalNotes" :tested="advice.tested" />
       </template>
       <template v-if="advice.uniques.length">
         <h4>{{ t.labUniques }}<Hint :text="t.adUniquesHint" /></h4>
-        <GearList :gear="advice.uniques" :level="advice.level" :store-key="null" :notes="uniqueNotes" simple />
+        <GearList :gear="advice.uniques" :level="advice.level" :store-key="null" :notes="uniqueNotes" :tested="advice.tested" simple />
       </template>
       <template v-if="instil.length">
         <h4>{{ t.adInstil }}<Hint :text="t.adInstilHint" /></h4>
@@ -466,6 +475,7 @@ const summary = computed(() => {
               <div>{{ p.name }}: {{ p.lines.join("; ") }}</div>
               <div class="quiet small">{{ t.adInstilNeed }}: {{ p.need }}</div>
               <div v-if="p.unmeasured.length" class="quiet small">{{ t.adUniqueUnknown(p.unmeasured.join("; ")) }}</div>
+              <WhyNote :reason="p.reason" :tested="advice.tested" />
             </div>
             <ResultDelta :a="p.a" :b="p.b" :chips="p.delta" />
           </li>
@@ -481,6 +491,7 @@ const summary = computed(() => {
               <div class="small">{{ t.adRuneLines }}: {{ r.lines.join("; ") }}</div>
               <div v-if="r.add_sockets" class="quiet small">{{ r.new_item ? t.adRuneNew(r.runes.length) : t.adRuneAdd(r.add_sockets) }}</div>
               <div v-if="r.other" class="quiet small">{{ t.adRuneOther }}: {{ r.other }}</div>
+              <WhyNote :reason="r.reason" :tested="advice.tested" />
             </div>
             <ResultDelta :a="r.results.before" :b="r.results.after" />
           </li>
@@ -522,6 +533,7 @@ const summary = computed(() => {
                 <div class="quiet small">{{ r.lines }}</div>
                 <div v-if="r.note" class="small warn">{{ r.note }}</div>
                 <div v-if="r.now" class="quiet small">{{ r.now }}</div>
+                <WhyNote :reason="r.reason" :tested="advice.tested" />
               </div>
               <ResultDelta :a="r.a" :b="r.b" :chips="r.delta" />
             </li>
@@ -534,6 +546,7 @@ const summary = computed(() => {
               <div>
                 <div>{{ s.text }}</div>
                 <div class="quiet small">{{ s.lines.join("; ") }}</div>
+                <WhyNote :reason="s.reason" :tested="advice.tested" />
               </div>
               <ResultDelta :a="s.a" :b="s.b" :chips="s.delta" />
             </li>

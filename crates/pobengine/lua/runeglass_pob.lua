@@ -9,6 +9,8 @@ function runeglass_init()
 	EMPOWER.install()
 	AMBUSH.install()
 	ASSUME.install()
+	-- Sau cùng: cần chi phí Mana cuối cùng của skill.
+	MANA.install()
 	return "ok"
 end
 
@@ -166,7 +168,18 @@ AMBUSH = {
 	-- {skill, inst, unsure, ratio, cooldown, resets, shades, gain}: chỉ có khi build có skill vào Stealth, xem `AMBUSH.detect`.
 	-- `shades` là số Shade skill đó để lại; bao nhiêu Shade thật sự lặp lại đòn thì xem `AMBUSH.echoes`.
 	on = nil,
+	-- {shades, sure}: mức đang thử khi `TRUST` đo lại, rỗng là mức app chọn.
+	try = {},
 }
+
+-- Sát thương đòn Ambush của lần tính `o`, ở mức đang thử. Shade và Darkness chỉ nhân vào đòn này nên không cần PoB tính lại.
+function AMBUSH.hit(o)
+	local hit, shades = num(o.AmbushHit), AMBUSH.try.shades
+	if AMBUSH.try.sure then hit = num(o.AmbushSureHit) end
+	-- Support thêm điều kiện dùng làm Shade không lặp lại: khi đó mức nào cũng là 0.
+	if shades and num(o.AmbushShades) > 0 then hit = hit * (1 + AMBUSH.ECHO * shades) / (1 + AMBUSH.ECHO * o.AmbushShades) end
+	return hit
+end
 
 -- Dòng PoB chưa đọc được -> mod. Trả nil khi không phải dòng về Ambush hoặc Darkness.
 function AMBUSH.parse(line, parse)
@@ -819,6 +832,46 @@ function MANA.lost(was, o)
 	end
 	return false
 end
+-- Phần Life mà Mana đỡ thay khi ăn đòn ("Damage taken from Mana before Life"), lấy hệ được đỡ nhiều nhất.
+function MANA.shield(o)
+	local most = 0
+	for _, k in ipairs(RESULT.HITS) do most = math.max(most, num(o[k .. "ManaEffectiveLife"]) - num(o.LifeRecoverable)) end
+	return most
+end
+-- PoB tính phần đó như thể Mana luôn đầy lúc ăn đòn (`output.ManaUnreserved` trong CalcDefence.lua). Số chính giữ như PoB. Khi `TRUST` thử
+-- một mức Mana từ flask (`MANA.try`) mà ở mức đó đánh liên tục không đủ Mana, thì lúc ăn đòn Mana đã cạn: tính lại phần phòng thủ với Mana
+-- bằng 0. Mức 0 là không uống flask mana, nên dòng cần đang uống hay vừa uống flask mana cũng không có tác dụng. giả định: mana_full
+function MANA.install()
+	local calcs = require("Modules.CalcBase")
+	local offence, initEnv = calcs.offence, calcs.initEnv
+	calcs.offence = function(env, actor, skill)
+		offence(env, actor, skill)
+		local o = actor.output
+		-- giả định: mana_full. Mốc 0 là Mana không đỡ gì, mốc 1 là đánh liên tục vẫn đủ Mana: hai trường hợp đó không phải tính lại.
+		if not MANA.try or actor ~= env.player or MANA.shield(o) <= 0 or MANA.uptime(o, MANA.FLASK) >= 1 then return end
+		local mana = o.ManaUnreserved
+		o.ManaUnreserved = 0
+		calcs.buildDefenceEstimations(env, actor)
+		o.ManaUnreserved = mana
+	end
+	calcs.initEnv = function(...)
+		local out = { initEnv(...) }
+		if MANA.try == 0 then
+			for item in pairs(out[1].flasks) do if item.base.flask.mana then out[1].flasks[item] = nil end end
+		end
+		return unpack(out, 1, table.maxn(out))
+	end
+	local class = common.classes.ConfigTab
+	local original = class.BuildModList
+	class.BuildModList = function(self, ...)
+		local input = self.configSets[self.activeConfigSetId].input
+		local used = input.conditionUsedManaFlaskInPast8Sec
+		if MANA.try == 0 then input.conditionUsedManaFlaskInPast8Sec = nil end
+		local out = original(self, ...)
+		input.conditionUsedManaFlaskInPast8Sec = used
+		return out
+	end
+end
 -- Bật cờ này thì điểm phòng thủ lấy 75% từ đòn lớn nhất chịu được và 25% từ EHP, sát thương nhân phần đủ mana, thiếu thuộc tính và kháng
 -- thì trừ điểm. Phòng thử build bật (đồ ở đó là giả định); Cố vấn và "Hợp build?" cũng bật, qua `with_player_build`.
 local planGear = false
@@ -869,6 +922,9 @@ local aim = nil
 local AIM = { TYPES = { "Physical", "Fire", "Cold", "Lightning", "Chaos" } }
 -- Sát thương lệch hướng vẫn có ích nhưng chỉ tính một phần, vì passive và đồ về sau không tăng được nó.
 AIM.OFF_TYPE, AIM.OFF_STYLE = 0.4, 0.6
+-- Chạy giữa hai bầy quái mất bao nhiêu giây ở tốc độ gốc.
+-- giả định: pack_walk
+AIM.WALK = 2
 
 -- Build của đệ: sát thương nằm ở bảng riêng.
 function AIM.source(o)
@@ -956,9 +1012,8 @@ function AIM.clear(o)
 	if CYCLE.on then dps, speed = dps * CYCLE.on.clear, speed * CYCLE.on.pace end
 	-- Đánh dư sát thương thì thời gian do tốc độ đánh quyết định, thiếu thì do DPS.
 	local swing = 1 / speed + life / dps
-	-- giả định: pack_walk
-	local fight, walk = 10 / AIM.targets(o) * swing, 2 / math.max(0.3, num(o.MovementSpeedMod))
-	local on, hit = AMBUSH.on, num(o.AmbushHit) * pack
+	local fight, walk = 10 / AIM.targets(o) * swing, AIM.WALK / math.max(0.3, num(o.MovementSpeedMod))
+	local on, hit = AMBUSH.on, AMBUSH.hit(o) * pack
 	if on and hit > 0 then
 		-- Mở đầu bầy bằng Ambush: nhóm quái đầu tiên chỉ còn phần máu đòn đó chưa đánh hết. Vào Stealth tính vào lúc chạy.
 		local opened = fight - swing + 1 / speed + math.max(0, life - hit) / dps
@@ -1187,7 +1242,7 @@ JUDGE = {
 	-- giả định: steer_fall
 	AWAY = 3, FIRST = 100,
 	RESULTS = { "boss", "packs", "Physical", "Fire", "Cold", "Lightning", "Chaos" },
-	KEEP = { "FireResist", "ColdResist", "LightningResist", "ManaRegenRecovery", "ManaLeechGainRate", "ManaPerSecondCost", "SpiritUnreserved" },
+	KEEP = { "FireResist", "ColdResist", "LightningResist", "ManaRegenRecovery", "ManaLeechGainRate", "ManaPerSecondCost", "SpiritUnreserved", "TotalEHP" },
 	-- Mốc để so khi đang xem build của người chơi; nil ở phòng thử build.
 	ref = nil,
 	-- Đang dò món đồ hay rune sao cho đạt luật: {ref, least}.
@@ -1200,6 +1255,7 @@ function JUDGE.mark(o)
 	local m = {
 		boss = math.log(RESULT.boss(o) + 1), packs = math.log(RESULT.packs(o) + 0.01), leak = math.log(taken_share(o)), hit = math.log(least + 1),
 		lack = attribute_lack(o), spare = spare_spirit(o), drift = AIM.drift(o), targets = AIM.targets(o), area = AIM.area(o), charms = num(o.CharmLimit),
+		shield = MANA.shield(o),
 	}
 	for k, v in pairs(hits) do m[k] = math.log(v + 1) end
 	for _, k in ipairs(JUDGE.KEEP) do m[k] = num(o[k]) end
@@ -1257,21 +1313,40 @@ end
 -- Điểm passive còn dư: không cộng thì phí, nên có ích ở bất kỳ mặt nào là nhận, kể cả đòn của hệ khác hệ thấp nhất, né, chặn, EHP.
 -- Có ích là so với build ngay trước đó (`base`). Phần giảm và điều kiện cứng thì vẫn so với mốc như mọi thay đổi khác.
 function JUDGE.useful(base, o)
-	local was, now = JUDGE.mark(base), JUDGE.mark(o)
+	return JUDGE.spend(JUDGE.ref, JUDGE.mark(base), JUDGE.mark(o))
+end
+
+-- Như trên, từ các số đã đọc sẵn (`JUDGE.mark`).
+function JUDGE.spend(ref, was, now)
 	local up, _, leak = JUDGE.change(was, now)
-	local _, down, lost = JUDGE.change(JUDGE.ref, now)
+	local _, down, lost = JUDGE.change(ref, now)
 	-- mức app chọn: 1e-4 (0,01%) chỉ để bỏ sai số làm tròn, không phải một mức tăng phải đạt.
-	return math.max(up, -leak, math.log((num(o.TotalEHP) + 1) / (num(base.TotalEHP) + 1))) > 1e-4
-		and down <= JUDGE.DOWN and lost <= JUDGE.LEAK and #JUDGE.broken(JUDGE.ref, now) == 0
+	return math.max(up, -leak, math.log((num(now.TotalEHP) + 1) / (num(was.TotalEHP) + 1))) > 1e-4
+		and down <= JUDGE.DOWN and lost <= JUDGE.LEAK and #JUDGE.broken(ref, now) == 0
 end
 
 -- Đã nhận một thay đổi: từng kết quả giữ mức cao nhất đã đạt làm mốc, nên cả chuỗi lời khuyên không bào mòn dần mặt nào, và luôn có
 -- lúc dừng vì mỗi lần nhận phải lập được mức cao mới.
-function JUDGE.accept(o)
-	local m = JUDGE.mark(o)
-	for _, k in ipairs(JUDGE.RESULTS) do m[k] = math.max(m[k], JUDGE.ref[k]) end
-	m.hit, m.leak = math.max(m.hit, JUDGE.ref.hit), math.min(m.leak, JUDGE.ref.leak)
-	JUDGE.ref = m
+-- `least`: mức tăng thay đổi đó phải đạt, hoặc "spend" với điểm passive còn dư. `TRUST` thử lại chính thay đổi này ở các mức khác của giả
+-- định, nên `o` phải là số của build đang mở.
+function JUDGE.accept(o, least)
+	local now = JUDGE.mark(o)
+	TRUST.follow(o, now, least)
+	JUDGE.ref = JUDGE.raise(JUDGE.ref, now)
+end
+
+function JUDGE.raise(ref, now)
+	local m = {}
+	for k, v in pairs(now) do m[k] = v end
+	for _, k in ipairs(JUDGE.RESULTS) do m[k] = math.max(m[k], ref[k]) end
+	m.hit, m.leak = math.max(m.hit, ref.hit), math.min(m.leak, ref.leak)
+	return m
+end
+
+-- Lấy build đang mở làm mốc mới, ở mức app chọn và ở mọi mức đang thử của giả định.
+function JUDGE.anchor(o)
+	JUDGE.ref = JUDGE.mark(o)
+	TRUST.anchor(o)
 end
 
 -- Bỏ một thứ đi (`o`) thì Path of Building thấy build kém đi so với `base`, kể cả khi chỉ EHP giảm. Không kém đi, hay còn tốt lên, thì
@@ -1308,6 +1383,242 @@ function JUDGE.value(o, w)
 	end
 	v = v - JUDGE.AWAY * math.max(0, now.leak - steer.ref.leak - JUDGE.LEAK)
 	return v + (JUDGE.call(steer.ref, now, steer.least) == "better" and JUDGE.FIRST or 0)
+end
+
+-- Gọi `see(gem, group, inst)` với mọi gem đang bật.
+local function each_gem(see)
+	for _, g in ipairs(build.skillsTab.socketGroupList) do
+		for _, inst in ipairs(g.enabled and g.gemList or {}) do
+			if inst.enabled ~= false and inst.gemData and inst.gemData.grantedEffect then see(inst.gemData, g, inst) end
+		end
+	end
+end
+
+-- ===== Lý do và mức tin của từng câu khuyên =====
+-- Vài số trong ba kết quả là giả định chưa đo được trong game. Câu nào Cố vấn đã khuyên thì được thử lại ở mức thấp và mức cao của từng giả
+-- định: không còn đạt luật `JUDGE`, hoặc lúc đó app lại chọn support khác, thì câu đó dựa vào giả định ấy. Phần này chỉ ghi chú: không thêm,
+-- bớt hay xếp lại câu khuyên nào. Mức tin do `Why::settle` trong advise.rs kết luận từ các ghi chú ở đây.
+TRUST = {
+	-- Khoảng thử, kèm lý do ở mục `range` của từng giả định trong tools/knowledge/sources.json (có test giữ khớp).
+	-- `pob`: PoB phải tính lại; các số còn lại chỉ vào phần app tự tính nên dùng lại lần tính đã có.
+	RANGES = {
+		{ id = "mana_flask", low = 0, high = 80, pob = true },
+		{ id = "shades", low = 0, high = 3 },
+		{ id = "darkness_full", low = 0, high = 1 },
+		{ id = "pack_walk", low = 1, high = 4 },
+		{ id = "flames_full", low = 0, high = 10, pob = true },
+		{ id = "boss_resist", low = 0, high = 30, pob = true },
+	},
+	-- Chỉ có khi đang xem build của người chơi: từng mức đang thử {id, value, chosen, set, pob, ref, floor, last}.
+	ends = nil,
+	-- Ghi chú của thay đổi vừa nhận, và support app sẽ chọn ở từng mức khác, chờ `TRUST.take` gắn vào câu khuyên.
+	now = nil, rivals = nil,
+}
+
+function TRUST.list(t)
+	return setmetatable(t or {}, { __jsontype = "array" })
+end
+
+function TRUST.note(basis)
+	return { basis = basis or "measured", lines = TRUST.list(), missing = TRUST.list(), lost = TRUST.list(), rests = TRUST.list(), flips = TRUST.list() }
+end
+
+-- Giả định nào có mặt trong build này: mức app đang dùng, và cách đổi sang mức khác. nil: không có gì để thử.
+function TRUST.knob(id)
+	if id == "mana_flask" then return MANA.FLASK, function(v, reset) MANA.FLASK, MANA.try = v, not reset and v or nil end end
+	if id == "pack_walk" then return AIM.WALK, function(v) AIM.WALK = v end end
+	local o, config = build.calcsTab.mainOutput, build.configTab
+	if id == "shades" and AMBUSH.on and num(o.AmbushShades) > 0 then return o.AmbushShades, function(v, reset) AMBUSH.try.shades = not reset and v or nil end end
+	if id == "darkness_full" and ASSUME.darkness() then return 1, function(v) AMBUSH.try.sure = v == 0 end end
+	if id == "flames_full" then
+		local count, held = config.input.purpleFlameStacks, false
+		each_gem(function(gem) held = held or gem.name == "Into the Breach" end)
+		if held and num(count) > 0 then return count, function(v) config.input.purpleFlameStacks = v end end
+	end
+	if id == "boss_resist" then
+		local input, boss = config.configSets[config.activeConfigSetId].input, ASSUME.enemy
+		local typed = ASSUME.typed(input)
+		-- Boss đã chọn có số riêng, hoặc người chơi tự nhập đủ ba hệ: không còn là giả định.
+		if boss and boss.resist or input.enemyIsBoss == "None" or typed.fire and typed.cold and typed.lightning then return nil end
+		return ASSUME.BOSS_RESIST, function(v, reset) ASSUME.try = not reset and v or nil end
+	end
+end
+
+function TRUST.start()
+	TRUST.ends, TRUST.aim = {}, aim
+	for _, range in ipairs(TRUST.RANGES) do
+		local chosen, set = TRUST.knob(range.id)
+		for _, v in ipairs(chosen and { range.low, range.high } or {}) do
+			if v ~= chosen then TRUST.ends[#TRUST.ends + 1] = { id = range.id, value = v, chosen = chosen, set = set, pob = range.pob } end
+		end
+	end
+end
+
+function TRUST.stop()
+	TRUST.ends, TRUST.now, TRUST.rivals, TRUST.aim = nil, nil, nil, nil
+end
+
+-- Khoảng đã thử, để màn hình nói câu nào vẫn đúng trong khoảng đó.
+function TRUST.tested()
+	local out, at = TRUST.list(), {}
+	for _, e in ipairs(TRUST.ends or {}) do
+		local t = at[e.id]
+		if not t then
+			t = { id = e.id, chosen = e.chosen, low = e.chosen, high = e.chosen }
+			at[e.id], out[#out + 1] = t, t
+		end
+		t.low, t.high = math.min(t.low, e.value), math.max(t.high, e.value)
+	end
+	return out
+end
+
+-- Chạy `body` ở mức `e` rồi trả về mức app chọn, kể cả khi lỗi. Không dựng lại build, nên số đang giữ của build không đổi.
+function TRUST.at(e, body)
+	local ref, floor, main = JUDGE.ref, aim and aim.floor, aim == TRUST.aim
+	e.set(e.value)
+	if e.pob then build.configTab:BuildModList() end
+	JUDGE.ref = e.ref
+	if main and e.floor then aim.floor = e.floor end
+	local ok, r = pcall(body)
+	e.set(e.chosen, true)
+	if e.pob then build.configTab:BuildModList() end
+	JUDGE.ref = ref
+	if main then aim.floor = floor end
+	if not ok then error(r, 0) end
+	return r
+end
+
+-- Số của build đang mở ở mức `e`; `o` là số ở mức app chọn. Số thứ hai mà `GetMiscCalculator` trả về là số PoB giữ từ lần dựng build trước,
+-- không đổi theo mức đang thử, nên phải gọi hàm tính lại.
+function TRUST.output(e, o)
+	if not e.pob then return o end
+	local calc = build.calcsTab:GetMiscCalculator()
+	return calc(nil, false, nil, false)
+end
+
+function TRUST.anchor(o)
+	for _, e in ipairs(TRUST.ends or {}) do
+		e.floor = nil
+		TRUST.at(e, function()
+			local out = TRUST.output(e, o)
+			-- Hướng build cũng đo lại ở mức này, không thì đổi kháng boss đã bị coi là lệch hướng.
+			local share, dot, crit = AIM.split(out)
+			e.floor = { share = aim.type and share[aim.type] or 0, crit = crit, dot = dot }
+			aim.floor = e.floor
+			e.ref = JUDGE.mark(out)
+			e.last = e.ref
+		end)
+	end
+	TRUST.last = JUDGE.ref
+end
+
+function TRUST.each_ref(change)
+	for _, e in ipairs(TRUST.ends or {}) do change(e.ref) end
+end
+
+-- Thay đổi có đạt luật không: `ref` là mốc, `was` là build ngay trước nó.
+function TRUST.fine(ref, was, now, least)
+	if least == "spend" then return JUDGE.spend(ref, was, now) end
+	return JUDGE.call(ref, now, least, gearLater) == "better"
+end
+
+-- Bỏ bầy mỗi phút ra thì không còn mặt nào tăng đủ: câu khuyên chỉ dựa vào số quái trúng mỗi đòn mà app ước lượng.
+function TRUST.only_packs(ref, was, now, least)
+	local held = now.packs
+	now.packs = math.min(held, ref.packs, was.packs)
+	local fine = TRUST.fine(ref, was, now, least)
+	now.packs = held
+	return not fine and TRUST.fine(ref, was, now, least)
+end
+
+-- Vừa nhận một thay đổi: thử lại nó ở mọi mức. Ở mức mà thay đổi không đạt thì lấy luôn build này làm mốc, để câu sau không bị trách lây.
+function TRUST.follow(o, now, least)
+	if not TRUST.ends then return end
+	local why = TRUST.note()
+	if TRUST.only_packs(JUDGE.ref, TRUST.last, now, least) then why.rests[1] = "pack_hits" end
+	for i, e in ipairs(TRUST.ends) do
+		local fine = TRUST.at(e, function()
+			local mark = JUDGE.mark(TRUST.output(e, o))
+			local fine = TRUST.fine(e.ref, e.last, mark, least)
+			e.ref, e.last = fine and JUDGE.raise(e.ref, mark) or mark, mark
+			return fine
+		end)
+		local other = TRUST.rivals and TRUST.rivals[i]
+		if not fine or other then why.flips[#why.flips + 1] = { id = e.id, value = e.value, other = other and other.name, limits = other and other.limits } end
+		if not fine then TRUST.mana_full(why, e, TRUST.last, now) end
+	end
+	TRUST.last, TRUST.now, TRUST.rivals = now, why, nil
+end
+
+-- Thay đổi hỏng khi thiếu Mana, và nó làm Mana đỡ được nhiều hơn: nó còn dựa vào việc Mana đầy lúc ăn đòn.
+function TRUST.mana_full(why, e, was, now)
+	if e.id ~= "mana_flask" or num(now.shield) <= num(was.shield) then return end
+	for _, id in ipairs(why.rests) do if id == "mana_full" then return end end
+	why.rests[#why.rests + 1] = "mana_full"
+end
+
+-- Lấy ghi chú của thay đổi vừa nhận.
+function TRUST.take()
+	local why = TRUST.now
+	TRUST.now = nil
+	return why
+end
+
+-- Thử lại một thứ chỉ đo thử chứ không áp dụng (anoint, unique, đánh đổi, món đang xem). `base`, `o`: số trước và sau ở mức app chọn.
+-- `again(calc)`: đo lại số sau. `fine(was, now)`: câu khuyên còn đúng không.
+function TRUST.probe(base, o, again, fine, why)
+	why = why or TRUST.note()
+	for _, e in ipairs(TRUST.ends or {}) do
+		local ok = TRUST.at(e, function()
+			local b, x = base, o
+			if e.pob then
+				local calc = build.calcsTab:GetMiscCalculator()
+				b, x = calc(nil, false, nil, false), again(calc)
+			end
+			return fine(JUDGE.mark(b), JUDGE.mark(x), e)
+		end)
+		if not ok then
+			why.flips[#why.flips + 1] = { id = e.id, value = e.value }
+			TRUST.mana_full(why, e, JUDGE.mark(base), JUDGE.mark(o))
+		end
+	end
+	return why
+end
+
+-- Thay đổi dựa vào giả định không có khoảng để thử. giả định: crit_ramp, shade_condition, no_category
+function TRUST.rest(why, base, o, names)
+	local function add(yes, id) if yes then why.rests[#why.rests + 1] = id end end
+	add((base.Inexorable ~= nil) ~= (o.Inexorable ~= nil), "crit_ramp")
+	add(AMBUSH.on and (num(base.AmbushShades) > 0) ~= (num(o.AmbushShades) > 0), "shade_condition")
+	for _, gem in ipairs(names or {}) do
+		local e = gem.grantedEffect
+		add(e and e.support and not (e.gemFamily and e.gemFamily[1]), "no_category")
+	end
+	return why
+end
+
+-- Bỏ từng phần của thay đổi ra rồi đo lại: phần nào làm mặt nào tăng. `parts`: {text, without() -> số khi thiếu phần đó}.
+-- Nêu mọi phần đổi từ mức rõ nhỏ nhất, không có thì nêu phần đổi nhiều nhất.
+function TRUST.effects(why, o, parts)
+	local full, top = JUDGE.mark(o), nil
+	for _, p in ipairs(parts) do
+		local fine, less = pcall(p.without)
+		if fine and less then
+			local m = JUDGE.mark(less)
+			local line = { text = p.text, gain = 0, need = JUDGE.broken(full, m)[1] }
+			for _, k in ipairs(JUDGE.RESULTS) do
+				local d = full[k] == m[k] and 0 or full[k] - m[k]
+				if d > line.gain and d < math.huge then line.gain, line.on = d, k == "boss" and "dps" or k == "packs" and "clear" or "hit" end
+			end
+			if line.need or line.gain >= JUDGE.UP.seen then why.lines[#why.lines + 1] = line
+			elseif line.gain > 1e-4 and (not top or line.gain > top.gain) then top = line end -- mức app chọn: dưới 0,01% là sai số làm tròn
+		end
+	end
+	if #why.lines == 0 and top then why.lines[1] = top end
+	-- Không phần nào làm ba kết quả tăng (điểm passive còn dư chỉ thêm né, chặn, EHP): vẫn nêu thay đổi gồm những dòng nào.
+	if #why.lines == 0 then for i, p in ipairs(parts) do why.lines[i] = { text = p.text, gain = 0 } end end
+	table.sort(why.lines, function(a, b) return a.gain > b.gain or (a.gain == b.gain and a.text < b.text) end)
+	return why
 end
 
 local function movable(node)
@@ -1676,7 +1987,7 @@ end
 
 -- DPS tính cả đòn Ambush khi đánh boss: mỗi lần vào Stealth được một đòn, đổi lại mất thời gian vào Stealth và một nhịp đánh.
 function AMBUSH.dps(o, dps)
-	local on, hit = AMBUSH.on, num(o.AmbushHit)
+	local on, hit = AMBUSH.on, AMBUSH.hit(o)
 	if not on or hit <= 0 then return dps end
 	local busy = AMBUSH.ENTER + 1 / math.max(0.1, num(o.Speed))
 	-- Đánh thường còn hơn thì người chơi không cần bỏ nhịp để vào Stealth.
@@ -1897,12 +2208,13 @@ local function optimize_tree(w, deadline, log, steps)
 					rebuild()
 					goto next
 				end
-				if JUDGE.ref then JUDGE.accept(build.calcsTab.mainOutput) end
+				if JUDGE.ref then JUDGE.accept(build.calcsTab.mainOutput, JUDGE.UP.swap) end
 				if steps then
+					local why = TRUST.nodes(TRUST.take(), c.path, rlist)
 					local add, rem = {}, {}
 					for _, n in ipairs(c.path) do add[#add + 1] = n.dn end
 					for _, n in ipairs(rlist) do rem[#rem + 1] = n.dn end
-					steps[#steps + 1] = { kind = "passive", add = add, remove = rem, after = step_stats() }
+					steps[#steps + 1] = { kind = "passive", add = add, remove = rem, after = step_stats(), reason = why }
 				end
 				log(string.format("vòng %d: +%s -%d lá (%.4f -> %.4f)", rounds, c.node.dn, #rlist, b, v))
 				done = true
@@ -2088,7 +2400,7 @@ local function optimize_supports(w, pool, deadline, log, group, steps)
 		if not isSupport or inst.enabled == false or inst.rgKeep then goto continue end
 		local calcFunc, base = build.calcsTab:GetMiscCalculator()
 		local orig = { gemData = inst.gemData, gemId = inst.gemId, skillId = inst.skillId, nameSpec = inst.nameSpec, level = inst.level }
-		local best, bestV, better = nil, objective(base, w), {}
+		local best, bestV, tried = nil, objective(base, w), {}
 		local least = inst.rgFree and JUDGE.UP.add or JUDGE.UP.swap
 		for _, f in ipairs(fits) do
 			if os.clock() >= deadline then break end
@@ -2100,18 +2412,17 @@ local function optimize_supports(w, pool, deadline, log, group, steps)
 				local o = calcFunc(nil, false, nil, false)
 				local v = objective(o, w)
 				if learn and not learn.short then found[#found + 1] = { f = f, v = v } end
-				if JUDGE.ref then
-					if JUDGE.ok(o, least) then better[#better + 1] = { f = f, v = v } end
+				if JUDGE.ref then tried[#tried + 1] = { f = f, o = o }
 				elseif v > bestV + 1e-4 then best, bestV = f, v end
 			end
 		end
-		-- Build của người chơi: cận chiến thì phải đạt luật cả khi áp sát.
-		table.sort(better, function(x, y) return x.v > y.v or (x.v == y.v and x.f.id < y.f.id) end)
-		if #better > 0 then
-			local function first(holds)
-				for _, b in ipairs(better) do if holds(b.f) then return b.f end end
-				return false
-			end
+		-- Build của người chơi: viên đạt luật có điểm cao nhất; cận chiến thì phải đạt luật cả khi áp sát. Gọi lại ở mức khác của giả định
+		-- thì biết lúc đó app chọn viên nào.
+		local function choose(list)
+			local better = {}
+			for _, c in ipairs(list) do if JUDGE.ok(c.o, least) then better[#better + 1] = { f = c.f, v = objective(c.o, w) } end end
+			table.sort(better, function(x, y) return x.v > y.v or (x.v == y.v and x.f.id < y.f.id) end)
+			if #better == 0 then return nil end
 			local close = up_close(function()
 				local calc = build.calcsTab:GetMiscCalculator()
 				local function measure(gem)
@@ -2122,9 +2433,30 @@ local function optimize_supports(w, pool, deadline, log, group, steps)
 				inst.enabled = not inst.rgFree
 				local was = measure(orig.gemData)
 				inst.enabled = true
-				return first(function(f) return JUDGE.call(was, measure(f.gem), least, gearLater) == "better" end)
+				for _, b in ipairs(better) do if JUDGE.call(was, measure(b.f.gem), least, gearLater) == "better" then return b.f end end
+				return false
 			end)
-			if close == nil then best = better[1].f else best = close or nil end
+			if close == nil then return better[1].f end
+			return close or nil
+		end
+		if JUDGE.ref then best = choose(tried) end
+		if best then
+			TRUST.rivals = {}
+			for i, e in ipairs(TRUST.ends or {}) do
+				local other = TRUST.at(e, function()
+					local list = tried
+					if e.pob then
+						local calc = build.calcsTab:GetMiscCalculator()
+						list = {}
+						for n, c in ipairs(tried) do
+							inst.gemData, inst.level = c.f.gem, 1
+							list[n] = { f = c.f, o = calc(nil, false, nil, false) }
+						end
+					end
+					return choose(list)
+				end)
+				if other and other ~= best then TRUST.rivals[i] = TRUST.rival(other.gem) end
+			end
 		end
 		for k, v in pairs(orig) do inst[k] = v end
 		if learn and not learn.short then short_list() end
@@ -2137,9 +2469,13 @@ local function optimize_supports(w, pool, deadline, log, group, steps)
 			build.skillsTab:ProcessSocketGroup(group)
 			rebuild()
 			-- Ô vừa thêm thì nơi gọi đo lại rồi mới nhận.
-			if JUDGE.ref and not inst.rgFree then JUDGE.accept(build.calcsTab.mainOutput) end
+			local why
+			if JUDGE.ref and not inst.rgFree then
+				JUDGE.accept(build.calcsTab.mainOutput, least)
+				why = TRUST.gem(TRUST.rest(TRUST.take() or TRUST.note(), base, build.calcsTab.mainOutput, { best.gem }), best.gem, 1, orig.gemData, orig.level)
+			end
 			if steps then
-				steps[#steps + 1] = { kind = "support", from = orig.gemData and orig.gemData.name or tostring(orig.nameSpec), to = best.gem.name, after = step_stats() }
+				steps[#steps + 1] = { kind = "support", from = orig.gemData and orig.gemData.name or tostring(orig.nameSpec), to = best.gem.name, after = step_stats(), reason = why }
 			end
 		end
 		::continue::
@@ -3830,8 +4166,12 @@ local function add_auras(w, level, used, deadline)
 			rebuild()
 			assign_attributes()
 		else
-			if JUDGE.ref then JUDGE.accept(build.calcsTab.mainOutput) end
-			taken[#taken + 1] = { id = best.id, name = best.name, spirit = best.cost }
+			local why
+			if JUDGE.ref then
+				JUDGE.accept(build.calcsTab.mainOutput, JUDGE.UP.add)
+				why = TRUST.gem(TRUST.take() or TRUST.note(), gem_of(best.id), level)
+			end
+			taken[#taken + 1] = { id = best.id, name = best.name, spirit = best.cost, reason = why }
 		end
 	end
 	return taken
@@ -3902,7 +4242,13 @@ local function add_combo(w, req, pool, deadline, partners)
 		end
 		c.taken = true
 		taken[#taken + 1] = { id = c.gem.gameId, name = c.gem.name, role = role, gain = gain, gives = c.gives }
-		if JUDGE.ref then JUDGE.accept(build.calcsTab.mainOutput) end
+		if JUDGE.ref then
+			JUDGE.accept(build.calcsTab.mainOutput, JUDGE.UP.add)
+			local why = TRUST.take() or TRUST.note()
+			-- Skill di chuyển chọn theo luật, không phải theo số đo.
+			if role == "move" then why = TRUST.note("rule") end
+			taken[#taken].reason = TRUST.gem(why, c.gem, req.gem_level)
+		end
 		return true
 	end
 	local direct, openers, moves = { curse = {}, mark = {}, buff = {} }, {}, {}
@@ -3995,7 +4341,11 @@ local function add_combo(w, req, pool, deadline, partners)
 		for _, c in ipairs(list) do
 			if keep(c, "opener", c.gain) then
 				apply_conditions(c.fresh)
-				if JUDGE.ref then JUDGE.accept(build.calcsTab.mainOutput) end
+				if JUDGE.ref then
+					-- Đo lại khi điều kiện nó tạo ra đã bật: mức tăng nằm ở đây.
+					JUDGE.accept(build.calcsTab.mainOutput, JUDGE.UP.add)
+					taken[#taken].reason = TRUST.gem(TRUST.take() or TRUST.note(), c.gem, req.gem_level)
+				end
 				got = true
 				break
 			end
@@ -4733,15 +5083,6 @@ end
 local CHECK = {}
 local player_snapshot
 
--- Gọi `see(gem, group, inst)` với mọi gem đang bật.
-local function each_gem(see)
-	for _, g in ipairs(build.skillsTab.socketGroupList) do
-		for _, inst in ipairs(g.enabled and g.gemList or {}) do
-			if inst.enabled ~= false and inst.gemData and inst.gemData.grantedEffect then see(inst.gemData, g, inst) end
-		end
-	end
-end
-
 -- Gọi `see(dòng, tên)` với mọi dòng của node đã cộng và đồ đang mặc. `tên` chỉ có với đồ.
 local function each_line(see, nodes)
 	for _, node in pairs(nodes or build.spec.allocNodes) do for _, l in ipairs(node.sd or {}) do see(l) end end
@@ -4771,6 +5112,8 @@ ASSUME = {
 	-- Boss người chơi chọn ({name, resist = {fire, cold, lightning, chaos}}), chỉ có trong lúc chạy `ASSUME.against`.
 	-- Không có `resist` là từ điển chưa đủ số kháng của boss đó.
 	enemy = nil,
+	-- Mức chung đang thử khi `TRUST` đo lại; nil là `BOSS_RESIST`.
+	try = nil,
 	-- true: bỏ mọi mức app đặt, để đo theo mức mặc định của PoB.
 	raw = false,
 	-- Phạt kháng Fire, Cold, Lightning của người chơi: {từ khu level, %}. nguồn: codex/formulas.json, resist_penalty_by_area_level
@@ -4820,7 +5163,7 @@ end
 function ASSUME.enemy_resist(kind, boss, element)
 	if boss and boss.resist then return boss.resist[element] end
 	if kind == "None" or element == "chaos" then return nil end
-	return ASSUME.BOSS_RESIST
+	return ASSUME.try or ASSUME.BOSS_RESIST
 end
 
 -- Các hệ người chơi tự nhập kháng trong PoB. Build app dựng ghi sẵn cả ba hệ ở mức chung (`ASSUME.config_xml`), đó không phải số tự nhập.
@@ -5019,6 +5362,25 @@ function ASSUME.mana()
 	return m.cost > 0 and m or nil
 end
 
+-- Build có Mana đỡ đòn thay Life mà không uống flask thì thiếu Mana: đòn lớn nhất chịu được khi Mana đầy (số đang hiện) và khi Mana cạn.
+function ASSUME.mana_full()
+	local o = build.calcsTab.mainOutput
+	-- giả định: mana_full. Mốc 0 là Mana không đỡ gì, mốc 1 là không uống flask vẫn đủ Mana.
+	if MANA.shield(o) <= 0 or MANA.uptime(o, 0) >= 1 then return nil end
+	local _, set = TRUST.knob("mana_flask")
+	local chosen = MANA.FLASK
+	set(0)
+	local ok, dry = pcall(function()
+		build.configTab:BuildModList()
+		return select(2, RESULT.hits(TRUST.output({ pob = true })))
+	end)
+	set(chosen, true)
+	build.configTab:BuildModList()
+	if not ok then error(dry, 0) end
+	local _, hit = RESULT.hits(o)
+	return hit < math.huge and dry < hit and { hit = hit, dry = dry } or nil
+end
+
 -- Dòng "if Empowered" của skill chính khi chỉ một phần số đòn là Empowered (`EMPOWER`). `share` bằng 0: chưa tính được tỉ lệ nên không cộng.
 function ASSUME.empowered()
 	return build.calcsTab.mainOutput.EmpoweredLines
@@ -5030,7 +5392,7 @@ function ASSUME.crit_ramp()
 end
 
 function ASSUME.list(read)
-	return { crit_ramp = ASSUME.crit_ramp(), darkness = ASSUME.darkness(), empowered = ASSUME.empowered(), mana = ASSUME.mana(), boss = ASSUME.boss(read), penalty = ASSUME.penalty_now(), flames = ASSUME.flames(read), shades = ASSUME.shades(), stealth = ASSUME.stealth(), category = FAMILY.unsure() }
+	return { crit_ramp = ASSUME.crit_ramp(), darkness = ASSUME.darkness(), empowered = ASSUME.empowered(), mana = ASSUME.mana(), mana_full = ASSUME.mana_full(), boss = ASSUME.boss(read), penalty = ASSUME.penalty_now(), flames = ASSUME.flames(read), shades = ASSUME.shades(), stealth = ASSUME.stealth(), category = FAMILY.unsure() }
 end
 
 -- Dòng nói đòn đánh gây Impale (khác với dòng chỉ làm Impale mạnh thêm).
@@ -5182,7 +5544,7 @@ end
 function CHECK.empty_runes(w)
 	local out, used, undo = setmetatable({}, { __jsontype = "array" }), {}, {}
 	local itemsTab, held = build.itemsTab, JUDGE.ref
-	JUDGE.ref = JUDGE.mark(build.calcsTab.mainOutput)
+	JUDGE.anchor(build.calcsTab.mainOutput)
 	for _, name in ipairs(SOCKET.SLOTS) do
 		local item = itemsTab.items[itemsTab.slots[name].selItemId]
 		for _, rune in ipairs(item and item.runes or {}) do used[SOCKET.id(rune)] = (used[SOCKET.id(rune)] or 0) + 1 end
@@ -5198,7 +5560,8 @@ function CHECK.empty_runes(w)
 			itemsTab:PopulateSlots()
 			rebuild()
 			local now = player_snapshot(build.calcsTab.mainOutput)
-			JUDGE.accept(build.calcsTab.mainOutput)
+			JUDGE.accept(build.calcsTab.mainOutput, JUDGE.UP.rune)
+			r.reason = TRUST.runes(TRUST.take(), name, item, r)
 			r.new_item = false
 			r.results = { before = old.result, after = now.result }
 			out[#out + 1] = r
@@ -5273,12 +5636,19 @@ function INSTIL.advise(w, skip)
 			local emotions = array({})
 			for i, e in ipairs(c.node.recipe) do emotions[i] = emotion[e] or e end
 			local lines, unknown = CODEX.text_lines(c.node.sd)
-			local into = picks
+			local function again(calc) return calc({ repSlotName = "Amulet", repItem = INSTIL.with(item, names) }, false, nil, false) end
+			local into, why = picks, nil
 			if ref and call(o) == "trade" then
 				into = {}
-				trades[#trades + 1] = { kind = "anoint", name = c.node.dn, slot = "Amulet", from = gone, lines = array(lines), unmeasured = array(unknown or {}), o = o }
+				trades[#trades + 1] = { kind = "anoint", name = c.node.dn, slot = "Amulet", from = gone, lines = array(lines), unmeasured = array(unknown or {}), o = o, again = again }
 			end
-			into[#into + 1] = { name = c.node.dn, lines = array(lines), unmeasured = array(unknown or {}), emotions = emotions, gain = v - was, after = player_snapshot(o) }
+			if into == picks and ref then
+				why = TRUST.probe(base, o, again, function(a, b) return JUDGE.call(a, b, JUDGE.UP.instil, gearLater) == "better" end)
+				if TRUST.only_packs(ref, ref, JUDGE.mark(o), JUDGE.UP.instil) then why.rests[1] = "pack_hits" end
+				local old = gone and build.spec.tree.notableMap[gone:lower()]
+				why.lost = array(old and select(2, CODEX.text_lines(old.sd)) or {})
+			end
+			into[#into + 1] = { name = c.node.dn, lines = array(lines), unmeasured = array(unknown or {}), emotions = emotions, gain = v - was, after = player_snapshot(o), reason = why }
 		end
 	end
 	if #picks == 0 then return nil, trades, base end
@@ -5462,6 +5832,100 @@ function CODEX.uncounted(main)
 	return out
 end
 
+-- Dòng của một món mà PoB đọc không hết.
+function TRUST.unknown(l)
+	return l.extra or not l.modList or #l.modList == 0
+end
+
+-- Dòng PoB không tính của món bị thay: mất nó thì số đo không thấy.
+function TRUST.lost_lines(why, item)
+	for _, list in ipairs(item and { item.implicitModLines or {}, item.explicitModLines or {} } or {}) do
+		for _, l in ipairs(list) do if item:CheckModLineVariant(l) and TRUST.unknown(l) then why.lost[#why.lost + 1] = l.line end end
+	end
+	return why
+end
+
+-- Dòng PoB không tính của các node thêm vào và bỏ đi (`drop`: danh sách hoặc tập hợp).
+function TRUST.unread(why, add, drop)
+	local function read(node, into)
+		local _, unknown = CODEX.text_lines(node.sd)
+		for _, l in ipairs(unknown or {}) do into[#into + 1] = l end
+	end
+	for _, n in ipairs(add) do read(n, why.missing) end
+	for k, n in pairs(drop or {}) do read(type(n) == "table" and n or k, why.lost) end
+	table.sort(why.lost)
+	return why
+end
+
+-- Node nào làm mặt nào tăng. Build đang mở đã có `add`.
+function TRUST.nodes(why, add, drop)
+	if not why then return nil end
+	local calc, parts = build.calcsTab:GetMiscCalculator(), {}
+	for i, n in ipairs(add) do
+		parts[i] = { text = n.dn .. ": " .. table.concat(CODEX.parts(n.sd or {}), "; "), without = function() return calc({ removeNodes = { [n] = true } }, false, nil, false) end }
+	end
+	return TRUST.effects(TRUST.unread(why, add, drop), build.calcsTab.mainOutput, parts)
+end
+
+-- Support app sẽ chọn ở mức khác, kèm dòng PoB không tính của nó: phần Rust chỉ giữ điều kiện và mặt trái.
+function TRUST.rival(gem)
+	return { name = gem.name, limits = select(2, CODEX.gem_lines(gem.grantedEffect, 1)) or TRUST.list() }
+end
+
+-- Dòng của gem mới, và dòng PoB không tính của gem mới và gem cũ. Cùng một gem lên level thì chỉ nêu dòng đổi.
+function TRUST.gem(why, new, level, old, old_level)
+	if not why then return nil end
+	local function read(gem, at)
+		local lines, unknown = CODEX.gem_lines(gem.grantedEffect, at)
+		return lines, set_of(unknown or {})
+	end
+	local lines, unknown = read(new, level)
+	local before, gone = {}, {}
+	if old then before, gone = read(old, old_level) end
+	before = set_of(before)
+	for _, l in ipairs(lines) do
+		if unknown[l] then
+			if new ~= old then why.missing[#why.missing + 1] = l end
+		elseif not (new == old and before[l]) then why.lines[#why.lines + 1] = { text = l, gain = 0 } end
+	end
+	-- Viên mới cũng có đúng dòng đó thì không mất gì.
+	for _, l in ipairs(sorted_keys(gone)) do if not unknown[l] and new ~= old then why.lost[#why.lost + 1] = l end end
+	return why
+end
+
+-- Dòng nào của món mới làm mặt nào tăng. Build đang mở đã mặc `piece`.
+function TRUST.piece(why, slot, piece, level, old)
+	if not why then return nil end
+	local calc, parts = build.calcsTab:GetMiscCalculator(), {}
+	for i, text in ipairs(piece.mods) do
+		parts[#parts + 1] = { text = text, without = function()
+			local less = {}
+			for k, v in pairs(piece) do less[k] = v end
+			less.mods = { unpack(piece.mods) }
+			table.remove(less.mods, i)
+			return calc({ repSlotName = slot, repItem = piece_item(less, level) })
+		end }
+	end
+	return TRUST.lost_lines(TRUST.effects(why, build.calcsTab.mainOutput, parts), old)
+end
+
+-- Rune nào làm mặt nào tăng. Build đang mở đã gắn `r.runes` vào `item`.
+function TRUST.runes(why, slot, item, r)
+	if not why then return nil end
+	local calc, raw, parts, seen = build.calcsTab:GetMiscCalculator(), item:BuildRaw(), {}, {}
+	for i, rune in ipairs(r.runes) do
+		if rune ~= r.now[i] and not seen[rune] then
+			seen[rune] = true
+			parts[#parts + 1] = { text = rune, without = function()
+				local list = {}
+				for j, x in ipairs(r.runes) do list[j] = x == rune and "None" or x end
+				return calc({ repSlotName = slot, repItem = SOCKET.with(raw, list) })
+			end }
+		end
+	end
+	return TRUST.effects(why, build.calcsTab.mainOutput, parts)
+end
+
 -- Mở build của người chơi (đã nạp) theo hướng trong `req` {damage, style, clear, archetypes}, chạy `body`, rồi trả mọi
 -- cờ về như cũ. Cố vấn và "Hợp build?" đều đi qua đây nên luôn chấm theo cùng một mục tiêu.
 local function with_player_build(req, body)
@@ -5514,10 +5978,12 @@ local function with_player_build(req, body)
 			end
 		end
 		aim.floor = { share = aim.type and share[aim.type] or 0, crit = crit, dot = dot }
+		TRUST.start()
 		local direction = { type = aim.type, style = aim.style, seen_type = seenType, seen_style = seenStyle, clear = aim.clear }
 		return body(group, mainInst, direction, archetypes)
 	end)
 	JUDGE.ref, JUDGE.steer = nil, nil
+	TRUST.stop()
 	aim, knownNodes, step_stats, resistPenalty, gearLater = nil, nil, stats, 0.01, false
 	planGear, keepAttributes, attributeSlack, maxShortage, playing = false, false, 30, 60, false
 	minionCount, slowdown = 1, 1
@@ -5573,6 +6039,23 @@ function TRADE.axes(o)
 	return { dps = math.log(RESULT.boss(o) + 1), clear = math.log(RESULT.packs(o) + 0.01), hit = math.log(select(2, RESULT.hits(o)) + 1) }
 end
 
+-- Mặt mất nhiều nhất (log, âm hoặc 0).
+function TRADE.worst(a, b)
+	local lost = 0
+	for _, k in ipairs(TRADE.AXES) do lost = math.min(lost, b[k] - a[k]) end
+	return lost
+end
+
+-- Lý do và mức tin của một thứ ở Đánh đổi: ở mức khác của giả định, mặt được có còn tăng đủ để nêu không. `holds(was, now, a, b)` nhận số của
+-- luật và ba mặt, trước và sau.
+function TRADE.why(base, c, holds, axis)
+	local function axes(m) return { dps = m.boss, clear = m.packs, hit = m.hit } end
+	local why = TRUST.rest(TRUST.note(), base, c.o, c.gems)
+	if axis == "clear" then why.rests[#why.rests + 1] = "pack_hits" end
+	TRUST.probe(base, c.o, c.again, function(was, now) return holds(was, now, axes(was), axes(now)) end, why)
+	return c.tell and c.tell(why) or why
+end
+
 -- Món rare hay notable anoint tốt nhất cho một chỗ mà `JUDGE` xếp là đánh đổi. Món rare thì luôn nêu, vì không nêu thì người chơi tưởng ô
 -- đó không có gì hơn; notable chỉ nêu khi có mặt tăng từ `win` và không mặt nào mất quá mức. `base` là build ngay trước khi thử, vì các
 -- thứ này đo ở những bước khác nhau.
@@ -5587,7 +6070,11 @@ function TRADE.note(out, c, base, win)
 		-- Không mặt nào trong ba mặt tăng tới mức đó thì thứ tăng là đòn chịu được của hệ khác hệ thấp nhất.
 		axis = axis or "hit"
 	elseif not axis or lost < TRADE.LOSE then return end
-	c.axis, c.before, c.after, c.o = axis, player_snapshot(base), player_snapshot(c.o), nil
+	c.reason = TRADE.why(base, c, function(was, now, a, b)
+		if c.kind == "rare" then return JUDGE.change(was, now) >= win end
+		return b[axis] - a[axis] >= win and TRADE.worst(a, b) >= TRADE.LOSE
+	end, axis)
+	c.axis, c.before, c.after, c.o, c.again = axis, player_snapshot(base), player_snapshot(c.o), nil, nil
 	out[#out + 1] = c
 end
 
@@ -5623,6 +6110,7 @@ function TRADE.pick(list, base, win, out)
 			if not taken[id] then
 				taken[id], n = true, n + 1
 				r.c.axis, r.c.after = axis, player_snapshot(r.c.o)
+				r.c.reason = TRADE.why(base, r.c, function(_, _, a, b) return b[axis] - a[axis] >= win and TRADE.worst(a, b) >= TRADE.LOSE end, axis)
 				out[#out + 1] = r.c
 			end
 		end
@@ -5659,7 +6147,14 @@ function TRADE.supports(group, pool, out)
 					local ok, o = pcall(calc, nil, false, nil, false)
 					if ok and TRADE.valid(o, base) then
 						local gets, gives = ROLE.change(gem, new)
-						list[#list + 1] = { kind = "support", name = new.name, from = gem.name, lines = { new.grantedEffect.description }, gets = gets, gives = gives, o = o }
+						list[#list + 1] = { kind = "support", name = new.name, from = gem.name, lines = { new.grantedEffect.description }, gets = gets, gives = gives, o = o, gems = { new }, tell = function(why) return TRUST.gem(why, new, 1, gem, level) end,
+							again = function(calc)
+								inst.gemData, inst.level = new, 1
+								local fine, x = pcall(calc, nil, false, nil, false)
+								inst.gemData, inst.level = gem, level
+								if not fine then error(x, 0) end
+								return x
+							end }
 					end
 				end
 			end
@@ -5691,13 +6186,14 @@ function TRADE.nodes(w, out)
 				if ok and TRADE.valid(o, base) then
 					list[#list + 1] = {
 						kind = n.type == "Keystone" and "keystone" or "notable", name = n.dn, points = #n.path, remove = names, lines = n.sd, o = o,
-						axes = TRADE.axes(o), add = set_of(n.path), drop = removed,
+						axes = TRADE.axes(o), add = set_of(n.path), drop = removed, path = n.path, tell = function(why) return TRUST.unread(why, n.path, removed) end,
+						again = function(calc) return calc({ addNodes = set_of(n.path), removeNodes = removed }, false, nil, false) end,
 					}
 				elseif ok and n.type == "Keystone" then
 					-- Đi một mình thì hỏng build, nhưng có thể sống được khi có unique đi kèm.
 					list[#list + 1] = {
 						kind = "keystone", name = n.dn, points = #n.path, remove = names, lines = n.sd, alone = false,
-						axes = TRADE.axes(o), add = set_of(n.path), drop = removed,
+						axes = TRADE.axes(o), add = set_of(n.path), drop = removed, path = n.path,
 					}
 				end
 			end
@@ -5757,6 +6253,7 @@ function TRADE.uniques(level, out)
 				list[#list + 1] = {
 					kind = "unique", name = name, slot = at, place = SOCKET.place(at), from = cur and cur.name or nil, lines = lines, unmeasured = unknown,
 					variants = #(item.variantList or {}) > 1, o = best, axes = TRADE.axes(best), item = item,
+					again = function(calc) return calc({ repSlotName = at, repItem = item }) end, tell = function(why) return TRUST.lost_lines(why, cur) end,
 				}
 			end
 		end
@@ -5791,7 +6288,8 @@ function TRADE.pairs(nodes, items, out)
 				if extra >= TRADE.SYNERGY and extra < math.huge then
 					list[#list + 1] = {
 						kind = "pair", name = u.name, with = n.name, points = n.points, remove = n.remove, slot = u.slot, place = u.place, from = u.from,
-						lines = u.lines, with_lines = n.lines, unmeasured = u.unmeasured, variants = u.variants, o = o,
+						lines = u.lines, with_lines = n.lines, unmeasured = u.unmeasured, variants = u.variants, o = o, tell = function(why) return u.tell(TRUST.unread(why, n.path, n.drop)) end,
+						again = function(calc) return calc({ addNodes = n.add, removeNodes = n.drop, repSlotName = u.slot, repItem = u.item }, false, nil, false) end,
 					}
 				end
 			end
@@ -5846,12 +6344,24 @@ function TRADE.skills(group, pool)
 						local fine, o = pcall(calc, nil, false, nil, false)
 						if fine and AIM.targets(o) >= 0.95 * AIM.targets(now) and AIM.area(o) >= 0.9 * AIM.area(now) and TRADE.valid(o, now) then
 							local v = AIM.offence(o, MANA.uptime(o, MANA.FLASK))
-							if JUDGE.call(was, JUDGE.mark(o), TRADE.SKILL_WIN) == "better" and (not bestV or v > bestV) then best, bestV, after = new, v, player_snapshot(o) end
+							if JUDGE.call(was, JUDGE.mark(o), TRADE.SKILL_WIN) == "better" and (not bestV or v > bestV) then best, bestV, after = new, v, o end
 						end
 					end
 				end
 				weak.gemData, weak.level = gem, level
-				return best and { skill = first.gemData.name, from = gem.name, to = best.name, lines = { best.grantedEffect.description }, before = player_snapshot(now), after = after }
+				if not best then return nil end
+				local why = TRUST.probe(now, after, function(calc)
+					weak.gemData, weak.level = best, 1
+					local fine, o = pcall(calc, nil, false, nil, false)
+					weak.gemData, weak.level = gem, level
+					if not fine then error(o, 0) end
+					return o
+				end, function(a, b) return JUDGE.call(a, b, TRADE.SKILL_WIN) == "better" end, TRUST.rest(TRUST.note(), now, after, { best }))
+				if TRUST.only_packs(was, was, JUDGE.mark(after), TRADE.SKILL_WIN) then why.rests[#why.rests + 1] = "pack_hits" end
+				return {
+					skill = first.gemData.name, from = gem.name, to = best.name, lines = { best.grantedEffect.description }, before = player_snapshot(now), after = player_snapshot(after),
+					reason = TRUST.gem(why, best, 1, gem, level),
+				}
 			end)
 			if ok and r then out[#out + 1] = r end
 		end
@@ -5930,7 +6440,7 @@ function TRADE.advise(w, group, pool, level)
 	local ramp
 	for _, c in ipairs(picks) do ramp = ramp or c.kind == "support" and c.o.Inexorable or nil end
 	-- Những thứ chỉ dùng khi tính, không gửi ra ngoài.
-	for _, c in ipairs(picks) do c.o, c.axes, c.add, c.drop, c.item = nil end
+	for _, c in ipairs(picks) do c.o, c.axes, c.add, c.drop, c.path, c.item, c.gems, c.again, c.tell = nil end
 	local skills = TRADE.skills(group, pool)
 	return { picks = picks, keys = keys, skills = skills, base = player_snapshot(build.calcsTab.mainOutput), close_base = closeBase }, ramp
 end
@@ -6034,8 +6544,14 @@ function DEST.supports(dest, group, mainInst, w, step)
 		local gem = table.remove(missing, best)
 		local old, names = put(gem, at), {}
 		for _, g in ipairs(old) do names[#names + 1] = g.gemData and g.gemData.name or tostring(g.nameSpec) end
-		if #names > 0 then step({ kind = "support", from = table.concat(names, " + "), to = gem.name })
-		else step({ kind = "support_add", to = gem.name, socket = n + 1 }) end
+		local function tell(why)
+			TRUST.gem(why, gem, 1, old[1] and old[1].gemData, old[1] and old[1].level)
+			for i = 2, #old do
+				for _, l in ipairs(old[i].gemData and TRUST.gem(TRUST.note(), gem, 1, old[i].gemData, old[i].level).lost or {}) do why.lost[#why.lost + 1] = l end
+			end
+		end
+		if #names > 0 then step({ kind = "support", from = table.concat(names, " + "), to = gem.name }, tell)
+		else step({ kind = "support_add", to = gem.name, socket = n + 1 }, tell) end
 	end
 	for _, gem in ipairs(missing) do later[#later + 1] = DEST.why_not(gem, group.gemList) end
 	return later
@@ -6098,7 +6614,7 @@ function DEST.passives(dest, w, left, deadline, step)
 			if not pick or g > per then pick, per = p, g end
 		end
 		if not pick then break end
-		local undo, removed, ok = spec:CreateUndoState(), {}, true
+		local undo, removed, gone, ok = spec:CreateUndoState(), {}, {}, true
 		-- Hoàn node lá ngoài đích, lá rẻ nhất trước; node cha thành lá thì xét tiếp.
 		while #removed < #pick - left and ok do
 			local weakest, loss
@@ -6110,7 +6626,7 @@ function DEST.passives(dest, w, left, deadline, step)
 				end
 			end
 			if weakest then
-				removed[#removed + 1] = weakest.dn
+				removed[#removed + 1], gone[#gone + 1] = weakest.dn, weakest
 				spec:DeallocNode(weakest)
 				rebuild()
 			else ok = false end
@@ -6129,7 +6645,7 @@ function DEST.passives(dest, w, left, deadline, step)
 			left = math.max(0, left - #pick)
 			local add = setmetatable({}, { __jsontype = "array" })
 			for i, n in ipairs(pick) do add[i] = n.dn end
-			step({ kind = "passive", add = add, remove = setmetatable(removed, { __jsontype = "array" }) })
+			step({ kind = "passive", add = add, remove = setmetatable(removed, { __jsontype = "array" }) }, function(why) TRUST.nodes(why, pick, gone) end)
 			steps = steps + 1
 		else
 			spec:RestoreUndoState(undo)
@@ -6210,14 +6726,25 @@ local function advise(req)
 		local runesNow = not req.free_only and CHECK.empty_runes(w) or array({})
 		resistPenalty, gearLater = 0.002, true
 		-- Mốc để so: từ đây mỗi thay đổi phải đạt luật `JUDGE` so với mức cao nhất từng kết quả đã đạt.
-		JUDGE.ref = JUDGE.mark(build.calcsTab.mainOutput)
+		JUDGE.anchor(build.calcsTab.mainOutput)
 		local steps = array({})
-		local function step(s)
+		local function accept(least) JUDGE.accept(build.calcsTab.mainOutput, least) end
+		-- `tell`: ghi thêm vào lý do dòng nào tạo ra thay đổi, dòng nào chưa tính.
+		local function step(s, tell)
 			s.after = snapshot()
+			if req.dest and not s.reason then
+				-- Bước đi tới đích: làm vì đích có nó. Số đo không đạt luật thì nói rõ như vậy.
+				local fine = JUDGE.ok(build.calcsTab.mainOutput, JUDGE.UP.swap)
+				accept(JUDGE.UP.swap)
+				s.reason = TRUST.take()
+				if s.reason and not fine then s.reason.basis, s.reason.flips = "guide", TRUST.list() end
+				JUDGE.anchor(build.calcsTab.mainOutput)
+			end
+			s.reason = s.reason or TRUST.take()
+			if tell and s.reason then tell(s.reason) end
 			steps[#steps + 1] = s
 		end
 		local function score() return objective(build.calcsTab.mainOutput, w) end
-		local function accept() JUDGE.accept(build.calcsTab.mainOutput) end
 		local level = build.characterLevel
 		local itemsTab = build.itemsTab
 		-- Bước nào cũng thử tới hết; `limit` chỉ để app không treo.
@@ -6243,8 +6770,9 @@ local function advise(req)
 			for to = x.to, from + 1, x.key == "level" and -1 or -20 do
 				set(to)
 				if JUDGE.ok(build.calcsTab.mainOutput, JUDGE.UP.seen) then
-					accept()
-					step({ kind = x.kind, gem = mainInst.gemData.name, from = from, to = to })
+					accept(JUDGE.UP.seen)
+					local why = x.key == "level" and TRUST.gem(TRUST.take(), mainInst.gemData, to, mainInst.gemData, from) or nil
+					step({ kind = x.kind, gem = mainInst.gemData.name, from = from, to = to, reason = why })
 					break
 				end
 				-- Level cao nhất không được chọn: nói rõ được gì và mất gì, thay vì im lặng.
@@ -6278,7 +6806,7 @@ local function advise(req)
 			-- Đích có thể đổi hệ hoặc cách đánh: phần trang bị chấm theo build mới.
 			local share, dot, crit = AIM.split(build.calcsTab.mainOutput)
 			aim.floor = { share = aim.type and share[aim.type] or 0, crit = crit, dot = dot }
-			JUDGE.ref = JUDGE.mark(build.calcsTab.mainOutput)
+			JUDGE.anchor(build.calcsTab.mainOutput)
 		end
 		if not req.dest then
 		-- 2. Support: đổi cái yếu, rồi thêm vào ô trống.
@@ -6336,6 +6864,7 @@ local function advise(req)
 			for _, g in ipairs(group.gemList) do kept[g], g.rgKeep = g.rgKeep or false, true end
 			group.gemList[#group.gemList + 1] = new_gem(first, 1)
 			group.gemList[#group.gemList].rgFree = true
+			local alone = build.calcsTab.mainOutput
 			build.skillsTab:ProcessSocketGroup(group)
 			rebuild()
 			limit.run("support", optimize_supports, w, req.support_pool, limit.at, quiet, group)
@@ -6344,10 +6873,13 @@ local function advise(req)
 			if not JUDGE.ok(build.calcsTab.mainOutput, JUDGE.UP.add) then
 				table.remove(group.gemList)
 				rebuild()
+				TRUST.rivals = nil
 				break
 			end
-			accept()
-			step({ kind = "support_add", to = group.gemList[#group.gemList].gemData.name, socket = supports() })
+			accept(JUDGE.UP.add)
+			local new = group.gemList[#group.gemList].gemData
+			local why = TRUST.gem(TRUST.rest(TRUST.take(), alone, build.calcsTab.mainOutput, { new }), new, 1)
+			step({ kind = "support_add", to = new.name, socket = supports(), reason = why })
 		end
 
 		-- 3. Điểm passive còn dư, rồi đổi node yếu.
@@ -6368,10 +6900,11 @@ local function advise(req)
 			local add = array({})
 			for _, n in ipairs(pick.path) do add[#add + 1] = n.dn end
 			left = left - #pick.path
+			local path = { unpack(pick.path) }
 			build.spec:AllocNode(pick)
 			rebuild()
-			accept()
-			step({ kind = "passive", add = add, remove = array({}) })
+			accept("spend")
+			step({ kind = "passive", add = add, remove = array({}), reason = TRUST.nodes(TRUST.take(), path) })
 		end
 		local swaps = {}
 		limit.run("passive", optimize_tree, w, limit.at, quiet, swaps)
@@ -6396,7 +6929,8 @@ local function advise(req)
 		local gemLevel = math.min(20, math.max(1, math.floor(level / 5)))
 		-- Dùng Spirit trống cho aura không phải là mất. mức app chọn: 0 là tạm bỏ mốc, bước aura xong thì đo lại.
 		playing.spare, JUDGE.ref.spare = 0, 0
-		for _, a in ipairs(req.dest and {} or limit.run("aura", add_auras, w, gemLevel, used, limit.at)) do step({ kind = "aura", to = a.name, spirit = a.spirit }) end
+		TRUST.each_ref(function(ref) ref.spare = 0 end)
+		for _, a in ipairs(req.dest and {} or limit.run("aura", add_auras, w, gemLevel, used, limit.at)) do step({ kind = "aura", to = a.name, spirit = a.spirit, reason = a.reason }) end
 		local weaponSlot = itemsTab.slots["Weapon 1"]
 		local weapon = itemsTab.items[weaponSlot.selItemId]
 		local mini = {
@@ -6411,10 +6945,11 @@ local function advise(req)
 				or (t[SkillType.Buff] or t[SkillType.Warcry]) and "buff")
 			if role and not has[role] then pool[#pool + 1] = id end
 		end
-		for _, c in ipairs(req.dest and {} or limit.run("skill", add_combo, w, mini, pool, limit.at)) do step({ kind = "skill", to = c.name, role = c.role }) end
+		for _, c in ipairs(req.dest and {} or limit.run("skill", add_combo, w, mini, pool, limit.at)) do step({ kind = "skill", to = c.name, role = c.role, reason = c.reason }) end
 		local searched = limit.spent()
 		playing.spare = spare_spirit(build.calcsTab.mainOutput)
 		JUDGE.ref.spare = playing.spare
+		TRUST.each_ref(function(ref) ref.spare = playing.spare end)
 		local spare = not req.dest and not req.free_only and CHECK.spare(used, gemLevel) or nil
 		-- Support và cây đã đổi: tỉ lệ giữa các phần của vòng đánh cũng đổi, đo lại trước khi chấm đồ.
 		CYCLE.measure(group, mainInst, true)
@@ -6490,6 +7025,7 @@ local function advise(req)
 				for _, list in ipairs({ p.implicit, p.mods }) do for _, l in ipairs(list) do lines[#lines + 1] = l end end
 				TRADE.note(trades.picks, {
 					kind = "rare", name = p.base, slot = name, place = SOCKET.place(name), from = cur and cur.name or nil, lines = lines, o = mixed.o, broken = mixed.broken,
+					again = function(calc) return calc({ repSlotName = name, repItem = piece_item(mixed.piece, level) }) end,
 				}, build.calcsTab.mainOutput, name:match("^Jewel ") and JUDGE.UP.jewel or JUDGE.UP.gear)
 			end
 			if piece then
@@ -6498,13 +7034,14 @@ local function advise(req)
 				piece = gear_list(w, { level = level }, { [name] = piece }, { name })[1]
 				local base = piece_item(piece, level).base
 				wear(name, piece, level)
-				accept()
+				accept(name:match("^Jewel ") and JUDGE.UP.jewel or JUDGE.UP.gear)
+				local why = TRUST.piece(TRUST.take(), name, piece, level, cur)
 				local now = snapshot()
 				gear[#gear + 1] = {
 					slot = name, place = SOCKET.place(name), base = piece.base, implicit = piece.implicit, mods = piece.mods,
 					kind = item_kind(base),
 					gain = gain, dps_gain = now.dps / math.max(1, old.dps) - 1, hit_gain = now.hit / math.max(1, old.hit) - 1,
-					replaces = cur and cur.name or nil, results = { before = old.result, after = now.result },
+					replaces = cur and cur.name or nil, results = { before = old.result, after = now.result }, reason = why,
 				}
 			end
 			return gain
@@ -6535,7 +7072,12 @@ local function advise(req)
 		for _, u in ipairs(req.free_only and {} or unique_tips(w, { level = level }, { max = 5 })) do
 			if not uniqueSlots[u.slot] then
 				local old = snapshot()
-				local now = player_snapshot(build.calcsTab:GetMiscCalculator()({ repSlotName = u.slot, repItem = u.item }))
+				local function wearing(calc) return calc({ repSlotName = u.slot, repItem = u.item }) end
+				local out = wearing(build.calcsTab:GetMiscCalculator())
+				local now = player_snapshot(out)
+				local cur = itemsTab.items[itemsTab.slots[u.slot].selItemId]
+				local why = TRUST.lost_lines(TRUST.probe(build.calcsTab.mainOutput, out, wearing, function(_, m, e) return JUDGE.call(e.ref, m, JUDGE.UP.gear, gearLater) == "better" end), cur)
+				if TRUST.only_packs(JUDGE.ref, JUDGE.ref, JUDGE.mark(out), JUDGE.UP.gear) then why.rests[1] = "pack_hits" end
 				local mods, implicit, unknown = array({}), array({}), array({})
 				for _, l in ipairs(u.item.implicitModLines) do
 					if u.item:CheckModLineVariant(l) then implicit[#implicit + 1] = itemLib.applyRange(l.line, l.range or 0.5, l.valueScalar or 1) end
@@ -6550,7 +7092,7 @@ local function advise(req)
 				uniques[#uniques + 1] = {
 					slot = u.slot, name = u.name, base = u.base, implicit = implicit, mods = mods, unmeasured = unknown, variants = #(u.item.variantList or {}) > 1, kind = item_kind(u.item.base),
 					gain = u.gain, dps_gain = now.dps / math.max(1, old.dps) - 1, hit_gain = now.hit / math.max(1, old.hit) - 1,
-					results = { before = old.result, after = now.result },
+					results = { before = old.result, after = now.result }, reason = why,
 				}
 			end
 		end
@@ -6573,7 +7115,8 @@ local function advise(req)
 				itemsTab.slots[name]:SetSelItemId(item.id)
 				itemsTab:PopulateSlots()
 				rebuild()
-				accept()
+				accept(JUDGE.UP.rune)
+				r.reason = TRUST.runes(TRUST.take(), name, item, r)
 				local now = snapshot()
 				r.new_item = fresh[name] or false
 				if r.new_item then r.item = item.baseName end
@@ -6604,12 +7147,17 @@ local function advise(req)
 		for _, p in ipairs(trades and trades.picks or {}) do if p.kind == "support" then named[p.name] = true end end
 		for _, s in ipairs(trades and trades.skills or {}) do named[s.to] = true end
 		assumes.category = FAMILY.unsure(named)
+		-- Build chưa có Mana đỡ đòn nhưng lời khuyên thêm vào: số này là của build sau khi theo hết.
+		if not assumes.mana_full then
+			assumes.mana_full = ASSUME.mana_full()
+			if assumes.mana_full then assumes.mana_full.later = true end
+		end
 		return {
 			archetypes = archetypes,
 			direction = direction, instil = instil, spare = spare,
 			report = report, before = before, after_free = afterFree, after = snapshot(), steps = steps, slots = slots, gear = gear,
 			runes = runes, runes_kept = runesKept, flasks = flasks, uniques = uniques, trades = trades,
-			toward = toward, cut = array(limit.cut), searched = searched, unmeasured = unmeasured, notices = notices, runes_now = runesNow, gem_next = gemNext, ambush = ambush, assumes = assumes, kept_nodes = keptNodes, uncounted = CODEX.uncounted(mainInst), impale = AMBUSH.impales(build.calcsTab.mainEnv),
+			tested = TRUST.tested(), toward = toward, cut = array(limit.cut), searched = searched, unmeasured = unmeasured, notices = notices, runes_now = runesNow, gem_next = gemNext, ambush = ambush, assumes = assumes, kept_nodes = keptNodes, uncounted = CODEX.uncounted(mainInst), impale = AMBUSH.impales(build.calcsTab.mainEnv),
 			unspent = unspent, ascendancy_spent = ascendancySpent, skill = mainInst.gemData.name, gem_level = mainInst.level, gem_level_max = best,
 			xml = #steps > 0 and xml or nil, xml_full = CYCLE.save(), cycle = cycle,
 		}
@@ -6891,6 +7439,7 @@ local function item_fit(req)
 		local weaponSet = build.calcsTab.mainEnv and build.calcsTab.mainEnv.weaponSet or itemsTab.activeItemSet.weaponSet
 		local slots, best = setmetatable({}, { __jsontype = "array" }), nil
 		-- mức app chọn: chỉ là thứ tự của bốn kết luận, để lấy ô lợi nhất.
+		local outs = {}
 		local RANK = { better = 3, trade = 2, same = 1, worse = 0 }
 		local function add(s)
 			slots[#slots + 1] = s
@@ -6923,6 +7472,7 @@ local function item_fit(req)
 					slot = name, place = SOCKET.place(name), equipped = cur and cur.name or nil, gain = objective(o, w) - was,
 					call = JUDGE.call(ref, now, least), broken = JUDGE.broken(ref, now), after = player_snapshot(o), report = extended(o),
 				})
+				outs[#slots] = o
 			end
 		end
 		-- Đủ mana cả trước lẫn sau mà không cần flask: giả định về flask không đổi gì.
@@ -6930,6 +7480,20 @@ local function item_fit(req)
 			local short = false
 			for _, s in ipairs(slots) do short = short or s.after.uptime_bare < 1 end
 			if not short then assumes.mana = nil end
+		end
+		-- Kết luận ở ô lợi nhất có đổi không khi giả định ở mức khác: món nên đổi thành không nên, hoặc ngược lại.
+		local why
+		if rules then why = TRUST.note("rule")
+		elseif best then
+			local s = slots[best]
+			JUDGE.anchor(base)
+			why = TRUST.probe(base, outs[best], function(calc) return calc({ repSlotName = s.slot, repItem = item }) end, function(a, b)
+				return (JUDGE.call(a, b, least) == "better") == (s.call == "better")
+			end)
+			if s.call == "better" and TRUST.only_packs(ref, ref, JUDGE.mark(outs[best]), least) then why.rests[1] = "pack_hits" end
+			for _, l in ipairs(item.explicitModLines) do if item:CheckModLineVariant(l) and TRUST.unknown(l) then why.missing[#why.missing + 1] = l.line end end
+			TRUST.lost_lines(why, itemsTab.items[itemsTab.slots[s.slot].selItemId])
+			JUDGE.ref = nil
 		end
 		-- Bỏ từng dòng rồi đo lại: dòng nào đáng giá với build này.
 		local lines = setmetatable({}, { __jsontype = "array" })
@@ -6965,7 +7529,7 @@ local function item_fit(req)
 		end
 		return {
 			craft = craft, assumes = assumes, instilled = setmetatable(carried or {}, { __jsontype = "array" }), item = item.name, direction = direction, report = extended(base), base = player_snapshot(base),
-			best = best and best - 1, slots = slots, lines = lines,
+			best = best and best - 1, slots = slots, lines = lines, reason = why, tested = TRUST.tested(),
 		}
 	end)
 end

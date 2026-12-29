@@ -402,6 +402,28 @@ Giới hạn:
 
 Các mức trên do app chọn, lý do nằm trong sổ giả định (`clear_gain`, `allowed_fall`, `allowed_leak`, `steer_fall`). Phòng thử build vẫn chọn theo điểm gộp.
 
+**Vì sao khuyên và tin tới đâu** (`TRUST` trong `runeglass_pob.lua`, mức tin ở `Reason::settle` trong `reason.rs`). Câu nào cũng có một mức tin, và chỗ bấm mở ghi dòng nào tạo ra thay đổi, dòng nào chưa được tính, giả định nào đã thử mà câu vẫn đúng. Phần này chỉ ghi chú, không thêm, bớt hay xếp lại câu khuyên.
+
+- **Theo số đo của Path of Building**: câu vẫn đạt luật ở mọi mức đã thử.
+- **Dựa vào giả định**, kèm tên: có mức làm câu không còn đạt luật, hoặc ở mức đó app chọn support khác. App ghi mức nào và support nào. Cũng xếp vào đây khi câu dựa vào một giả định không có khoảng để thử: chỉ có số bầy mỗi phút tăng (số quái trúng mỗi đòn là ước lượng), Mana còn đầy lúc ăn đòn, nhịp của Inexorable Critical, Shade với support thêm điều kiện dùng, support chưa rõ Category.
+- **Không đủ căn cứ**: Path of Building không đo được nên app chọn theo quy tắc (flask, charm, skill di chuyển); bước nằm trong build đang theo mà số đo không đạt luật; hoặc thứ bị thay có dòng không được tính, nên không biết mất bao nhiêu; hoặc thứ mới có mặt trái hay giới hạn khi dùng mà số đo chưa tính (Hit and Run phải chạy 10 mét mới dùng lại được), nên thực tế có thể kém hơn; hoặc có dòng chưa ai đọc được. Dòng chưa tính mà có lợi thì chỉ nêu ra, vì số đo không cộng công cho nó. Dòng nào là mặt trái do `codex::drawback` xếp, theo `downside` trong `purposes.json`.
+
+| Giả định | App dùng | Thử từ | tới | Căn cứ của khoảng |
+| --- | --- | --- | --- | --- |
+| Mana từ flask mỗi giây | 40 | 0 | 80 | không uống, và gấp đôi; chưa có số đo |
+| Số Shade lặp lại đòn Ambush | 1 | 0 | 3 | giới hạn gốc của game |
+| Darkness khi đánh Ambush | đầy | phần chắc chắn | đầy | xem mục Ambush |
+| Purple Flame | 10 hoặc số tự nhập | 0 | 10 | tối đa của Path of Building |
+| Chạy giữa hai bầy | 2 giây | 1 | 4 | một nửa và gấp đôi; chưa có số đo |
+| Kháng của boss | 11% | 0 | 30 | trung bình ba hệ thấp nhất và cao nhất trong `bosses.json` |
+
+- **Mana lúc ăn đòn** (`MANA.install`, giả định `mana_full`). Path of Building tính "Damage taken from Mana before Life" bằng toàn bộ Mana chưa giữ chỗ, như thể Mana luôn đầy. Số đang hiện giữ như vậy. Khi thử một mức Mana từ flask mà ở mức đó đánh liên tục không đủ Mana, app coi Mana đã cạn lúc ăn đòn và để Path of Building tính lại phần phòng thủ với 0 Mana. Ở mức 0, flask mana bị bỏ hẳn, nên dòng như "if you've used a Mana Flask in the past 8 seconds" không có tác dụng. App ghi đòn lớn nhất chịu được khi Mana đầy và khi Mana cạn.
+- Mỗi giả định thử riêng, các giả định khác giữ mức app chọn. Giả định không có trong build (không có Ambush, đã chọn boss có số riêng, đã tự nhập đủ kháng) thì không thử.
+- Thay đổi áp dụng lần lượt, nên mỗi mức thử giữ mốc riêng của nó. Một câu không đạt ở mức nào thì mốc của mức đó đặt lại ngay sau câu ấy, để câu sau không bị trách lây.
+- Với support, app chọn lại từ đầu trong mọi viên ở từng mức, theo đúng cách nó chọn ở mức chính. Passive, đồ, rune, anoint chỉ kiểm câu khuyên còn đạt luật không, không tìm lại xem có cái nào tốt hơn. Đánh đổi thì kiểm mặt được lợi còn tăng đủ để nêu không.
+- App chỉ thử hai đầu, không tìm ngưỡng ở giữa.
+- Hướng build tự nhận được giữ nguyên khi thử. Tự nhập số khác vào Path of Building thì hướng tự nhận có thể đổi theo, nên kết luận có thể khác.
+
 Các bước:
 
 Bước nào cũng chạy tới khi đã thử hết, không chia theo giây, nên máy nhanh hay chậm, bận hay rảnh đều ra cùng lời khuyên. Bước 2 đến 4 có chung một mức trần 120 giây (`LIMIT` trong `runeglass_pob.lua`) để app không treo; chạm trần thì màn hình ghi bước nào chưa tìm hết. Phòng thử build vẫn có giới hạn giờ riêng.
@@ -532,7 +554,7 @@ Vì vậy, với build người chơi nhập vào:
 
 Không đổi lời khuyên: Darkness đầy (42) hay mức chắc chắn (30), kháng boss từ 0 tới 30%, thời gian ở trong Stealth.
 
-Các lượt đo trên chạy khi Cố vấn còn chia 15 giây cho các bước. Nay Cố vấn tìm tới hết nên lời khuyên gốc đã khác; chưa đo lại từng số.
+Các lượt đo trên chạy khi Cố vấn còn chia 15 giây cho các bước, trước khi có luật ba kết quả. Đo lại sau đó với Mana từ flask: 0 thì app khuyên Lifetap thay cho Efficiency II, 80 thì khuyên Hit and Run, đúng như câu khuyên Efficiency II tự ghi. Các số khác chưa đo lại từng mức; nay mỗi câu khuyên tự ghi số nào làm nó đổi.
 
 **Withered** (chữ của từ khóa; chữ trên skill Wither lại ghi khác, xem mục Chưa biết trong [CO_CHE_CLASS.md](game/CO_CHE_CLASS.md)): mỗi lần tăng 5% sát thương theo thời gian phải chịu, tối đa 10 lần. Đòn đánh trúng không hưởng gì, trừ khi build có dòng "Withered you inflict also increases Chaos (hoặc Fire) Hit Damage Taken". Vì vậy cố vấn chỉ giữ node Wither cho build sát thương theo thời gian hoặc build có dòng đó (`AIM.withers`).
 

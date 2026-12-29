@@ -15,6 +15,7 @@ import { checkItem } from "./guideItem";
 import { clashText, goalGear, slotName } from "./guideBook";
 import { aimText, flaskWhy, gearSlot, itemDelta, sameStats } from "./buildAim";
 import ResultDelta from "./ResultDelta.vue";
+import WhyNote from "./WhyNote.vue";
 import type { Game, GuideState, FitSlot, ItemFit, ModLine, ParsedItem, PriceCheckEvent, PriceRef, SearchResult, Settings, StatFilter, Worth } from "./types";
 
 const item = ref<ParsedItem | null>(null);
@@ -471,6 +472,7 @@ window.addEventListener("keydown", (e) => {
           </template>
           <p v-if="fitData.instilled.length" class="small quiet">{{ t.fitInstilled(fitData.instilled.join(", ")) }}</p>
           <AssumeNote v-if="!bestSlot.rule" :assumes="fitData.assumes" />
+          <WhyNote :reason="fitData.reason" :tested="fitData.tested" held="same" />
           <p v-if="bestSlot.verdict === 'trade'" class="small">{{ t.fitTradeWhy }}</p>
           <p v-for="b in lost" :key="b" class="small down warn-line"><Icon name="warn" /> {{ t.fitBroken[b] }}</p>
           <p v-for="(w, i) in bestSlot.warnings" :key="i" class="small down warn-line"><Icon name="warn" /> {{ warnText(w) }}</p>

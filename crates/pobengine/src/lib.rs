@@ -15,6 +15,7 @@ mod job;
 pub mod lab;
 pub mod lua;
 pub mod manifest;
+pub mod reason;
 pub mod worker;
 
 use serde::{Deserialize, Serialize};
