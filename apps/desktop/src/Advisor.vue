@@ -118,6 +118,8 @@ function findingText(x: Finding): string {
       return t.scResist(t.scEl[x.element], Math.round(x.value), Math.round(x.missing));
     case "mana":
       return t.scMana(x.cost.toFixed(0), x.supply.toFixed(0), sharePct(x.bare), sharePct(x.uptime));
+    case "life":
+      return t.scLife(x.cost.toFixed(0), x.supply.toFixed(0), sharePct(x.bare), sharePct(x.uptime));
     case "spirit":
       return t.scSpirit(Math.round(x.over));
     case "attribute":
@@ -312,6 +314,7 @@ const trades = computed(() => {
       lines: [...x.lines, ...x.with_lines].join("; "),
       swap: [x.gets.length && t.trGets(purposeNames(x.gets)), x.gives.length && t.trGives(purposeNames(x.gives))].filter(Boolean).join(" "),
       note: [x.variants && t.adUniqueVariants, x.unmeasured.length && t.adUniqueUnknown(x.unmeasured.join("; ")), ...x.broken.map((b) => t.fitBroken[b])].filter(Boolean).join(" "),
+      how: x.kind === "support" && close_base ? t.trClose : "",
       delta: x.kind === "support" ? statDelta(close_base ?? base, x.after) : itemDelta(x.before ?? base, x.after),
     })),
   })).filter((g) => g.rows.length);
@@ -321,6 +324,7 @@ const skillFixes = computed(() => (advice.value?.trades?.skills ?? []).map((s) =
   text: `${s.skill}: ${t.trSupport(s.from, s.to)}`,
   a: s.before.result,
   b: s.after.result,
+  how: t.trOwn(s.skill),
   delta: statDelta(s.before, s.after),
 })));
 const keyRows = computed(() => (advice.value?.trades?.keys ?? []).map((k) => ({
@@ -538,7 +542,7 @@ const summary = computed(() => {
                 <div v-if="r.now" class="quiet small">{{ r.now }}</div>
                 <WhyNote :reason="r.reason" :tested="advice.tested" />
               </div>
-              <ResultDelta :a="r.a" :b="r.b" :chips="r.delta" />
+              <ResultDelta :a="r.a" :b="r.b" :chips="r.delta" :how="r.how" />
             </li>
           </ol>
         </template>
@@ -551,7 +555,7 @@ const summary = computed(() => {
                 <div class="quiet small">{{ s.lines.join("; ") }}</div>
                 <WhyNote :reason="s.reason" :tested="advice.tested" />
               </div>
-              <ResultDelta :a="s.a" :b="s.b" :chips="s.delta" />
+              <ResultDelta :a="s.a" :b="s.b" :chips="s.delta" :how="s.how" />
             </li>
           </ol>
         </template>

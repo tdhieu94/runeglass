@@ -232,8 +232,43 @@ fn main() {
             1,
         );
         let in_flask = format!("{shield} during effect of any Mana Flask");
+        // Uống flask đều mà vẫn thiếu Mana thì Mana không còn để đỡ: thêm nữa cũng không phải là nâng cấp, và app nói đúng lý do đó.
+        let on = e.equip_item(&poor, &ring(""), "Ring 1").unwrap();
+        let f = item_fit(&mut e, &on, &ring(shield), &any).unwrap();
+        let (slot, base) = (&f.slots[0], &f.base.result);
+        let dry = slot.after.result.hit_dry;
+        check(
+            slot.slot == "Ring 1"
+                && slot.call == Call::Trade
+                && slot.broken.iter().any(|b| b == "mana_dry"),
+            format!(
+                "thiếu Mana cả khi uống flask: \"{shield}\" là {:?}, {:?}",
+                slot.call, slot.broken
+            ),
+        );
+        // Số khi Mana cạn đúng bằng số khi không có dòng đó, và số chính vẫn như Path of Building.
+        check(
+            dry.zip(base.hit).is_some_and(|(x, y)| (x - y).abs() < 1.0)
+                && slot.after.result.hit > base.hit,
+            format!(
+                "đòn lớn nhất {:?}, khi Mana cạn {dry:?}, không có dòng đó {:?}",
+                slot.after.result.hit, base.hit
+            ),
+        );
+        check(
+            f.assumes.mana.is_some_and(|m| m.uptime < 1.0),
+            format!("build thử thiếu Mana: {:?}", f.assumes.mana),
+        );
+        // Chỉ thiếu khi không uống flask.
+        let flask = e
+            .equip_item(
+                &xml,
+                &ring("Regenerate 30 Mana per second\n+400 to maximum Mana"),
+                "Ring 2",
+            )
+            .unwrap();
         for (name, build, line, wants, full) in [
-            ("thiếu Mana", &poor, shield, true, true),
+            ("đủ Mana nhờ flask", &flask, shield, true, true),
             ("dư Mana", &rich, shield, false, false),
             (
                 "dư Mana, dòng cần vừa uống flask",
@@ -312,7 +347,8 @@ fn main() {
         .all(|id| ids.contains(id)),
         format!("đã thử {ids:?}"),
     );
-    // Ca của PR 129: không uống flask thì Lifetap hơn Efficiency II, nên câu khuyên Efficiency II phải ghi là dựa vào Mana từ flask.
+    // Ca của PR 129: khi Life mất chưa được tính, Lifetap từng hơn Efficiency II ở mức không uống flask Mana. Nay Lifetap đổi thiếu Mana lấy mất
+    // Life, nên ở mức nào cũng không được chọn như bước thường.
     let efficiency = r
         .steps
         .iter()
@@ -321,9 +357,9 @@ fn main() {
     let lifetap =
         |f: &Flip| f.id == "mana_flask" && f.value == 0.0 && f.other.as_deref() == Some("Lifetap");
     check(
-        efficiency.is_some_and(|w| w.trust == Trust::Assumed && w.flips.iter().any(lifetap)),
+        efficiency.is_some_and(|w| !w.flips.iter().any(lifetap)),
         format!(
-            "Efficiency II dựa vào Mana từ flask: {:?}",
+            "Efficiency II không thua Lifetap: {:?}",
             efficiency.map(|w| &w.flips)
         ),
     );

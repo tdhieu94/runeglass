@@ -110,14 +110,21 @@ fn measure(engine: &mut Engine, entry: &mut Entry) -> Result<(), EngineError> {
     weigh(engine, entry)
 }
 
+/// Phần thời gian đánh được khi đánh liên tục (0 đến 1): trả nổi cả Mana lẫn Life, như `LIFE.sustain` trong `runeglass_pob.lua`.
+pub fn uptime(s: &Stats) -> f64 {
+    s.assumes.as_ref().map_or(1.0, |a| {
+        [a.mana, a.life]
+            .iter()
+            .flatten()
+            .fold(1.0, |least: f64, x| least.min(x.uptime))
+    })
+}
+
 /// Đo lại mọi số của một build đã lưu bằng cách tính hiện tại, giữ nguyên gem, cây, đồ và phần hoàn thiện.
 pub fn renumber(engine: &mut Engine, entry: &mut Entry) -> Result<(), EngineError> {
     measure(engine, entry)?;
     let s = measure_kit(engine, entry)?;
-    entry.mana_uptime = s
-        .assumes
-        .and_then(|a| a.mana)
-        .map_or(1.0, |m| (m.uptime * 100.0).round() / 100.0);
+    entry.mana_uptime = (uptime(&s) * 100.0).round() / 100.0;
     Ok(())
 }
 

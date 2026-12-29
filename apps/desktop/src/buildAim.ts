@@ -98,10 +98,14 @@ const resultRow = (label: string, x: number | null, y: number | null, from: stri
   // Đổi dưới 0,5% thì vẫn hiện hai số, nhưng không gọi là tăng hay giảm.
   return { label, from, to, change: Math.abs(p) >= 0.5 ? `${p > 0 ? "+" : ""}${p.toFixed(0)}%` : "", good: p > 0 };
 };
+const dryHit = (o: Outcome) => o.hit_dry ?? o.hit;
+const dryText = (o: Outcome) => (dryHit(o) === null ? t.rsImmune : whole(dryHit(o)!));
 /** Ba kết quả trước và sau một thay đổi, luôn đủ ba dòng. */
 export const resultRows = (a: Outcome, b: Outcome): ResultRow[] => [
   resultRow(b.each_minion ? t.rsBossEach : t.rsBoss, a.boss, b.boss, whole(a.boss), whole(b.boss)),
   resultRow(t.rsHit, a.hit, b.hit, hitText(a), hitText(b)),
+  // Số trên là khi Mana còn đầy. Đánh liên tục thiếu Mana thì thêm số khi Mana đã cạn.
+  ...(typeof a.hit_dry === "number" || typeof b.hit_dry === "number" ? [resultRow(t.rsHitDry, dryHit(a), dryHit(b), dryText(a), dryText(b))] : []),
   resultRow(t.rsPacks, a.packs, b.packs, packsText(a), packsText(b)),
 ];
 /** Đòn chịu được của từng hệ, khi nó đổi khác hẳn hệ thấp nhất: dòng trên không nói thay được. Luật nhận thay đổi xét cả năm hệ. */
@@ -128,6 +132,11 @@ export function statDelta(a: AdviceStats, b: AdviceStats): Delta[] {
     const p = x > 0 ? (100 * (y - x)) / x : 0;
     if (Math.abs(p) >= 0.5) out.push({ label, text: `${p > 0 ? "+" : ""}${p.toFixed(0)}%`, good: p > 0 });
   }
+  // Skill tốn Life: nêu Life mất mỗi giây, và phần thời gian trả nổi khi uống flask Life đều.
+  const [cost, paid] = [a.life_use?.cost ?? 0, b.life_use?.cost ?? 0];
+  if (Math.round(cost) !== Math.round(paid)) out.push({ label: t.adLifeCost, text: `${whole(cost)} → ${whole(paid)}`, good: paid < cost });
+  const [pays, will] = [sharePct(a.life_use?.uptime ?? 1), sharePct(b.life_use?.uptime ?? 1)];
+  if (pays !== will) out.push({ label: t.adLife, text: `${pays}% → ${will}%`, good: will > pays });
   const lack = Math.round(a.attribute_lack - b.attribute_lack);
   if (lack) out.push({ label: t.adLack, text: `${lack > 0 ? "-" : "+"}${Math.abs(lack)}`, good: lack > 0 });
   return out;
@@ -153,10 +162,10 @@ export const oneLine = (l: string[]) => l.join("; ").replaceAll("\n", ", ");
 const whyName = (id: string) => t.whyNames[id] ?? id;
 const whyValue = (id: string, v: number) => (id === "darkness_full" ? t.whyDarkness[v ? 1 : 0] : `${v}${t.whyUnit[id] ?? ""}`);
 /** Các giả định câu khuyên dựa vào, mỗi cái một lần. */
-export const whyNames = (r: Reason) => [...new Set([...r.flips.map((f) => f.id), ...r.rests])].map(whyName).join(", ");
+export const whyNames = (r: Reason) => [...new Set([...r.flips.map((f) => f.id), ...r.rests, ...(r.ticked.length ? ["ticked"] : [])])].map(whyName).join(", ");
 /** Số nào làm câu khuyên đổi. */
 export const whyFlips = (r: Reason) => r.flips.map((f) => {
-  const at = [whyName(f.id), f.id !== "darkness_full" && t.whyIs, whyValue(f.id, f.value)].filter(Boolean).join(" ");
+  const at = f.id === "life_flask" && !f.value ? t.whyNoLifeFlask : [whyName(f.id), f.id !== "darkness_full" && t.whyIs, whyValue(f.id, f.value)].filter(Boolean).join(" ");
   return f.other ? t.whyOther(at, f.other, oneLine(f.limits)) : t.whyFlip(at);
 });
 /** Phần này làm mặt nào tăng, hoặc giữ điều kiện nào. */

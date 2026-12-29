@@ -150,20 +150,12 @@ fn remeasure(e: &mut Engine, b: &Entry) -> Result<Built, String> {
         lab::complete(e, &mut b).map_err(|x| x.to_string())?;
         now = full(e, &b)?;
     }
-    b.mana_uptime = (uptime(&now) * 100.0).round() / 100.0;
+    b.mana_uptime = (lab::uptime(&now) * 100.0).round() / 100.0;
     // DPS và EHP không cho thấy cách tính đòn Ambush đã đổi, nên build có đòn này luôn đo lại phần đó.
     if b.packs == 0.0 || b.hit == 0.0 || b.opener_dps > 0.0 {
         lab::count_extras(e, &mut b).map_err(|x| x.to_string())?;
     }
     Ok(Built { entry: b, now })
-}
-
-/// Phần thời gian đủ mana (0..1).
-fn uptime(s: &Stats) -> f64 {
-    s.assumes
-        .as_ref()
-        .and_then(|a| a.mana)
-        .map_or(1.0, |m| m.uptime)
 }
 
 fn off(b: &Entry, s: &Stats) -> f64 {
@@ -190,7 +182,7 @@ fn one_each(e: &mut Engine, play: Play, all: Vec<Built>) -> Vec<Built> {
     spots
         .into_iter()
         .map(|mut s| {
-            let list: Vec<_> = s.iter().map(|b| (&b.now, uptime(&b.now))).collect();
+            let list: Vec<_> = s.iter().map(|b| (&b.now, lab::uptime(&b.now))).collect();
             let i = lab::pick(e, play, &list).unwrap();
             s.swap_remove(i)
         })

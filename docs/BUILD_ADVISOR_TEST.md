@@ -165,7 +165,7 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 ## Vì sao khuyên và tin tới đâu
 
 89. Mỗi bước, món đồ, rune, anoint, flask, dòng Đánh đổi có một mức tin: "Theo số đo của Path of Building", "Dựa vào giả định" kèm tên, hoặc "Không đủ căn cứ". Bấm **Vì sao**: có dòng nào tạo ra thay đổi, dòng chưa tính nếu có, và các giả định đã thử: support ghi "Đã thử và vẫn đúng", thứ khác ghi "Đã thử, vẫn có lợi".
-90. Build Stealth: bước thêm Efficiency II ghi dựa vào Mana từ flask, và "Nếu Mana từ flask là 0 mỗi giây thì app chọn Lifetap". Ở mức 80, sau tên Hit and Run có điều kiện phải chạy 10 mét.
+90. Build Stealth: bước thêm Efficiency II ghi "Theo số đo của Path of Building", không còn nhắc tới Lifetap. Lifetap, Price of Freedom và Tukohama's Brew không nằm trong các bước nên làm.
 90a. Build Stealth: hai bước Damage from Mana và anoint Fortified Flask ghi dựa vào "Mana từ flask, Mana còn đầy lúc ăn đòn". Phần giả định ghi đòn lớn nhất chịu được khi Mana đầy và khi Mana cạn.
 90b. Mục Đánh đổi, Hit and Run: ghi "Không đủ căn cứ" và nêu điều kiện 10 mét ngay ở ngoài, không phải bấm mở.
 91. Chọn một boss có số kháng riêng rồi xem lại: "kháng của boss" không còn trong các giả định đã thử. Nhập số Purple Flame là 0 trong Path of Building: "số Purple Flame" cũng không còn.
@@ -180,4 +180,14 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 96. Build Stealth: Hit and Run chỉ nằm ở Đánh đổi, có câu "Support này chỉ cho dùng skill khi đủ điều kiện ghi trên gem". Không bước nào trong "Nên làm" bảo gắn Hit and Run, Dauntless, Combo Finisher, Cadence...
 97. Nhập build đang gắn sẵn một viên như vậy ở skill chính: dưới bảng số có dòng giả định nêu tên viên đó.
 98. Tích "Do you have a Mana Flask active?" trong Path of Building rồi nhập lại: câu khuyên nào chỉ đúng khi đang uống flask mana thì ghi dựa vào Mana từ flask.
+98a. Tích ô flask Life ("Do you have a Life Flask active?" hoặc ô vừa uống trong 8 giây) rồi nhập lại: câu khuyên nào chỉ đúng khi có flask Life thì ghi dựa vào Life từ flask, và "không uống flask Life" thì đổi.
+98b. Tích quái đang Chilled hoặc Ignited trong khi build không gây được: rune "against Chilled Enemies" (hoặc Ignited) ghi dựa vào ô đang tích trong Path of Building.
 99. **Cần thử trong game:** Hit and Run trên Shadow Assault, đánh một boss một phút, đếm số lần dùng được skill. So với tốc độ đánh Path of Building ghi, để thay dòng giả định bằng một con số.
+
+## Life mất khi đánh
+
+100. Build có Blood Magic hoặc Lifetap: "Chỗ yếu" và dòng giả định ghi Life mất mỗi giây, Life hồi mỗi giây, trả nổi bao nhiêu phần trăm khi không uống và khi uống flask Life đều. Bỏ Blood Magic ra thì cả hai dòng mất.
+101. Ctrl+D một món có Blood Magic khi build hồi không kịp: "Hợp build?" là Đánh đổi, ghi mất Life nhanh hơn hồi. Dòng Life mất mỗi giây có số trước và sau.
+102. Build thiếu Mana kể cả khi uống flask, đang để Mana đỡ một phần sát thương: cạnh đòn lớn nhất có thêm số khi Mana cạn, và không bước nào khuyên đổi node chỉ để lấy Damage from Mana.
+103. Mục Đánh đổi: cạnh số của support ghi đo khi đứng sát boss; cạnh số của skill phụ ghi là DPS của riêng skill đó.
+104. **Cần thử trong game:** Lifetap hoặc Blood Magic, đánh liên tục một boss và uống flask Life mỗi khi gần hết. Ghi đánh được bao lâu, uống mấy lần, để thay số 120.

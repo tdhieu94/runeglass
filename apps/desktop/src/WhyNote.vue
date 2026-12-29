@@ -16,6 +16,8 @@ const more = computed(() => !!props.reason && !!(props.reason.lines.length || pr
     <div><span :class="reason.trust">{{ t.whyTrust[reason.trust] }}</span><span v-if="names" class="quiet">: {{ names }}</span></div>
     <div v-if="reason.basis !== 'measured'" class="quiet">{{ t.whyBasis[reason.basis] }}</div>
     <div v-for="f in whyFlips(reason)" :key="f">{{ f }}</div>
+    <div v-if="reason.rests.includes('mana_dry')">{{ t.whyManaDry }}</div>
+    <div v-if="reason.ticked.length">{{ t.whyTicked(reason.ticked.map((s) => t.whyStates[s] ?? s).join(", ")) }}</div>
     <div v-if="reason.drawbacks.length" class="unsure">{{ t.whyDrawbacks(oneLine(reason.drawbacks)) }}</div>
     <details v-if="more">
       <summary>{{ t.whyMore }}</summary>
