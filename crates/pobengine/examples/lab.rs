@@ -33,8 +33,6 @@ use std::{
 };
 
 const LEVEL: u32 = 90;
-/// Mỏng hơn mức này thì không phải build chơi được ở endgame.
-const MIN_EHP: f64 = 5000.0;
 
 fn gem_name(id: &str) -> String {
     data::gems().get(id).map_or(id, |g| &g.name).to_string()
@@ -253,11 +251,6 @@ fn per_class(play: Play) -> usize {
 
 /// Mỗi chỗ lấy một bản (`one_each`); build của danh mục giữ hết, build tự tìm thì chọn lại từ các bản đó.
 fn merge_play(e: &mut Engine, all: Vec<Built>, play: Play) -> Vec<Built> {
-    // Bản quá mỏng thì không được giành chỗ của bản chơi được. EHP ở đây chỉ để lọc, không để so.
-    let all: Vec<Built> = all
-        .into_iter()
-        .filter(|b| b.entry.plan.is_some() || b.entry.ehp >= MIN_EHP)
-        .collect();
     let (plans, all): (Vec<Built>, Vec<Built>) = one_each(e, play, all)
         .into_iter()
         .partition(|b| b.entry.plan.is_some());
@@ -378,7 +371,17 @@ fn main() {
             .flatten()
             .collect()
         };
-        let (old, new) = (measure(&old), measure(&new));
+        let (mut old, mut new) = (measure(&old), measure(&new));
+        // Build không đạt điều kiện vào danh sách thì không được giành chỗ của bản dùng được.
+        let sound = |b: &Built| {
+            let flaw = b.entry.flaw();
+            if let Some(x) = &flaw {
+                eprintln!("loại {} {}: {x}", b.entry.class, gem_name(&b.entry.gems[0]));
+            }
+            flaw.is_none()
+        };
+        old.retain(sound);
+        new.retain(sound);
         let builds = merge(&mut engines[0], &old, &new);
         let known: Vec<&Entry> = old.iter().chain(&new).map(|b| &b.entry).collect();
         let builds = spread(&mut engines, &builds, |e, b| {
