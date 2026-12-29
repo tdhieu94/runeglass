@@ -405,8 +405,8 @@ Các mức trên do app chọn, lý do nằm trong sổ giả định (`clear_ga
 **Vì sao khuyên và tin tới đâu** (`TRUST` trong `runeglass_pob.lua`, mức tin ở `Reason::settle` trong `reason.rs`). Câu nào cũng có một mức tin, và chỗ bấm mở ghi dòng nào tạo ra thay đổi, dòng nào chưa được tính, giả định nào đã thử mà câu vẫn đúng. Phần này chỉ ghi chú, không thêm, bớt hay xếp lại câu khuyên.
 
 - **Theo số đo của Path of Building**: câu vẫn đạt luật ở mọi mức đã thử.
-- **Dựa vào giả định**, kèm tên: có mức làm câu không còn đạt luật, hoặc ở mức đó app chọn support khác. App ghi mức nào và support nào. Cũng xếp vào đây khi câu dựa vào một giả định không có khoảng để thử: chỉ có số bầy mỗi phút tăng (số quái trúng mỗi đòn là ước lượng), nhịp của Inexorable Critical, Shade với support thêm điều kiện dùng, support chưa rõ Category.
-- **Không đủ căn cứ**: Path of Building không đo được nên app chọn theo quy tắc (flask, charm, skill di chuyển); bước nằm trong build đang theo mà số đo không đạt luật; hoặc thứ bị thay có dòng không được tính, nên không biết mất bao nhiêu. Dòng chưa tính của thứ mới thì chỉ nêu ra, vì số đo không cộng công cho nó.
+- **Dựa vào giả định**, kèm tên: có mức làm câu không còn đạt luật, hoặc ở mức đó app chọn support khác. App ghi mức nào và support nào. Cũng xếp vào đây khi câu dựa vào một giả định không có khoảng để thử: chỉ có số bầy mỗi phút tăng (số quái trúng mỗi đòn là ước lượng), Mana còn đầy lúc ăn đòn, nhịp của Inexorable Critical, Shade với support thêm điều kiện dùng, support chưa rõ Category.
+- **Không đủ căn cứ**: Path of Building không đo được nên app chọn theo quy tắc (flask, charm, skill di chuyển); bước nằm trong build đang theo mà số đo không đạt luật; hoặc thứ bị thay có dòng không được tính, nên không biết mất bao nhiêu; hoặc thứ mới có mặt trái hay giới hạn khi dùng mà số đo chưa tính (Hit and Run phải chạy 10 mét mới dùng lại được), nên thực tế có thể kém hơn; hoặc có dòng chưa ai đọc được. Dòng chưa tính mà có lợi thì chỉ nêu ra, vì số đo không cộng công cho nó. Dòng nào là mặt trái do `codex::drawback` xếp, theo `downside` trong `purposes.json`.
 
 | Giả định | App dùng | Thử từ | tới | Căn cứ của khoảng |
 | --- | --- | --- | --- | --- |
@@ -417,6 +417,7 @@ Các mức trên do app chọn, lý do nằm trong sổ giả định (`clear_ga
 | Chạy giữa hai bầy | 2 giây | 1 | 4 | một nửa và gấp đôi; chưa có số đo |
 | Kháng của boss | 11% | 0 | 30 | trung bình ba hệ thấp nhất và cao nhất trong `bosses.json` |
 
+- **Mana lúc ăn đòn** (`MANA.install`, giả định `mana_full`). Path of Building tính "Damage taken from Mana before Life" bằng toàn bộ Mana chưa giữ chỗ, như thể Mana luôn đầy. Số đang hiện giữ như vậy. Khi thử một mức Mana từ flask mà ở mức đó đánh liên tục không đủ Mana, app coi Mana đã cạn lúc ăn đòn và để Path of Building tính lại phần phòng thủ với 0 Mana. Ở mức 0, flask mana bị bỏ hẳn, nên dòng như "if you've used a Mana Flask in the past 8 seconds" không có tác dụng. App ghi đòn lớn nhất chịu được khi Mana đầy và khi Mana cạn.
 - Mỗi giả định thử riêng, các giả định khác giữ mức app chọn. Giả định không có trong build (không có Ambush, đã chọn boss có số riêng, đã tự nhập đủ kháng) thì không thử.
 - Thay đổi áp dụng lần lượt, nên mỗi mức thử giữ mốc riêng của nó. Một câu không đạt ở mức nào thì mốc của mức đó đặt lại ngay sau câu ấy, để câu sau không bị trách lây.
 - Với support, app chọn lại từ đầu trong mọi viên ở từng mức, theo đúng cách nó chọn ở mức chính. Passive, đồ, rune, anoint chỉ kiểm câu khuyên còn đạt luật không, không tìm lại xem có cái nào tốt hơn. Đánh đổi thì kiểm mặt được lợi còn tăng đủ để nêu không.

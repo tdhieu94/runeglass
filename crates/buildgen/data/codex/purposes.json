@@ -68,8 +68,8 @@
    "\\bnot (expend|consume|remove|destroy)|not (consumed|removed) |ignored for|resets this skill's cooldown",
    "^no \\b.*(penalty|requirement)|^requires no|^ignore |no recovery period|no base reservation",
    "you cannot be\\b|^cannot be (light stunned|critically hit)|cannot (be inflicted on|inflict \\w+ on) you|cannot be (damaged|killed|broken|rerolled|destroyed|modified to below)|totems cannot die|cannot bypass your",
-   "^((pinned|debuffed) )?(enemies|targets)\\b.*(cannot|reduced|less|lose|-#)|regeneration rate of targets|causes enemies to|reflected to attacker|^reflects # ",
-   "less (life loss|knockback|energy$|glory)|reduced additional life loss|^take (#% less|-#)|less damage taken|(minions?|zombies) take #%|costs? #% less",
+   "^((pinned|debuffed) )?(enemies|targets)\\b.*(cannot (leech|evade|deal|regenerate|perform|ever)|reduced|less|lose|-#)|regeneration rate of targets|causes enemies to|reflected to attacker|^reflects # ",
+   "less (life loss|knockback|energy$|glory)|reduced additional life loss|^take (#% less|-#)|less damage taken|(minions?|zombies) take #%|costs? #% less\\b[^#]*$",
    "^-# seconds? to|cooldown use$|recovers? (up to |between )?#%.*\\bcost\\b|per second of cooldown|gain a base duration",
    "nearest shade's life|taken by your|^used when you|contributes to electrocution|copied by mirrors|lose all entropic wasting"
   ],

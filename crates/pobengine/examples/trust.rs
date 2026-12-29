@@ -1,6 +1,7 @@
 //! Kiểm bằng Path of Building thật: mức tin của câu khuyên nói đúng số nào làm nó đổi. Mỗi điều app ghi được kiểm lại bằng cách khác: tự
 //! nhập kháng của boss hay số Purple Flame vào build rồi hỏi lại, và so với DPS khi không uống flask. Workflow Codex chạy file này.
 //! cargo run --release -p runeglass-pobengine --example trust -- <thư mục engine>
+use runeglass_buildgen::codex;
 use runeglass_pobengine::{
     advise::{advise, item_fit, Advice, Aim, Call, Change, ItemFit, Outcome},
     reason::{Basis, Flip, Reason, Trust},
@@ -21,6 +22,10 @@ const FALL: f64 = 0.01;
 fn better(f: &ItemFit) -> bool {
     f.slots[f.best.unwrap()].call == Call::Better
 }
+/// Dòng chưa tính của thứ mới mà chưa ai đọc được: không biết có lợi hay có hại.
+fn unread(r: &Reason) -> bool {
+    r.missing.iter().any(|l| codex::unread(l))
+}
 fn flips(r: &Reason, id: &str, value: f64) -> bool {
     r.flips.iter().any(|f| f.id == id && f.value == value)
 }
@@ -33,9 +38,14 @@ fn honest(r: &Reason) -> bool {
                 && r.flips.is_empty()
                 && r.rests.is_empty()
                 && r.lost.is_empty()
+                && r.drawbacks.is_empty()
+                && !unread(r)
         }
         Trust::Assumed => !r.flips.is_empty() || !r.rests.is_empty(),
-        Trust::Unsure => r.basis != Basis::Measured || !r.lost.is_empty(),
+        // Dòng chưa đọc được có thể nằm ở chỗ khác của thẻ (`unmeasured`).
+        Trust::Unsure => {
+            r.basis != Basis::Measured || !r.lost.is_empty() || !r.drawbacks.is_empty() || unread(r)
+        }
     }
 }
 
@@ -199,6 +209,71 @@ fn main() {
             !f.tested.iter().any(|t| t.id == "boss_resist")
                 && f.tested.iter().any(|t| t.id == "mana_flask"),
             "tự nhập đủ kháng của boss thì không thử kháng nữa".into(),
+        );
+        // Mana đỡ đòn thay Life: PoB coi Mana luôn đầy. Build thiếu Mana khi không uống flask phải nêu flask, build dư Mana thì không.
+        let shield = "40% of Damage is taken from Mana before Life";
+        let rich = e
+            .equip_item(
+                &xml,
+                &ring("Regenerate 500 Mana per second\n+400 to maximum Mana"),
+                "Ring 2",
+            )
+            .unwrap();
+        let poor = e
+            .equip_item(&xml, &ring("+400 to maximum Mana"), "Ring 2")
+            .unwrap();
+        let used = r#"<Input name="conditionUsedManaFlaskInPast8Sec" boolean="true"/>"#;
+        let drinks = rich.replacen(fire, &format!("{used}{fire}"), 1);
+        let after_flask = format!("{shield} if you've used a Mana Flask in the past 8 seconds");
+        for (name, build, line, wants, full) in [
+            ("thiếu Mana", &poor, shield, true, true),
+            ("dư Mana", &rich, shield, false, false),
+            (
+                "dư Mana, dòng cần vừa uống flask",
+                &drinks,
+                &after_flask,
+                true,
+                true,
+            ),
+        ] {
+            let on = e.equip_item(build, &ring(""), "Ring 1").unwrap();
+            let f = item_fit(&mut e, &on, &ring(line), &any).unwrap();
+            // Ô nhẫn 2 đang đeo nhẫn Mana, nên ô đáng đổi phải là ô 1.
+            let slot = &f.slots[f.best.unwrap()];
+            let why = f.reason.as_ref().unwrap();
+            check(
+                slot.slot == "Ring 1" && better(&f) && honest(why),
+                format!("{name}: \"{line}\" đáng đổi ở {}", slot.slot),
+            );
+            check(
+                flips(why, "mana_flask", 0.0) == wants
+                    && why.rests.iter().any(|r| r == "mana_full") == full
+                    && (why.trust == Trust::Assumed) == wants,
+                format!(
+                    "{name}: {:?}, đổi ở {:?}, dựa vào {:?}",
+                    why.trust, why.flips, why.rests
+                ),
+            );
+        }
+        // Mana cạn thì build chỉ chịu được đúng bằng khi không có dòng đó: đo bằng cách bỏ hẳn dòng, không qua phần tính lại của app.
+        let worn = e.equip_item(&poor, &ring(shield), "Ring 1").unwrap();
+        let f = item_fit(&mut e, &worn, &ring("+50 to maximum Life"), &any).unwrap();
+        let without = item_fit(&mut e, &poor, &ring("+50 to maximum Life"), &any).unwrap();
+        let told = f.assumes.mana_full.as_ref();
+        check(
+            told.is_some_and(|m| {
+                (m.hit - f.base.result.hit.unwrap()).abs() < 1.0
+                    && (m.dry - without.base.result.hit.unwrap()).abs() < 1.0
+                    && m.dry < 0.95 * m.hit
+            }),
+            format!(
+                "Mana cạn: {told:?}, không có dòng đó thì {:?}",
+                without.base.result.hit
+            ),
+        );
+        check(
+            without.assumes.mana_full.is_none(),
+            "không có Mana đỡ đòn thì không ghi giả định đó".into(),
         );
         advice.join().unwrap()
     });

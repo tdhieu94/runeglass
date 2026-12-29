@@ -752,6 +752,8 @@ export interface BossResist {
 /** Giả định trong số đo vì chưa đo được trong game (`Assumes` trong crates/pobengine/src/advise.rs). `without`: DPS khi không có Purple Flame nào. */
 export interface Assumes {
   mana?: ManaUse | null;
+  /** Đòn lớn nhất chịu được khi Mana đầy lúc ăn đòn (số đang hiện) và khi Mana cạn. `later`: của build sau khi làm hết lời khuyên. */
+  mana_full?: { hit: number; dry: number; later: boolean } | null;
   boss?: BossResist | null;
   /** Mức phạt kháng theo khu, khu coi như cùng level nhân vật. `unsure`: mức nếu tính theo Act. */
   penalty?: { level: number; value: number; next_level: number; next: number; unsure?: number | null } | null;
@@ -817,8 +819,10 @@ export interface Reason {
   lines: { text: string; on: BuildAxis | null; gain: number; need: string | null }[];
   missing: string[];
   lost: string[];
+  /** Mặt trái và giới hạn khi dùng của thứ mới mà số đo chưa tính. */
+  drawbacks: string[];
   rests: string[];
-  flips: { id: string; value: number; other: string | null }[];
+  flips: { id: string; value: number; other: string | null; limits: string[] }[];
 }
 /** Khoảng đã thử của một giả định. */
 export interface Tested {

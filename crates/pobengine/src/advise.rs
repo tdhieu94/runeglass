@@ -360,6 +360,7 @@ pub struct Eclipse {
 #[serde(default)]
 pub struct Assumes {
     pub mana: Option<runeglass_buildscore::Mana>,
+    pub mana_full: Option<ManaFull>,
     pub boss: Option<BossResist>,
     pub penalty: Option<ResistPenalty>,
     pub darkness: Option<Darkness>,
@@ -370,6 +371,17 @@ pub struct Assumes {
     pub crit_ramp: Option<CritRamp>,
     /// Support chưa biết nhóm (Category) mà build hoặc lời khuyên đang dùng, coi như gắn chung được với viên khác.
     pub category: Vec<String>,
+}
+
+/// PoB coi Mana luôn đầy lúc ăn đòn (`ASSUME.mana_full`): đòn lớn nhất chịu được khi Mana đầy và khi Mana cạn. Chỉ có khi build để Mana đỡ
+/// thay Life và không uống flask thì thiếu Mana.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ManaFull {
+    pub hit: f64,
+    pub dry: f64,
+    /// Build hiện tại chưa có, lời khuyên mới thêm vào: hai số là của build sau khi làm hết.
+    #[serde(default)]
+    pub later: bool,
 }
 
 /// Mức phạt kháng Fire, Cold, Lightning theo khu (`ASSUME.penalty`). Chỉ có khi nhân vật chưa tới mức cuối và người chơi chưa tự chọn
@@ -873,23 +885,26 @@ impl Advice {
         let trades = self.trades.iter_mut();
         let (mut picks, mut skills) = (Vec::new(), Vec::new());
         for t in trades {
-            picks.extend(t.picks.iter_mut().map(|p| &mut p.reason));
-            skills.extend(t.skills.iter_mut().map(|s| &mut s.reason));
+            picks.extend((t.picks.iter_mut()).map(|p| (&mut p.reason, &p.unmeasured[..])));
+            skills.extend(t.skills.iter_mut().map(|s| (&mut s.reason, &[][..])));
         }
-        let all = (self.steps.iter_mut().map(|s| &mut s.reason))
-            .chain(self.gear.iter_mut().map(|g| &mut g.reason))
-            .chain(self.uniques.iter_mut().map(|u| &mut u.reason))
-            .chain(self.runes.iter_mut().map(|r| &mut r.reason))
-            .chain(self.runes_now.iter_mut().map(|r| &mut r.reason))
+        // Lý do, và dòng PoB không hiểu mà thẻ của câu đó đã hiện sẵn.
+        let all = (self.steps.iter_mut().map(|s| (&mut s.reason, &[][..])))
+            .chain(self.gear.iter_mut().map(|g| (&mut g.reason, &[][..])))
+            .chain((self.uniques.iter_mut()).map(|u| (&mut u.reason, &u.unmeasured[..])))
+            .chain(self.runes.iter_mut().map(|r| (&mut r.reason, &[][..])))
+            .chain((self.runes_now.iter_mut()).map(|r| (&mut r.reason, &[][..])))
             .chain(
                 (self.instil.iter_mut())
                     .flat_map(|i| i.picks.iter_mut())
-                    .map(|p| &mut p.reason),
+                    .map(|p| (&mut p.reason, &p.unmeasured[..])),
             )
             .chain(picks)
             .chain(skills);
-        for r in all.flatten() {
-            r.settle();
+        for (reason, shown) in all {
+            if let Some(r) = reason {
+                r.settle(shown);
+            }
         }
     }
 }
@@ -1150,7 +1165,7 @@ pub fn item_fit(
     req["item"] = item.into();
     let mut fit: ItemFit = crate::parse(&engine.call("item_fit", &req.to_string())?)?;
     if let Some(r) = &mut fit.reason {
-        r.settle();
+        r.settle(&[]);
     }
     Ok(fit)
 }

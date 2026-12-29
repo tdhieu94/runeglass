@@ -24,9 +24,9 @@ TRADE = assert(loadstring("return " .. assert(source:match("\nlocal TRADE = (%b{
 RESULT = { HITS = assert(loadstring("return " .. assert(source:match("\nRESULT = { HITS = (%b{}) }"), "không thấy RESULT.HITS")))() }
 TRUST = assert(loadstring("return " .. assert(source:match("\nTRUST = (%b{})\n"), "không thấy TRUST")))()
 for _, name in ipairs({ "AMBUSH.hit", "TRUST.list", "TRUST.note", "TRUST.start", "TRUST.stop", "TRUST.tested", "TRUST.at", "TRUST.output", "TRUST.anchor", "TRUST.fine", "TRUST.only_packs",
-	"TRUST.follow", "TRUST.take", "TRUST.probe", "TRUST.effects", "JUDGE.spend", "JUDGE.raise", "JUDGE.anchor", "AMBUSH.refill", "AMBUSH.eclipse_seconds", "AMBUSH.added_condition", "AMBUSH.echoes", "AMBUSH.better", "ASSUME.flames_held", "ASSUME.enemy_resist", "ASSUME.typed",
+	"TRUST.follow", "TRUST.take", "TRUST.mana_full", "TRUST.probe", "TRUST.effects", "JUDGE.spend", "JUDGE.raise", "JUDGE.anchor", "AMBUSH.refill", "AMBUSH.eclipse_seconds", "AMBUSH.added_condition", "AMBUSH.echoes", "AMBUSH.better", "ASSUME.flames_held", "ASSUME.enemy_resist", "ASSUME.typed",
 	"ASSUME.penalty_at", "ASSUME.player_penalty", "ASSUME.penalty", "CRAFT.each_rule", "CRAFT.limits", "CRAFT.crafted_limit",
-	"INEXORABLE.cycle", "ASSUME.against", "LIMIT.new", "RESULT.boss", "RESULT.hits", "MANA.supply", "MANA.uptime", "MANA.read", "MANA.lost", "EMPOWER.blend", "AMBUSH.every", "AMBUSH.effect_ways", "CHECK.gives_rage",
+	"INEXORABLE.cycle", "ASSUME.against", "LIMIT.new", "RESULT.boss", "RESULT.hits", "MANA.supply", "MANA.uptime", "MANA.read", "MANA.lost", "MANA.shield", "EMPOWER.blend", "AMBUSH.every", "AMBUSH.effect_ways", "CHECK.gives_rage",
 	"JUDGE.change", "JUDGE.broken", "JUDGE.call", "JUDGE.accept", "JUDGE.helps", "JUDGE.useful", "TRADE.note" }) do
 	local code = source:match("\n(function " .. name:gsub("%.", "%%.") .. "%(.-\nend)\n")
 	-- `effect_ways` nhớ kết quả trong một biến ở ngoài hàm.
@@ -419,7 +419,7 @@ do
 	AIM = AIM or {}
 	AIM.split = function() return {}, 0, 0 end
 	aim = { clear = 0 }
-	local function outcome(o) return { boss = o.boss + (o.flask or 0) * level.flask / 40 + (o.resist or 0) * (o.at or pob) / 11, packs = o.packs or 0 } end
+	local function outcome(o) return { shield = o.shield, boss = o.boss + (o.flask or 0) * level.flask / 40 + (o.resist or 0) * (o.at or pob) / 11, packs = o.packs or 0 } end
 	JUDGE.mark = function(o)
 		local m = { hit = 0, leak = 0, lack = 0, spare = 0, drift = 0, targets = 3, area = 1, charms = 0, TotalEHP = 1000,
 			FireResist = 75, ColdResist = 75, LightningResist = 75, SpiritUnreserved = 0, ManaRegenRecovery = 60, ManaLeechGainRate = 0, ManaPerSecondCost = 45 }
@@ -430,9 +430,13 @@ do
 	local now = { boss = 0 }
 	build = { configTab = { BuildModList = function() pob, built = level.resist, built + 1 end }, calcsTab = {} }
 	function build.calcsTab:GetMiscCalculator()
-		local o = { at = pob }
-		for k, v in pairs(now) do o[k] = v end
-		return function() return o end, o
+		-- Như PoB: hàm thì tính lại theo mức đang đặt, còn số đi kèm là số giữ từ lần dựng build trước.
+		local function at(level)
+			local o = { at = level }
+			for k, v in pairs(now) do o[k] = v end
+			return o
+		end
+		return function() return at(pob) end, at(11)
 	end
 	playing = { charms = 0 }
 	TRUST.knob = function(id)
@@ -448,21 +452,30 @@ do
 	TRUST.start()
 	JUDGE.anchor(now)
 	same("Chỉ thử giả định có trong build, hai đầu mỗi cái", #TRUST.ends, 4)
+	local last
 	local function accept(o, least)
 		now = o
 		JUDGE.accept(o, least or JUDGE.UP.add)
-		return TRUST.take()
+		last = TRUST.take()
+		return last
 	end
 	says("không dựa vào giả định nào", flips(accept({ boss = 0.1 })), "")
 	says("mất phần được khi không uống flask", flips(accept({ boss = 0.1, flask = 0.1 })), "mana_flask=0")
 	says("câu sau không bị trách lây", flips(accept({ boss = 0.2, flask = 0.1 })), "")
 	says("phần Path of Building phải tính lại", flips(accept({ boss = 0.2, flask = 0.1, resist = 0.1 })), "boss_resist=0")
-	TRUST.rivals = { [1] = "Lifetap" }
+	TRUST.rivals = { [1] = { name = "Lifetap", limits = { "dòng chưa tính" } } }
 	says("ở một đầu app chọn support khác", flips(accept({ boss = 0.3, flask = 0.1, resist = 0.1 })), "mana_flask=0 Lifetap")
+	same("Kèm dòng chưa tính của support khác", #last.flips[1].limits, 1)
 	says("support khác chỉ tính cho đúng câu đó", flips(accept({ boss = 0.4, flask = 0.1, resist = 0.1 })), "")
 	says("điểm passive còn dư: có ích một chút là đủ", flips(accept({ boss = 0.401, flask = 0.1, resist = 0.1 }, "spend")), "")
 	says("chỉ tăng số bầy thì dựa vào số quái trúng mỗi đòn", table.concat(accept({ boss = 0.401, flask = 0.1, resist = 0.1, packs = 0.1 }).rests), "pack_hits")
 	says("tăng cả DPS thì không", table.concat(accept({ boss = 0.5, flask = 0.1, resist = 0.1, packs = 0.2 }).rests), "") -- mức app chọn: số ví dụ
+	-- Mana đỡ đòn thay Life. mức app chọn: số ví dụ
+	says("Mana đỡ thêm, thiếu Mana thì mất phần được", table.concat(accept({ boss = 0.5, flask = 0.2, resist = 0.1, packs = 0.2, shield = 500 }).rests), "mana_full")
+	says("Mana đỡ thêm mà vẫn được khi thiếu Mana", table.concat(accept({ boss = 0.6, flask = 0.2, resist = 0.1, packs = 0.2, shield = 900 }).rests), "")
+	says("mất phần được khi thiếu Mana nhưng Mana không đỡ thêm", table.concat(accept({ boss = 0.6, flask = 0.3, resist = 0.1, packs = 0.2, shield = 900 }).rests), "")
+	same("Phần Mana đỡ lấy hệ được đỡ nhiều nhất", MANA.shield({ LifeRecoverable = 1000, FireManaEffectiveLife = 1300, ChaosManaEffectiveLife = 1100 }), 300)
+	same("Không có dòng nào thì Mana không đỡ", MANA.shield({ LifeRecoverable = 1000, FireManaEffectiveLife = 1000 }), 0)
 	says("lấy rồi thì không còn ghi chú cũ", TRUST.take() and "còn" or "hết", "hết")
 	now = { boss = 0 }
 	says("đo thử một món", flips(TRUST.probe({ boss = 0 }, { boss = 0, flask = 0.1 }, function() return { boss = 0, flask = 0.1 } end, function(a, b) return b.boss - a.boss > 0.01 end)), "mana_flask=0") -- mức app chọn: số ví dụ

@@ -417,7 +417,7 @@ const summary = computed(() => {
           <li v-for="(r, i) in g.rows" :key="i">
             <div>
               <div>{{ stepText(r.step) }}</div>
-              <WhyNote :reason="r.step.reason" :tested="advice.tested" />
+              <WhyNote :reason="r.step.reason" :tested="advice.tested" :held="r.step.kind === 'support' ? 'right' : 'gain'" />
             </div>
             <span v-if="advice.toward && r.same" class="quiet small">{{ t.twdNoDelta }}</span>
             <ResultDelta v-else :a="r.a" :b="r.b" :chips="r.delta" />
@@ -445,7 +445,7 @@ const summary = computed(() => {
           <li v-for="(r, i) in offRows" :key="i">
             <div>
               <div>{{ stepText(r.step) }}</div>
-              <WhyNote :reason="r.step.reason" :tested="advice.tested" />
+              <WhyNote :reason="r.step.reason" :tested="advice.tested" :held="r.step.kind === 'support' ? 'right' : 'gain'" />
             </div>
             <ResultDelta :a="r.a" :b="r.b" :chips="r.delta" />
           </li>

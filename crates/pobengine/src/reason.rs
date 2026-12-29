@@ -181,7 +181,10 @@ mod tests {
     #[test]
     fn lines_the_card_already_shows_still_count() {
         let mut r = Reason::default();
-        let shown = ["Cannot use Life Flasks", "Damage of Enemies Hitting you is Unlucky"];
+        let shown = [
+            "Cannot use Life Flasks",
+            "Damage of Enemies Hitting you is Unlucky",
+        ];
         r.settle(&shown.map(str::to_owned));
         assert_eq!(
             (r.trust, r.drawbacks, r.missing.len()),

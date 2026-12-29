@@ -1487,9 +1487,12 @@ function TRUST.at(e, body)
 	return r
 end
 
--- Số của build đang mở ở mức `e`; `o` là số ở mức app chọn.
+-- Số của build đang mở ở mức `e`; `o` là số ở mức app chọn. Số thứ hai mà `GetMiscCalculator` trả về là số PoB giữ từ lần dựng build trước,
+-- không đổi theo mức đang thử, nên phải gọi hàm tính lại.
 function TRUST.output(e, o)
-	return e.pob and select(2, build.calcsTab:GetMiscCalculator()) or o
+	if not e.pob then return o end
+	local calc = build.calcsTab:GetMiscCalculator()
+	return calc(nil, false, nil, false)
 end
 
 function TRUST.anchor(o)
@@ -1551,11 +1554,6 @@ function TRUST.mana_full(why, e, was, now)
 	if e.id ~= "mana_flask" or num(now.shield) <= num(was.shield) then return end
 	for _, id in ipairs(why.rests) do if id == "mana_full" then return end end
 	why.rests[#why.rests + 1] = "mana_full"
-end
-
--- Support app sẽ chọn ở mức khác, kèm dòng PoB không tính của nó: phần Rust chỉ giữ điều kiện và mặt trái.
-function TRUST.rival(gem)
-	return { name = gem.name, limits = select(2, CODEX.gem_lines(gem.grantedEffect, 1)) or TRUST.list() }
 end
 
 -- Lấy ghi chú của thay đổi vừa nhận.
@@ -5372,7 +5370,7 @@ function ASSUME.mana_full()
 	set(0)
 	local ok, dry = pcall(function()
 		build.configTab:BuildModList()
-		return select(2, RESULT.hits(select(2, build.calcsTab:GetMiscCalculator())))
+		return select(2, RESULT.hits(TRUST.output({ pob = true })))
 	end)
 	set(chosen, true)
 	build.configTab:BuildModList()
@@ -5865,6 +5863,11 @@ function TRUST.nodes(why, add, drop)
 		parts[i] = { text = n.dn .. ": " .. table.concat(CODEX.parts(n.sd or {}), "; "), without = function() return calc({ removeNodes = { [n] = true } }, false, nil, false) end }
 	end
 	return TRUST.effects(TRUST.unread(why, add, drop), build.calcsTab.mainOutput, parts)
+end
+
+-- Support app sẽ chọn ở mức khác, kèm dòng PoB không tính của nó: phần Rust chỉ giữ điều kiện và mặt trái.
+function TRUST.rival(gem)
+	return { name = gem.name, limits = select(2, CODEX.gem_lines(gem.grantedEffect, 1)) or TRUST.list() }
 end
 
 -- Dòng của gem mới, và dòng PoB không tính của gem mới và gem cũ. Cùng một gem lên level thì chỉ nêu dòng đổi.
