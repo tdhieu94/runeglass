@@ -640,12 +640,15 @@ export interface FilterAutoBuilt {
   version: string | null;
 }
 
-/** Mana hoặc Life khi đánh liên tục (`MANA`, `LIFE` trong runeglass_pob.lua): tốn, hồi, và phần từ flask giả định mỗi giây; `bare`, `uptime`: phần thời gian trả nổi
+/** Mana hoặc Life khi đánh liên tục (`MANA`, `LIFE` trong runeglass_pob.lua): tốn, hồi, và phần từ flask đang đeo mỗi giây (mỗi lần hồi `each`, uống `uses` lần trong trận `fight` giây); `bare`, `uptime`: phần thời gian trả nổi
  * khi không uống flask và khi uống đều, 0 đến 1. */
 export interface Upkeep {
   cost: number;
   supply: number;
   flask: number;
+  each: number;
+  uses: number;
+  fight: number;
   bare: number;
   uptime: number;
 }

@@ -40,8 +40,14 @@ pub struct Upkeep {
     /// Tốn và hồi mỗi giây, chưa kể flask.
     pub cost: f64,
     pub supply: f64,
-    /// Mana hoặc Life mỗi giây app giả định khi uống flask đều.
+    /// Mana hoặc Life mỗi giây từ flask đang đeo khi uống đều: mỗi lần hồi `each`, uống `uses` lần trong trận dài `fight` giây.
     pub flask: f64,
+    #[serde(default)]
+    pub each: f64,
+    #[serde(default)]
+    pub uses: f64,
+    #[serde(default)]
+    pub fight: f64,
     /// Phần thời gian trả nổi (0 đến 1) khi không uống flask, và khi uống đều.
     pub bare: f64,
     pub uptime: f64,
@@ -53,6 +59,9 @@ impl Default for Upkeep {
             cost: 0.0,
             supply: 0.0,
             flask: 0.0,
+            each: 0.0,
+            uses: 0.0,
+            fight: 0.0,
             bare: 1.0,
             uptime: 1.0,
         }
@@ -219,6 +228,7 @@ mod tests {
             flask: 40.0,
             bare: 0.5,
             uptime: 0.9,
+            ..Default::default()
         };
         r.life_use = Upkeep {
             cost: 240.0,
@@ -226,6 +236,7 @@ mod tests {
             flask: 120.0,
             bare: 0.03,
             uptime: 0.53,
+            ..Default::default()
         };
         r.spirit_unreserved = -30.0;
         r.attributes.req_dex = 104.0;

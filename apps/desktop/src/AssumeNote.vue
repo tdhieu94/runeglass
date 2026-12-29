@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Giả định trong các số của build (`ASSUME` trong runeglass_pob.lua): thứ phụ thuộc cách chơi mà chưa đo được trong game.
-import { bossText, sharePct } from "./buildAim";
+import { bossText, flaskText, sharePct } from "./buildAim";
 import { t } from "./i18n";
 import type { Assumes } from "./types";
 defineProps<{ assumes: Assumes | null | undefined }>();
@@ -8,8 +8,8 @@ const fmt = (n: number) => Math.round(n).toLocaleString();
 </script>
 
 <template>
-  <p v-if="assumes?.mana" class="small">{{ t.asMana(assumes.mana.flask, sharePct(assumes.mana.bare), sharePct(assumes.mana.uptime)) }}</p>
-  <p v-if="assumes?.life" class="small">{{ t.asLife(fmt(assumes.life.cost), fmt(assumes.life.supply), assumes.life.flask, sharePct(assumes.life.bare), sharePct(assumes.life.uptime)) }}</p>
+  <p v-if="assumes?.mana" class="small">{{ flaskText("Mana", assumes.mana) }} {{ t.asMana(sharePct(assumes.mana.bare), sharePct(assumes.mana.uptime)) }}</p>
+  <p v-if="assumes?.life" class="small">{{ t.asLife(fmt(assumes.life.cost), fmt(assumes.life.supply), flaskText("Life", assumes.life), sharePct(assumes.life.bare), sharePct(assumes.life.uptime)) }}</p>
   <p v-if="assumes?.mana_full" class="small">{{ t.asManaFull(fmt(assumes.mana_full.hit), fmt(assumes.mana_full.dry), assumes.mana_full.short, assumes.mana_full.later) }}</p>
   <p v-if="assumes?.boss" class="small">{{ bossText(assumes.boss) }}</p>
   <p v-if="assumes?.penalty" class="small">{{ t.asPenalty(assumes.penalty.level, assumes.penalty.value, assumes.penalty.next_level, assumes.penalty.next) }}<template v-if="typeof assumes.penalty.unsure === 'number'"> {{ t.asPenaltyUnsure(assumes.penalty.unsure) }}</template></p>
