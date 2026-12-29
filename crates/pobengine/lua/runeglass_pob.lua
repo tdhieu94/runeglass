@@ -847,6 +847,7 @@ function MANA.install()
 	calcs.offence = function(env, actor, skill)
 		offence(env, actor, skill)
 		local o = actor.output
+		-- giả định: mana_full. Mốc 0 là Mana không đỡ gì, mốc 1 là đánh liên tục vẫn đủ Mana: hai trường hợp đó không phải tính lại.
 		if not MANA.try or actor ~= env.player or MANA.shield(o) <= 0 or MANA.uptime(o, MANA.FLASK) >= 1 then return end
 		local mana = o.ManaUnreserved
 		o.ManaUnreserved = 0
@@ -5364,6 +5365,7 @@ end
 -- Build có Mana đỡ đòn thay Life mà không uống flask thì thiếu Mana: đòn lớn nhất chịu được khi Mana đầy (số đang hiện) và khi Mana cạn.
 function ASSUME.mana_full()
 	local o = build.calcsTab.mainOutput
+	-- giả định: mana_full. Mốc 0 là Mana không đỡ gì, mốc 1 là không uống flask vẫn đủ Mana.
 	if MANA.shield(o) <= 0 or MANA.uptime(o, 0) >= 1 then return nil end
 	local _, set = TRUST.knob("mana_flask")
 	local chosen = MANA.FLASK

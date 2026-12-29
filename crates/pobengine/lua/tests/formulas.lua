@@ -475,6 +475,7 @@ do
 	says("Mana đỡ thêm mà vẫn được khi thiếu Mana", table.concat(accept({ boss = 0.6, flask = 0.2, resist = 0.1, packs = 0.2, shield = 900 }).rests), "")
 	says("mất phần được khi thiếu Mana nhưng Mana không đỡ thêm", table.concat(accept({ boss = 0.6, flask = 0.3, resist = 0.1, packs = 0.2, shield = 900 }).rests), "")
 	same("Phần Mana đỡ lấy hệ được đỡ nhiều nhất", MANA.shield({ LifeRecoverable = 1000, FireManaEffectiveLife = 1300, ChaosManaEffectiveLife = 1100 }), 300)
+	-- mức app chọn: số ví dụ
 	same("Không có dòng nào thì Mana không đỡ", MANA.shield({ LifeRecoverable = 1000, FireManaEffectiveLife = 1000 }), 0)
 	says("lấy rồi thì không còn ghi chú cũ", TRUST.take() and "còn" or "hết", "hết")
 	now = { boss = 0 }
