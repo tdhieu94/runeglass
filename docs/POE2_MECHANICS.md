@@ -569,7 +569,23 @@ Các lượt đo trên chạy khi Cố vấn còn chia 15 giây cho các bước
 - Essence Lesser, thường, Greater: nâng đồ magic lên rare kèm một dòng chắc chắn. Perfect Essence: dùng cho đồ rare, bỏ ngẫu nhiên một dòng (cùng loại nếu loại đó đã đầy) rồi thêm dòng của nó, nên mức tăng là trung bình của mọi khả năng, coi các dòng có khả năng bị bỏ như nhau. Luật lấy từ hướng dẫn cộng đồng (Mobalytics, tháng 9/2025), chưa kiểm trong game ở bản 1.0.
 - Không xét essence Corrupted, essence tăng phòng thủ hoặc thuộc tính (PoB ghi chung chung), omen, desecration.
 
-Chỗ yếu lấy từ `runeglass_buildscore::findings`. App không cho điểm build.
+### Chỗ yếu
+
+Lấy từ `runeglass_buildscore::findings`. App không cho điểm build, và chỉ gọi là yếu khi mốc là luật của game hoặc một phép đủ, thiếu:
+
+| Dòng | Mốc |
+| --- | --- |
+| Fire, Cold, Lightning dưới 75% | trần kháng mặc định (`MaximumResistances` trong `keywords.json`) |
+| Thiếu Str, Dex, Int | mức đồ và gem đòi |
+| Dùng quá Spirit | Spirit đang có |
+| Ô trống | đồ đang mặc |
+| Thiếu Mana khi đánh liên tục | tốn so với hồi (`MANA`) |
+| Không hồi máu | regen, leech, recoup và sạc khiên đều bằng 0 |
+
+Hai số chỉ nêu, không gọi là yếu, vì chưa có mốc nào có nguồn. Cả hai lấy từ `RESULT` và số của Path of Building, app không tính lại:
+
+- **Kháng Chaos.** Game chỉ cho biết trần 75% và không bị phạt theo khu. Các hướng dẫn cộng đồng không thống nhất: Maxroll (tháng 12/2024) khuyên đủ 75%, ConquestCapped (tháng 12/2026) và Mobalytics (tháng 12/2025) không đưa mức nào theo level hay bậc map. Mốc cũ của app (0% tới level 70, 25% ở 90) là ước lượng tay.
+- **Hệ chịu đòn thấp nhất.** Mốc cũ (dưới 90% trung bình năm hệ) chỉ so các hệ với nhau, không nói chịu được đòn nào. `Data/BossSkills.lua` của Path of Building PoE2 0.28.1 không thay được: cả 10 đòn là của boss PoE1 (Atziri, Shaper, Sirus, Cortex, Exarch, Eater, Maven), không có boss nào của `bosses.json` ngoài trùng tên Atziri. Mức sát thương boss mặc định của PoB là hệ số trung bình để tính EHP, cũng không phải đòn của boss nào. PoB có đòn boss PoE2 thì xem lại.
 
 ### Hướng build
 

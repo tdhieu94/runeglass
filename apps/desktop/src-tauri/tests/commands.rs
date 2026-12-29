@@ -107,6 +107,52 @@ fn fields(body: &str) -> Vec<&str> {
         .collect()
 }
 
+/// "Chỗ yếu": các loại Rust gửi, các loại khai báo ở `types.ts` và các loại có câu chữ phải trùng nhau. Loại chỉ còn ở một bên là câu
+/// không bao giờ hiện, hoặc một dòng trống.
+#[test]
+fn every_weak_spot_kind_has_its_text() {
+    let rust = read("../../../crates/buildscore/src/lib.rs");
+    let types = read("../src/types.ts");
+    let ui = read("../src/Advisor.vue");
+    let quoted = |text: &str, before: &str| -> std::collections::BTreeSet<String> {
+        text.split(before)
+            .skip(1)
+            .map(|s| s.split('"').next().unwrap().to_string())
+            .collect()
+    };
+    let sent: std::collections::BTreeSet<String> = between(&rust, "pub enum Finding {\n", "\n}")
+        .lines()
+        .filter_map(|l| l.strip_prefix("    "))
+        .filter(|l| l.starts_with(|c: char| c.is_ascii_uppercase()))
+        .map(|l| {
+            let name: String = l
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric())
+                .collect();
+            let mut out = String::new();
+            for c in name.chars() {
+                if c.is_ascii_uppercase() && !out.is_empty() {
+                    out.push('_');
+                }
+                out.push(c.to_ascii_lowercase());
+            }
+            out
+        })
+        .collect();
+    assert!(sent.contains("empty_slot"), "{sent:?}");
+    assert_eq!(
+        sent,
+        quoted(
+            between(&types, "export type Finding =", ";\n\n"),
+            "kind: \""
+        )
+    );
+    assert_eq!(
+        sent,
+        quoted(between(&ui, "function findingText(", "\n}"), "case \"")
+    );
+}
+
 /// Giao diện đọc một trường mà Rust không gửi thì Vue lỗi lúc vẽ và cả cửa sổ trống trơn
 /// (`ItemFit.instilled`, 2026-12-26: bảng Ctrl+D biến mất ngay khi "Hợp build?" tính xong).
 #[test]

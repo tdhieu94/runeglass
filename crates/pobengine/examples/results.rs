@@ -1,6 +1,7 @@
 //! Kiểm bằng Path of Building thật: ba kết quả hiện ra (DPS lên boss, đòn lớn nhất chịu được, bầy mỗi phút) là số PoB tự ghi trong file
 //! build hoặc tính thẳng từ đó. Đổi hướng build chỉ đổi cách chấm, không được đổi ba số này. Workflow Codex chạy file này.
 //! cargo run --release -p runeglass-pobengine --example results -- <thư mục engine>
+use runeglass_buildscore::{findings, Report};
 use runeglass_pobengine::{
     advise::{advise, item_fit, Advice, Aim, Outcome},
     Engine,
@@ -13,6 +14,9 @@ const HITS: [&str; 5] = ["Physical", "Fire", "Cold", "Lightning", "Chaos"];
 const RING: &str = "Rarity: RARE\nThu\nIron Ring\nItem Level: 80\nImplicits: 0\n12% increased Attack Speed\n12% increased Cast Speed\n+90 to maximum Life\n+20% to Chaos Resistance\n";
 /// Làm phép tốn mana tới mức uống flask đều vẫn thiếu. Dòng chỉ để kiểm, không phải affix của game.
 const COSTLY: &str = "Rarity: RARE\nThu mana\nIron Ring\nItem Level: 80\nImplicits: 0\n300% increased Mana Cost of Skills\n";
+/// Miễn nhiễm Chaos: PoB trả đòn lớn nhất là vô cực, sang JSON thành null. Dòng chỉ để kiểm, không phải affix của game.
+const IMMUNE: &str =
+    "Rarity: RARE\nThu Chaos\nIron Ring\nItem Level: 80\nImplicits: 0\nChaos Inoculation\n";
 /// Bấm skill vào Stealth mất bao lâu. giả định: stealth_enter
 const ENTER: f64 = 0.5;
 
@@ -238,6 +242,33 @@ fn main() {
         if what == "Stealth" {
             stealth = xml;
         }
+    }
+
+    // "Chỗ yếu" vẫn đọc được khi miễn nhiễm một hệ, và chỉ nêu số chứ không gọi đòn hay kháng Chaos là yếu.
+    let xml = e.equip_item(&stealth, IMMUNE, "Ring 1").unwrap();
+    let hits = item_fit(&mut e, &xml, RING, &aims[0])
+        .unwrap()
+        .base
+        .result
+        .hits;
+    check(
+        hits["Chaos"].is_none() && hits["Physical"].is_some(),
+        format!("miễn nhiễm Chaos: {hits:?}"),
+    );
+    for (what, xml) in [("miễn nhiễm Chaos", &xml), ("Stealth", &stealth)] {
+        let read = serde_json::from_str::<Report>(&e.report(xml).unwrap());
+        let kinds = read.map(|r| {
+            findings(&r)
+                .iter()
+                .map(|f| serde_json::to_value(f).unwrap()["kind"].clone())
+                .collect::<Vec<_>>()
+        });
+        check(
+            kinds
+                .as_ref()
+                .is_ok_and(|k| !k.iter().any(|x| x == "weak_hit" || x == "chaos")),
+            format!("{what}, chỗ yếu: {kinds:?}"),
+        );
     }
 
     let r = advise(&mut e, &stealth, 80, &aims[1], None, 120).unwrap();
