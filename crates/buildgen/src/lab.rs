@@ -111,7 +111,8 @@ pub struct Candidate {
     pub dps: f64,
     /// `Play::mark` của lối chơi đang chọn.
     pub mark: f64,
-    pub ehp: f64,
+    /// Đòn lớn nhất chịu được của hệ thấp nhất.
+    pub hit: f64,
     /// Thuộc tính còn thiếu sau khi đã dùng hết node thuộc tính trên cây.
     pub shortage: f64,
     /// Skill hợp với class tới đâu (xem `class_fit`).
@@ -201,12 +202,12 @@ impl Play {
         }
     }
 
-    /// Con số nói lên lối chơi: DPS, số bầy mỗi phút, hoặc EHP.
-    pub fn mark(self, dps: f64, packs: f64, ehp: f64) -> f64 {
+    /// Kết quả mà lối chơi cần nhất: DPS lên boss, số bầy mỗi phút, hoặc đòn lớn nhất chịu được.
+    pub fn mark(self, dps: f64, packs: f64, hit: f64) -> f64 {
         match self {
             Play::Boss | Play::Cheap => dps,
             Play::Clear => packs,
-            Play::Tank => ehp,
+            Play::Tank => hit,
         }
     }
 
@@ -216,7 +217,7 @@ impl Play {
         match self {
             Play::Boss | Play::Cheap => 0.0,
             Play::Clear => 0.75 * reference(marks, 5),
-            // EHP giữa các build chênh nhau nhiều hơn số bầy.
+            // Mức chịu đòn giữa các build chênh nhau nhiều hơn số bầy.
             Play::Tank => 0.6 * reference(marks, 5),
         }
     }
@@ -252,11 +253,11 @@ impl Play {
         dps.max(0.0).powf(1.0 - c) * packs.max(0.0).powf(2.0 * c)
     }
 
-    /// Điểm để so các build đã dựng xong. **Không giống** `objective` trong runeglass_pob.lua: ở đây phòng thủ là EHP thô của PoB, còn `objective`
-    /// lấy 75% từ đòn lớn nhất chịu được và 25% từ EHP (`defence_score`), rồi trừ điểm khi thiếu kháng, thuộc tính. Vì vậy bản
-    /// được giữ có thể khác bản mà `objective` cho điểm cao nhất. Gộp hai cách chấm là việc riêng, chưa làm.
-    pub fn strength(self, offence: f64, ehp: f64) -> f64 {
-        self.weight() * offence.max(1.0).ln() + (1.0 - self.weight()) * ehp.max(1.0).ln()
+    /// Lối chơi thích bản nào hơn, từ ba kết quả của Cố vấn: `offence` gộp DPS lên boss và bầy mỗi phút, `hit` là đòn lớn nhất chịu được
+    /// của hệ thấp nhất. Hai bản của cùng một skill thì luật chung loại bản kém trước (`runeglass_pobengine::lab::pick`), số này chỉ chọn
+    /// giữa các bản được mặt này mất mặt kia. Hai skill khác nhau thì không bản nào thay bản nào, số này chỉ xếp thứ tự.
+    pub fn strength(self, offence: f64, hit: f64) -> f64 {
+        self.weight() * offence.max(1.0).ln() + (1.0 - self.weight()) * hit.max(1.0).ln()
     }
 
     fn is_boss(&self) -> bool {
@@ -281,7 +282,7 @@ pub fn choose_all(classes: &[Vec<Candidate>], n: usize, play: Play) -> Vec<Vec<u
         .iter()
         .map(|c| {
             let playable: Vec<usize> = (0..c.len())
-                .filter(|&i| c[i].dps > 0.0 && c[i].ehp > 0.0 && c[i].shortage <= MAX_SHORTAGE)
+                .filter(|&i| c[i].dps > 0.0 && c[i].hit > 0.0 && c[i].shortage <= MAX_SHORTAGE)
                 .collect();
             let top = reference_dps(playable.iter().map(|&i| c[i].dps));
             // Một skill có nhiều bản dựng thì chỉ tính bản giỏi nhất, để mốc không lệch theo số bản.
@@ -308,7 +309,7 @@ pub fn choose_all(classes: &[Vec<Candidate>], n: usize, play: Play) -> Vec<Vec<u
             let c = p.c;
             let value = |i: usize| {
                 let x = &c[i];
-                let strength = play.strength(x.dps.min(OUTLIER * p.top), x.ehp) + 1.2 * x.fit;
+                let strength = play.strength(x.dps.min(OUTLIER * p.top), x.hit) + 1.2 * x.fit;
                 // Giống nhất với build nào thì tính theo build đó, cộng một phần nhỏ của các build còn lại.
                 let sims = p.chosen.iter().map(|&j| similarity(x, &c[j]));
                 let max = sims.clone().fold(0.0, f64::max);
@@ -406,7 +407,7 @@ pub struct GearPiece {
     /// Điểm build tăng so với base trắng cùng loại; cộng được giữa các món.
     #[serde(default)]
     pub gain: f64,
-    /// DPS và lượng sát thương chịu được tăng nhờ món này (0,1 = 10%).
+    /// DPS và đòn lớn nhất chịu được của hệ thấp nhất tăng nhờ món này (0,1 = 10%).
     #[serde(default)]
     pub dps_gain: f64,
     #[serde(default)]
@@ -471,6 +472,9 @@ pub struct Kit {
     pub energy_shield: f64,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub packs: f64,
+    /// Đòn lớn nhất chịu được của hệ thấp nhất; 0 khi file từ bản app cũ chưa đo.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub hit: f64,
 }
 
 /// Unique mạnh hơn món rare ở cùng ô theo PoB; không tính vào số của build.
@@ -645,6 +649,9 @@ pub struct Entry {
     /// Ước lượng số bầy quái dọn được mỗi phút; 0 khi chưa đo.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub packs: f64,
+    /// Đòn lớn nhất chịu được của hệ thấp nhất; 0 khi file từ bản app cũ chưa đo.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub hit: f64,
 }
 
 fn is_zero(v: &f64) -> bool {
@@ -665,15 +672,6 @@ impl Entry {
         } else {
             self.dps
         }
-    }
-
-    /// Sức tấn công theo lối chơi của build.
-    pub fn offence(&self) -> f64 {
-        self.play.offence(self.boss_dps(), self.packs)
-    }
-
-    pub fn strength(&self) -> f64 {
-        self.play.strength(self.offence(), self.ehp)
     }
 }
 
@@ -784,6 +782,7 @@ fn with_kit(e: &Entry) -> Entry {
         if k.packs > 0.0 {
             e.packs = k.packs;
         }
+        e.hit = k.hit;
     }
     e
 }
@@ -843,7 +842,7 @@ pub fn cards(class: &str) -> Vec<Card> {
         .collect();
     let key = |c: &Card| {
         let e = &c.entry;
-        e.play.mark(e.dps, e.packs, e.ehp)
+        e.play.mark(e.dps, e.packs, e.hit)
     };
     out.sort_by(|a, b| {
         (a.entry.doubtful, key(b))
@@ -907,7 +906,7 @@ mod tests {
             weapon: weapon.into(),
             dps,
             mark: dps,
-            ehp: 8000.0,
+            hit: 8000.0,
             shortage: 0.0,
             fit: 1.0,
         }
@@ -1031,7 +1030,7 @@ mod tests {
     #[test]
     fn choose_takes_each_skill_once_and_skips_unplayable() {
         let mut weak = cand("Weak", "A", &["spell", "chaos"], "Staff", 500.0);
-        weak.ehp = 8000.0;
+        weak.hit = 8000.0;
         let mut greedy = cand(
             "Needs Str",
             "A",
@@ -1272,7 +1271,7 @@ mod tests {
 
     #[test]
     fn plays_rank_the_same_builds_differently() {
-        // DPS, bầy mỗi phút, EHP.
+        // DPS, bầy mỗi phút, đòn lớn nhất chịu được.
         let builds = [
             (300_000.0, 12.0, 15_000.0),
             (150_000.0, 26.0, 14_000.0),

@@ -23,6 +23,7 @@ on:
       - crates/pobengine/examples/results.rs
       - crates/pobengine/examples/judge.rs
       - crates/pobengine/examples/trust.rs
+      - crates/pobengine/examples/usage.rs
       - crates/pobengine/examples/darkness.rs
       - crates/pobengine/examples/shade.rs
       - crates/pobengine/examples/mana.rs
@@ -72,7 +73,7 @@ jobs:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release -p runeglass-pobengine --example install --example codex --example supports --example shade --example boss --example darkness --example mana --example empowered --example penalty --example craft --example crit --example complete --example results --example judge --example trust
+      - run: cargo build --release -p runeglass-pobengine --example install --example codex --example supports --example shade --example boss --example darkness --example mana --example empowered --example penalty --example craft --example crit --example complete --example results --example judge --example trust --example usage
       - name: Install Path of Building
         run: target/release/examples/install.exe "$RUNNER_TEMP/engine"
       - name: Advice never puts two supports of one category together
@@ -101,6 +102,8 @@ jobs:
         run: target/release/examples/judge.exe "$RUNNER_TEMP/engine"
       - name: Advice says which assumption would change it
         run: target/release/examples/trust.exe "$RUNNER_TEMP/engine"
+      - name: Stored builds follow the same three results and rule
+        run: target/release/examples/usage.exe "$RUNNER_TEMP/engine"
       - name: Build the codex
         run: |
           target/release/examples/codex.exe "$RUNNER_TEMP/engine" crates/buildgen/data/codex

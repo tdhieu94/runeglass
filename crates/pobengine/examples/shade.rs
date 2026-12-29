@@ -1,7 +1,10 @@
 //! Kiểm bằng Path of Building thật: Shade không lặp lại đòn khi support thêm điều kiện dùng, đường chắc chắn vào Stealth được chọn
 //! trước Shadowstep, và app không thử Dauntless trên skill có hồi chiêu. Workflow Codex chạy file này.
 //! cargo run --release -p runeglass-pobengine --example shade -- <thư mục engine>
-use runeglass_pobengine::{Engine, Stats};
+use runeglass_pobengine::{
+    advise::{item_fit, Aim, Shades},
+    Engine, Stats,
+};
 use serde_json::{json, Value};
 
 const ASSAULT: &str = "Metadata/Items/Gem/SkillGemShadowAssault";
@@ -53,32 +56,49 @@ fn main() {
         format!("vào Stealth bằng {}", ambush.skill),
     );
 
-    // Mọi support gắn được vào đòn cận chiến mà thêm điều kiện dùng.
+    // Mọi support gắn được vào đòn cận chiến mà thêm điều kiện dùng, kể cả điều kiện Glory. Đo như build của người chơi: phòng thử build
+    // tháo các viên này ra khi đo (`usage.rs` kiểm), còn file build nó ghi thì vẫn có chúng.
+    let ring = "Rarity: RARE\nThu\nIron Ring\nItem Level: 80\nImplicits: 0\n";
+    let worn = |e: &mut Engine, support: &str| -> (f64, Shades) {
+        let xml = measure(e, &[support], &[SHROUD]).xml.unwrap();
+        let f = item_fit(e, &xml, ring, &Aim::default()).unwrap();
+        (f.base.ambush, f.assumes.shades.unwrap())
+    };
+    let (_, free) = worn(&mut e, RAPID);
+    check(
+        free.counted == 1 && free.blocked.is_none(),
+        format!(
+            "Rapid Attacks, build của người chơi: {} Shade",
+            free.counted
+        ),
+    );
     let mut seen = 0;
     let known: Value = serde_json::from_str(&e.knowledge().unwrap()).unwrap();
     for x in known["supports"].as_array().unwrap() {
         let adds = x["adds"].as_array().into_iter().flatten();
-        if !adds.into_iter().any(|t| t == "HasUsageCondition") {
+        if !adds
+            .into_iter()
+            .any(|t| t == "HasUsageCondition" || t == "CanGainGlory")
+        {
             continue;
         }
         let name = x["name"].as_str().unwrap();
-        let s = measure(&mut e, &[x["id"].as_str().unwrap()], &[SHROUD]);
-        let (ambush, shades) = (s.ambush.unwrap(), s.assumes.unwrap().shades.unwrap());
         // Echoing Cry chỉ gắn được vào Warcry, nên ở đây không có tác dụng gì.
         if name == "Echoing Cry" {
             continue;
         }
+        let (hit, shades) = worn(&mut e, x["id"].as_str().unwrap());
         seen += 1;
         check(
-            ambush.shades == 0 && shades.counted == 0 && shades.blocked.as_deref() == Some(name),
+            hit > 0.0 && shades.counted == 0 && shades.blocked.as_deref() == Some(name),
             format!(
                 "{name}: {} Shade, chặn bởi {:?}",
-                ambush.shades, shades.blocked
+                shades.counted, shades.blocked
             ),
         );
     }
     check(
-        seen >= 9,
+        seen >= 11,
         format!("đã thử {seen} support thêm điều kiện dùng"),
     );
 

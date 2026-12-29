@@ -112,6 +112,8 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 
 ## Build cho từng lối chơi (tab Tạo build)
 
+61a. Danh sách ghi DPS và **Đòn lớn nhất** (đòn mạnh nhất còn sống được, hệ thấp nhất), không còn ghi EHP. Ở lối chơi Trâu, build đứng trước có số thứ hai cao hơn, trừ build bị ghi DPS cao bất thường nằm cuối. EHP vẫn có trong ô chỉ số khi mở build.
+61b. Mở một build có Hit and Run, bấm tính chỉ số: có dòng nói các số là khi không gắn support này. Chép mã PoB: trong Path of Building viên đó vẫn đang bật, nên DPS ở đó cao hơn.
 62. Đổi ô **Lối chơi**: danh sách có sẵn đổi theo. Ô lọc Nguồn chỉ hiện ở Đánh boss, vì build trong danh mục đều dựng để đánh boss.
 63. Mở build Dọn quái: có ô số bầy mỗi phút và dấu hỏi nói đây là ước lượng. Mở build Đồ rẻ: mỗi món tối đa ba dòng, không có anoint.
 64. Sang "Tự chọn skill", chọn lối chơi rồi dựng cùng một skill hai lần với hai lối chơi: "Build bạn đã dựng" giữ cả hai, mỗi build nằm ở đúng lối chơi của nó.
@@ -172,3 +174,10 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 94. Đổi sang tiếng Anh: mọi chữ trên đổi theo.
 95a. **Cần thử trong game:** đánh boss một phút không uống flask mana, xem Mana còn bao nhiêu lúc ăn đòn. App coi như đã cạn.
 95. **Cần thử trong game:** đo Mana hồi được mỗi giây khi uống flask đều (mục 75). Đó là số làm đổi nhiều câu khuyên support nhất.
+
+## Support có điều kiện dùng
+
+96. Build Stealth: Hit and Run chỉ nằm ở Đánh đổi, có câu "Support này chỉ cho dùng skill khi đủ điều kiện ghi trên gem". Không bước nào trong "Nên làm" bảo gắn Hit and Run, Dauntless, Combo Finisher, Cadence...
+97. Nhập build đang gắn sẵn một viên như vậy ở skill chính: dưới bảng số có dòng giả định nêu tên viên đó.
+98. Tích "Do you have a Mana Flask active?" trong Path of Building rồi nhập lại: câu khuyên nào chỉ đúng khi đang uống flask mana thì ghi dựa vào Mana từ flask.
+99. **Cần thử trong game:** Hit and Run trên Shadow Assault, đánh một boss một phút, đếm số lần dùng được skill. So với tốc độ đánh Path of Building ghi, để thay dòng giả định bằng một con số.

@@ -99,7 +99,7 @@ app đang làm khác luật được ghi ở cột cuối.
 | --- | --- | --- |
 | Glory | Tích theo Power của quái, mỗi skill tối đa một lần mỗi 0,5 giây trên một quái. Quá 15 giây không tích thì mất 2 mỗi giây. Skill đang chạy thì không tích thêm cho chính nó (trừ banner). Mỗi skill có Glory riêng | Chỉ tính cho Eclipse: lâu nhất bao lâu thì bật lại được |
 | Combo | Tích khi đánh trúng bằng đòn Strike (cận chiến, không tính Slam), bằng đúng vũ khí gắn với skill. 6 giây không tích thêm hoặc đổi vũ khí thì mất hết | Không tính: app không biết bao lâu dùng lại được skill cần Combo |
-| Skill có điều kiện (Conditional) | Chỉ dùng được khi đủ điều kiện, ví dụ Glory hoặc Combo. Shade và Ancestral Spirit không lặp lại được | Shade: không cộng, cả khi gem tự có điều kiện (loại `HasUsageCondition`) lẫn khi support thêm điều kiện (`adds` trong `supports.json`, xét trong `AMBUSH.echoes`). Chữ trong game không nói rõ điều kiện do support thêm có tính không, nên trường hợp sau là giả định và người chơi được báo. Mười support như vậy: Ancestral Aid, Combo Finisher I và II, Culmination I và II, Dauntless, Echoing Cry, Garukhan's Resolve, Hit and Run, Vruun's Inevitability |
+| Skill có điều kiện (Conditional) | Chỉ dùng được khi đủ điều kiện, ví dụ Glory hoặc Combo. Shade và Ancestral Spirit không lặp lại được | Shade: không cộng, cả khi gem tự có điều kiện (loại `HasUsageCondition`) lẫn khi support thêm điều kiện (`adds` trong `supports.json`, xét trong `AMBUSH.echoes`). Chữ trong game không nói rõ điều kiện do support thêm có tính không, nên trường hợp sau là giả định và người chơi được báo. Mười hai support như vậy (hai viên cuối bắt có Glory): Ancestral Aid, Combo Finisher I và II, Culmination I và II, Dauntless, Echoing Cry, Garukhan's Resolve, Hit and Run, Vruun's Inevitability, Meginord's Pride, Zerphi's Infamy |
 | Monster Power | Thường 1, Magic nhân 2, Rare nhân 5, Unique 20 | PoB đặt 20 khi đánh boss; dọn quái chưa dùng số thấp |
 | Elemental Infusion | Nhặt Remnant mới có, giữ 20 giây, tối đa 3 mỗi loại. Skill lặp lại thì mỗi lần tiêu một cái | Phần cần Infusion được nêu là có điều kiện, không cộng |
 | Archon | 10 giây, sau đó 20 giây không nhận Archon nào. Tức là nhiều nhất khoảng một phần ba thời gian nếu không có dòng kéo dài hay rút ngắn | Chưa tính |
@@ -283,9 +283,9 @@ Phần app tự tìm chỉ dùng dữ liệu game và phép tính của Path of 
 
 1. **Mặt bằng chung.** Mọi build được đo ở level 90 với cùng một kiểu đồ rare tầm trung: base thường, affix bậc cao nhất ra được ở item level bằng 2/3 level nhân vật, giá trị giữa khoảng roll, kèm thưởng quest không phải chọn (Spirit, máu, kháng). Đồ trắng không so được skill đánh thường với phép và đệ.
 2. **Đo mọi skill.** Skill hợp class và tự gánh được build (không phải skill kết liễu, đi lại, nổ xác, aura). Skill dùng được nhiều loại vũ khí thì thử từng loại. Đệ giữ Spirit được nhân với số con nuôi được.
-3. **Chọn build khác kiểu nhau** (`buildgen::lab::choose`). Điểm là log(DPS), log(EHP) và mức hợp class, trừ điểm khi giống build đã chọn về cách đánh, hệ sát thương, vũ khí hay Ascendancy. Các class lần lượt chọn từng build (`choose_all`) và trừ điểm skill mà class khác đã lấy, nên cả danh sách phủ nhiều skill hơn.
+3. **Chọn build khác kiểu nhau** (`buildgen::lab::choose`). Điểm là log(DPS), log(đòn lớn nhất chịu được của hệ thấp nhất) và mức hợp class, trừ điểm khi giống build đã chọn về cách đánh, hệ sát thương, vũ khí hay Ascendancy. Các class lần lượt chọn từng build (`choose_all`) và trừ điểm skill mà class khác đã lấy, nên cả danh sách phủ nhiều skill hơn.
 4. **Tối ưu cả bộ** (`runeglass_lab_build`, cũng dùng cho skill người chơi tự chọn trong app): Ascendancy, trang bị, support, aura trong phần Spirit còn trống, skill phụ, cây passive, rồi trang bị và support lần nữa vì cây đã đổi. Điều kiện build tạo được thì bật. Mục tiêu trừ điểm khi thiếu mana, thiếu Str/Dex/Int hoặc kháng nguyên tố dưới 75%.
-   - **Điểm xuất phát** (`starts` trong `crates/pobengine/src/lab.rs`): cải thiện từng bước thì nơi bắt đầu quyết định nơi dừng, nên mỗi build được dựng từ kiểu phòng thủ của class, từ Evasion và từ Energy Shield, rồi giữ bản mạnh nhất. Đo 8 build mẫu với cả sáu kiểu, kiểu tốt nhất gần như luôn nằm trong ba kiểu này.
+   - **Điểm xuất phát** (`starts` trong `crates/pobengine/src/lab.rs`): cải thiện từng bước thì nơi bắt đầu quyết định nơi dừng, nên mỗi build được dựng từ kiểu phòng thủ của class, từ Evasion và từ Energy Shield, rồi giữ một bản theo luật ở mục "So các bản dựng" dưới đây. Đo 8 build mẫu với cả sáu kiểu, kiểu tốt nhất gần như luôn nằm trong ba kiểu này.
    - **Support được thử hết**, không cắt giờ. Trước đây mỗi lượt chỉ thử được khoảng một phần tư số support hợp với skill, có build vì vậy mất hơn nửa DPS. Cây passive mỗi vòng đổi nhiều node rồi mới đo lại cả cây.
    - **Bài học từ build đã dựng** (`crates/buildgen/src/recall.rs`, dùng ở `LEARN` trong `runeglass_pob.lua`): xem mục dưới.
    - **Skill phụ** (`add_combo`): tối đa một curse, một mark, một buff hoặc warcry, hai skill mở đường và một skill di chuyển. Curse, mark, buff được đo trực tiếp. Skill mở đường chỉ được giữ khi tạo ra trạng thái (Shock, Blind...) mà skill chính chưa tự tạo và trạng thái đó có ích. Skill di chuyển chọn theo vũ khí và thuộc tính, vì PoB không đo được sự cơ động. Support của skill phụ là gợi ý của game, chưa đo.
@@ -293,6 +293,29 @@ Phần app tự tìm chỉ dùng dữ liệu game và phép tính của Path of 
    - **Đóng góp của từng món** (`runeglass_lab_gains`): so với base trắng cùng loại, lấy trung bình của hai cách đo (lắp vào bộ đồ trắng, tháo khỏi bộ đồ đủ). App dùng số này cùng giá trên trade để xếp món nên mua trước (`crates/trade/src/shopping.rs`).
    - **Unique** chỉ là gợi ý: món hơn đồ rare ở cùng ô ít nhất 3% theo PoB, không tính vào số của build.
 5. **Ghi số đo lại từ bản lưu**, nên app tính lại ra cùng con số.
+
+### So các bản dựng của cùng một skill
+
+Các bản dựng từ nhiều điểm xuất phát, bản đang có và bản vừa dựng trong kho, đều được so bằng cùng ba kết quả và cùng luật với Cố vấn (`lab::pick` trong `crates/pobengine/src/lab.rs`, luật ở `JUDGE.pick` trong `runeglass_pob.lua`). EHP không còn được dùng để so:
+
+1. Bỏ bản phạm điều kiện cứng mà bản khác không phạm: thiếu kháng (dưới 75%), thiếu thuộc tính, dùng quá Spirit, đánh liên tục mà không uống flask thì thiếu Mana. Như ở Cố vấn, một bản đủ Mana thắng một bản thiếu Mana dù bản sau có DPS cao hơn nhiều.
+2. Bỏ bản mà có bản khác hơn hẳn: một kết quả tăng từ 1%, không kết quả nào giảm quá 1%.
+3. Các bản còn lại được mặt này mất mặt kia. Khi đó lối chơi chọn (`Play::strength`, từ DPS lên boss, bầy mỗi phút và đòn lớn nhất chịu được). Hơn nhau chưa tới 1% thì giữ bản đứng trước.
+
+Hai skill khác nhau thì không có chuyện bản nào thay bản nào: danh sách xếp theo kết quả mà lối chơi cần nhất. Riêng mức tối thiểu 5.000 EHP vẫn còn, chỉ để loại build quá mỏng, không để so.
+
+### Support thêm điều kiện dùng
+
+Vài support cho nhiều sát thương hoặc tốc độ, đổi lại chỉ được dùng skill khi đủ điều kiện: Hit and Run (chạy 10 mét trước mỗi lần dùng), Dauntless (đứng yên 1,5 giây), Ancestral Aid (chặn 3 đòn), Combo Finisher, Culmination, Garukhan's Resolve, Vruun's Inevitability (Combo), Echoing Cry (chạy 10 mét), Meginord's Pride và Zerphi's Infamy (Glory), Cadence (dùng từ 6 lần trong 4 giây thì nghỉ 10 giây). Nguồn: `lines` trong `codex/supports.json`. PoB tính như đánh liên tục, nên số đo cao hơn thật.
+
+App chưa biết mỗi điều kiện mất bao lâu trong trận, nên không tự đặt một con số (`USAGE` trong `runeglass_pob.lua`):
+
+- **Cố vấn**: thêm một viên như vậy luôn là đánh đổi, không bao giờ là một bước thường. Mục Đánh đổi có suất riêng cho chúng và ghi rõ điều kiện. Build đang gắn sẵn thì số vẫn là của PoB, kèm dòng giả định.
+- **Phòng thử build**: không tự chọn chúng. Build trong kho có sẵn viên đó thì vẫn giữ viên đó, nhưng các số là khi không gắn nó, và app nói ra.
+
+### Trạng thái chỉ tính có hoặc không
+
+Phòng thử coi một trạng thái (Shock, Ignite, vừa chí mạng...) là luôn có khi build tạo được trung bình từ một lần trong thời gian nó kéo dài, còn dưới mức đó thì là không có. Build nằm sát mức một lần thì chỉ thêm một chút là số nhảy hẳn. Ví dụ build Hexblast của Lich: sát thương chính là Chaos, nhưng Archmage thêm sát thương Lightning. Chưa có rune và anoint thì trung bình được 0,89 Shock, có rồi thì hơn 1, nên cả phần Shock (khoảng 20% DPS) xuất hiện cùng lúc. Không phải do điều kiện chí mạng. Đo ngày 29/12/2026 trên 259 build: 16 build nằm trong khoảng 0,8 đến 1,25 lần và có số đổi trên 3% khi bật hay tắt trạng thái đó, nhiều nhất 56%. Cách tính này chưa đổi (sổ giả định: `lab_condition`). Cố vấn và "Hợp build?" không dùng nó, chỉ theo điều kiện người chơi đã tích trong PoB.
 
 ### Sát thương cả vòng đánh của skill
 
@@ -333,7 +356,7 @@ Lịch `Build lab` trên GitHub (`.github/workflows/lab.yml`) chạy rạng sán
 
 1. Cài bản Path of Building mới nhất, mỗi class một máy dựng đủ bốn lối chơi, một máy dựng danh mục soạn sẵn.
 2. Mỗi lượt có một số riêng (`RUNEGLASS_LAB_SEED`). Số đó xê dịch điểm đo nhanh tối đa 30% khi chọn skill để dựng, và đổi nhóm thứ lạ được đo, nên lượt sau không lặp lại lượt trước.
-3. `lab merge` đo lại mọi build, cũ lẫn mới, bằng cùng bản PoB rồi giữ bản mạnh hơn. Bản mới phải hơn ít nhất khoảng 1%. Build có gem mà game đã bỏ thì bị loại.
+3. `lab merge` đo lại mọi build, cũ lẫn mới, bằng cùng bản PoB rồi giữ một bản cho mỗi skill theo luật ở mục "So các bản dựng". Ngang nhau thì giữ bản đang có. Build có gem mà game đã bỏ thì bị loại.
 4. Chạy kiểm thử với kho mới. Có build đổi thì mở PR trên nhánh `lab/auto`, ghi rõ build nào đổi và đổi bao nhiêu; không thì thôi.
 
 Người vẫn là bên quyết định gộp. PR chưa gộp thì lượt sau cộng tiếp vào nó, đóng PR là bỏ các build trong đó. Gộp xong thì app đã cài tự tải danh sách mới, và lượt dựng sau học từ danh sách mới. GitHub tự tắt lịch khi kho mã 60 ngày không có thay đổi nào; bật lại ở tab Actions.
@@ -346,13 +369,13 @@ Build đánh boss mạnh nhất thường không phải build dọn quái nhanh 
 | --- | --- | --- | --- |
 | Đánh boss | 60% | DPS lên một mục tiêu | rare tầm trung |
 | Dọn quái | 60% | 70% là số bầy dọn được mỗi phút (`AIM.clear`, như Cố vấn), 30% là DPS | rare tầm trung |
-| Trâu | 30% | DPS | rare tầm trung |
+| Trâu (phần còn lại là đòn lớn nhất chịu được) | 30% | DPS | rare tầm trung |
 | Đồ rẻ | 50% | DPS | tối đa 3 dòng mỗi món, affix ở item level khoảng 45, rune đòi level từ 30 trở xuống, thêm tối đa 1 ổ jewel, không anoint |
 
 - Số bầy mỗi phút là ước lượng, chỉ để so các build với nhau. Phần lớn thời gian là chạy giữa các bầy, nên các build mạnh chỉ hơn nhau vài bầy.
 - Nhắm thẳng vào số bầy từ build trắng thì bộ dựng hay dừng sớm ở build yếu. Vì vậy với lối chơi dọn quái, `runeglass_lab_build` dựng sát thương trước rồi mới chỉnh cây, đồ và support.
 - App không có giá của từng affix, nên "rẻ" là ít dòng và bậc thấp, không phải số tiền đã đo.
-- Danh sách có sẵn: tối đa 10 build đánh boss tự tìm cho mỗi class (class có skill quá yếu so với nhóm đầu thì ít hơn) cùng 72 build của danh mục, và 3 build cho mỗi lối chơi còn lại. Build tìm được khi nhắm đánh boss mà dọn quái nhanh hoặc trâu hơn bản dựng riêng thì cũng được vào danh sách đó. Build trong danh sách dọn quái phải đạt 75% số bầy mỗi phút của skill đứng thứ ba trong class, build trâu phải đạt 60% EHP của skill đứng thứ ba, và build nào cũng phải có từ 5.000 EHP trước khi thêm jewel và rune.
+- Danh sách có sẵn: tối đa 10 build đánh boss tự tìm cho mỗi class (class có skill quá yếu so với nhóm đầu thì ít hơn) cùng 72 build của danh mục, và 3 build cho mỗi lối chơi còn lại. Build tìm được khi nhắm đánh boss mà dọn quái nhanh hoặc trâu hơn bản dựng riêng thì cũng được vào danh sách đó. Build trong danh sách dọn quái phải đạt 75% số bầy mỗi phút của skill đứng thứ ba trong class, build trâu phải đạt 60% đòn lớn nhất chịu được của skill đứng thứ ba, và build nào cũng phải có từ 5.000 EHP trước khi thêm jewel và rune.
 - Trong `poe2_lab.json`, ba lối chơi sau nằm ở mục `plays`, vì bản app cũ đọc `builds` mà không biết lối chơi.
 - Dựng lại một lối chơi: `PLAY=clear` (hoặc `tank`, `cheap`) `SHORT=8 BUILDS=4 SECONDS=8 lab -- <thư mục engine> /tmp/moi.json 4`, rồi `merge` như dưới.
 
@@ -469,7 +492,7 @@ Build ở tab Tạo build (`KIT` trong `runeglass_pob.lua`): khi gem, đồ rare
 1. Jewel: tối đa 3 ổ, mỗi ổ cách cây không quá 5 điểm. Điểm lấy từ các node lá ít ích nhất. Mỗi vòng thử 3 ổ gần nhất, giữ ổ tốt nhất nếu điểm tăng đủ (`SOCKET.JEWEL_GAIN`).
 2. Rune, anoint, flask và charm: cùng cách chấm với Cố vấn (`SOCKET.runes`, `INSTIL.advise`, `FLASK.advise`).
 
-Số DPS và EHP app hiện là khi đã có đủ các phần này (`kit` trong `poe2_lab.json`). Các số ngoài `kit` là khi chưa có, vì app 1.5.0 trở về trước đọc cùng file mà không biết phần này.
+DPS, đòn lớn nhất và EHP app hiện là khi đã có đủ các phần này (`kit` trong `poe2_lab.json`). Các số ngoài `kit` là khi chưa có, vì app 1.5.0 trở về trước đọc cùng file mà không biết phần này.
 
 - DPS ở tab Tạo build là khi đánh boss, nên dòng chỉ có tác dụng với quái Rare và Unique vẫn được chọn cho jewel.
 

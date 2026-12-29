@@ -225,6 +225,13 @@ fn main() {
         let used = r#"<Input name="conditionUsedManaFlaskInPast8Sec" boolean="true"/>"#;
         let drinks = rich.replacen(fire, &format!("{used}{fire}"), 1);
         let after_flask = format!("{shield} if you've used a Mana Flask in the past 8 seconds");
+        // Người chơi tự tích "đang uống flask mana" trong PoB: mức thử không có flask cũng phải bỏ ô đó.
+        let drinking = rich.replacen(
+            fire,
+            &format!(r#"<Input name="conditionUsingManaFlask" boolean="true"/>{fire}"#),
+            1,
+        );
+        let in_flask = format!("{shield} during effect of any Mana Flask");
         for (name, build, line, wants, full) in [
             ("thiếu Mana", &poor, shield, true, true),
             ("dư Mana", &rich, shield, false, false),
@@ -232,6 +239,13 @@ fn main() {
                 "dư Mana, dòng cần vừa uống flask",
                 &drinks,
                 &after_flask,
+                true,
+                true,
+            ),
+            (
+                "dư Mana, dòng cần đang uống flask",
+                &drinking,
+                &in_flask,
                 true,
                 true,
             ),

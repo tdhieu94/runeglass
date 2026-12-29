@@ -62,12 +62,14 @@ fn compare(
             req["learned"] = memory;
             let t = Instant::now();
             let r = e.lab_build(&req.to_string())?;
-            let v = Play::Boss.strength(r.after.offence(Play::Boss), r.after.stats.ehp)
-                - 0.02 * r.after.attribute_shortage;
+            let v = Play::Boss.strength(
+                r.after.offence(Play::Boss),
+                r.after.stats.hit.unwrap_or(f64::MAX),
+            );
             best[k] = best[k].max(v);
             spent[k] += t.elapsed().as_secs_f64();
             runs.push(serde_json::json!({"start": b.defence.label(), "learned": k == 1, "v": v,
-                "dps": r.after.stats.dps, "ehp": r.after.stats.ehp, "nodes": r.nodes.len(), "gems": r.gems}));
+                "dps": r.after.stats.dps, "hit": r.after.stats.hit, "shortage": r.after.attribute_shortage, "nodes": r.nodes.len(), "gems": r.gems}));
         }
     }
     Ok(

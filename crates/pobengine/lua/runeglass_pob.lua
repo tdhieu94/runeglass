@@ -11,6 +11,7 @@ function runeglass_init()
 	ASSUME.install()
 	-- Sau cùng: cần chi phí Mana cuối cùng của skill.
 	MANA.install()
+	USAGE.install()
 	return "ok"
 end
 
@@ -865,13 +866,64 @@ function MANA.install()
 	local original = class.BuildModList
 	class.BuildModList = function(self, ...)
 		local input = self.configSets[self.activeConfigSetId].input
-		local used = input.conditionUsedManaFlaskInPast8Sec
-		if MANA.try == 0 then input.conditionUsedManaFlaskInPast8Sec = nil end
+		-- Kể cả ô người chơi tự tích: đang uống, và vừa uống trong 8 giây.
+		local kept = {}
+		for _, k in ipairs(MANA.try == 0 and { "conditionUsingManaFlask", "conditionUsedManaFlaskInPast8Sec" } or {}) do kept[k], input[k] = input[k], nil end
 		local out = original(self, ...)
-		input.conditionUsedManaFlaskInPast8Sec = used
+		for k, v in pairs(kept) do input[k] = v end
 		return out
 	end
 end
+
+-- ===== Điều kiện dùng do support thêm =====
+-- Hit and Run, Dauntless, Combo Finisher... cho nhiều sát thương hoặc tốc độ, đổi lại chỉ được dùng skill khi đủ điều kiện (chạy 10 mét, đứng
+-- yên, đủ Combo, đủ Glory...). PoB không tính điều kiện đó: số đo ra như thể đánh liên tục. App chưa đo được mỗi điều kiện mất bao lâu, nên:
+-- build của người chơi giữ số của PoB và nói rõ (`ASSUME.usage`), còn thêm một viên như vậy thì luôn là đánh đổi (`JUDGE.broken`); phòng
+-- thử build thì tháo viên đó ra khi đo và không tự chọn, để build dựa vào nó không đứng trên nhờ số không có thật.
+-- giả định: usage_condition
+USAGE = {
+	-- Hai loại điều kiện PoB không xếp vào `HasUsageCondition`: cần Glory (Meginord's Pride, Zerphi's Infamy), và nghỉ 10 giây khi dùng dồn
+	-- (Cadence). nguồn: `constantStats` của PoB; chữ trên gem ở codex/supports.json (formulas.lua giữ khớp).
+	STATS = { active_skill_requires_X_glory = "condition", support_measured_speed_disabled_ms = "pause" },
+	-- Tên viên đang bị tháo ra trong phòng thử build; nil ngoài phòng thử.
+	held = nil,
+}
+
+-- "condition": skill thành skill có điều kiện dùng (Conditional). "pause": dùng dồn thì phải nghỉ. nil: support thường.
+function USAGE.kind(e)
+	if not (e and e.support) then return nil end
+	for _, t in ipairs(e.addSkillTypes or {}) do if t == SkillType.HasUsageCondition then return "condition" end end
+	for _, set in ipairs(e.statSets or {}) do
+		for _, s in ipairs(set.constantStats or {}) do if USAGE.STATS[s[1]] then return USAGE.STATS[s[1]] end end
+	end
+	return nil
+end
+
+-- Các viên như vậy đang tác dụng lên skill PoB đang tính: {[nhóm] = tên}. Bậc khác của cùng một viên là cùng một điều kiện.
+function USAGE.of(skill)
+	local out = {}
+	for _, e in ipairs(skill and skill.effectList or {}) do
+		local g = e.grantedEffect
+		if USAGE.kind(g) then out[g.gemFamily and g.gemFamily[1] or g.name] = g.name end
+	end
+	return out
+end
+
+-- Có điều kiện nào trước đó chưa có không.
+function USAGE.added(was, now)
+	for kind in pairs(now or {}) do if not (was and was[kind]) then return true end end
+	return false
+end
+
+function USAGE.install()
+	local calcs = require("Modules.CalcBase")
+	local offence = calcs.offence
+	calcs.offence = function(env, actor, skill)
+		offence(env, actor, skill)
+		if actor == env.player then actor.output.UsageLimits = USAGE.of(skill) end
+	end
+end
+
 -- Bật cờ này thì điểm phòng thủ lấy 75% từ đòn lớn nhất chịu được và 25% từ EHP, sát thương nhân phần đủ mana, thiếu thuộc tính và kháng
 -- thì trừ điểm. Phòng thử build bật (đồ ở đó là giả định); Cố vấn và "Hợp build?" cũng bật, qua `with_player_build`.
 local planGear = false
@@ -1255,7 +1307,7 @@ function JUDGE.mark(o)
 	local m = {
 		boss = math.log(RESULT.boss(o) + 1), packs = math.log(RESULT.packs(o) + 0.01), leak = math.log(taken_share(o)), hit = math.log(least + 1),
 		lack = attribute_lack(o), spare = spare_spirit(o), drift = AIM.drift(o), targets = AIM.targets(o), area = AIM.area(o), charms = num(o.CharmLimit),
-		shield = MANA.shield(o),
+		shield = MANA.shield(o), usage = o.UsageLimits or {},
 	}
 	for k, v in pairs(hits) do m[k] = math.log(v + 1) end
 	for _, k in ipairs(JUDGE.KEEP) do m[k] = num(o[k]) end
@@ -1277,7 +1329,8 @@ function JUDGE.change(was, now, early)
 end
 
 -- Điều kiện cứng bị phạm, theo tên: kháng tụt dưới mức cũ (tối đa 75), thiếu thêm thuộc tính, dùng quá Spirit, đang đủ Mana thành thiếu,
--- lệch hướng build, mất ô charm đang dùng, mất chỗ Spirit trống đủ cho một aura, thu nhỏ vùng đánh.
+-- lệch hướng build, mất ô charm đang dùng, mất chỗ Spirit trống đủ cho một aura, thu nhỏ vùng đánh, skill chính bị thêm điều kiện dùng mà số
+-- đo chưa tính (`USAGE`).
 function JUDGE.broken(was, now)
 	local out = setmetatable({}, { __jsontype = "array" })
 	local function add(bad, name) if bad then out[#out + 1] = name end end
@@ -1293,6 +1346,7 @@ function JUDGE.broken(was, now)
 	-- Phạm vi và số quái trúng là thứ người chơi chọn: không tự đổi lấy DPS, trừ khi chỉ đánh boss. Xem `TRADE`.
 	-- giả định: keep_area
 	add(aim and aim.clear > 0 and (now.targets < 0.95 * was.targets or now.area < 0.9 * was.area), "area")
+	add(USAGE.added(was.usage, now.usage), "usage")
 	return out
 end
 
@@ -1303,6 +1357,32 @@ function JUDGE.call(was, now, least, early)
 	local bad = down > JUDGE.DOWN or leak > JUDGE.LEAK or #JUDGE.broken(was, now) > 0
 	if up >= least then return bad and "trade" or "better" end
 	return bad and "worse" or "same"
+end
+
+-- Nhiều bản dựng cho cùng một chỗ (phòng thử build), theo cùng luật đó: bỏ bản phạm điều kiện cứng mà bản khác không phạm, rồi bỏ bản mà
+-- có bản khác hơn hẳn ("better"). Còn lại nhiều bản thì chúng là đánh đổi của nhau, nơi gọi chọn theo lối chơi. Trả về vị trí các bản còn lại.
+-- Ô charm, Spirit trống và vùng đánh là thứ người chơi đang có và chọn giữ, không phải lỗi của một bản dựng mới.
+JUDGE.FAULTS = { resist = true, attribute = true, spirit = true, mana = true, aim = true, usage = true }
+function JUDGE.pick(marks)
+	local left = {}
+	for i = 1, #marks do left[i] = i end
+	local function faulty(was, now)
+		for _, name in ipairs(JUDGE.broken(was, now)) do if JUDGE.FAULTS[name] then return true end end
+		return false
+	end
+	local function drop(loses)
+		local out = {}
+		for _, i in ipairs(left) do
+			local out_of_it = false
+			for _, j in ipairs(left) do out_of_it = out_of_it or i ~= j and loses(marks[i], marks[j]) end
+			if not out_of_it then out[#out + 1] = i end
+		end
+		-- Các bản hơn nhau vòng tròn (mỗi bước mất chưa tới 1%): coi như ngang nhau.
+		if #out > 0 then left = out end
+	end
+	drop(function(a, b) return faulty(b, a) and not faulty(a, b) end)
+	drop(function(a, b) return JUDGE.call(a, b, JUDGE.UP.swap) == "better" end)
+	return left
 end
 
 -- Build `o` có đạt luật so với mốc đang giữ không.
@@ -1865,17 +1945,16 @@ function AMBUSH.can(types)
 	return types[SkillType.Attack] and not types[SkillType.DoesNotBreakStealth] and not types[SkillType.ThrowsTrap]
 end
 
--- Tên support làm skill chính thành skill có điều kiện dùng (Combo Finisher, Dauntless, Hit and Run...), nil khi không có. Đọc skill
--- PoB đang tính chứ không đọc lúc `detect`, vì cố vấn và phòng thử đổi support liên tục sau đó. PoB chỉ để trong `effectList` những
--- support thật sự gắn được. nguồn: `addSkillTypes` của PoB, chính là `adds` trong crates/buildgen/data/codex/supports.json
+-- Tên support làm skill chính thành skill có điều kiện dùng (Combo Finisher, Dauntless, Hit and Run, Meginord's Pride...), nil khi không có.
+-- Đọc skill PoB đang tính chứ không đọc lúc `detect`, vì cố vấn và phòng thử đổi support liên tục sau đó. PoB chỉ để trong `effectList`
+-- những support thật sự gắn được. Cadence chỉ bắt nghỉ khi dùng dồn, không làm skill thành Conditional.
+-- nguồn: `USAGE.kind`; codex/keywords.json, Conditional Usage (điều kiện gồm cả Glory)
 function AMBUSH.added_condition(env, inst)
 	for _, active in ipairs(env.player.activeSkillList) do
 		local main = active.activeEffect
 		if main.srcInstance == inst and main.grantedEffect.id == inst.gemData.grantedEffect.id then
 			for _, e in ipairs(active.effectList) do
-				for _, t in ipairs(e.grantedEffect.support and e.grantedEffect.addSkillTypes or {}) do
-					if t == SkillType.HasUsageCondition then return e.grantedEffect.name end
-				end
+				if USAGE.kind(e.grantedEffect) == "condition" then return e.grantedEffect.name end
 			end
 		end
 	end
@@ -2380,6 +2459,8 @@ local function optimize_supports(w, pool, deadline, log, group, steps)
 		local gem = v and (v[1] or select(2, next(v)))
 		if gem and gem.grantedEffect and gem.grantedEffect.support
 			and (minionMain or not (gem.tags and gem.tags.minion))
+			-- Phòng thử build không tự chọn viên thêm điều kiện dùng; với build của người chơi thì luật `JUDGE` lo.
+			and (JUDGE.ref or not USAGE.kind(gem.grantedEffect))
 			and can_support(gem.grantedEffect, main) then
 			fits[#fits + 1] = { id = id, gem = gem }
 		end
@@ -2397,9 +2478,9 @@ local function optimize_supports(w, pool, deadline, log, group, steps)
 		if os.clock() >= deadline then break end
 		local inst = group.gemList[slot]
 		local isSupport = inst.gemData and inst.gemData.grantedEffect and inst.gemData.grantedEffect.support
-		if not isSupport or inst.enabled == false or inst.rgKeep then goto continue end
+		if not isSupport or inst.enabled == false and not inst.rgHeld or inst.rgKeep then goto continue end
 		local calcFunc, base = build.calcsTab:GetMiscCalculator()
-		local orig = { gemData = inst.gemData, gemId = inst.gemId, skillId = inst.skillId, nameSpec = inst.nameSpec, level = inst.level }
+		local orig = { gemData = inst.gemData, gemId = inst.gemId, skillId = inst.skillId, nameSpec = inst.nameSpec, level = inst.level, enabled = inst.enabled }
 		local best, bestV, tried = nil, objective(base, w), {}
 		local least = inst.rgFree and JUDGE.UP.add or JUDGE.UP.swap
 		for _, f in ipairs(fits) do
@@ -2408,6 +2489,7 @@ local function optimize_supports(w, pool, deadline, log, group, steps)
 			if FAMILY.fits(f.gem, group.gemList, inst) and (f.gem ~= orig.gemData or inst.rgFree) and (not learn or not learn.short or learn.short[f.id]) and (not JUDGE.ref or inst.rgFree or ROLE.same(orig.gemData, f.gem)) then
 				inst.gemData = f.gem
 				inst.level = 1
+				inst.enabled = true
 				evals = evals + 1
 				local o = calcFunc(nil, false, nil, false)
 				local v = objective(o, w)
@@ -2462,6 +2544,7 @@ local function optimize_supports(w, pool, deadline, log, group, steps)
 		if learn and not learn.short then short_list() end
 		if best then
 			log("support " .. slot .. ": " .. tostring(orig.nameSpec) .. " -> " .. best.gem.name)
+			inst.enabled, inst.rgHeld = true, nil
 			inst.gemData = best.gem
 			inst.gemId = best.gem.id
 			inst.skillId = best.gem.grantedEffectId
@@ -2834,7 +2917,7 @@ local function detect_conditions(mode, only)
 			local rate = num(o.Speed) * best("HitChance") / 100
 			if rate > 0 and out_dps(o) > 0 then
 				local name = gem.name
-				-- Đủ ít nhất một lần trong khoảng thời gian thì coi như luôn có.
+				-- Đủ ít nhất một lần trong khoảng thời gian thì coi như luôn có. Build sát mức này thì số nhảy hẳn. giả định: lab_condition
 				local function lasts(per_second, seconds) return per_second * seconds >= 1 end
 				if lasts(rate, RECENTLY) then
 					add("conditionHitRecently", true, name)
@@ -4371,6 +4454,8 @@ local function lab_stats()
 	s.attribute_shortage = short
 	s.mana_uptime = MANA.uptime(o, MANA.FLASK)
 	s.hit_chance = o.HitChance and num(o.HitChance) or nil
+	-- Để so các bản dựng (`JUDGE.pick`). `hit`: đòn lớn nhất chịu được của hệ thấp nhất.
+	s.hit, s.mark = select(2, RESULT.hits(o)), JUDGE.mark(o)
 	return s
 end
 
@@ -4396,6 +4481,27 @@ function KIT.cycle(req)
 	AMBUSH.tune(group, group.gemList[1])
 end
 
+-- Phòng thử build: tháo các viên đó khỏi skill chính. Ô vẫn còn, để `optimize_supports` thay bằng viên khác.
+function USAGE.hold(group)
+	USAGE.held = {}
+	for _, e in ipairs(build.calcsTab.mainEnv.player.mainSkill.effectList) do
+		for _, inst in ipairs(USAGE.kind(e.grantedEffect) and group.gemList or {}) do
+			if inst.gemData and inst.gemData.grantedEffect == e.grantedEffect then
+				inst.enabled, inst.rgHeld = false, true
+				USAGE.held[#USAGE.held + 1] = e.grantedEffect.name
+			end
+		end
+	end
+	if #USAGE.held == 0 then return end
+	build.skillsTab:ProcessSocketGroup(group)
+	rebuild()
+end
+
+-- Gắn lại trước khi ghi ra file: build của người chơi vẫn có viên đó.
+function USAGE.release(group)
+	for _, inst in ipairs(group.gemList) do if inst.rgHeld then inst.enabled = true end end
+end
+
 local function lab_load(req)
 	req.gem_level = req.gem_level or math.min(20, math.max(1, math.floor(req.level / 5)))
 	req.gear = "rare"
@@ -4410,8 +4516,9 @@ local function lab_load(req)
 	loadedXml = nil
 	local fixed = req.weapon ~= nil
 	loadBuildFromXML(to_xml(req), "runeglass")
-	best_weapon(req, fixed)
 	local group = build.skillsTab.socketGroupList[1]
+	USAGE.hold(group)
+	best_weapon(req, fixed)
 	req.fixed_part = req.part ~= nil
 	req.part = CYCLE.choose(group, group.gemList[1], req.part)
 	KIT.cycle(req)
@@ -4475,7 +4582,7 @@ end
 function runeglass_lab_run(json, body)
 	local ok, r = pcall(body, dkjson.decode(json))
 	minionCount, planGear, slowdown, attributeSlack, CYCLE.on, CYCLE.found = 1, false, 1, 30, nil, nil
-	knownNodes, aim, AMBUSH.on, PACK.on, GEAR.now, LEARN.now = nil, nil, nil, false, GEAR.mid, nil
+	knownNodes, aim, AMBUSH.on, PACK.on, GEAR.now, LEARN.now, USAGE.held = nil, nil, nil, false, GEAR.mid, nil, nil
 	if not ok then error(r, 0) end
 	return dkjson.encode(r)
 end
@@ -4489,8 +4596,9 @@ function runeglass_lab_calc(json)
 		apply_conditions(detect_conditions(req.mode or "map"))
 		KIT.cycle(req)
 		local s = lab_stats()
-		s.xml = build:SaveDB("runeglass")
 		s.assumes = ASSUME.list(out_dps)
+		USAGE.release(build.skillsTab.socketGroupList[1])
+		s.xml = build:SaveDB("runeglass")
 		return s
 	end)
 end
@@ -4498,7 +4606,7 @@ end
 -- Mỗi món làm build mạnh lên bao nhiêu so với cùng base không có dòng nào:
 -- {…PobRequest có items, weight} -> [{slot, kind, gain, dps, hit}].
 -- Món mua đầu tiên giúp nhiều hơn món mua cuối cùng, nên `gain` lấy trung bình của hai cách đo:
--- lắp vào bộ đồ trắng, và tháo khỏi bộ đồ đủ. `dps`, `hit` (0,1 = 10%) là khi tháo khỏi bộ đủ.
+-- lắp vào bộ đồ trắng, và tháo khỏi bộ đồ đủ. `dps`, `hit` (0,1 = 10%, đòn lớn nhất chịu được của hệ thấp nhất) là khi tháo khỏi bộ đủ.
 function runeglass_lab_gains(json)
 	return runeglass_lab_run(json, function(req)
 		local w = math.min(1, math.max(0, tonumber(req.weight) or 0.5))
@@ -4512,7 +4620,7 @@ function runeglass_lab_gains(json)
 			apply_conditions(conditions)
 			KIT.cycle(req)
 			local calcFunc = build.calcsTab:GetMiscCalculator()
-			local function read(o) return { v = objective(o, w), dps = out_dps(o), def = defence_score(o) } end
+			local function read(o) return { v = objective(o, w), dps = out_dps(o), hit = select(2, RESULT.hits(o)) } end
 			local out = {}
 			for i, p in ipairs(swap) do
 				local item = new("Item"):Item(piece_text(p, req.level))
@@ -4529,7 +4637,8 @@ function runeglass_lab_gains(json)
 				slot = p.slot, kind = without[i].kind,
 				gain = ((all.v - without[i].v) + (with[i].v - none.v)) / 2,
 				dps = without[i].dps > 0 and all.dps / without[i].dps - 1 or 0,
-				hit = math.exp(all.def - without[i].def) - 1,
+				-- Miễn nhiễm mọi hệ thì cả hai bên là vô cực: không chia được, và cũng không có gì khác nhau.
+				hit = all.hit ~= without[i].hit and without[i].hit > 0 and all.hit / without[i].hit - 1 or 0,
 			}
 		end
 		return out
@@ -4611,12 +4720,28 @@ function runeglass_lab_build(json)
 		end
 		setmetatable(items, { __jsontype = "array" })
 		setmetatable(uniques, { __jsontype = "array" })
+		-- Số bầy đo với quái thường như `runeglass_lab_calc`, để so được với build đã lưu.
+		PACK.on = true
+		rebuild()
 		return {
 			items = items, uniques = uniques,
 			can_ambush = untried or false, weapon = req.weapon, part = req.part, minions = minionCount, nodes = allocated_nodes(), gems = main_gems(), auras = auras, combo = combo,
 			conditions = conditions, before = before, after = lab_stats(), log = lines, seconds = os.clock() - start,
 		}
 	end)
+end
+
+-- Các bản dựng cho cùng một chỗ, theo luật của Cố vấn: {marks} (`LabStats.mark`) -> {keep = vị trí các bản còn lại, từ 0, least}.
+function runeglass_lab_pick(json)
+	local marks = dkjson.decode(json)
+	for _, m in ipairs(marks) do
+		-- JSON không có số vô cực: hệ miễn nhiễm về đây là trống.
+		for _, k in ipairs(RESULT.HITS) do m[k] = m[k] or math.huge end
+		m.hit = m.hit or math.huge
+	end
+	local keep = setmetatable({}, { __jsontype = "array" })
+	for n, i in ipairs(JUDGE.pick(marks)) do keep[n] = i - 1 end
+	return dkjson.encode({ keep = keep, least = JUDGE.UP.swap })
 end
 
 -- ===== Cố vấn: xem build người chơi đang dùng, thử từng thay đổi và giữ thay đổi có ích =====
@@ -5383,8 +5508,17 @@ function ASSUME.crit_ramp()
 	return build.calcsTab.mainOutput.Inexorable
 end
 
+-- Support thêm điều kiện dùng vào skill chính (`USAGE`). `counted`: số đang hiện coi như điều kiện lúc nào cũng đủ; ở phòng thử build thì
+-- ngược lại, số là khi không gắn viên đó.
+function ASSUME.usage()
+	local names = CODEX.list()
+	for _, name in pairs(USAGE.held or build.calcsTab.mainOutput.UsageLimits or {}) do names[#names + 1] = name end
+	table.sort(names)
+	return #names > 0 and { names = names, counted = USAGE.held == nil } or nil
+end
+
 function ASSUME.list(read)
-	return { crit_ramp = ASSUME.crit_ramp(), darkness = ASSUME.darkness(), empowered = ASSUME.empowered(), mana = ASSUME.mana(), mana_full = ASSUME.mana_full(), boss = ASSUME.boss(read), penalty = ASSUME.penalty_now(), flames = ASSUME.flames(read), shades = ASSUME.shades(), stealth = ASSUME.stealth(), category = FAMILY.unsure() }
+	return { usage = ASSUME.usage(), crit_ramp = ASSUME.crit_ramp(), darkness = ASSUME.darkness(), empowered = ASSUME.empowered(), mana = ASSUME.mana(), mana_full = ASSUME.mana_full(), boss = ASSUME.boss(read), penalty = ASSUME.penalty_now(), flames = ASSUME.flames(read), shades = ASSUME.shades(), stealth = ASSUME.stealth(), category = FAMILY.unsure() }
 end
 
 -- Dòng nói đòn đánh gây Impale (khác với dòng chỉ làm Impale mạnh thêm).
@@ -5908,6 +6042,10 @@ function TRUST.runes(why, slot, item, r)
 	for i, rune in ipairs(r.runes) do
 		if rune ~= r.now[i] and not seen[rune] then
 			seen[rune] = true
+			-- Dòng PoB không đọc được của rune mới, có khi là mặt trái (Idol of Thruldana). Rune đang gắn mà có dòng như vậy thì không bị thay.
+			for _, mod in ipairs(SOCKET.effects(item, rune)) do
+				for _, l in ipairs(mod) do if not understood(l) then why.missing[#why.missing + 1] = l end end
+			end
 			parts[#parts + 1] = { text = rune, without = function()
 				local list = {}
 				for j, x in ipairs(r.runes) do list[j] = x == rune and "None" or x end
@@ -6095,12 +6233,12 @@ function TRADE.pick(list, base, win, out)
 			end
 		end end
 		table.sort(ranked, function(x, y) return x.v > y.v or (x.v == y.v and x.c.name < y.c.name) end)
-		local n = 0
+		-- Viên thêm điều kiện dùng có suất riêng: số của nó cao hơn thật, xếp chung thì đẩy hết những viên đo được ra ngoài.
+		local n = { [true] = 0, [false] = 0 }
 		for _, r in ipairs(ranked) do
-			if n == TRADE.PER_AXIS then break end
-			local id = r.c.name
-			if not taken[id] then
-				taken[id], n = true, n + 1
+			local id, limited = r.c.name, r.c.broken ~= nil and #r.c.broken > 0
+			if not taken[id] and n[limited] < TRADE.PER_AXIS then
+				taken[id], n[limited] = true, n[limited] + 1
 				r.c.axis, r.c.after = axis, player_snapshot(r.c.o)
 				r.c.reason = TRADE.why(base, r.c, function(_, _, a, b) return b[axis] - a[axis] >= win and TRADE.worst(a, b) >= TRADE.LOSE end, axis)
 				out[#out + 1] = r.c
@@ -6139,7 +6277,9 @@ function TRADE.supports(group, pool, out)
 					local ok, o = pcall(calc, nil, false, nil, false)
 					if ok and TRADE.valid(o, base) then
 						local gets, gives = ROLE.change(gem, new)
-						list[#list + 1] = { kind = "support", name = new.name, from = gem.name, lines = { new.grantedEffect.description }, gets = gets, gives = gives, o = o, gems = { new }, tell = function(why) return TRUST.gem(why, new, 1, gem, level) end,
+						local broken = CODEX.list()
+						if USAGE.added(base.UsageLimits, o.UsageLimits) then broken[1] = "usage" end
+						list[#list + 1] = { kind = "support", name = new.name, broken = broken, from = gem.name, lines = { new.grantedEffect.description }, gets = gets, gives = gives, o = o, gems = { new }, tell = function(why) return TRUST.gem(why, new, 1, gem, level) end,
 							again = function(calc)
 								inst.gemData, inst.level = new, 1
 								local fine, x = pcall(calc, nil, false, nil, false)

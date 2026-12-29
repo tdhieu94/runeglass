@@ -395,6 +395,8 @@ export interface LabCard {
   play?: LabPlay;
   /** Ước lượng số bầy quái dọn được mỗi phút. */
   packs?: number;
+  /** Đòn lớn nhất chịu được của hệ thấp nhất; không có khi build lưu từ bản app cũ. */
+  hit?: number;
   part?: string;
   /** Có khi build thuộc danh mục build soạn sẵn. */
   plan?: { id: string; vi: string; en: string; difficulty: number; note?: { vi: string; en: string } };
@@ -429,6 +431,8 @@ export interface PobStats {
   ascendancy: string | null;
   /** Ước lượng số bầy quái dọn được mỗi phút (chỉ build tự tạo). */
   packs?: number | null;
+  /** Đòn lớn nhất chịu được của hệ thấp nhất (chỉ build tự tạo). */
+  hit?: number | null;
   /** Chỉ với build app dựng: khi có, `dps` là của cả vòng đánh. */
   cycle?: SkillCycle | null;
   /** Đòn Ambush mở đầu, chỉ với build app dựng. */
@@ -669,7 +673,7 @@ export interface FitSlot {
   /** Cùng thang với `GearPiece.gain` của cố vấn, chỉ để xếp thứ tự. */
   gain: number;
   /** Điều kiện cứng bị phạm (`JUDGE.broken` trong runeglass_pob.lua). */
-  broken: ("resist" | "attribute" | "spirit" | "mana" | "aim" | "charm" | "spare" | "area")[];
+  broken: ("resist" | "attribute" | "spirit" | "mana" | "aim" | "charm" | "spare" | "area" | "usage")[];
   after: AdviceStats;
   /** `trade`: có kết quả tăng rõ nhưng mất mặt khác. */
   verdict: "upgrade" | "trade" | "same" | "worse";
@@ -764,6 +768,8 @@ export interface Assumes {
   empowered?: { names: string[]; share: number } | null;
   /** Inexorable Critical: bao lâu mới chí mạng một lần (null: không bao giờ), % tăng tỉ lệ chí mạng trung bình trên mức tối đa `most`. */
   crit_ramp?: { support: string; seconds?: number | null; inc: number; most: number; less: number } | null;
+  /** Support thêm điều kiện dùng vào skill chính. `counted`: số coi như lúc nào cũng đủ điều kiện; không thì số là khi không gắn chúng. */
+  usage?: { names: string[]; counted: boolean } | null;
   /** Support chưa biết nhóm (Category), coi như gắn chung được với viên khác. */
   category?: string[];
 }
@@ -943,7 +949,7 @@ export interface Trade {
   /** Số ngay trước khi thử, khi thứ này đo ở bước khác với `Trades.base` (món rare, anoint). */
   before: AdviceStats | null;
   after: AdviceStats;
-  /** Điều kiện cứng món rare phạm (`JUDGE.broken` trong runeglass_pob.lua). */
+  /** Điều kiện cứng bị phạm (`JUDGE.broken` trong runeglass_pob.lua), của món rare và của support thêm điều kiện dùng. */
   broken: FitSlot["broken"];
   reason: Reason | null;
 }
