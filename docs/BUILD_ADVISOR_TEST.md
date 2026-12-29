@@ -9,6 +9,8 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 1d. Máy rất chậm: nếu có dòng "Chưa tìm hết" ở đầu lời khuyên thì ghi lại bước nào và thời gian.
 2. Bảng "Path of Building", dòng "Hiện tại" khớp DPS, EHP, kháng trong Path of Building của bạn.
 3. "Chỗ yếu" đúng với nhân vật: kháng thiếu, thiếu Str/Dex/Int, hết mana, điểm passive chưa cộng. Nhân vật còn điểm dư: mục **Gem và passive** cộng cả node chỉ thêm EHP, né hay đòn của một hệ, không dừng khi ba số lớn hết tăng.
+3a. Dưới danh sách chỗ yếu có phần "Chỉ nêu số": hệ chịu đòn thấp nhất và kháng chaos, khớp Path of Building. Không dòng nào gọi hai số này là yếu hay bảo nên có bao nhiêu, kể cả khi kháng chaos âm.
+3b. Build có Chaos Inoculation: Cố vấn và "Hợp build?" vẫn chạy, kháng chaos ghi "miễn nhiễm". Trước đây cả hai báo "kết quả PoB lạ".
 4. "Nên đổi, không cần mua đồ" có ba nhóm: gem và support, cây passive, aura và skill phụ. Mỗi dòng ghi ba kết quả trước và sau (xem mục Ba kết quả của build). Ghi lại dòng nào bạn thấy vô lý.
 5. Đổi mục tiêu (cân bằng, sát thương, phòng thủ): app thử thứ khác trước nên lời khuyên đổi theo. Chọn mục tiêu nào thì cũng không có lời khuyên nào làm một trong ba kết quả giảm quá 1%.
 6. Bấm **Chép mã PoB của build sau khi đổi**, dán vào Path of Building: build mở được, có cả đồ gợi ý tên "Runeglass".

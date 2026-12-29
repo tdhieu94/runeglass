@@ -116,10 +116,6 @@ function findingText(x: Finding): string {
   switch (x.kind) {
     case "resist":
       return t.scResist(t.scEl[x.element], Math.round(x.value), Math.round(x.missing));
-    case "chaos":
-      return t.scChaos(Math.round(x.value), Math.round(x.target));
-    case "weak_hit":
-      return t.scWeakHit(t.scEl[x.damage] ?? x.damage, fmtN(x.value), fmtN(x.average));
     case "mana":
       return t.scMana(x.cost.toFixed(0), x.supply.toFixed(0), sharePct(x.bare), sharePct(x.uptime));
     case "spirit":
@@ -141,6 +137,13 @@ const findings = computed(() => {
   const g = a.gem_next;
   if (g) out.push(t.adGemCap(a.skill, a.gem_level_max, gainPct(g.dps_gain), Math.round(g.cost_from), Math.round(g.cost_to), Math.round(g.lack)));
   return out;
+});
+
+/** Hai số chưa có mốc nào có nguồn để gọi là yếu hay đủ: chỉ nêu, không xếp vào chỗ yếu. */
+const numbers = computed(() => {
+  const s = advice.value?.before;
+  if (!s) return [];
+  return [t.scLowHit(hitText(s.result)), t.scChaos(s.result.hits.Chaos === null ? t.rsImmune : `${Math.round(s.chaos)}%`)];
 });
 
 const pct = (n: number) => `${Math.round(100 * n)}%`;
@@ -556,6 +559,8 @@ const summary = computed(() => {
       <div v-show="part === 'why'">
       <ul v-if="findings.length" class="ad-list"><li v-for="f in findings" :key="f">{{ f }}</li></ul>
       <p v-else class="quiet small">{{ t.adNoWeak }}</p>
+      <p class="quiet small">{{ t.adNumbers }}<Hint :text="t.adNumbersHint" /></p>
+      <ul class="ad-list small"><li v-for="n in numbers" :key="n">{{ n }}</li></ul>
       <p v-if="advice.impale" class="small warn">{{ t.adImpale }}</p>
       <template v-if="direction">
         <p class="small">{{ direction.now }} {{ direction.kept }}</p>

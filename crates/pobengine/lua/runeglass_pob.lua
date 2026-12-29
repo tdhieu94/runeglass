@@ -2517,17 +2517,9 @@ local function short(o)
 	return { dps = dps, ehp = num(o.TotalEHP) }
 end
 
--- Chỉ số mở rộng để chấm điểm: phòng thủ theo loại sát thương, duy trì mana/máu, Spirit, thuộc tính.
+-- Chỉ số để tìm chỗ yếu (`runeglass_buildscore::findings`): duy trì mana/máu, Spirit, thuộc tính. Đòn chịu được từng hệ nằm ở `RESULT`.
 local function extended(o)
 	local s = stats(o)
-	s.level = build.characterLevel
-	s.max_hit = {
-		physical = num(o.PhysicalMaximumHitTaken),
-		fire = num(o.FireMaximumHitTaken),
-		cold = num(o.ColdMaximumHitTaken),
-		lightning = num(o.LightningMaximumHitTaken),
-		chaos = num(o.ChaosMaximumHitTaken),
-	}
 	s.spirit = num(o.Spirit)
 	s.spirit_unreserved = num(o.SpiritUnreserved)
 	s.mana_use = MANA.read(o)

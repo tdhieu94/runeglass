@@ -649,8 +649,6 @@ export interface ManaUse {
 /** Chỗ yếu của build (crates/buildscore). */
 export type Finding =
   | { kind: "resist"; element: "fire" | "cold" | "lightning"; value: number; missing: number }
-  | { kind: "chaos"; value: number; target: number }
-  | { kind: "weak_hit"; damage: string; value: number; average: number }
   | ({ kind: "mana" } & ManaUse)
   | { kind: "spirit"; over: number }
   | { kind: "attribute"; attr: "str" | "dex" | "int"; have: number; need: number }
