@@ -2,12 +2,12 @@
 
 Mở tab **Tạo build**. Mục 1 đến 5 không cần cài Path of Building.
 
-1. Chọn từng class: phía trên ô tìm skill hiện các build của danh mục cùng 5 đến 10 build app tự tìm, ít trùng skill giữa các class, có Ascendancy, cách đánh, hệ sát thương, vũ khí, DPS và EHP.
+1. Chọn từng class: phía trên ô tìm skill hiện các build của danh mục cùng 5 đến 10 build app tự tìm, ít trùng skill giữa các class, có Ascendancy, cách đánh, hệ sát thương, vũ khí, DPS và đòn lớn nhất chịu được.
 2. Bấm **Xem build**: khung bên dưới hiện skill, support, vũ khí, aura, cây passive và node Ascendancy của đúng build đó.
 3. Bấm gửi sang Build Planner rồi mở trong game: cây passive liền mạch, node Ascendancy đúng, aura nằm trong danh sách skill.
 4. Bấm **Theo build này**: khung leveling và cây passive trên game đi theo build.
 5. Build có dòng "DPS cao bất thường" hoặc "Cần thêm ... thuộc tính": ghi lại nếu chơi thử thấy khác nhiều.
-6. Đã cài PoB: bấm tính chỉ số, DPS và EHP gần bằng số trên thẻ (lệch dưới 5% khi PoB cùng phiên bản). Skill có nhiều phần thì ô đầu ghi "DPS cả vòng đánh", dưới các ô có tỉ lệ từng phần.
+6. Đã cài PoB: bấm tính chỉ số, DPS và đòn lớn nhất gần bằng số trên thẻ (lệch dưới 5% khi PoB cùng phiên bản). Skill có nhiều phần thì ô đầu ghi "DPS cả vòng đánh", dưới các ô có tỉ lệ từng phần.
 7. Chép mã PoB và dán vào Path of Building: build mở được, có đồ rare giả định và các điều kiện đã bật. DPS trong Path of Building là của phần ghi ở dòng "chỉ là phần ...".
 8. Trong **Xem build**, mục "Skill phụ" ghi vai trò từng skill (curse, mark, buff, mở đường, di chuyển). Thử trong game: skill phụ dùng được với vũ khí của build.
 9. Mục "Trang bị cần tìm" có đủ vũ khí, mũ, áo, găng, giày, dây chuyền, 2 nhẫn, đai. Mở build trong Build Planner của game: mỗi ô có tên base và các dòng cần tìm.

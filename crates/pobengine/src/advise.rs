@@ -369,8 +369,17 @@ pub struct Assumes {
     pub stealth: Option<UnsureStealth>,
     pub empowered: Option<EmpoweredLines>,
     pub crit_ramp: Option<CritRamp>,
+    pub usage: Option<UsageLimits>,
     /// Support chưa biết nhóm (Category) mà build hoặc lời khuyên đang dùng, coi như gắn chung được với viên khác.
     pub category: Vec<String>,
+}
+
+/// Support thêm điều kiện dùng vào skill chính (`USAGE`): PoB tính như đánh liên tục.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UsageLimits {
+    pub names: Vec<String>,
+    /// Số đang hiện có tính các viên đó, như thể lúc nào cũng đủ điều kiện. `false`: số là khi không gắn chúng (phòng thử build).
+    pub counted: bool,
 }
 
 /// PoB coi Mana luôn đầy lúc ăn đòn (`ASSUME.mana_full`): đòn lớn nhất chịu được khi Mana đầy và khi Mana cạn. Chỉ có khi build để Mana đỡ
@@ -738,7 +747,7 @@ pub struct Trade {
     #[serde(default)]
     pub before: Option<Snapshot>,
     pub after: Snapshot,
-    /// Điều kiện cứng món rare phạm (`JUDGE.broken`): có món không giảm số nào mà vẫn là đánh đổi vì điều này.
+    /// Điều kiện cứng bị phạm (`JUDGE.broken`), của món rare và của support thêm điều kiện dùng: có thứ không giảm số nào mà vẫn là đánh đổi vì điều này.
     #[serde(default)]
     pub broken: Vec<String>,
     /// Vì sao khuyên và tin tới đâu. None: số đo lưu từ bản cũ.
@@ -1071,7 +1080,7 @@ pub struct FitSlot {
     /// Điểm gộp tăng bao nhiêu, cùng thang với `GearPiece::gain` của cố vấn. Chỉ để xếp thứ tự, kết luận là `call`.
     pub gain: f64,
     pub call: Call,
-    /// Điều kiện cứng bị phạm (`JUDGE.broken`): "resist", "attribute", "spirit", "mana", "aim", "charm", "spare", "area".
+    /// Điều kiện cứng bị phạm (`JUDGE.broken`): "resist", "attribute", "spirit", "mana", "aim", "charm", "spare", "area", "usage".
     #[serde(default)]
     pub broken: Vec<String>,
     pub after: Snapshot,

@@ -88,6 +88,20 @@ fn advised(a: &Advice) -> Vec<(String, f64, &Outcome, &Outcome)> {
     out
 }
 
+/// Chữ trên gem có nói skill không dùng được, hoặc cần gom đủ Combo, Glory mới dùng được không. nguồn: codex/supports.json, `lines`
+fn limits_use(lines: &serde_json::Value) -> bool {
+    lines.as_array().into_iter().flatten().any(|l| {
+        let l = l.as_str().unwrap().to_lowercase();
+        l.contains("cannot be used un")
+            || l.contains("become usable after")
+            || l.contains("are unusable for")
+            || l.contains("expend all combo on use")
+            || (l.starts_with("supported skills require ")
+                && l.ends_with(" to use")
+                && !l.contains("less"))
+    })
+}
+
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     if a.get(1).map(String::as_str) == Some(runeglass_pobengine::worker::FLAG) {
@@ -108,6 +122,20 @@ fn main() {
         "extras": ["Metadata/Items/Gems/SkillGemShroud"], "gear": "rare",
     });
     let bare = e.calc_gen(&r.to_string()).unwrap().xml.unwrap();
+    // Support chỉ cho dùng skill khi đủ điều kiện: PoB tính như đánh liên tục. Đọc từ chữ trên gem, không đọc luật trong Lua.
+    let known: serde_json::Value =
+        serde_json::from_str(include_str!("../../buildgen/data/codex/supports.json")).unwrap();
+    let limited: Vec<&str> = known
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|x| limits_use(&x["lines"]))
+        .map(|x| x["name"].as_str().unwrap())
+        .collect();
+    check(
+        limited.len() >= 13,
+        format!("có điều kiện dùng: {limited:?}"),
+    );
     // Nhẫn thật thà đang đeo: món thử bên dưới bớt máu hay kháng của nó.
     let ring = |lines: &str| {
         format!("Rarity: RARE\nThu\nIron Ring\nItem Level: 80\nImplicits: 0\n{lines}\n")
@@ -183,6 +211,7 @@ fn main() {
             .collect();
         runs.into_iter().map(|t| t.join().unwrap()).collect()
     });
+    let mut asked = 0;
     for (aim, r) in aims.iter().zip(&all) {
         let all = advised(r);
         println!("{aim:?}: khuyên {} thay đổi", all.len());
@@ -237,6 +266,31 @@ fn main() {
                 format!("đánh đổi ô {slot}: tăng {up:.3}"),
             );
         }
+        // Support có điều kiện dùng: không bao giờ là một bước, chỉ nằm ở Đánh đổi và phải ghi rõ điều kiện.
+        for s in &r.steps {
+            if let Change::Support { to, .. } | Change::SupportAdd { to, .. } = &s.change {
+                check(
+                    !limited.contains(&to.as_str()),
+                    format!("bước thường {to}: không có điều kiện dùng"),
+                );
+            }
+        }
+        for p in r.trades.iter().flat_map(|t| &t.picks) {
+            if matches!(p.kind, PartKind::Support) {
+                let has = limited.contains(&p.name.as_str());
+                asked += u32::from(has);
+                check(
+                    has == p.broken.iter().any(|b| b == "usage"),
+                    format!("đánh đổi {}: {:?}", p.name, p.broken),
+                );
+            }
+        }
+        for s in r.trades.iter().flat_map(|t| &t.skills) {
+            check(
+                !limited.contains(&s.to.as_str()),
+                format!("skill phụ {}: không có điều kiện dùng", s.to),
+            );
+        }
         // Thứ đã khuyên làm thì không nằm ở Đánh đổi, và thứ ở Đánh đổi có đủ số trước, sau.
         for p in r.trades.iter().flat_map(|t| &t.picks) {
             if let Some(before) = &p.before {
@@ -248,5 +302,9 @@ fn main() {
             }
         }
     }
+    check(
+        asked > 0,
+        format!("{asked} support có điều kiện dùng nằm ở Đánh đổi"),
+    );
     std::process::exit(i32::from(wrong > 0));
 }
