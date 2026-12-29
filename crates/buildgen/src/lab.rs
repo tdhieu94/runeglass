@@ -133,7 +133,7 @@ pub fn class_fit(class: [u32; 3], gem: [u32; 3]) -> f64 {
 
 /// Thiếu tối đa chừng này thuộc tính thì vài dòng trên đồ bù được.
 const MAX_SHORTAGE: f64 = 60.0;
-/// Mỏng hơn mức này thì không phải build chơi được ở endgame.
+/// mức app chọn: mỏng hơn mức này thì không phải build chơi được ở endgame. Chỉ để lọc, không để so.
 const MIN_EHP: f64 = 5000.0;
 /// Yếu hơn mức này so với nhóm đầu thì không đáng đề xuất.
 const MIN_SHARE: f64 = 0.15;
