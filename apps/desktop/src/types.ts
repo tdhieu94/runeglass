@@ -640,12 +640,15 @@ export interface FilterAutoBuilt {
   version: string | null;
 }
 
-/** Mana khi đánh liên tục (`MANA` trong runeglass_pob.lua): tốn, hồi, và mana flask giả định mỗi giây; `bare`, `uptime`: phần thời gian đủ mana
+/** Mana hoặc Life khi đánh liên tục (`MANA`, `LIFE` trong runeglass_pob.lua): tốn, hồi, và phần từ flask đang đeo mỗi giây (mỗi lần hồi `each`, uống `uses` lần trong trận `fight` giây); `bare`, `uptime`: phần thời gian trả nổi
  * khi không uống flask và khi uống đều, 0 đến 1. */
-export interface ManaUse {
+export interface Upkeep {
   cost: number;
   supply: number;
   flask: number;
+  each: number;
+  uses: number;
+  fight: number;
   bare: number;
   uptime: number;
 }
@@ -653,7 +656,8 @@ export interface ManaUse {
 /** Chỗ yếu của build (crates/buildscore). */
 export type Finding =
   | { kind: "resist"; element: "fire" | "cold" | "lightning"; value: number; missing: number }
-  | ({ kind: "mana" } & ManaUse)
+  | ({ kind: "mana" } & Upkeep)
+  | ({ kind: "life" } & Upkeep)
   | { kind: "spirit"; over: number }
   | { kind: "attribute"; attr: "str" | "dex" | "int"; have: number; need: number }
   | { kind: "recovery" }
@@ -673,7 +677,7 @@ export interface FitSlot {
   /** Cùng thang với `GearPiece.gain` của cố vấn, chỉ để xếp thứ tự. */
   gain: number;
   /** Điều kiện cứng bị phạm (`JUDGE.broken` trong runeglass_pob.lua). */
-  broken: ("resist" | "attribute" | "spirit" | "mana" | "aim" | "charm" | "spare" | "area" | "usage")[];
+  broken: ("resist" | "attribute" | "spirit" | "mana" | "life" | "mana_dry" | "aim" | "charm" | "spare" | "area" | "usage")[];
   after: AdviceStats;
   /** `trade`: có kết quả tăng rõ nhưng mất mặt khác. */
   verdict: "upgrade" | "trade" | "same" | "worse";
@@ -753,9 +757,11 @@ export interface BossResist {
 
 /** Giả định trong số đo vì chưa đo được trong game (`Assumes` trong crates/pobengine/src/advise.rs). `without`: DPS khi không có Purple Flame nào. */
 export interface Assumes {
-  mana?: ManaUse | null;
-  /** Đòn lớn nhất chịu được khi Mana đầy lúc ăn đòn (số đang hiện) và khi Mana cạn. `later`: của build sau khi làm hết lời khuyên. */
-  mana_full?: { hit: number; dry: number; later: boolean } | null;
+  mana?: Upkeep | null;
+  /** Skill tốn Life khi đánh. */
+  life?: Upkeep | null;
+  /** Đòn lớn nhất chịu được khi Mana đầy lúc ăn đòn (số đang hiện) và khi Mana cạn. `short`: uống flask đều vẫn thiếu Mana. `later`: của build sau khi làm hết lời khuyên. */
+  mana_full?: { hit: number; dry: number; short: boolean; later: boolean } | null;
   boss?: BossResist | null;
   /** Mức phạt kháng theo khu, khu coi như cùng level nhân vật. `unsure`: mức nếu tính theo Act. */
   penalty?: { level: number; value: number; next_level: number; next: number; unsure?: number | null } | null;
@@ -776,7 +782,7 @@ export interface Assumes {
 
 /** Ba kết quả của build (`RESULT` trong runeglass_pob.lua), và né, chặn, EHP để riêng. */
 export interface Outcome {
-  /** DPS lên boss khi đánh lâu, đã trừ lúc thiếu Mana: uống flask đều, và không uống. */
+  /** DPS lên boss khi đánh lâu, đã trừ lúc thiếu Mana hoặc không trả nổi Life: uống flask đều, và không uống. */
   boss: number;
   boss_bare: number;
   /** DPS là của một đệ. */
@@ -784,6 +790,8 @@ export interface Outcome {
   /** Đòn lớn nhất chịu được của từng hệ; null là miễn nhiễm. */
   hits: Record<string, number | null>;
   hit: number | null;
+  /** `hit` khi Mana đã cạn; chỉ có khi Mana đỡ đòn mà đánh liên tục thiếu Mana. */
+  hit_dry?: number | null;
   /** Các hệ có số thấp nhất đó. */
   lowest: string[];
   /** Số bầy mỗi phút, ước lượng. */
@@ -800,6 +808,8 @@ export type AdviceStats = Omit<PobStats, "cycle" | "ambush" | "assumes"> & {
   result: Outcome;
   uptime: number;
   uptime_bare: number;
+  /** Life tốn khi đánh liên tục; null khi skill không tốn Life. */
+  life_use?: Upkeep | null;
   attribute_lack: number;
   shares: Record<string, number>;
   dot: number;
@@ -827,6 +837,8 @@ export interface Reason {
   drawbacks: string[];
   rests: string[];
   flips: { id: string; value: number; other: string | null; limits: string[] }[];
+  /** Trạng thái của quái đang tích sẵn trong Path of Building mà build không chắc tự gây ra được. */
+  ticked: string[];
 }
 /** Khoảng đã thử của một giả định. */
 export interface Tested {

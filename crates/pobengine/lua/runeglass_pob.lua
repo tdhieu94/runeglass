@@ -807,58 +807,224 @@ end
 -- và tăng 10% EHP được tính ngang nhau khi weight = 0.5.
 -- Với build của người chơi, điểm này chỉ để dò và xếp thứ tự; nhận hay không là việc của `JUDGE`.
 -- Đủ Mana hay không: mọi nơi (điểm, luật giữ, "Chỗ yếu", số trên màn hình) đọc ở đây. Luôn có hai mức: không uống flask, và uống đều.
--- giả định: mana_flask. Chưa đọc từ flask người chơi đang mang.
-MANA = { FLASK = 40 }
+-- Mức uống đều đọc từ flask đang đeo (`DRINK`).
+MANA = {}
 -- Mana hồi mỗi giây khi đang đánh, chưa kể flask. `ManaLeechGainRate` của PoB gồm cả leech và Mana nhận khi đánh trúng.
 function MANA.supply(o)
 	return num(o.ManaRegenRecovery) + num(o.ManaLeechGainRate)
 end
--- Phần thời gian đủ Mana để đánh liên tục (0 đến 1). `flask`: Mana mỗi giây từ flask, 0 là không uống.
-function MANA.uptime(o, flask)
+-- Phần thời gian đủ Mana để đánh liên tục (0 đến 1). `bare`: không uống flask.
+function MANA.uptime(o, bare)
 	local cost = num(o.ManaPerSecondCost)
 	if cost <= 0 then return 1 end
-	return math.max(0, math.min(1, (MANA.supply(o) + flask) / cost))
+	return math.max(0, math.min(1, (MANA.supply(o) + (bare and 0 or num(o.FlaskMana))) / cost))
 end
 function MANA.read(o)
-	return {
-		cost = num(o.ManaPerSecondCost), supply = MANA.supply(o), flask = MANA.FLASK,
-		bare = MANA.uptime(o, 0), uptime = MANA.uptime(o, MANA.FLASK),
-	}
+	return DRINK.tell(o, "mana", {
+		cost = num(o.ManaPerSecondCost), supply = MANA.supply(o), flask = num(o.FlaskMana),
+		bare = MANA.uptime(o, true), uptime = MANA.uptime(o),
+	})
 end
 -- Đang đủ mà thành thiếu, ở một trong hai mức: build không cần flask thì không bị đổi thành build phải uống flask.
 function MANA.lost(was, o)
-	for _, flask in ipairs({ 0, MANA.FLASK }) do
-		local before, after = MANA.uptime(was, flask), MANA.uptime(o, flask)
-		if before >= 1 and after < 1 then return true end
+	-- mức app chọn: 1 là trả đủ mọi lúc, theo định nghĩa của `MANA.uptime`
+	for _, bare in ipairs({ true, false }) do
+		if MANA.uptime(was, bare) >= 1 and MANA.uptime(o, bare) < 1 then return true end
 	end
 	return false
 end
+
+-- ===== Mana và Life từ flask đang đeo =====
+-- Lượng hồi mỗi lần uống nhân số lần uống chia độ dài trận. Lượng hồi, thời gian hồi và charge lấy từ flask, thắt lưng và passive của build
+-- theo đúng cách Path of Building ghi ở ô thông tin của flask. nguồn: Path of Building PoE2 0.28.1, `AddItemTooltip` trong
+-- Classes/ItemsTab.lua. Vào trận với flask đầy charge, và không tính charge từ giết quái trong trận. Ô flask trống thì được 0.
+-- Chưa tính: Mana, Life có sẵn lúc vào trận, phần hồi bị thừa khi một lần uống nhiều hơn chỗ trống, và phần flask Life phải dùng để cứu mạng.
+DRINK = {
+	-- Độ dài một trận (giây), dùng chung cho Mana, Life và quy tắc chọn flask, charm (`FLASK`). giả định: fight_length
+	FIGHT = 120,
+	-- `TRUST` đang thử: độ dài trận khác, hay không uống loại flask đó. giả định: mana_flask, life_flask
+	at = nil, off = { mana = false, life = false },
+	KINDS = { mana = "Mana", life = "Life" },
+	-- nguồn: codex/uniques.json (Killjoy, Reverie). Path of Building không đọc hai dòng này.
+	NO_LIFE = { "Flasks do not recover Life", "Cannot use Life Flasks" },
+	-- Đánh một đòn là tiêu charge của flask, nên đánh liên tục thì không còn charge để uống.
+	-- nguồn: codex/passives.json, Trarthan Ingenuity: Grenade tiêu charge của flask Mana.
+	GRENADES = 33420,
+	-- nguồn: codex/uniques.json, The Lethal Draw: đòn bằng cung tiêu charge của flask Life.
+	BOWS = "Bow Attacks consume 10% of your maximum Life Flask Charges",
+}
+
+function DRINK.fight()
+	return DRINK.at or DRINK.FIGHT
+end
+
+-- Dòng "more Recovery if used while on Low Mana/Life" của flask: PoB bỏ qua. Người chơi hay uống lúc nguy, nhưng không phải lần nào cũng
+-- vậy: tính một nửa. giả định: flask_low
+function DRINK.low(item)
+	local more = 1
+	for _, l in ipairs(item.explicitModLines) do
+		local low = l.line:match("(%d+)%% more Recovery if used while on Low")
+		if low then more = more + tonumber(low) / 200 end
+	end
+	return more
+end
+
+-- Một flask trong build này: {kind, each: hồi mỗi lần, slow: phần không hồi ngay, duration, max, used, gain: charge mỗi giây, skip: tỉ lệ
+-- uống không tốn charge}. `db`: modDB của nhân vật.
+function DRINK.read(db, o, item)
+	local kind = item.base.flask.life and "life" or item.base.flask.mana and "mana"
+	if not kind then return nil end
+	local d, K = item.flaskData, DRINK.KINDS[kind]
+	local function inc(...) return 1 + db:Sum("INC", nil, ...) / 100 end
+	local instant = math.min(1, (d.instantPerc + db:Sum("BASE", nil, "FlaskInstantRecovery", K .. "FlaskInstantRecovery")) / 100)
+	local longer = inc("FlaskDuration")
+	local all = d[kind .. "Base"] * inc("Flask" .. K .. "Recovery") * db:More(nil, "Flask" .. K .. "Recovery") 
+		* (1 + db:Sum("INC", { actor = "player" }, "FlaskEffect") / 100) * DRINK.low(item)
+	if kind == "life" then all = all * db:More(nil, "FlaskLifeRecoveryLowLife") end
+	local slow = all * (1 - instant) * longer
+	return {
+		kind = kind, each = all * instant + slow * num(o[K .. "RecoveryRateMod"] or 1), slow = slow,
+		duration = instant < 1 and d.duration * longer / inc("FlaskRecoveryRate") / inc("Flask" .. K .. "RecoveryRate") or 0,
+		max = d.chargesMax,
+		used = math.floor(d.chargesUsed * inc("FlaskChargesUsed", K .. "FlaskChargesUsed") * db:More(nil, "FlaskChargesUsed", K .. "FlaskChargesUsed") + 1e-9),
+		gain = (d.gainBase + db:Sum("BASE", nil, "FlaskChargesGenerated", K .. "FlaskChargesGenerated")) * d.gainMod
+			* (1 + (d.gainInc + db:Sum("INC", nil, "FlaskChargesGained", K .. "FlaskChargesGained")) / 100),
+		skip = math.min(1, db:Sum("BASE", nil, "FlaskChanceNotConsumeCharges") / 100),
+	}
+end
+
+-- Uống được mấy lần trong `fight` giây: đủ charge tới đâu uống tới đó, và mỗi lần phải chờ lần trước hồi xong.
+-- mức app chọn: flask hồi ngay thì coi như cách nhau ít nhất một giây.
+function DRINK.uses(r, fight)
+	local charges = math.floor((r.max + r.gain * fight) / math.max(1, r.used) + 1e-9)
+	return math.min(r.skip < 1 and charges / (1 - r.skip) or math.huge, fight / math.max(1, r.duration))
+end
+
+-- Skill đang đánh có tiêu charge của loại flask nào không: {mana, life}. Support Ambrosia và support Bleeding cùng kiểu thì PoB đọc được
+-- phần trăm charge tiêu mỗi đòn. nguồn: codex/supports.json
+function DRINK.taken(env, actor, skill)
+	if not skill then return {} end
+	local types, bow = skill.skillTypes, false
+	for _, item in pairs(actor.itemList or {}) do bow = bow or (item.raw or ""):find(DRINK.BOWS, 1, true) ~= nil end
+	local function eats(K) return skill.skillModList:Sum("BASE", skill.skillCfg, "Multiplier:" .. K .. "FlaskMaxChargesPercent") > 0 end
+	return {
+		mana = env.allocNodes[DRINK.GRENADES] and types[SkillType.Grenade] or eats("Mana"),
+		life = bow and types[SkillType.Attack] and types[SkillType.Bow] or eats("Life"),
+	}
+end
+
+-- Ghi vào số của PoB: `FlaskMana`, `FlaskLife` là Mana, Life mỗi giây từ flask, `FlaskUse` là mỗi lần hồi bao nhiêu và uống mấy lần.
+function DRINK.measure(env, actor, skill)
+	local o, db, tab = actor.output, actor.modDB, build.itemsTab
+	local use, got = {}, { mana = 0, life = 0 }
+	local swap, no_life = env.override, db:Flag(nil, "CannotRecoverLifeOutsideLeech") or db:Flag(nil, "LifeFlaskDoesNotApply")
+	for _, item in pairs(actor.itemList or {}) do
+		for _, line in ipairs(DRINK.NO_LIFE) do no_life = no_life or (item.raw or ""):find(line, 1, true) ~= nil end
+	end
+	local taken = DRINK.taken(env, actor, skill)
+	for _, name in ipairs(db:Flag(nil, "FlasksDoNotApplyToPlayer") and {} or { "Flask 1", "Flask 2" }) do
+		local item = tab.items[tab.slots[name].selItemId]
+		if swap and swap.repSlotName == name then item = swap.repItem end
+		local r = item and item.base and item.base.flask and DRINK.read(db, o, item)
+		if r and not DRINK.off[r.kind] and not taken[r.kind] then
+			local n = DRINK.uses(r, DRINK.fight())
+			local function add(kind, each)
+				if each <= 0 or kind == "life" and no_life then return end
+				local u = use[kind] or { total = 0, uses = 0 }
+				u.total, u.uses = u.total + each * n, u.uses + n
+				use[kind], got[kind] = u, u.total / DRINK.fight()
+			end
+			add(r.kind, r.each)
+			if r.kind == "mana" and db:Flag(nil, "ManaFlaskAppliesToLife") then add("life", r.slow * num(o.LifeRecoveryRateMod or 1)) end
+		end
+	end
+	o.FlaskMana, o.FlaskLife, o.FlaskUse = got.mana, got.life, use
+end
+
+-- Thêm vào số của `MANA.read`, `LIFE.read` cách ra được số từ flask, để màn hình nói rõ tính cho trận nào.
+function DRINK.tell(o, kind, r)
+	local u = o.FlaskUse and o.FlaskUse[kind]
+	r.fight, r.uses, r.each = DRINK.fight(), u and u.uses or 0, u and u.total / u.uses or 0
+	return r
+end
+
+-- ===== Life mất khi đánh =====
+-- Blood Magic, Lifetap, Tukohama's Brew... đổi chi phí Mana sang Life: hết thiếu Mana nhưng mỗi đòn mất Life. Cùng cách tính với Mana: Life tốn mỗi
+-- giây so với Life hồi được khi đang đánh, ở hai mức không uống flask Life và uống đều. Không trả nổi thì không đánh liên tục được.
+-- Chưa tính: Life từ Remnant và Recoup, và phần flask phải dùng để hồi lại sau khi ăn đòn.
+LIFE = {}
+-- Life tốn mỗi giây khi đánh liên tục; có skill tốn theo phần trăm Life tối đa.
+function LIFE.cost(o)
+	return num(o.LifePerSecondCost) + num(o.LifePercentPerSecondCost) / 100 * num(o.Life)
+end
+-- Life hồi mỗi giây khi đang đánh, chưa kể flask. Build tự mất Life vì nguồn khác (Infernalist tự cháy) thì `LifeRegenRecovery` âm: phần đó mất
+-- cả khi không đánh, không phải giá của skill, nên coi là không hồi được gì chứ không cộng vào chi phí.
+function LIFE.supply(o)
+	return math.max(0, num(o.LifeRegenRecovery)) + num(o.LifeLeechGainRate)
+end
+-- Phần thời gian trả nổi Life để đánh liên tục (0 đến 1). `bare`: không uống flask.
+function LIFE.uptime(o, bare)
+	local cost = LIFE.cost(o)
+	if cost <= 0 then return 1 end
+	return math.max(0, math.min(1, (LIFE.supply(o) + (bare and 0 or num(o.FlaskLife))) / cost))
+end
+function LIFE.read(o)
+	return DRINK.tell(o, "life", {
+		cost = LIFE.cost(o), supply = LIFE.supply(o), flask = num(o.FlaskLife),
+		bare = LIFE.uptime(o, true), uptime = LIFE.uptime(o),
+	})
+end
+-- Đang trả nổi mà thành không trả nổi, ở một trong hai mức (như `MANA.lost`).
+function LIFE.lost(was, o)
+	-- mức app chọn: 1 là trả đủ mọi lúc, theo định nghĩa của `LIFE.uptime`
+	for _, bare in ipairs({ true, false }) do
+		if LIFE.uptime(was, bare) >= 1 and LIFE.uptime(o, bare) < 1 then return true end
+	end
+	return false
+end
+-- Phần thời gian đánh được khi đánh liên tục: phải đủ cả Mana lẫn Life. `bare`: không uống flask nào.
+function LIFE.sustain(o, bare)
+	return math.min(MANA.uptime(o, bare), LIFE.uptime(o, bare))
+end
+
 -- Phần Life mà Mana đỡ thay khi ăn đòn ("Damage taken from Mana before Life"), lấy hệ được đỡ nhiều nhất.
 function MANA.shield(o)
 	local most = 0
 	for _, k in ipairs(RESULT.HITS) do most = math.max(most, num(o[k .. "ManaEffectiveLife"]) - num(o.LifeRecoverable)) end
 	return most
 end
--- PoB tính phần đó như thể Mana luôn đầy lúc ăn đòn (`output.ManaUnreserved` trong CalcDefence.lua). Số chính giữ như PoB. Khi `TRUST` thử
--- một mức Mana từ flask (`MANA.try`) mà ở mức đó đánh liên tục không đủ Mana, thì lúc ăn đòn Mana đã cạn: tính lại phần phòng thủ với Mana
--- bằng 0. Mức 0 là không uống flask mana, nên dòng cần đang uống hay vừa uống flask mana cũng không có tác dụng. giả định: mana_full
+-- PoB tính phần đó như thể Mana luôn đầy lúc ăn đòn (`output.ManaUnreserved` trong CalcDefence.lua). Đánh liên tục mà không đủ Mana thì lúc
+-- ăn đòn Mana đã cạn: tính thêm phần phòng thủ với Mana bằng 0. Ở mức app chọn, số chính giữ như PoB và số khi cạn nằm riêng trong
+-- `output.Dry`, để `JUDGE` đòi thay đổi phải đúng ở cả hai. Khi `TRUST` thử không uống flask Mana hay thử độ dài trận khác thì lấy luôn số khi
+-- cạn, là đầu xấu nhất. Đã thử không uống loại flask nào, nên dòng cần đang uống hay vừa uống flask đó cũng không có tác dụng. giả định: mana_full
 function MANA.install()
 	local calcs = require("Modules.CalcBase")
 	local offence, initEnv = calcs.offence, calcs.initEnv
 	calcs.offence = function(env, actor, skill)
 		offence(env, actor, skill)
+		if actor ~= env.player then return end
 		local o = actor.output
+		DRINK.measure(env, actor, skill)
 		-- giả định: mana_full. Mốc 0 là Mana không đỡ gì, mốc 1 là đánh liên tục vẫn đủ Mana: hai trường hợp đó không phải tính lại.
-		if not MANA.try or actor ~= env.player or MANA.shield(o) <= 0 or MANA.uptime(o, MANA.FLASK) >= 1 then return end
-		local mana = o.ManaUnreserved
+		if MANA.shield(o) <= 0 or MANA.uptime(o) >= 1 then return end
+		local keep, mana, worst = {}, o.ManaUnreserved, DRINK.off.mana or DRINK.at
+		if not worst then for k, v in pairs(o) do keep[k] = v end end
 		o.ManaUnreserved = 0
 		calcs.buildDefenceEstimations(env, actor)
 		o.ManaUnreserved = mana
+		if worst then return end
+		local dry = { TotalEHP = o.TotalEHP }
+		for _, k in ipairs(RESULT.HITS) do dry[k .. "MaximumHitTaken"] = o[k .. "MaximumHitTaken"] end
+		for k in pairs(o) do o[k] = nil end
+		for k, v in pairs(keep) do o[k] = v end
+		o.Dry = dry
 	end
 	calcs.initEnv = function(...)
 		local out = { initEnv(...) }
-		if MANA.try == 0 then
-			for item in pairs(out[1].flasks) do if item.base.flask.mana then out[1].flasks[item] = nil end end
+		for kind, off in pairs(DRINK.off) do
+			if off then
+				for item in pairs(out[1].flasks) do if item.base.flask[kind] then out[1].flasks[item] = nil end end
+			end
 		end
 		return unpack(out, 1, table.maxn(out))
 	end
@@ -866,13 +1032,38 @@ function MANA.install()
 	local original = class.BuildModList
 	class.BuildModList = function(self, ...)
 		local input = self.configSets[self.activeConfigSetId].input
-		-- Kể cả ô người chơi tự tích: đang uống, và vừa uống trong 8 giây.
+		-- Kể cả ô người chơi tự tích.
 		local kept = {}
-		for _, k in ipairs(MANA.try == 0 and { "conditionUsingManaFlask", "conditionUsedManaFlaskInPast8Sec" } or {}) do kept[k], input[k] = input[k], nil end
+		for _, k in ipairs(MANA.ticks(input)) do kept[k], input[k] = input[k], nil end
 		local out = original(self, ...)
 		for k, v in pairs(kept) do input[k] = v end
 		return out
 	end
+end
+-- Các ô về flask trong PoB phải bỏ ở mức đang thử: đang uống, và vừa uống trong 8 giây. Ô chung "đang có flask chạy" chỉ bỏ khi không còn loại
+-- flask nào khác đang tích hay đang đeo.
+MANA.TICKS = {
+	mana = { "conditionUsingManaFlask", "conditionUsedManaFlaskInPast8Sec" },
+	life = { "conditionUsingLifeFlask", "conditionUsedLifeFlaskInPast8Sec" },
+}
+function MANA.ticks(input)
+	local off = DRINK.off
+	if not off.mana and not off.life then return {} end
+	local out, other = {}, false
+	for kind, list in pairs(MANA.TICKS) do
+		for _, k in ipairs(list) do
+			if off[kind] then out[#out + 1] = k else other = other or input[k] == true end
+		end
+	end
+	local tab = build and build.itemsTab
+	for _, name in ipairs({ "Flask 1", "Flask 2" }) do
+		local slot = tab and tab.slots[name]
+		local item = slot and slot.active and tab.items[slot.selItemId]
+		local flask = item and item.base and item.base.flask or nil
+		other = other or flask ~= nil and not (off.mana and flask.mana or off.life and flask.life)
+	end
+	if not other then out[#out + 1] = "conditionUsingFlask" end
+	return out
 end
 
 -- ===== Điều kiện dùng do support thêm =====
@@ -942,11 +1133,15 @@ local MAX_HITS = { Physical = 1, Fire = 1, Cold = 1, Lightning = 1, Chaos = 0.5 
 local function defence_score(o)
 	local ehp = math.log(num(o.TotalEHP) + 1)
 	if not planGear then return ehp end
+	-- Phòng thử build chọn bằng chính điểm này, nên bản đánh liên tục thiếu Mana thì chấm theo số khi Mana cạn. Build của người chơi thì điểm
+	-- chỉ để dò, việc đó `JUDGE` đã xét.
+	local hits = not playing and o.Dry or o
+	ehp = math.log(num(hits.TotalEHP) + 1)
 	local sum, weight = 0, 0
 	-- Miễn nhiễm một hệ (Chaos Inoculation) thì PoB trả vô cực: chặn lại, vì các hệ khác vẫn giết được.
-	local cap = 2 * num(o.PhysicalMaximumHitTaken) + 1
+	local cap = 2 * num(hits.PhysicalMaximumHitTaken) + 1
 	for typ, k in pairs(MAX_HITS) do
-		sum = sum + k * math.log(math.min(num(o[typ .. "MaximumHitTaken"]), cap) + 1)
+		sum = sum + k * math.log(math.min(num(hits[typ .. "MaximumHitTaken"]), cap) + 1)
 		weight = weight + k
 	end
 	local hold = sum / weight - math.log(taken_share(o))
@@ -1181,12 +1376,12 @@ function RESULT.dps(o)
 	return AMBUSH.dps(o, out_dps(o))
 end
 
--- DPS lên boss khi đánh lâu: lúc thiếu Mana thì không đánh được. `flask`: Mana mỗi giây từ flask, bỏ trống là uống đều.
-function RESULT.boss(o, flask)
-	return RESULT.dps(o) * MANA.uptime(o, flask or MANA.FLASK)
+-- DPS lên boss khi đánh lâu: lúc thiếu Mana hoặc không trả nổi Life thì không đánh được. `bare`: không uống flask nào, bỏ trống là uống đều.
+function RESULT.boss(o, bare)
+	return RESULT.dps(o) * LIFE.sustain(o, bare)
 end
 
--- Số bầy dọn được mỗi phút. Không trừ lúc thiếu Mana: chạy giữa hai bầy vẫn hồi Mana, nên nhân thẳng `MANA.uptime` (mức khi đánh
+-- Số bầy dọn được mỗi phút. Không trừ lúc thiếu Mana: chạy giữa hai bầy vẫn hồi Mana, nên nhân thẳng `LIFE.sustain` (mức khi đánh
 -- liên tục) thì ra thấp quá. Phần xếp thứ tự và phòng thử build cũng dùng đúng số này.
 function RESULT.packs(o)
 	return AIM.clear(o)
@@ -1214,8 +1409,8 @@ function RESULT.read(o)
 	local hits, hit, lowest = RESULT.hits(o)
 	local evade, block = RESULT.avoid(o)
 	return {
-		boss = RESULT.boss(o), boss_bare = RESULT.boss(o, 0), each_minion = AIM.source(o) ~= o, packs = RESULT.packs(o),
-		hits = hits, hit = hit, lowest = lowest, evade = evade, block = block, ehp = num(o.TotalEHP),
+		boss = RESULT.boss(o), boss_bare = RESULT.boss(o, true), each_minion = AIM.source(o) ~= o, packs = RESULT.packs(o),
+		hits = hits, hit = hit, hit_dry = o.Dry and select(2, RESULT.hits(o.Dry)) or nil, lowest = lowest, evade = evade, block = block, ehp = num(o.TotalEHP),
 	}
 end
 
@@ -1294,7 +1489,8 @@ JUDGE = {
 	-- giả định: steer_fall
 	AWAY = 3, FIRST = 100,
 	RESULTS = { "boss", "packs", "Physical", "Fire", "Cold", "Lightning", "Chaos" },
-	KEEP = { "FireResist", "ColdResist", "LightningResist", "ManaRegenRecovery", "ManaLeechGainRate", "ManaPerSecondCost", "SpiritUnreserved", "TotalEHP" },
+	KEEP = { "FireResist", "ColdResist", "LightningResist", "ManaRegenRecovery", "ManaLeechGainRate", "ManaPerSecondCost", "SpiritUnreserved", "TotalEHP",
+		"Life", "LifeRegenRecovery", "LifeLeechGainRate", "LifePerSecondCost", "LifePercentPerSecondCost", "FlaskMana", "FlaskLife" },
 	-- Mốc để so khi đang xem build của người chơi; nil ở phòng thử build.
 	ref = nil,
 	-- Đang dò món đồ hay rune sao cho đạt luật: {ref, least}.
@@ -1311,7 +1507,22 @@ function JUDGE.mark(o)
 	}
 	for k, v in pairs(hits) do m[k] = math.log(v + 1) end
 	for _, k in ipairs(JUDGE.KEEP) do m[k] = num(o[k]) end
+	if o.Dry then
+		local dry, low = RESULT.hits(o.Dry)
+		m.dry = { hit = math.log(low + 1), TotalEHP = num(o.Dry.TotalEHP) }
+		for k, v in pairs(dry) do m.dry[k] = math.log(v + 1) end
+	end
 	return m
+end
+
+-- Cùng các số đó khi Mana đã cạn lúc ăn đòn. Build đủ Mana, hoặc không để Mana đỡ đòn, thì không khác gì.
+function JUDGE.dried(m)
+	if not m.dry then return m end
+	local out = {}
+	for k, v in pairs(m) do out[k] = v end
+	for k, v in pairs(m.dry) do out[k] = v end
+	out.dry = nil
+	return out
 end
 
 -- Kết quả tăng nhiều nhất và giảm nhiều nhất (log, đều từ 0 trở lên), và phần sát thương lọt qua né, chặn tăng bao nhiêu.
@@ -1328,7 +1539,7 @@ function JUDGE.change(was, now, early)
 	return up, down, now.leak - was.leak
 end
 
--- Điều kiện cứng bị phạm, theo tên: kháng tụt dưới mức cũ (tối đa 75), thiếu thêm thuộc tính, dùng quá Spirit, đang đủ Mana thành thiếu,
+-- Điều kiện cứng bị phạm, theo tên: kháng tụt dưới mức cũ (tối đa 75), thiếu thêm thuộc tính, dùng quá Spirit, đang đủ Mana hay Life thành thiếu,
 -- lệch hướng build, mất ô charm đang dùng, mất chỗ Spirit trống đủ cho một aura, thu nhỏ vùng đánh, skill chính bị thêm điều kiện dùng mà số
 -- đo chưa tính (`USAGE`).
 function JUDGE.broken(was, now)
@@ -1340,6 +1551,7 @@ function JUDGE.broken(was, now)
 	add(now.lack > was.lack + 0.5, "attribute")
 	add(now.SpiritUnreserved < 0 and now.SpiritUnreserved < was.SpiritUnreserved, "spirit")
 	add(MANA.lost(was, now), "mana")
+	add(LIFE.lost(was, now), "life")
 	add(now.drift > was.drift + 1e-6, "aim")
 	add(now.charms < was.charms and now.charms < (playing and playing.charms or 0), "charm")
 	add(now.spare < was.spare, "spare")
@@ -1352,7 +1564,27 @@ end
 
 -- "better": nên đổi. "trade": có mặt tăng rõ nhưng mất mặt khác hoặc phạm điều kiện cứng. "worse": không mặt nào tăng rõ mà lại mất.
 -- "same": không đổi gì đáng kể.
+-- Đánh liên tục mà thiếu Mana thì phải đúng cả khi Mana đã cạn: thứ chỉ đứng được nhờ Mana đỡ đòn là đánh đổi, không phải bước nên làm.
 function JUDGE.call(was, now, least, early)
+	local call = JUDGE.weigh(was, now, least, early)
+	if call == "better" and JUDGE.needs_mana(was, now, least, early) then return "trade" end
+	return call
+end
+
+-- Thay đổi đạt luật với Mana đầy lúc ăn đòn, nhưng không đạt khi Mana đã cạn.
+function JUDGE.needs_mana(was, now, least, early)
+	return (was.dry or now.dry) and JUDGE.weigh(was, now, least, early) == "better"
+		and JUDGE.weigh(JUDGE.dried(was), JUDGE.dried(now), least, early) ~= "better" or false
+end
+
+-- Vì sao không phải là bước nên làm: các điều kiện cứng, và "mana_dry" khi thay đổi chỉ đứng được nhờ Mana còn đầy.
+function JUDGE.reasons(was, now, least, early)
+	local out = JUDGE.broken(was, now)
+	if JUDGE.needs_mana(was, now, least, early) then out[#out + 1] = "mana_dry" end
+	return out
+end
+
+function JUDGE.weigh(was, now, least, early)
 	local up, down, leak = JUDGE.change(was, now, early)
 	local bad = down > JUDGE.DOWN or leak > JUDGE.LEAK or #JUDGE.broken(was, now) > 0
 	if up >= least then return bad and "trade" or "better" end
@@ -1362,7 +1594,7 @@ end
 -- Nhiều bản dựng cho cùng một chỗ (phòng thử build), theo cùng luật đó: bỏ bản phạm điều kiện cứng mà bản khác không phạm, rồi bỏ bản mà
 -- có bản khác hơn hẳn ("better"). Còn lại nhiều bản thì chúng là đánh đổi của nhau, nơi gọi chọn theo lối chơi. Trả về vị trí các bản còn lại.
 -- Ô charm, Spirit trống và vùng đánh là thứ người chơi đang có và chọn giữ, không phải lỗi của một bản dựng mới.
-JUDGE.FAULTS = { resist = true, attribute = true, spirit = true, mana = true, aim = true, usage = true }
+JUDGE.FAULTS = { resist = true, attribute = true, spirit = true, mana = true, life = true, aim = true, usage = true }
 function JUDGE.pick(marks)
 	local left = {}
 	for i = 1, #marks do left[i] = i end
@@ -1398,6 +1630,12 @@ end
 
 -- Như trên, từ các số đã đọc sẵn (`JUDGE.mark`).
 function JUDGE.spend(ref, was, now)
+	if was.dry or now.dry then
+		return JUDGE.gains(ref, was, now) and JUDGE.gains(JUDGE.dried(ref), JUDGE.dried(was), JUDGE.dried(now))
+	end
+	return JUDGE.gains(ref, was, now)
+end
+function JUDGE.gains(ref, was, now)
 	local up, _, leak = JUDGE.change(was, now)
 	local _, down, lost = JUDGE.change(ref, now)
 	-- mức app chọn: 1e-4 (0,01%) chỉ để bỏ sai số làm tròn, không phải một mức tăng phải đạt.
@@ -1420,6 +1658,10 @@ function JUDGE.raise(ref, now)
 	for k, v in pairs(now) do m[k] = v end
 	for _, k in ipairs(JUDGE.RESULTS) do m[k] = math.max(m[k], ref[k]) end
 	m.hit, m.leak = math.max(m.hit, ref.hit), math.min(m.leak, ref.leak)
+	if now.dry then
+		m.dry = {}
+		for k, v in pairs(now.dry) do m.dry[k] = k ~= "TotalEHP" and ref.dry and math.max(v, ref.dry[k]) or v end
+	end
 	return m
 end
 
@@ -1441,7 +1683,7 @@ local function objective(o, w)
 	local drift = AIM.drift(o)
 	local uptime, lack = 1, 0
 	if planGear then
-		uptime = MANA.uptime(o, MANA.FLASK)
+		uptime = LIFE.sustain(o)
 		-- Mỗi 5 điểm thuộc tính thiếu quá mức bỏ qua mất 2%; khi đồ đã chọn thì thiếu là không mặc được, nên phạt nặng hơn.
 		lack = attribute_lack(o)
 		-- giả định: attribute_loss
@@ -1482,7 +1724,9 @@ TRUST = {
 	-- Khoảng thử, kèm lý do ở mục `range` của từng giả định trong tools/knowledge/sources.json (có test giữ khớp).
 	-- `pob`: PoB phải tính lại; các số còn lại chỉ vào phần app tự tính nên dùng lại lần tính đã có.
 	RANGES = {
-		{ id = "mana_flask", low = 0, high = 80, pob = true },
+		{ id = "mana_flask", low = 0, high = 1, pob = true },
+		{ id = "life_flask", low = 0, high = 1, pob = true },
+		{ id = "fight_length", low = 45, high = 180, pob = true },
 		{ id = "shades", low = 0, high = 3 },
 		{ id = "darkness_full", low = 0, high = 1 },
 		{ id = "pack_walk", low = 1, high = 4 },
@@ -1500,14 +1744,18 @@ function TRUST.list(t)
 end
 
 function TRUST.note(basis)
-	return { basis = basis or "measured", lines = TRUST.list(), missing = TRUST.list(), lost = TRUST.list(), rests = TRUST.list(), flips = TRUST.list() }
+	return { basis = basis or "measured", lines = TRUST.list(), missing = TRUST.list(), lost = TRUST.list(), rests = TRUST.list(), flips = TRUST.list(), ticked = TRUST.list() }
 end
 
 -- Giả định nào có mặt trong build này: mức app đang dùng, và cách đổi sang mức khác. nil: không có gì để thử.
 function TRUST.knob(id)
-	if id == "mana_flask" then return MANA.FLASK, function(v, reset) MANA.FLASK, MANA.try = v, not reset and v or nil end end
+	-- 1: uống đều, 0: không uống.
+	if id == "mana_flask" then return 1, function(v) DRINK.off.mana = v == 0 end end
+	if id == "life_flask" then return 1, function(v) DRINK.off.life = v == 0 end end
 	if id == "pack_walk" then return AIM.WALK, function(v) AIM.WALK = v end end
 	local o, config = build.calcsTab.mainOutput, build.configTab
+	-- Không đeo flask nào hồi được gì thì trận dài hay ngắn cũng như nhau.
+	if id == "fight_length" and num(o.FlaskMana) + num(o.FlaskLife) > 0 then return DRINK.FIGHT, function(v, reset) DRINK.at = not reset and v or nil end end
 	if id == "shades" and AMBUSH.on and num(o.AmbushShades) > 0 then return o.AmbushShades, function(v, reset) AMBUSH.try.shades = not reset and v or nil end end
 	if id == "darkness_full" and ASSUME.darkness() then return 1, function(v) AMBUSH.try.sure = v == 0 end end
 	if id == "flames_full" then
@@ -1535,7 +1783,7 @@ function TRUST.start()
 end
 
 function TRUST.stop()
-	TRUST.ends, TRUST.now, TRUST.rivals, TRUST.aim = nil, nil, nil, nil
+	TRUST.ends, TRUST.now, TRUST.rivals, TRUST.aim, TRUST.made = nil, nil, nil, nil, nil
 end
 
 -- Khoảng đã thử, để màn hình nói câu nào vẫn đúng trong khoảng đó.
@@ -1632,9 +1880,21 @@ end
 
 -- Thay đổi hỏng khi thiếu Mana, và nó làm Mana đỡ được nhiều hơn: nó còn dựa vào việc Mana đầy lúc ăn đòn.
 function TRUST.mana_full(why, e, was, now)
-	if e.id ~= "mana_flask" or num(now.shield) <= num(was.shield) then return end
+	if e.id ~= "mana_flask" and e.id ~= "fight_length" or num(now.shield) <= num(was.shield) then return end
 	for _, id in ipairs(why.rests) do if id == "mana_full" then return end end
 	why.rests[#why.rests + 1] = "mana_full"
+end
+
+-- Thứ ở Đánh đổi chỉ đứng được nhờ Mana đỡ đòn trong khi đánh liên tục đã thiếu Mana ở chính mức app chọn. Nói thẳng điều đó: thử mức flask
+-- khác không ra thêm gì, ở mức nào thiếu Mana thì cũng hỏng như vậy.
+function TRUST.mana_dry(why, was, now, fine)
+	if not (was.dry or now.dry) or not fine(was, now) or fine(JUDGE.dried(was), JUDGE.dried(now)) then return end
+	for i = #why.rests, 1, -1 do if why.rests[i] == "mana_full" then table.remove(why.rests, i) end end
+	for i = #why.flips, 1, -1 do
+		local f = why.flips[i]
+		if (f.id == "mana_flask" or f.id == "fight_length") and not f.other then table.remove(why.flips, i) end
+	end
+	why.rests[#why.rests + 1] = "mana_dry"
 end
 
 -- Lấy ghi chú của thay đổi vừa nhận.
@@ -1709,6 +1969,29 @@ end
 local function rebuild()
 	build.buildFlag = true
 	runCallback("OnFrame")
+end
+
+-- Trạng thái của quái mà một dòng cần, và ô tương ứng trong PoB.
+TRUST.STATES = {
+	Ignited = "conditionEnemyIgnited", Chilled = "conditionEnemyChilled", Shocked = "conditionEnemyShocked", Frozen = "conditionEnemyFrozen",
+	Poisoned = "conditionEnemyPoisoned", Bleeding = "conditionEnemyBleeding", Blinded = "conditionEnemyBlinded", Maimed = "conditionEnemyMaimed",
+}
+-- Trạng thái nào của quái mà build chắc chắn giữ được, theo `detect_conditions`. Chỉ đo khi có câu khuyên cần tới, một lần cho mỗi lượt.
+TRUST.made = nil
+-- Dòng chỉ có tác dụng với quái đang dính một trạng thái mà ô đó đang tích sẵn trong PoB, còn build thì không chắc tự gây ra được: số đo dựa vào ô
+-- đang tích. Dòng tự gây ra trạng thái đó thì không tính. giả định: ticked_state
+function TRUST.ticked(why, lines)
+	if not why then return nil end
+	local input = build.configTab.input
+	for _, state in ipairs(sorted_keys(TRUST.STATES)) do
+		local var, needs = TRUST.STATES[state], false
+		for _, l in ipairs(lines) do needs = needs or l:find("against [%a, ]-" .. state .. "[%a, ]- Enemies") ~= nil end
+		if needs and input[var] == true then
+			TRUST.made = TRUST.made or TRUST.makes()
+			if not TRUST.made[var] then why.ticked[#why.ticked + 1] = state end
+		end
+	end
+	return why
 end
 
 -- Các phần của skill chính: gem như totem hay bẫy có phần đặt (0 DPS) và phần gây sát thương riêng.
@@ -2606,6 +2889,7 @@ local function extended(o)
 	s.spirit = num(o.Spirit)
 	s.spirit_unreserved = num(o.SpiritUnreserved)
 	s.mana_use = MANA.read(o)
+	s.life_use = LIFE.read(o)
 	s.life_regen = num(o.LifeRegenRecovery)
 	s.life_leech = num(o.LifeLeechGainRate)
 	s.life_recoup = num(o.LifeRecoup)
@@ -2958,6 +3242,12 @@ local function detect_conditions(mode, only)
 	table.sort(order)
 	for _, var in ipairs(order) do list[#list + 1] = found[var] end
 	return list
+end
+
+function TRUST.makes()
+	local out = {}
+	for _, c in ipairs(detect_conditions()) do out[c.var] = true end
+	return out
 end
 
 -- Bật các điều kiện đã nhận ra. Điều kiện người chơi tự đặt trong PoB được giữ nguyên.
@@ -4452,7 +4742,7 @@ local function lab_stats()
 	s.spirit, s.spirit_free = num(o.Spirit), num(o.SpiritUnreserved)
 	local _, short = attribute_shortage(o)
 	s.attribute_shortage = short
-	s.mana_uptime = MANA.uptime(o, MANA.FLASK)
+	s.mana_uptime = LIFE.sustain(o)
 	s.hit_chance = o.HitChance and num(o.HitChance) or nil
 	-- Để so các bản dựng (`JUDGE.pick`). `hit`: đòn lớn nhất chịu được của hệ thấp nhất.
 	s.hit, s.mark = select(2, RESULT.hits(o)), JUDGE.mark(o)
@@ -4471,6 +4761,8 @@ end
 
 -- Phần hoàn thiện build phòng thử: jewel, rune, anoint, flask và charm. Hàm chấm dùng chung với cố vấn.
 local KIT = { PATH = 5, TRY = 3 }
+-- Flask tốt nhất đã chọn cho từng level (`KIT.flasks`).
+KIT.planned = {}
 
 -- Đo lại vòng đánh của build phòng thử (`CYCLE.found`) sau mỗi bước làm nó đổi.
 function KIT.cycle(req)
@@ -4522,7 +4814,7 @@ local function lab_load(req)
 	req.fixed_part = req.part ~= nil
 	req.part = CYCLE.choose(group, group.gemList[1], req.part)
 	KIT.cycle(req)
-	if req.kit then KIT.wear(req.kit, req.level) end
+	if req.kit then KIT.wear(req.kit, req.level) else KIT.flasks(req.level) end
 	assign_attributes()
 	return count_minions(req)
 end
@@ -4943,8 +5235,6 @@ end
 FLASK = {
 	-- giả định: flask_gain
 	MIN_GAIN = 0.1,
-	-- Charge có thêm từ giết quái trong một trận, khi flask chưa có dòng tăng charge; và số giây của trận đó.
-	KILL_CHARGES = 30, FIGHT = 20,
 	-- Dòng có mặt trái (rút máu hoặc mana) hoặc lo cho đệ tử: không tự đề nghị.
 	SKIP = { FlaskExtraLifeCostsMana = true, FlaskExtraManaCostsLife = true, FlaskHealsMinions = true },
 	-- Mức cần khi build chưa miễn nhiễm. Mất điều khiển đứng đầu, rồi tới sát thương theo thời gian.
@@ -4982,32 +5272,31 @@ function FLASK.bare()
 	return o
 end
 
-function FLASK.uses(d)
-	local charges = d.chargesMax + FLASK.FIGHT * d.gainBase + FLASK.KILL_CHARGES * (1 + d.gainInc / 100) * d.gainMod
-	return math.max(0.1, charges / math.max(1, d.chargesUsed))
+-- Dùng được mấy lần trong một trận, cùng độ dài trận và cùng cách đếm với `DRINK`.
+function FLASK.uses(r)
+	return math.max(0.1, DRINK.uses(r, DRINK.FIGHT))
 end
 
--- Một lần uống hồi được gì: {pool, total, first (trong giây đầu), uses}. nil khi build không có máu hay mana để hồi.
-function FLASK.heal(item, o)
+-- Dùng khi chấm flask mà không theo build nào.
+FLASK.NOBODY = { Sum = function() return 0 end, More = function() return 1 end }
+
+-- Một lần uống hồi được gì: {pool, total, first (trong giây đầu), uses}. nil khi build không có máu hay mana để hồi. Lượng hồi là số ghi
+-- trên flask, chưa nhân thắt lưng và passive (nhân vào thì flask nào cũng như nhau); số lần uống thì tính cả.
+function FLASK.heal(item, o, db)
 	local key = item.base.flask.life and "life" or "mana"
 	local pool = key == "life" and num(o.Life) or num(o.Mana)
 	if pool <= 1 then return nil end
 	local d = item.flaskData
-	local more = 1
-	for _, l in ipairs(item.explicitModLines) do
-		-- PoB bỏ qua dòng này. Người chơi hay uống lúc nguy, nhưng không phải lần nào cũng vậy: tính một nửa.
-		local low = l.line:match("(%d+)%% more Recovery if used while on Low")
-		if low then more = more + tonumber(low) / 200 end
-	end
+	local more = DRINK.low(item)
 	local now, slow = num(d[key .. "Instant"]) * more, num(d[key .. "Gradual"]) * more
 	return {
-		pool = key, total = now + slow, first = now + slow / math.max(1, num(d.duration)), uses = FLASK.uses(d),
+		pool = key, total = now + slow, first = now + slow / math.max(1, num(d.duration)), uses = FLASK.uses(DRINK.read(db or build.calcsTab.mainEnv.player.modDB, o, item)),
 		full = pool,
 	}
 end
 
-function FLASK.flask(item, o)
-	local h = item and item.base and item.base.flask and FLASK.heal(item, o)
+function FLASK.flask(item, o, db)
+	local h = item and item.base and item.base.flask and FLASK.heal(item, o, db)
 	if not h then return 0 end
 	-- Hồi quá đầy thì thừa.
 	local first, total = math.min(h.first, h.full), math.min(h.total, h.full)
@@ -5034,7 +5323,8 @@ function FLASK.charm(item, o)
 	local need, why, now = FLASK.need(item.baseName, o)
 	local d, life = item.charmData, math.max(1, num(o.Life) + num(o.EnergyShield))
 	-- giả định: charm_score
-	local extra = 0.2 * math.log(FLASK.uses(d) / 2) + 0.2 * math.log(math.max(0.1, d.duration) / item.base.charm.duration)
+	local uses = FLASK.uses({ max = d.chargesMax, used = d.chargesUsed, gain = d.gainBase * d.gainMod * (1 + d.gainInc / 100), skip = 0, duration = d.duration })
+	local extra = 0.2 * math.log(uses / 2) + 0.2 * math.log(math.max(0.1, d.duration) / item.base.charm.duration)
 	for _, l in ipairs(item.explicitModLines) do
 		local heal = tonumber(l.line:match("Recover ([%d%.]+) Life when Used") or l.line:match("Also grants ([%d%.]+) Guard"))
 		local mana = tonumber(l.line:match("Recover ([%d%.]+) Mana when Used"))
@@ -5473,19 +5763,24 @@ function ASSUME.darkness()
 	return { by = AMBUSH.fills(build.calcsTab.mainEnv), full = o.DarknessHeld, sure = o.DarknessSure, hit = o.AmbushHit, sure_hit = o.AmbushSureHit, dps = AMBUSH.dps(o, out_dps(o)), sure_dps = sure }
 end
 
--- Flask mana: app cộng `MANA.FLASK` khi chấm. nil khi skill không tốn Mana.
+-- Đủ Mana bao lâu, kèm số tính từ flask Mana đang đeo. nil khi skill không tốn Mana.
 function ASSUME.mana()
 	local m = MANA.read(build.calcsTab.mainOutput)
 	return m.cost > 0 and m or nil
+end
+
+-- Skill tốn Life khi đánh: tốn, hồi, và phần thời gian trả nổi. nil khi không tốn.
+function ASSUME.life()
+	local l = LIFE.read(build.calcsTab.mainOutput)
+	return l.cost > 0 and l or nil
 end
 
 -- Build có Mana đỡ đòn thay Life mà không uống flask thì thiếu Mana: đòn lớn nhất chịu được khi Mana đầy (số đang hiện) và khi Mana cạn.
 function ASSUME.mana_full()
 	local o = build.calcsTab.mainOutput
 	-- giả định: mana_full. Mốc 0 là Mana không đỡ gì, mốc 1 là không uống flask vẫn đủ Mana.
-	if MANA.shield(o) <= 0 or MANA.uptime(o, 0) >= 1 then return nil end
-	local _, set = TRUST.knob("mana_flask")
-	local chosen = MANA.FLASK
+	if MANA.shield(o) <= 0 or MANA.uptime(o, true) >= 1 then return nil end
+	local chosen, set = TRUST.knob("mana_flask")
 	set(0)
 	local ok, dry = pcall(function()
 		build.configTab:BuildModList()
@@ -5495,7 +5790,7 @@ function ASSUME.mana_full()
 	build.configTab:BuildModList()
 	if not ok then error(dry, 0) end
 	local _, hit = RESULT.hits(o)
-	return hit < math.huge and dry < hit and { hit = hit, dry = dry } or nil
+	return hit < math.huge and dry < hit and { hit = hit, dry = dry, short = MANA.uptime(o) < 1 } or nil
 end
 
 -- Dòng "if Empowered" của skill chính khi chỉ một phần số đòn là Empowered (`EMPOWER`). `share` bằng 0: chưa tính được tỉ lệ nên không cộng.
@@ -5518,7 +5813,7 @@ function ASSUME.usage()
 end
 
 function ASSUME.list(read)
-	return { usage = ASSUME.usage(), crit_ramp = ASSUME.crit_ramp(), darkness = ASSUME.darkness(), empowered = ASSUME.empowered(), mana = ASSUME.mana(), mana_full = ASSUME.mana_full(), boss = ASSUME.boss(read), penalty = ASSUME.penalty_now(), flames = ASSUME.flames(read), shades = ASSUME.shades(), stealth = ASSUME.stealth(), category = FAMILY.unsure() }
+	return { usage = ASSUME.usage(), crit_ramp = ASSUME.crit_ramp(), darkness = ASSUME.darkness(), empowered = ASSUME.empowered(), mana = ASSUME.mana(), life = ASSUME.life(), mana_full = ASSUME.mana_full(), boss = ASSUME.boss(read), penalty = ASSUME.penalty_now(), flames = ASSUME.flames(read), shades = ASSUME.shades(), stealth = ASSUME.stealth(), category = FAMILY.unsure() }
 end
 
 -- Dòng nói đòn đánh gây Impale (khác với dòng chỉ làm Impale mạnh thêm).
@@ -5802,6 +6097,28 @@ function KIT.wear(kit, level)
 	rebuild()
 end
 
+-- Chưa làm phần hoàn thiện thì đeo sẵn flask tốt nhất của level đó theo quy tắc `FLASK`, vì Mana và Life từ flask tính theo flask đang đeo.
+-- `level` để trống: tháo ra, trước khi chọn flask riêng cho build.
+function KIT.flasks(level)
+	for i, sub in ipairs({ "Life", "Mana" }) do
+		local slot, best, bestV = build.itemsTab.slots["Flask " .. i], nil, 0
+		local key = level and sub .. level
+		if key and not KIT.planned[key] then
+			local function value(x) return FLASK.flask(x, { Life = math.huge, Mana = math.huge }, FLASK.NOBODY) end
+			for _, base in ipairs(FLASK.bases("Flask", sub, level)) do
+				local p, v = FLASK.best(base, value, level)
+				if p and v > bestV then best, bestV = p, v end
+			end
+			KIT.planned[key] = best
+		end
+		local item = key and KIT.planned[key] and piece_item(KIT.planned[key], level)
+		if item then build.itemsTab:AddItem(item, true) end
+		slot:SetSelItemId(item and item.id or 0)
+	end
+	build.itemsTab:PopulateSlots()
+	rebuild()
+end
+
 -- Cộng thêm ổ jewel khi jewel ở đó đáng hơn các node lá ít ích nhất phải bỏ để có điểm. Trả về các jewel đã mặc.
 function KIT.jewels(w, req)
 	local spec, itemsTab = build.spec, build.itemsTab
@@ -5908,6 +6225,7 @@ function runeglass_lab_kit(json)
 		local instil = GEAR.now.anoint and INSTIL.advise(w)
 		for i, p in ipairs(instil and instil.picks or {}) do anoints[i] = { name = p.name, lines = p.lines, emotions = p.emotions, unmeasured = p.unmeasured } end
 		local flasks = setmetatable({}, { __jsontype = "array" })
+		KIT.flasks()
 		for _, p in ipairs(FLASK.advise(req.level).picks) do flasks[#flasks + 1] = p end
 		return { nodes = allocated_nodes(), jewels = jewels, runes = runes, anoints = anoints, flasks = flasks }
 	end)
@@ -6038,13 +6356,16 @@ end
 -- Rune nào làm mặt nào tăng. Build đang mở đã gắn `r.runes` vào `item`.
 function TRUST.runes(why, slot, item, r)
 	if not why then return nil end
-	local calc, raw, parts, seen = build.calcsTab:GetMiscCalculator(), item:BuildRaw(), {}, {}
+	local calc, raw, parts, seen, needs = build.calcsTab:GetMiscCalculator(), item:BuildRaw(), {}, {}, {}
 	for i, rune in ipairs(r.runes) do
 		if rune ~= r.now[i] and not seen[rune] then
 			seen[rune] = true
 			-- Dòng PoB không đọc được của rune mới, có khi là mặt trái (Idol of Thruldana). Rune đang gắn mà có dòng như vậy thì không bị thay.
 			for _, mod in ipairs(SOCKET.effects(item, rune)) do
-				for _, l in ipairs(mod) do if not understood(l) then why.missing[#why.missing + 1] = l end end
+				for _, l in ipairs(mod) do
+					needs[#needs + 1] = l
+					if not understood(l) then why.missing[#why.missing + 1] = l end
+				end
 			end
 			parts[#parts + 1] = { text = rune, without = function()
 				local list = {}
@@ -6053,7 +6374,7 @@ function TRUST.runes(why, slot, item, r)
 			end }
 		end
 	end
-	return TRUST.effects(why, build.calcsTab.mainOutput, parts)
+	return TRUST.ticked(TRUST.effects(why, build.calcsTab.mainOutput, parts), needs)
 end
 
 -- Mở build của người chơi (đã nạp) theo hướng trong `req` {damage, style, clear, archetypes}, chạy `body`, rồi trả mọi
@@ -6135,7 +6456,8 @@ function player_snapshot(o)
 	-- Điểm phòng thủ, chỉ để tính `hit_gain`; số để hiện nằm trong `result`.
 	s.hit = math.exp(defence_score(o))
 	s.result = RESULT.read(o)
-	s.uptime, s.uptime_bare = MANA.uptime(o, MANA.FLASK), MANA.uptime(o, 0)
+	s.uptime, s.uptime_bare = MANA.uptime(o), MANA.uptime(o, true)
+	if LIFE.cost(o) > 0 then s.life_use = LIFE.read(o) end
 	s.dps, s.cycle = CYCLE.part_dps(o), CYCLE.on and out_dps(o) or 0
 	s.attribute_lack = attribute_lack(o)
 	s.shares, s.dot, s.crit, s.crit_effect = AIM.split(o)
@@ -6182,7 +6504,9 @@ function TRADE.why(base, c, holds, axis)
 	local function axes(m) return { dps = m.boss, clear = m.packs, hit = m.hit } end
 	local why = TRUST.rest(TRUST.note(), base, c.o, c.gems)
 	if axis == "clear" then why.rests[#why.rests + 1] = "pack_hits" end
-	TRUST.probe(base, c.o, c.again, function(was, now) return holds(was, now, axes(was), axes(now)) end, why)
+	local function fine(was, now) return holds(was, now, axes(was), axes(now)) end
+	TRUST.probe(base, c.o, c.again, fine, why)
+	TRUST.mana_dry(why, JUDGE.mark(base), JUDGE.mark(c.o), fine)
 	return c.tell and c.tell(why) or why
 end
 
@@ -6204,8 +6528,16 @@ function TRADE.note(out, c, base, win)
 		if c.kind == "rare" then return JUDGE.change(was, now) >= win end
 		return b[axis] - a[axis] >= win and TRADE.worst(a, b) >= TRADE.LOSE
 	end, axis)
+	if c.kind ~= "rare" then TRADE.costs_life(c, base) end
 	c.axis, c.before, c.after, c.o, c.again = axis, player_snapshot(base), player_snapshot(c.o), nil, nil
 	out[#out + 1] = c
+end
+
+-- Thứ này làm đánh liên tục mất Life nhanh hơn hồi được: nói rõ, vì phần DPS nó thêm là trả bằng Life. Món rare thì `JUDGE.reasons` đã nêu.
+function TRADE.costs_life(c, base)
+	if not LIFE.lost(base, c.o) then return end
+	c.broken = c.broken or CODEX.list()
+	c.broken[#c.broken + 1] = "life"
 end
 
 -- Giá trị xấu hẳn: lệch hướng, thiếu thêm thuộc tính, âm Spirit.
@@ -6240,6 +6572,7 @@ function TRADE.pick(list, base, win, out)
 			if not taken[id] and n[limited] < TRADE.PER_AXIS then
 				taken[id], n[limited] = true, n[limited] + 1
 				r.c.axis, r.c.after = axis, player_snapshot(r.c.o)
+				TRADE.costs_life(r.c, base)
 				r.c.reason = TRADE.why(base, r.c, function(_, _, a, b) return b[axis] - a[axis] >= win and TRADE.worst(a, b) >= TRADE.LOSE end, axis)
 				out[#out + 1] = r.c
 			end
@@ -6452,14 +6785,14 @@ function TRADE.skills(group, pool)
 				CYCLE.measure(g, first, true)
 				local main = build.calcsTab.mainEnv.player.mainSkill
 				local calc, now = build.calcsTab:GetMiscCalculator()
-				local b, was = AIM.offence(now, MANA.uptime(now, MANA.FLASK)), JUDGE.mark(now)
+				local b, was = AIM.offence(now, LIFE.sustain(now)), JUDGE.mark(now)
 				local weak, loss
 				for _, inst in ipairs(g.gemList) do
 					if inst ~= first and inst.enabled ~= false and inst.gemData and inst.gemData.grantedEffect.support then
 						inst.enabled = false
 						local o = calc(nil, false, nil, false)
 						inst.enabled = true
-						local l = b - AIM.offence(o, MANA.uptime(o, MANA.FLASK))
+						local l = b - AIM.offence(o, LIFE.sustain(o))
 						-- PoB thấy như không thì có thể nó lo việc khác: không đụng.
 						if JUDGE.helps(now, o) and (not loss or l < loss) then weak, loss = inst, l end
 					end
@@ -6475,7 +6808,7 @@ function TRADE.skills(group, pool)
 						weak.gemData, weak.level = new, 1
 						local fine, o = pcall(calc, nil, false, nil, false)
 						if fine and AIM.targets(o) >= 0.95 * AIM.targets(now) and AIM.area(o) >= 0.9 * AIM.area(now) and TRADE.valid(o, now) then
-							local v = AIM.offence(o, MANA.uptime(o, MANA.FLASK))
+							local v = AIM.offence(o, LIFE.sustain(o))
 							if JUDGE.call(was, JUDGE.mark(o), TRADE.SKILL_WIN) == "better" and (not bestV or v > bestV) then best, bestV, after = new, v, o end
 						end
 					end
@@ -7132,7 +7465,7 @@ local function advise(req)
 					local call = JUDGE.call(JUDGE.ref, JUDGE.mark(o), least)
 					-- Mức tăng chỉ để xếp thứ tự các ô.
 					if call == "better" then return piece, math.max(0.001, objective(o, w) - score()), mixed end
-					if call == "trade" and not mixed then mixed = { piece = piece, o = o, broken = JUDGE.broken(JUDGE.ref, JUDGE.mark(o)) } end
+					if call == "trade" and not mixed then mixed = { piece = piece, o = o, broken = JUDGE.reasons(JUDGE.ref, JUDGE.mark(o), least) } end
 				end
 			end
 			return nil, 0, mixed
@@ -7602,7 +7935,7 @@ local function item_fit(req)
 				local now = JUDGE.mark(o)
 				add({
 					slot = name, place = SOCKET.place(name), equipped = cur and cur.name or nil, gain = objective(o, w) - was,
-					call = JUDGE.call(ref, now, least), broken = JUDGE.broken(ref, now), after = player_snapshot(o), report = extended(o),
+					call = JUDGE.call(ref, now, least), broken = JUDGE.reasons(ref, now, least), after = player_snapshot(o), report = extended(o),
 				})
 				outs[#slots] = o
 			end

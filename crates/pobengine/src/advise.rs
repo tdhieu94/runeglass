@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Outcome {
-    /// DPS lên boss khi đánh lâu, đã trừ lúc thiếu Mana: khi uống flask đều, và khi không uống.
+    /// DPS lên boss khi đánh lâu, đã trừ lúc thiếu Mana hoặc không trả nổi Life: khi uống flask đều, và khi không uống.
     pub boss: f64,
     pub boss_bare: f64,
     /// DPS là của một đệ.
@@ -26,6 +26,8 @@ pub struct Outcome {
     /// Số thấp nhất trong `hits`, và các hệ có số đó.
     pub hit: Option<f64>,
     pub lowest: Vec<String>,
+    /// `hit` khi Mana đã cạn. Chỉ có khi Mana đỡ đòn thay Life mà đánh liên tục thiếu Mana, kể cả khi uống flask đều.
+    pub hit_dry: Option<f64>,
     /// Số bầy quái dọn được mỗi phút, ước lượng; không trừ lúc thiếu Mana.
     pub packs: f64,
     /// Tỉ lệ né và chặn (%).
@@ -56,6 +58,9 @@ pub struct Snapshot {
     pub uptime: f64,
     #[serde(default)]
     pub uptime_bare: f64,
+    /// Life tốn khi đánh liên tục (`LIFE` trong runeglass_pob.lua); None khi skill không tốn Life.
+    #[serde(default)]
+    pub life_use: Option<runeglass_buildscore::Upkeep>,
     /// Tổng số điểm thuộc tính còn thiếu so với yêu cầu của gem và đồ.
     #[serde(default)]
     pub attribute_lack: f64,
@@ -359,7 +364,9 @@ pub struct Eclipse {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Assumes {
-    pub mana: Option<runeglass_buildscore::Mana>,
+    pub mana: Option<runeglass_buildscore::Upkeep>,
+    /// Skill tốn Life khi đánh.
+    pub life: Option<runeglass_buildscore::Upkeep>,
     pub mana_full: Option<ManaFull>,
     pub boss: Option<BossResist>,
     pub penalty: Option<ResistPenalty>,
@@ -388,6 +395,9 @@ pub struct UsageLimits {
 pub struct ManaFull {
     pub hit: f64,
     pub dry: f64,
+    /// Uống flask Mana đều mà đánh liên tục vẫn thiếu Mana.
+    #[serde(default)]
+    pub short: bool,
     /// Build hiện tại chưa có, lời khuyên mới thêm vào: hai số là của build sau khi làm hết.
     #[serde(default)]
     pub later: bool,
@@ -1080,7 +1090,8 @@ pub struct FitSlot {
     /// Điểm gộp tăng bao nhiêu, cùng thang với `GearPiece::gain` của cố vấn. Chỉ để xếp thứ tự, kết luận là `call`.
     pub gain: f64,
     pub call: Call,
-    /// Điều kiện cứng bị phạm (`JUDGE.broken`): "resist", "attribute", "spirit", "mana", "aim", "charm", "spare", "area", "usage".
+    /// Điều kiện cứng bị phạm (`JUDGE.broken`): "resist", "attribute", "spirit", "mana", "life", "aim", "charm", "spare", "area", "usage". Thêm
+    /// "mana_dry": chỉ đứng được khi Mana còn đầy lúc ăn đòn, mà build đánh liên tục thì thiếu Mana.
     #[serde(default)]
     pub broken: Vec<String>,
     pub after: Snapshot,

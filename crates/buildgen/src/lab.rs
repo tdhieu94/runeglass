@@ -634,7 +634,7 @@ pub struct Entry {
     pub energy_shield: f64,
     /// Str/Dex/Int còn thiếu, cần lấy trên đồ.
     pub shortage: f64,
-    /// Phần thời gian đủ mana (0..1).
+    /// Phần thời gian đủ Mana và trả nổi Life khi đánh liên tục (0..1).
     pub mana_uptime: f64,
     /// DPS cao bất thường so với các build cùng class: có thể PoB tính quá.
     pub doubtful: bool,

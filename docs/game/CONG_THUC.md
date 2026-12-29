@@ -133,7 +133,9 @@ Phần đổi loại (ví dụ “20% Physical taken as Fire”) tính trước,
 | Accuracy | 0 (level 1) | 6 | 6 mỗi Dexterity |
 | Evasion | 7 | 0 | 0 |
 
-App hiện nay: Mana hồi được mỗi giây lấy từ PoB (tự hồi, leech, nhận khi đánh trúng), so với Mana tốn mỗi giây. App luôn nêu hai mức: không uống flask, và uống flask đều với giả định thêm 40 mỗi giây (`MANA` trong `runeglass_pob.lua`).
+App hiện nay: Mana hồi được mỗi giây lấy từ PoB (tự hồi, leech, nhận khi đánh trúng), so với Mana tốn mỗi giây. App luôn nêu hai mức: không uống flask, và uống đều flask đang đeo trong trận 120 giây (`MANA` và `DRINK` trong `runeglass_pob.lua`). Skill tốn Life (Blood Magic, Lifetap) thì tính y như vậy với Life tự hồi và leech, và flask Life đang đeo (`LIFE`).
+
+Mana hoặc Life mỗi giây từ flask = lượng hồi mỗi lần x số lần uống / độ dài trận. Số lần uống = số nhỏ hơn giữa phần nguyên của (charge tối đa + charge tự sinh trong trận) / charge mỗi lần, và độ dài trận / thời gian hồi. Ví dụ: 517,7 mỗi lần, 75 charge, 10 charge mỗi lần, trận 120 giây: 7 lần, 30,2 mỗi giây.
 
 Mana hồi 4% mỗi giây. ES bắt đầu hồi sau 4 giây, mỗi giây 12,5%. Runic Ward hồi 5% mỗi giây.
 

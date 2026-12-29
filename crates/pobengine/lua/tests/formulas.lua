@@ -7,7 +7,10 @@ file:close()
 
 AMBUSH = { ENTER = tonumber((assert(source:match("ENTER = ([%d%.]+),"), "không thấy ENTER"))) }
 CHECK = {}
-MANA = { FLASK = tonumber((assert(source:match("\nMANA = { FLASK = (%d+) }"), "không thấy MANA.FLASK"))) }
+MANA = {}
+DRINK = assert(loadstring("return " .. assert(source:match("\nDRINK = (%b{})\n"), "không thấy DRINK")))()
+MANA.TICKS = assert(loadstring("return " .. assert(source:match("\nMANA%.TICKS = (%b{})\n"), "không thấy MANA.TICKS")))()
+LIFE = {}
 function num(v) return tonumber(v) or 0 end
 EMPOWER = {}
 ASSUME = { FLAME_SECONDS = tonumber((assert(source:match("\n\tFLAME_SECONDS = (%d+),"), "không thấy FLAME_SECONDS"))) }
@@ -26,11 +29,14 @@ JUDGE.FAULTS = assert(loadstring("return " .. assert(source:match("\nJUDGE%.FAUL
 TRADE = assert(loadstring("return " .. assert(source:match("\nlocal TRADE = (%b{})\n"), "không thấy TRADE")))()
 RESULT = { HITS = assert(loadstring("return " .. assert(source:match("\nRESULT = { HITS = (%b{}) }"), "không thấy RESULT.HITS")))() }
 TRUST = assert(loadstring("return " .. assert(source:match("\nTRUST = (%b{})\n"), "không thấy TRUST")))()
+TRUST.STATES = assert(loadstring("return " .. assert(source:match("\nTRUST%.STATES = (%b{})\n"), "không thấy TRUST.STATES")))()
+function sorted_keys(t) local out = {} for k in pairs(t) do out[#out + 1] = k end table.sort(out) return out end
 for _, name in ipairs({ "AMBUSH.hit", "TRUST.list", "TRUST.note", "TRUST.start", "TRUST.stop", "TRUST.tested", "TRUST.at", "TRUST.output", "TRUST.anchor", "TRUST.fine", "TRUST.only_packs",
 	"TRUST.follow", "TRUST.take", "TRUST.mana_full", "TRUST.probe", "TRUST.effects", "JUDGE.spend", "JUDGE.raise", "JUDGE.anchor", "AMBUSH.refill", "AMBUSH.eclipse_seconds", "AMBUSH.added_condition", "AMBUSH.echoes", "AMBUSH.better", "ASSUME.flames_held", "ASSUME.enemy_resist", "ASSUME.typed",
 	"ASSUME.penalty_at", "ASSUME.player_penalty", "ASSUME.penalty", "CRAFT.each_rule", "CRAFT.limits", "CRAFT.crafted_limit",
-	"INEXORABLE.cycle", "ASSUME.against", "LIMIT.new", "RESULT.boss", "RESULT.hits", "MANA.supply", "MANA.uptime", "MANA.read", "MANA.lost", "MANA.shield", "EMPOWER.blend", "AMBUSH.every", "AMBUSH.effect_ways", "CHECK.gives_rage",
-	"JUDGE.change", "JUDGE.broken", "JUDGE.call", "JUDGE.accept", "JUDGE.helps", "JUDGE.useful", "JUDGE.pick", "TRADE.note", "USAGE.kind", "USAGE.of", "USAGE.added", "TRUST.runes", "MANA.install" }) do
+	"INEXORABLE.cycle", "ASSUME.against", "LIMIT.new", "RESULT.boss", "RESULT.hits", "DRINK.fight", "DRINK.low", "DRINK.read", "DRINK.uses", "DRINK.taken", "DRINK.measure", "DRINK.tell", "MANA.supply", "MANA.uptime", "MANA.read", "MANA.lost", "MANA.shield", "EMPOWER.blend", "AMBUSH.every", "AMBUSH.effect_ways", "CHECK.gives_rage",
+	"JUDGE.change", "JUDGE.broken", "JUDGE.call", "JUDGE.accept", "JUDGE.helps", "JUDGE.useful", "JUDGE.pick", "TRADE.note", "USAGE.kind", "USAGE.of", "USAGE.added", "TRUST.runes", "MANA.install", "MANA.ticks", "LIFE.cost", "LIFE.supply", "LIFE.uptime", "LIFE.read", "LIFE.lost", "LIFE.sustain",
+	"JUDGE.weigh", "JUDGE.dried", "JUDGE.needs_mana", "JUDGE.reasons", "JUDGE.gains", "TRUST.mana_dry", "TRUST.ticked", "TRADE.costs_life" }) do
 	local code = source:match("\n(function " .. name:gsub("%.", "%%.") .. "%(.-\nend)\n")
 	-- `effect_ways` nhớ kết quả trong một biến ở ngoài hàm.
 	assert(loadstring("local effectWays = {}\n" .. assert(code, "không thấy hàm " .. name), name))()
@@ -183,7 +189,7 @@ do
 	local effects, held, known = TRUST.effects, build, understood
 	SOCKET.effects = function(_, rune) return { lines[rune] or {} } end
 	understood = function(l) return l:find("Magnitude") ~= nil end
-	build = { calcsTab = { GetMiscCalculator = function() end } }
+	build = { calcsTab = { GetMiscCalculator = function() end }, configTab = { input = {} } }
 	TRUST.effects = function(why) return why end
 	local item = { BuildRaw = function() end }
 	local why = TRUST.runes(TRUST.note(), "Weapon 1", item, { now = { "None", "Old" }, runes = { "Idol", "Old" } })
@@ -202,13 +208,27 @@ do
 	require = real
 	local input = { conditionUsingManaFlask = true, conditionUsedManaFlaskInPast8Sec = true, enemyFireResist = 5 } -- mức app chọn: số ví dụ
 	local config = { activeConfigSetId = 1, configSets = { { input = input } } }
-	for try, want in pairs({ [0] = 0, [80] = 2 }) do
-		MANA.try = try
+	for try, want in pairs({ [0] = 0, [1] = 2 }) do
+		DRINK.off.mana = try == 0
 		tab.BuildModList(config)
 		same("Flask mana ở mức thử " .. try .. ": số ô còn bật", (seen.conditionUsingManaFlask and 1 or 0) + (seen.conditionUsedManaFlaskInPast8Sec and 1 or 0), want)
 		same("Thử xong thì ô người chơi tích còn nguyên", input.conditionUsingManaFlask and input.conditionUsedManaFlaskInPast8Sec and seen.enemyFireResist and 1 or 0, 1)
 	end
-	MANA.try, common = nil, nil
+	-- Flask Life cũng vậy. Ô chung "đang có flask chạy" chỉ bỏ khi không còn flask loại khác.
+	DRINK.off.mana, DRINK.off.life = false, true
+	local function off(ticks, worn)
+		build = { itemsTab = { slots = { ["Flask 1"] = { active = worn ~= nil, selItemId = 1 }, ["Flask 2"] = { active = false, selItemId = 1 } }, items = { { base = { flask = worn } } } } }
+		local out = MANA.ticks(ticks)
+		table.sort(out)
+		return table.concat(out, " ")
+	end
+	local life = "conditionUsedLifeFlaskInPast8Sec conditionUsingLifeFlask"
+	same("Không uống flask Life: bỏ cả ô chung", off({ conditionUsingLifeFlask = true }, { life = 1 }) == "conditionUsedLifeFlaskInPast8Sec conditionUsingFlask conditionUsingLifeFlask" and 1 or 0, 1)
+	same("Không uống flask Life nhưng còn đeo flask Mana", off({}, { mana = 1 }) == life and 1 or 0, 1)
+	same("Không uống flask Life nhưng còn tích flask Mana", off({ conditionUsingManaFlask = true }) == life and 1 or 0, 1)
+	DRINK.off.life = false
+	same("Mức app chọn thì không bỏ ô nào", #off({}) , 0)
+	common, build = nil, nil
 end
 
 -- Đường chắc chắn vào Stealth đứng trước, rồi mới tới hồi chiêu ngắn hơn.
@@ -275,13 +295,13 @@ off = { ManaCost = 26 }
 EMPOWER.blend({ ManaCost = 19 }, off, 0) -- mức app chọn: số tự đặt để thử công thức
 same("Không có tỉ lệ thì không cộng", off.ManaCost, 26)
 
--- Mana: build Stealth lưu ngày 24/12/2026 tốn 133,11, tự hồi 45,6 và leech 3,4 mỗi giây.
-local function mana(cost, regen, leech) return { ManaPerSecondCost = cost, ManaRegenRecovery = regen, ManaLeechGainRate = leech } end
+-- Mana: build Stealth lưu ngày 24/12/2026 tốn 133,11, tự hồi 45,6 và leech 3,4 mỗi giây. `flask`: Mana mỗi giây từ flask. mức app chọn: số ví dụ
+local function mana(cost, regen, leech, flask) return { ManaPerSecondCost = cost, ManaRegenRecovery = regen, ManaLeechGainRate = leech, FlaskMana = flask or 40 } end
 local stealth = MANA.read(mana(133.11, 45.6, 3.4))
 same("Mana, không uống flask", stealth.bare, 0.368)
 same("Mana, uống flask đều", stealth.uptime, 0.669)
-same("Mana, skill không tốn", MANA.uptime(mana(0, 0, 0), 0), 1)
-same("Mana, thừa thì vẫn là 1", MANA.uptime(mana(10, 50, 0), 0), 1)
+same("Mana, skill không tốn", MANA.uptime(mana(0, 0, 0), true), 1)
+same("Mana, thừa thì vẫn là 1", MANA.uptime(mana(10, 50, 0), true), 1)
 -- Đủ hay thiếu trong luật giữ phải trùng với hai mức hiện trên màn hình.
 local function lost(a, b) return MANA.lost(a, b) and 1 or 0 end
 same("Đủ khi không uống, thành phải uống", lost(mana(40, 45, 0), mana(60, 45, 0)), 1)
@@ -293,6 +313,121 @@ same("Leech bù phần hồi mất đi", lost(mana(40, 45, 0), mana(40, 20, 25))
 for field, times in pairs({ ManaPerSecondCost = 2, ManaRegenRecovery = 1, ManaLeechGainRate = 1 }) do
 	local _, seen = source:gsub("o%." .. field .. "%f[%W]", "")
 	same("số nơi đọc " .. field, seen, times)
+end
+
+-- Mana và Life từ flask đang đeo, tính tay từ số trên món đồ.
+do
+	SkillType = SkillType or {}
+	SkillType.Grenade, SkillType.Bow, SkillType.Attack = "Grenade", "Bow", "Attack"
+	-- nguồn: codex/bases.json, Ultimate Mana Flask 310 trong 3 giây, Transcendent Life Flask 840 trong 4 giây, đều tốn 10 trong 75 charge
+	local function flask(kind, base, seconds, more)
+		local d = { [kind .. "Base"] = base, duration = seconds, instantPerc = 0, chargesMax = 75, chargesUsed = 10, gainBase = 0, gainInc = 0, gainMod = 1 }
+		for k, v in pairs(more or {}) do d[k] = v end
+		return { base = { flask = { [kind] = true } }, flaskData = d, explicitModLines = {} }
+	end
+	local function worn(items, mods, more)
+		mods, more = mods or {}, more or {}
+		local function sum(_, kind, _, ...)
+			local n = 0
+			for _, k in ipairs({ ... }) do n = n + (mods[kind .. " " .. k] or 0) end
+			return n
+		end
+		local db = { Sum = sum, More = function(_, _, k) return 1 + (mods["MORE " .. k] or 0) / 100 end, Flag = function(_, _, k) return mods[k] end }
+		build = { itemsTab = { slots = { ["Flask 1"] = { selItemId = 1 }, ["Flask 2"] = { selItemId = 2 } }, items = items } }
+		local o = {}
+		DRINK.measure({ override = more.override, allocNodes = more.nodes or {} }, { output = o, modDB = db, itemList = more.list }, {
+			skillTypes = { Grenade = more.grenade, Bow = more.bow, Attack = more.bow },
+			skillModList = { Sum = function(_, _, _, k) return more.eats == k and 35 or 0 end },
+		})
+		return o
+	end
+	-- nguồn: file build Stealth của chủ dự án ngày 24/12/2026: flask Mana +67% lượng hồi; flask Life +57%, thắt lưng 32% và passive 30% Life từ flask.
+	local mine = { flask("life", 840 * 1.57, 4), flask("mana", 310 * 1.67, 3) }
+	local o = worn(mine, { ["INC FlaskLifeRecovery"] = 62, ["INC FlaskManaRecoveryRate"] = 33 })
+	same("Flask Mana: 517,7 mỗi lần, 7 lần trong 120 giây", o.FlaskMana, 310 * 1.67 * 7 / 120)
+	same("Flask Life: 2136,5 mỗi lần, 7 lần trong 120 giây", o.FlaskLife, 840 * 1.57 * 1.62 * 7 / 120)
+	local m = DRINK.tell(o, "mana", {})
+	same("Nói rõ uống mấy lần", m.uses, 7)
+	same("Nói rõ mỗi lần hồi bao nhiêu", m.each, 517.7)
+	same("Nói rõ trận dài bao lâu", m.fight, 120)
+	-- Tốc độ hồi chỉ làm hồi xong sớm hơn, không thêm Mana; lượng hồi thì có. mức app chọn: 35% là số ví dụ để kiểm công thức, app không dùng.
+	same("Dòng tốc độ hồi không thêm Mana", worn(mine).FlaskMana, o.FlaskMana)
+	same("Dòng lượng hồi", worn(mine, { ["INC FlaskManaRecovery"] = 35 }).FlaskMana, 517.7 * 1.35 * 7 / 120)
+	-- giả định: fight_length
+	DRINK.at = 45
+	same("Trận 45 giây: vẫn 7 lần", worn(mine).FlaskMana, 517.7 * 7 / 45)
+	DRINK.at = 180
+	same("Trận 180 giây", worn(mine).FlaskMana, 517.7 * 7 / 180)
+	DRINK.at = nil
+	-- Không có flask thì bằng 0, không phải một mức đoán.
+	local none = worn({})
+	same("Không có flask Mana", none.FlaskMana, 0)
+	same("Không có flask Life", none.FlaskLife, 0)
+	same("Không có flask: uống 0 lần", DRINK.tell(none, "mana", {}).uses, 0)
+	same("Chỉ có flask Life thì Mana vẫn là 0", worn({ mine[1] }).FlaskMana, 0)
+	none.ManaPerSecondCost, none.ManaRegenRecovery = 100, 30
+	same("Không có flask: hai mức bằng nhau", MANA.uptime(none), MANA.uptime(none, true))
+	same("Đang xem một flask khác", worn(mine, nil, { override = { repSlotName = "Flask 2", repItem = flask("mana", 100, 3) } }).FlaskMana, 700 / 120)
+	same("Tháo flask ra", worn(mine, nil, { override = { repSlotName = "Flask 2" } }).FlaskMana, 0)
+	DRINK.off.mana = true
+	same("Đang thử không uống flask Mana", worn(mine).FlaskMana, 0)
+	DRINK.off.mana = false
+	local function uses(mods) return DRINK.tell(worn(mine, mods), "mana", {}).uses end
+	-- Charge: tốn ít hơn, tự hồi mỗi giây, có lúc không tốn. mức app chọn: số ví dụ để kiểm công thức, app không dùng.
+	same("Tốn ít charge hơn 25%: 7 charge mỗi lần", uses({ ["INC FlaskChargesUsed"] = -25 }), 10)
+	same("Thắt lưng hồi 0,6 charge mỗi giây", uses({ ["BASE FlaskChargesGenerated"] = 0.6 }), 14)
+	same("20% không tốn charge", uses({ ["BASE FlaskChanceNotConsumeCharges"] = 20 }), 7 / 0.8)
+	same("Thừa charge thì mỗi 3 giây uống một lần", uses({ ["BASE FlaskChargesGenerated"] = 50 }), 40)
+	-- Không hồi được gì.
+	same("Killjoy: flask không hồi Life", worn(mine, nil, { list = { Gloves = { raw = "Killjoy\nFlasks do not recover Life\n" } } }).FlaskLife, 0)
+	same("Chỉ hồi Life bằng leech", worn(mine, { CannotRecoverLifeOutsideLeech = true }).FlaskLife, 0)
+	same("Grenade dùng hết charge flask Mana", worn(mine, nil, { nodes = { [DRINK.GRENADES] = true }, grenade = true }).FlaskMana, 0)
+	same("Có node đó mà không dùng Grenade", worn(mine, nil, { nodes = { [DRINK.GRENADES] = true } }).FlaskMana, o.FlaskMana)
+	local eats = worn(mine, nil, { eats = "Multiplier:ManaFlaskMaxChargesPercent" })
+	same("Ambrosia tiêu charge flask Mana mỗi đòn", eats.FlaskMana, 0)
+	same("Ambrosia không đụng flask Life", eats.FlaskLife, o.FlaskLife / 1.62)
+	same("Support tiêu charge flask Life", worn(mine, nil, { eats = "Multiplier:LifeFlaskMaxChargesPercent" }).FlaskLife, 0)
+	local quiver = { Quiver = { raw = "The Lethal Draw\nBow Attacks consume 10% of your maximum Life Flask Charges if possible to deal" } }
+	same("The Lethal Draw: đòn cung tiêu charge flask Life", worn(mine, nil, { list = quiver, bow = true }).FlaskLife, 0)
+	same("The Lethal Draw mà không đánh bằng cung", worn(mine, nil, { list = quiver }).FlaskLife, o.FlaskLife / 1.62)
+	build = nil
+	-- Màn hình ghi đúng độ dài trận đang tính, và chỉ có một độ dài.
+	local shown = assert(io.open("apps/desktop/src/i18n.ts"))
+	same("Độ dài trận trên màn hình", tonumber(shown:read("*a"):match("export const FIGHT = (%d+);")), DRINK.FIGHT)
+	shown:close()
+	same("Quy tắc chọn flask không có độ dài trận riêng", source:find("KILL_CHARGES", 1, true) and 1 or 0, 0)
+end
+
+-- Life mất khi đánh. mức app chọn: số ví dụ để kiểm công thức.
+do
+	local function life(cost, regen, leech, more)
+		local o = { LifePerSecondCost = cost, LifeRegenRecovery = regen, LifeLeechGainRate = leech, Life = 2000, FlaskLife = 120 }
+		for k, v in pairs(more or {}) do o[k] = v end
+		return o
+	end
+	local short = life(240, 8, 12)
+	same("Life, không uống flask", LIFE.uptime(short, true), 20 / 240)
+	same("Life, uống flask đều", LIFE.uptime(short), (20 + 120) / 240) -- mức app chọn: số ví dụ
+	same("Life, skill không tốn", LIFE.uptime(life(0, 0, 0), true), 1)
+	same("Life, tốn theo phần trăm Life tối đa", LIFE.cost(life(10, 0, 0, { LifePercentPerSecondCost = 5 })), 110) -- mức app chọn: số ví dụ
+	same("Life, không có flask Life", LIFE.uptime(life(240, 8, 12, { FlaskLife = 0 })), 20 / 240) -- mức app chọn: số ví dụ
+	-- Tự cháy 185 mỗi giây không phải giá của skill: hồi coi là 0, không để phần tự cháy làm skill rẻ thành không trả nổi.
+	same("Life, build tự mất Life vì nguồn khác", LIFE.uptime(life(16, -185, 0)), 1)
+	same("Life, tự cháy mà có leech", LIFE.supply(life(16, -185, 12)), 12)
+	-- Phải đủ cả hai: Mana đủ mà Life không trả nổi thì vẫn không đánh liên tục được, và ngược lại.
+	same("Đánh được bao lâu: Life là thứ thiếu", LIFE.sustain(short), LIFE.uptime(short))
+	same("Đánh được bao lâu: Mana là thứ thiếu", LIFE.sustain(mana(100, 30, 20), true), 0.5)
+	local function lost(a, b) return LIFE.lost(a, b) and 1 or 0 end
+	same("Đang không tốn Life thành tốn quá mức hồi", lost(life(0, 8, 0), short), 1)
+	same("Tốn Life mà tự hồi kịp", lost(life(0, 60, 0), life(50, 60, 0)), 0)
+	same("Đang thiếu Life sẵn", lost(life(300, 8, 0), short), 0)
+	for field, times in pairs({ LifePerSecondCost = 1, LifePercentPerSecondCost = 1, LifeRegenRecovery = 2, LifeLeechGainRate = 2 }) do
+		same("số nơi đọc " .. field, select(2, source:gsub("o%." .. field .. "%f[%W]", "")), times)
+	end
+	-- Cờ "Life" ở Đánh đổi.
+	local c = { o = short, broken = {} }
+	TRADE.costs_life(c, life(0, 8, 0))
+	same("Đánh đổi: nói rõ là tốn Life", c.broken[1] == "life" and 1 or 0, 1)
 end
 
 -- Inexorable Critical: số đúng tính riêng bằng chuỗi đòn (giữ tỉ lệ còn chưa chí mạng sau từng đòn), không dùng hàm của app.
@@ -355,8 +490,8 @@ do
 	same("Đòn lớn nhất: miễn nhiễm Chaos không phải là yếu nhất", hits.Chaos == math.huge and 1 or 0, 1)
 	RESULT.dps = function() return 1000 end
 	local short = mana(100, 30, 20)
-	same("DPS lên boss khi không uống flask: đủ Mana một nửa thời gian", RESULT.boss(short, 0), 500)
-	same("DPS lên boss khi uống flask đều", RESULT.boss(short), 1000 * MANA.uptime(short, MANA.FLASK))
+	same("DPS lên boss khi không uống flask: đủ Mana một nửa thời gian", RESULT.boss(short, true), 500)
+	same("DPS lên boss khi uống flask đều", RESULT.boss(short), 1000 * MANA.uptime(short))
 	-- Số hiện ra không được dính phần chấm điểm, và phần gửi ra màn hình chỉ lấy ba số ở `RESULT`.
 	local shown = assert(source:match("\nfunction RESULT%.dps%(.-\nfunction AIM%.damage%("), "không thấy khối RESULT")
 	for _, name in ipairs({ "AIM%.damage%(o", "AIM%.offence", "defence_score%(", "objective%(", "OFF_TYPE", "OFF_STYLE", "MAX_HITS" }) do
@@ -397,7 +532,7 @@ do
 	says("mất miễn nhiễm", { Chaos = 5, boss = 1 }, "trade")
 	was = build()
 	for name, change in pairs({
-		resist = { FireResist = 55 }, attribute = { lack = 5 }, spirit = { SpiritUnreserved = -5 }, mana = { ManaRegenRecovery = 1 },
+		resist = { FireResist = 55 }, attribute = { lack = 5 }, spirit = { SpiritUnreserved = -5 }, mana = { ManaRegenRecovery = 1 }, life = { LifePerSecondCost = 200 },
 		aim = { drift = 0.1 }, charm = { charms = 1 }, spare = { spare = -1 }, usage = { usage = { HitAndRun = "Hit and Run" } },
 	}) do
 		playing = { charms = 2 }
@@ -419,10 +554,29 @@ do
 	left("được mặt này mất mặt kia thì còn cả hai", { {}, { boss = 1, Chaos = -much } }, "1 2")
 	left("mạnh gấp nhiều lần mà thiếu kháng", { {}, { boss = 3, FireResist = 20 } }, "1")
 	left("mạnh gấp nhiều lần mà thiếu thuộc tính", { { boss = 3, lack = 20 }, {} }, "2")
+	left("mạnh gấp nhiều lần mà không trả nổi Life", { { boss = 3, LifePerSecondCost = 900 }, {} }, "2")
 	left("mỗi bản thiếu một thứ", { { lack = 20 }, { FireResist = 20 } }, "1 2")
 	left("bớt Spirit trống không phải là lỗi", { { spare = 1 }, { boss = 1 } }, "1 2")
 	left("EHP không có tiếng nói", { { TotalEHP = 1 }, { TotalEHP = 1e6 } }, "1 2") -- mức app chọn: số ví dụ
 	left("ba bản", { { boss = 3, SpiritUnreserved = -5 }, {}, { packs = 1 } }, "3")
+	-- Mana đỡ đòn mà đánh liên tục thì thiếu Mana: phải đạt luật cả khi Mana đã cạn.
+	local function dry(v) return { hit = v, TotalEHP = 1000, Physical = v, Fire = v, Cold = v, Lightning = v, Chaos = v } end
+	local full = { hit = 1, Physical = 1, Fire = 1, Cold = 1, Lightning = 1, Chaos = 1 }
+	local function short(change, v) change.dry = v and dry(v) or nil return change end
+	local function shield(what, change, want, reason)
+		says(what, change, want)
+		same("Luật: nêu lý do, " .. what, (JUDGE.reasons(was, build(change), up)[1] or "") == reason and 1 or 0, 1)
+	end
+	was = build(short({}, -1))
+	shield("Mana đỡ thêm, đang đủ Mana", full, "better", "")
+	shield("Mana đỡ thêm, cạn Mana thì không được gì", short(full, -1), "trade", "mana_dry")
+	shield("chịu đòn tốt hơn cả khi cạn Mana", short(full, -0.5), "better", "")
+	shield("DPS tăng, phần chịu đòn không đổi", short({ boss = 1 }, -1), "better", "") -- mức app chọn: số ví dụ
+	shield("DPS tăng nhưng khi cạn Mana thì yếu đi", short({ boss = 1 }, -1.5), "trade", "mana_dry") -- mức app chọn: số ví dụ
+	same("Điểm dư: chỉ được nhờ Mana còn đầy", JUDGE.spend(was, was, build(short(full, -1))) and 1 or 0, 0)
+	same("Điểm dư: được cả khi cạn Mana", JUDGE.spend(was, was, build(short(full, -0.5))) and 1 or 0, 1)
+	same("Mốc khi cạn Mana giữ mức cao nhất", JUDGE.raise(build(short({}, -0.5)), build(short({}, -0.8))).dry.Fire, -0.5)
+	was = build()
 	says("kháng thừa trên 75% bớt đi thì không tính là tụt", { boss = 1, ColdResist = 75 }, "better")
 	aim = { clear = 0.3 } -- mức app chọn: chỉ cần khác 0
 	says("đổi vùng đánh lấy DPS", { boss = 1, area = 0.8 }, "trade")
@@ -504,12 +658,12 @@ do
 	same("Khoảng thử nào cũng có trong sổ", seen, #TRUST.RANGES)
 
 	-- Một build giả: DPS và số bầy phụ thuộc thẳng vào từng giả định. mức app chọn: số ví dụ để kiểm luật.
-	local level, mark, split = { flask = 40, resist = 11 }, JUDGE.mark, AIM and AIM.split
+	local level, mark, split = { flask = 1, fight = 120, resist = 11 }, JUDGE.mark, AIM and AIM.split
 	local pob, built = 11, 0
 	AIM = AIM or {}
 	AIM.split = function() return {}, 0, 0 end
 	aim = { clear = 0 }
-	local function outcome(o) return { shield = o.shield, boss = o.boss + (o.flask or 0) * level.flask / 40 + (o.resist or 0) * (o.at or pob) / 11, packs = o.packs or 0 } end
+	local function outcome(o) return { shield = o.shield, boss = o.boss + (o.flask or 0) * level.flask + (o.long or 0) * (level.fight - 120) + (o.resist or 0) * (o.at or pob) / 11, packs = o.packs or 0 } end
 	JUDGE.mark = function(o)
 		local m = { hit = 0, leak = 0, lack = 0, spare = 0, drift = 0, targets = 3, area = 1, charms = 0, TotalEHP = 1000,
 			FireResist = 75, ColdResist = 75, LightningResist = 75, SpiritUnreserved = 0, ManaRegenRecovery = 60, ManaLeechGainRate = 0, ManaPerSecondCost = 45 }
@@ -530,7 +684,8 @@ do
 	end
 	playing = { charms = 0 }
 	TRUST.knob = function(id)
-		if id == "mana_flask" then return 40, function(v) level.flask = v end end
+		if id == "mana_flask" then return 1, function(v) level.flask = v end end
+		if id == "fight_length" then return 120, function(v) level.fight = v end end
 		if id == "boss_resist" then return 11, function(v) level.resist = v end end
 	end
 	local function flips(why)
@@ -541,7 +696,7 @@ do
 	local function says(what, got, want) same("Mức tin: " .. what .. " (ra \"" .. got .. "\")", got == want and 1 or 0, 1) end
 	TRUST.start()
 	JUDGE.anchor(now)
-	same("Chỉ thử giả định có trong build, hai đầu mỗi cái", #TRUST.ends, 4)
+	same("Chỉ thử giả định có trong build, hai đầu mỗi cái (flask Mana chỉ còn đầu không uống)", #TRUST.ends, 5)
 	local last
 	local function accept(o, least)
 		now = o
@@ -565,16 +720,37 @@ do
 	says("Mana đỡ thêm mà vẫn được khi thiếu Mana", table.concat(accept({ boss = 0.6, flask = 0.2, resist = 0.1, packs = 0.2, shield = 900 }).rests), "")
 	says("mất phần được khi thiếu Mana nhưng Mana không đỡ thêm", table.concat(accept({ boss = 0.6, flask = 0.3, resist = 0.1, packs = 0.2, shield = 900 }).rests), "")
 	same("Phần Mana đỡ lấy hệ được đỡ nhiều nhất", MANA.shield({ LifeRecoverable = 1000, FireManaEffectiveLife = 1300, ChaosManaEffectiveLife = 1100 }), 300)
+	-- Đánh đổi chỉ đứng được nhờ Mana còn đầy: nói thẳng, không liệt kê từng mức flask đã thử.
+	local why = TRUST.note()
+	why.rests[1], why.flips[1], why.flips[2] = "mana_full", { id = "mana_flask", value = 0 }, { id = "boss_resist", value = 0 }
+	TRUST.mana_dry(why, { hit = 0, dry = { hit = -1 } }, { hit = 1, dry = { hit = -1 } }, function(a, b) return b.hit > a.hit end) -- mức app chọn: số ví dụ
+	says("Mana cạn ở chính mức app chọn", table.concat(why.rests, " ") .. " " .. flips(why), "mana_dry boss_resist=0")
+	-- Ô đang tích sẵn trong Path of Building.
+	build.configTab.input = { conditionEnemyChilled = true, conditionEnemyIgnited = true }
+	TRUST.made = { conditionEnemyIgnited = true }
+	local function ticked(line) return table.concat(TRUST.ticked(TRUST.note(), { line }).ticked, " ") end
+	says("rune cần Chill, build không tự gây ra", ticked("Adds 19 to 28 Cold Damage against Chilled Enemies"), "Chilled")
+	says("rune cần Ignite, build tự gây ra được", ticked("Adds 23 to 34 Fire Damage to Attacks against Ignited Enemies"), "")
+	says("rune cần Shock, ô không tích", ticked("Adds 1 to 60 Lightning Damage against Shocked Enemies"), "")
+	says("rune không cần quái dính gì", ticked("Cannot be Chilled"), "")
+	TRUST.made = nil
 	-- mức app chọn: số ví dụ
 	same("Không có dòng nào thì Mana không đỡ", MANA.shield({ LifeRecoverable = 1000, FireManaEffectiveLife = 1000 }), 0)
 	says("lấy rồi thì không còn ghi chú cũ", TRUST.take() and "còn" or "hết", "hết")
 	now = { boss = 0 }
 	says("đo thử một món", flips(TRUST.probe({ boss = 0 }, { boss = 0, flask = 0.1 }, function() return { boss = 0, flask = 0.1 } end, function(a, b) return b.boss - a.boss > 0.01 end)), "mana_flask=0") -- mức app chọn: số ví dụ
-	same("Thử xong về lại mức của app", level.flask == 40 and level.resist == 11 and pob == 11 and 1 or 0, 1)
+	-- Trận 120 giây thì có lợi như nhau; `long` là phần lợi chỉ có khi trận dài hơn (hoặc ngắn hơn) 120 giây. mức app chọn: số ví dụ
+	local function lasts(long)
+		return flips(TRUST.probe({ boss = 0 }, { boss = 0.1, long = long }, function() return { boss = 0.1, long = long } end, function(a, b) return b.boss - a.boss > 0.01 end))
+	end
+	says("chỉ đúng với trận dài", lasts(0.002), "fight_length=45")
+	says("chỉ đúng với trận ngắn", lasts(-0.002), "fight_length=180")
+	says("trận dài ngắn đều đúng", lasts(0), "")
+	same("Thử xong về lại mức của app", level.flask == 1 and level.fight == 120 and level.resist == 11 and pob == 11 and 1 or 0, 1)
 	local fine = pcall(TRUST.at, TRUST.ends[1], function() error("x") end)
-	same("Lỗi giữa lúc thử: vẫn báo lỗi, và về lại mức của app", not fine and level.flask == 40 and 1 or 0, 1)
+	same("Lỗi giữa lúc thử: vẫn báo lỗi, và về lại mức của app", not fine and level.flask == 1 and 1 or 0, 1)
 	local tested = TRUST.tested()
-	same("Ghi đúng khoảng đã thử", #tested == 2 and tested[1].low == 0 and tested[1].high == 80 and tested[1].chosen == 40 and 1 or 0, 1)
+	same("Ghi đúng khoảng đã thử", #tested == 3 and tested[1].low == 0 and tested[1].high == 1 and tested[1].chosen == 1 and tested[2].low == 45 and tested[2].high == 180 and 1 or 0, 1)
 	-- Dòng nào tạo ra thay đổi. mức app chọn: số ví dụ
 	local why = TRUST.effects(TRUST.note(), { boss = 1 }, {
 		{ text = "mạnh", without = function() return { boss = 0.5 } end },

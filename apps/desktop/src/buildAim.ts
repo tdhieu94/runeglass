@@ -2,8 +2,8 @@
 // Hướng lưu trong cài đặt (`build_aim`); cách chấm theo hướng nằm ở crates/pobengine/src/advise.rs.
 import { items as bosses } from "../../../crates/buildgen/data/codex/bosses.json";
 import { purposes } from "../../../crates/buildgen/data/codex/purposes.json";
-import { lang, t } from "./i18n";
-import type { AdviceStats, BossResist, BuildAim, BuildDirection, FlaskPick, FlaskRule, Heal, Outcome, Reason, SkillCycle, Tested } from "./types";
+import { FIGHT, lang, t } from "./i18n";
+import type { AdviceStats, BossResist, BuildAim, BuildDirection, FlaskPick, FlaskRule, Heal, Outcome, Reason, SkillCycle, Tested, Upkeep } from "./types";
 
 /** Tên công dụng của một dòng chỉ số hay support, lấy từ từ điển game. */
 export const purposeNames = (ids: string[]) => ids.map((id) => purposes.find((p) => p.id === id)?.[lang.value] ?? id).join(", ");
@@ -36,6 +36,9 @@ export function bossText(b: BossResist): string {
 export const gearSlot = (slot: string, place: string | null = null) => (slot.startsWith("Jewel ") ? t.jewelSlot(place) : t.scSlots[slot] ?? slot);
 
 const healText = (h: Heal) => t.flHeal(Math.round(h.first), Math.round(h.total), Math.round(h.uses));
+/** Mana hoặc Life mỗi giây từ flask đang đeo ra từ đâu: mỗi lần hồi bao nhiêu, uống mấy lần, trong trận dài bao lâu. */
+export const flaskText = (kind: "Mana" | "Life", x: Upkeep) =>
+  (x.flask > 0 ? t.fkUse(kind, whole(x.each), `${+x.uses.toFixed(1)}`, x.fight, whole(x.flask)) : t.fkNone(kind));
 /** Vì sao flask hoặc charm được chấm như vậy. */
 export function flaskWhy(r: FlaskRule): string {
   if (r.why !== "flask") return t.flWhy[r.why](Math.round(r.value ?? 0));
@@ -98,10 +101,14 @@ const resultRow = (label: string, x: number | null, y: number | null, from: stri
   // Đổi dưới 0,5% thì vẫn hiện hai số, nhưng không gọi là tăng hay giảm.
   return { label, from, to, change: Math.abs(p) >= 0.5 ? `${p > 0 ? "+" : ""}${p.toFixed(0)}%` : "", good: p > 0 };
 };
+const dryHit = (o: Outcome) => o.hit_dry ?? o.hit;
+const dryText = (o: Outcome) => (dryHit(o) === null ? t.rsImmune : whole(dryHit(o)!));
 /** Ba kết quả trước và sau một thay đổi, luôn đủ ba dòng. */
 export const resultRows = (a: Outcome, b: Outcome): ResultRow[] => [
   resultRow(b.each_minion ? t.rsBossEach : t.rsBoss, a.boss, b.boss, whole(a.boss), whole(b.boss)),
   resultRow(t.rsHit, a.hit, b.hit, hitText(a), hitText(b)),
+  // Số trên là khi Mana còn đầy. Đánh liên tục thiếu Mana thì thêm số khi Mana đã cạn.
+  ...(typeof a.hit_dry === "number" || typeof b.hit_dry === "number" ? [resultRow(t.rsHitDry, dryHit(a), dryHit(b), dryText(a), dryText(b))] : []),
   resultRow(t.rsPacks, a.packs, b.packs, packsText(a), packsText(b)),
 ];
 /** Đòn chịu được của từng hệ, khi nó đổi khác hẳn hệ thấp nhất: dòng trên không nói thay được. Luật nhận thay đổi xét cả năm hệ. */
@@ -128,6 +135,11 @@ export function statDelta(a: AdviceStats, b: AdviceStats): Delta[] {
     const p = x > 0 ? (100 * (y - x)) / x : 0;
     if (Math.abs(p) >= 0.5) out.push({ label, text: `${p > 0 ? "+" : ""}${p.toFixed(0)}%`, good: p > 0 });
   }
+  // Skill tốn Life: nêu Life mất mỗi giây, và phần thời gian trả nổi khi uống flask Life đều.
+  const [cost, paid] = [a.life_use?.cost ?? 0, b.life_use?.cost ?? 0];
+  if (Math.round(cost) !== Math.round(paid)) out.push({ label: t.adLifeCost, text: `${whole(cost)} → ${whole(paid)}`, good: paid < cost });
+  const [pays, will] = [sharePct(a.life_use?.uptime ?? 1), sharePct(b.life_use?.uptime ?? 1)];
+  if (pays !== will) out.push({ label: t.adLife, text: `${pays}% → ${will}%`, good: will > pays });
   const lack = Math.round(a.attribute_lack - b.attribute_lack);
   if (lack) out.push({ label: t.adLack, text: `${lack > 0 ? "-" : "+"}${Math.abs(lack)}`, good: lack > 0 });
   return out;
@@ -151,12 +163,14 @@ export const sameStats = (a: AdviceStats, b: AdviceStats) =>
 /** Dòng game có thể xuống hàng giữa chừng. */
 export const oneLine = (l: string[]) => l.join("; ").replaceAll("\n", ", ");
 const whyName = (id: string) => t.whyNames[id] ?? id;
-const whyValue = (id: string, v: number) => (id === "darkness_full" ? t.whyDarkness[v ? 1 : 0] : `${v}${t.whyUnit[id] ?? ""}`);
+const whyValue = (id: string, v: number) => (id === "darkness_full" ? t.whyDarkness[v ? 1 : 0] : id.endsWith("_flask") ? t.whyDrink[v ? 1 : 0] : `${v}${t.whyUnit[id] ?? ""}`);
 /** Các giả định câu khuyên dựa vào, mỗi cái một lần. */
-export const whyNames = (r: Reason) => [...new Set([...r.flips.map((f) => f.id), ...r.rests])].map(whyName).join(", ");
+export const whyNames = (r: Reason) => [...new Set([...r.flips.map((f) => f.id), ...r.rests, ...(r.ticked.length ? ["ticked"] : [])])].map(whyName).join(", ");
 /** Số nào làm câu khuyên đổi. */
 export const whyFlips = (r: Reason) => r.flips.map((f) => {
-  const at = [whyName(f.id), f.id !== "darkness_full" && t.whyIs, whyValue(f.id, f.value)].filter(Boolean).join(" ");
+  // Chỉ hỏng ở một đầu: nói thẳng câu này dành cho trận dài hay trận ngắn.
+  if (f.id === "fight_length" && !f.other && r.flips.filter((x) => x.id === f.id).length === 1) return t.whyFight(f.value < FIGHT, f.value);
+  const at = f.id.endsWith("_flask") ? `${whyValue(f.id, f.value)} ${whyName(f.id)}` : [whyName(f.id), f.id !== "darkness_full" && t.whyIs, whyValue(f.id, f.value)].filter(Boolean).join(" ");
   return f.other ? t.whyOther(at, f.other, oneLine(f.limits)) : t.whyFlip(at);
 });
 /** Phần này làm mặt nào tăng, hoặc giữ điều kiện nào. */

@@ -27,6 +27,7 @@ on:
       - crates/pobengine/examples/darkness.rs
       - crates/pobengine/examples/shade.rs
       - crates/pobengine/examples/mana.rs
+      - crates/pobengine/examples/life.rs
       - crates/pobengine/examples/empowered.rs
       - crates/pobengine/examples/supports.rs
       - crates/pobengine/lua/**
@@ -73,7 +74,7 @@ jobs:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release -p runeglass-pobengine --example install --example codex --example supports --example shade --example boss --example darkness --example mana --example empowered --example penalty --example craft --example crit --example complete --example results --example judge --example trust --example usage
+      - run: cargo build --release -p runeglass-pobengine --example install --example codex --example supports --example shade --example boss --example darkness --example mana --example life --example flask --example empowered --example penalty --example craft --example crit --example complete --example results --example judge --example trust --example usage
       - name: Install Path of Building
         run: target/release/examples/install.exe "$RUNNER_TEMP/engine"
       - name: Advice never puts two supports of one category together
@@ -96,6 +97,10 @@ jobs:
         run: target/release/examples/complete.exe "$RUNNER_TEMP/engine"
       - name: One mana calculation everywhere, Mana and Life leech included
         run: target/release/examples/mana.exe "$RUNNER_TEMP/engine"
+      - name: Mana and Life per second from the worn flasks
+        run: target/release/examples/flask.exe "$RUNNER_TEMP/engine"
+      - name: Life spent per second counts, and advice needing a Life flask says so
+        run: target/release/examples/life.exe "$RUNNER_TEMP/engine"
       - name: The three results are Path of Building's own numbers
         run: target/release/examples/results.exe "$RUNNER_TEMP/engine"
       - name: Every advised change clearly raises a result and lowers none
