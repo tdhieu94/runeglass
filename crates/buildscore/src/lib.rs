@@ -34,22 +34,22 @@ pub struct SlotValue {
     pub rarity: Option<String>,
 }
 
-/// Mana khi đánh liên tục (`MANA.read` trong runeglass_pob.lua, nơi tính duy nhất).
+/// Mana hoặc Life tốn khi đánh liên tục (`MANA.read`, `LIFE.read` trong runeglass_pob.lua, nơi tính duy nhất).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-pub struct Mana {
+pub struct Upkeep {
     /// Tốn và hồi mỗi giây, chưa kể flask.
     pub cost: f64,
     pub supply: f64,
-    /// Mana mỗi giây app giả định khi uống flask đều.
+    /// Mana hoặc Life mỗi giây app giả định khi uống flask đều.
     pub flask: f64,
-    /// Phần thời gian đủ mana (0 đến 1) khi không uống flask, và khi uống đều.
+    /// Phần thời gian trả nổi (0 đến 1) khi không uống flask, và khi uống đều.
     pub bare: f64,
     pub uptime: f64,
 }
 
-impl Default for Mana {
+impl Default for Upkeep {
     fn default() -> Self {
-        Mana {
+        Upkeep {
             cost: 0.0,
             supply: 0.0,
             flask: 0.0,
@@ -77,7 +77,9 @@ pub struct Report {
     pub ascendancy: Option<String>,
     pub spirit: f64,
     pub spirit_unreserved: f64,
-    pub mana_use: Mana,
+    pub mana_use: Upkeep,
+    /// Skill tốn Life (Blood Magic, Lifetap...); `cost` bằng 0 khi không tốn.
+    pub life_use: Upkeep,
     pub life_regen: f64,
     pub life_leech: f64,
     pub life_recoup: f64,
@@ -107,7 +109,9 @@ pub enum Finding {
         missing: f64,
     },
     /// Không uống flask thì không đủ mana; `uptime` nói uống đều thì sao.
-    Mana(Mana),
+    Mana(Upkeep),
+    /// Như trên, với Life mà skill tốn khi đánh.
+    Life(Upkeep),
     Recovery,
 }
 
@@ -153,6 +157,9 @@ pub fn findings(r: &Report) -> Vec<Finding> {
     }
     if r.mana_use.bare < 1.0 {
         out.push(Finding::Mana(r.mana_use));
+    }
+    if r.life_use.bare < 1.0 {
+        out.push(Finding::Life(r.life_use));
     }
     if r.life_regen + r.life_leech + r.life_recoup <= 0.0 && r.es_recharge <= 0.0 {
         out.push(Finding::Recovery);
@@ -206,12 +213,19 @@ mod tests {
         let mut r = good();
         r.fire = 50.0;
         r.cold = -20.0;
-        r.mana_use = Mana {
+        r.mana_use = Upkeep {
             cost: 100.0,
             supply: 50.0,
             flask: 40.0,
             bare: 0.5,
             uptime: 0.9,
+        };
+        r.life_use = Upkeep {
+            cost: 240.0,
+            supply: 8.0,
+            flask: 120.0,
+            bare: 0.03,
+            uptime: 0.53,
         };
         r.spirit_unreserved = -30.0;
         r.attributes.req_dex = 104.0;
@@ -239,6 +253,7 @@ mod tests {
                 "resist",
                 "resist",
                 "mana",
+                "life",
                 "recovery"
             ]
         );

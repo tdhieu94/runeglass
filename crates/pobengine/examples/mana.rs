@@ -1,7 +1,7 @@
 //! Kiểm bằng Path of Building thật: mọi nơi trong app cho cùng một kết quả đủ hay thiếu Mana, và mức hồi gồm cả leech đúng như số
 //! PoB tự ghi trong file build. Workflow Codex chạy file này.
 //! cargo run --release -p runeglass-pobengine --example mana -- <thư mục engine> [build.xml]
-use runeglass_buildscore::{findings, Finding, Mana, Report};
+use runeglass_buildscore::{findings, Finding, Report, Upkeep};
 use runeglass_pobengine::{
     advise::{item_fit, Aim},
     Engine,
@@ -120,7 +120,7 @@ fn main() {
         let told = f.assumes.mana;
         check(
             told.is_some() == short
-                && told.is_none_or(|x: Mana| same(x.bare, m.bare) && same(x.uptime, m.uptime)),
+                && told.is_none_or(|x: Upkeep| same(x.bare, m.bare) && same(x.uptime, m.uptime)),
             format!("giả định về flask: {told:?}"),
         );
     }

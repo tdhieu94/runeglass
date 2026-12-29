@@ -78,6 +78,8 @@ pub struct Reason {
     /// Giả định câu này dựa vào mà không có khoảng để thử.
     pub rests: Vec<String>,
     pub flips: Vec<Flip>,
+    /// Trạng thái của quái ("Ignited"...) mà thay đổi này cần: ô đó đang tích sẵn trong PoB, còn build không chắc tự gây ra được.
+    pub ticked: Vec<String>,
 }
 
 impl Reason {
@@ -114,7 +116,7 @@ impl Reason {
             || unread
         {
             Trust::Unsure
-        } else if !self.flips.is_empty() || !self.rests.is_empty() {
+        } else if !self.flips.is_empty() || !self.rests.is_empty() || !self.ticked.is_empty() {
             Trust::Assumed
         } else {
             Trust::Measured
@@ -141,6 +143,7 @@ mod tests {
             level(r#"{"flips":[{"id":"mana_flask","value":0,"other":"Lifetap"}]}"#),
             Trust::Assumed
         );
+        assert_eq!(level(r#"{"ticked":["Ignited"]}"#), Trust::Assumed);
         assert_eq!(level(r#"{"basis":"rule"}"#), Trust::Unsure);
         assert_eq!(level(r#"{"basis":"guide"}"#), Trust::Unsure);
     }

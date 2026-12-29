@@ -20,7 +20,7 @@ Danh sách do người dùng đặt ra ngày 23/12/2026. "Có" nghĩa là Cố v
 | 8 | Phòng thủ | Một phần | PoB: EHP, kháng, hồi phục | Bộ dựng build trừ điểm khi kháng Fire, Cold, Lightning dưới 75%, mức trừ do app đặt (xem Giới hạn của danh mục build). Cố vấn và "Hợp build?" xét thẳng đòn chịu được của từng hệ và không khuyên thứ làm tụt kháng; chưa xét từng loại đòn của boss |
 | 9 | Đồ và affix | Có | `Engine::items`: 1618 loại đồ, 3201 affix, 507 unique | |
 | 10 | Currency, craft | Một phần | Giá; dòng đáng thêm và essence cho món Ctrl+D; tác dụng của mọi currency và Omen (`currencies.json`) | Chưa gợi ý craft bằng Omen, desecration, Forgemark; tỉ lệ ra affix GGG không công bố |
-| 11 | Spirit, Mana | Một phần | Giá Spirit của gem, mana đủ bao lâu khi không uống flask và khi uống đều | Đường tăng Spirit từ đồ |
+| 11 | Spirit, Mana | Một phần | Giá Spirit của gem, Mana và Life (nếu skill tốn Life) đủ bao lâu khi không uống flask và khi uống đều | Đường tăng Spirit từ đồ; Life từ Remnant và Recoup |
 | 12 | Quái, boss, endgame | Một phần | Mod map nguy hiểm, theo dõi map; `map_mods.json`, `monster_mods.json`, `bosses.json` | `bosses.json` cho phép tính kháng của boss; các file còn lại mới là dữ liệu tra cứu. Đòn riêng của từng boss chưa có |
 
 ## Attributes
@@ -298,7 +298,7 @@ Phần app tự tìm chỉ dùng dữ liệu game và phép tính của Path of 
 
 Các bản dựng từ nhiều điểm xuất phát, bản đang có và bản vừa dựng trong kho, đều được so bằng cùng ba kết quả và cùng luật với Cố vấn (`lab::pick` trong `crates/pobengine/src/lab.rs`, luật ở `JUDGE.pick` trong `runeglass_pob.lua`). EHP không còn được dùng để so:
 
-1. Bỏ bản phạm điều kiện cứng mà bản khác không phạm: thiếu kháng (dưới 75%), thiếu thuộc tính, dùng quá Spirit, đánh liên tục mà không uống flask thì thiếu Mana. Như ở Cố vấn, một bản đủ Mana thắng một bản thiếu Mana dù bản sau có DPS cao hơn nhiều.
+1. Bỏ bản phạm điều kiện cứng mà bản khác không phạm: thiếu kháng (dưới 75%), thiếu thuộc tính, dùng quá Spirit, đánh liên tục mà không uống flask thì thiếu Mana hoặc mất Life nhanh hơn hồi. Như ở Cố vấn, một bản đủ Mana thắng một bản thiếu Mana dù bản sau có DPS cao hơn nhiều.
 2. Bỏ bản mà có bản khác hơn hẳn: một kết quả tăng từ 1%, không kết quả nào giảm quá 1%.
 3. Các bản còn lại được mặt này mất mặt kia. Khi đó lối chơi chọn (`Play::strength`, từ DPS lên boss, bầy mỗi phút và đòn lớn nhất chịu được). Hơn nhau chưa tới 1% thì giữ bản đứng trước.
 
@@ -401,6 +401,8 @@ Giới hạn:
 - Chỉ có mốc level 90. Đường đi leveling được suy từ thứ tự cộng điểm, chưa đo riêng từng chặng.
 - DPS gấp hơn 3 lần nhóm đầu của class bị gắn dấu ngờ (`doubtful`), không bị loại.
 - Phần đủ Mana chỉ tính ở một chỗ, `MANA` trong `runeglass_pob.lua`, và luôn có hai mức: không uống flask = (tự hồi + leech và Mana nhận khi đánh trúng) / tốn; uống flask đều = cộng thêm 40 mỗi giây. Cả hai tối đa 1. DPS lên boss nhân với mức uống đều, ở phòng thử, Cố vấn và "Hợp build?"; bầy mỗi phút thì không nhân, cả ở số hiện ra lẫn ở điểm. Cố vấn không nhận thay đổi làm một trong hai mức đang đủ thành thiếu. "Chỗ yếu" báo khi mức không uống flask chưa đủ, và ghi cả hai mức. Số 40 là giả định (`mana_flask`), chưa đọc từ flask đang mang, và hiện trên màn hình.
+- **Life mất khi đánh** (`LIFE` trong `runeglass_pob.lua`). Blood Magic, Lifetap, Price of Freedom, Tukohama's Brew đổi chi phí Mana sang Life. App lấy Life tốn mỗi giây của Path of Building (`LifePerSecondCost`, và phần trăm Life tối đa nếu có) so với Life hồi khi đang đánh (`LifeRegenRecovery` + `LifeLeechGainRate`), cũng ở hai mức: không uống flask, và uống flask Life đều được thêm 120 mỗi giây (giả định `life_flask`: gấp 3 lần flask Mana, vì `bases.json` ghi flask Life cùng bậc hồi gấp khoảng 3 lần với cùng số charge). Flask Life không hồi được (dòng "cannot Recover Life other than from Leech") thì phần đó bằng 0. DPS lên boss nhân với phần thời gian trả nổi cả Mana lẫn Life. Mức nào đang trả nổi mà thành không trả nổi thì phạm điều kiện cứng, chỉ được nằm ở Đánh đổi. Chưa tính: Life từ Remnant, Recoup, Life tự mất vì nguồn khác skill (Infernalist tự cháy), và phần Life mất làm đòn lớn nhất chịu được thấp hơn lúc Life đầy.
+- Phòng thử build đôi khi chọn một phần skill mà riêng nó Path of Building không tính chi phí (Shade Dash của Shadow Assault). Khi đó build trong kho ghi như thể không tốn Mana lẫn Life. Cố vấn và "Hợp build?" đo đòn chính nên không bị. Chưa sửa.
 - Dòng "if Empowered" (Unerring Power, Rakiata's Flow, Aftershock của Empowered Slam) khi Empowered chỉ đến theo nhịp: Ancestral Call I, II, Fist of War I, II, III, và node Ancestral Empowerment. Path of Building cộng đủ cho mọi đòn; app (`EMPOWER` trong `runeglass_pob.lua`) tính một lần có, một lần không có các dòng đó rồi lấy trung bình theo tỉ lệ đòn Empowered (thời gian một đòn chia số giây giữa hai lần Boost, tối đa 1, do Path of Building tính). Vì sửa ngay trong phép tính nên mọi nơi chọn support đều theo: thay, thêm, Đánh đổi, dựng build. Mọi đòn đều Empowered (The Empty Roar, Crescendo III ở Final Strike, hoặc người chơi tự tích trong Path of Building) thì giữ số của Path of Building. Không có tỉ lệ thì không cộng. App ghi rõ tỉ lệ đó dưới bảng số.
 - Ancestral Aid và Ahuana's Aid làm mọi đòn của skill được Boost, nhưng Path of Building 0.28.1 chưa đọc dòng này của hai viên, nên dòng "if Empowered" đi cùng chúng không được cộng gì. App chưa bù.
 - Phạt thiếu thuộc tính trong điểm (với build của người chơi chỉ để dò và xếp thứ tự, thiếu thêm thuộc tính là điều kiện cứng), cũng dùng chung cả ba nơi: khi đồ chưa chọn thì phòng thử bỏ qua 30 điểm đầu, mỗi điểm thiếu thêm trừ 0,004; khi đang chọn đồ thì không bỏ qua điểm nào, mỗi điểm trừ 0,02. Với build của người chơi, app không bỏ qua điểm nào; Cố vấn trừ 0,004 ở các bước trước bước trang bị, còn bước trang bị và "Hợp build?" trừ 0,02. Các mức này do app đặt.
@@ -415,7 +417,8 @@ Giới hạn:
 - **Được khuyên** khi ít nhất một trong ba kết quả (DPS lên boss, đòn lớn nhất chịu được, bầy mỗi phút) tăng rõ, không kết quả nào giảm quá 1%, và không phạm điều kiện cứng. Đòn chịu được xét riêng từng hệ, cả năm hệ, vì kháng của một hệ tụt thì hệ thấp nhất có khi không đổi.
 - **Đánh đổi** khi có mặt tăng rõ nhưng mặt khác giảm quá mức, hoặc phạm điều kiện cứng. App nêu đủ số trước và sau, không trừ điểm ngầm, người chơi tự chọn.
 - **Tăng rõ** là từ bao nhiêu (log, 0,01 là khoảng 1%): level, chất lượng gem 0,5%; đổi support hoặc node 1%; thêm support, aura, skill phụ, rune, anoint, dòng craft 2%; jewel 4%; món đồ 8%. Các mức này gấp khoảng hai lần ngưỡng của điểm gộp trước đây, vì ở mục tiêu Cân bằng một mặt tăng 8% chỉ làm điểm gộp tăng khoảng 4%.
-- **Điều kiện cứng** (`JUDGE.broken`): kháng Fire, Cold, Lightning tụt xuống dưới mức cũ (phần thừa trên 75% không tính), thiếu thêm thuộc tính, dùng quá Spirit, đang đủ Mana thành thiếu, lệch hướng build, mất ô charm đang dùng, mất chỗ Spirit trống đủ cho một aura, thu nhỏ vùng đánh (trừ khi chỉ đánh boss).
+- **Điều kiện cứng** (`JUDGE.broken`): kháng Fire, Cold, Lightning tụt xuống dưới mức cũ (phần thừa trên 75% không tính), thiếu thêm thuộc tính, dùng quá Spirit, đang đủ Mana thành thiếu, đang trả nổi Life khi đánh thành không trả nổi, lệch hướng build, mất ô charm đang dùng, mất chỗ Spirit trống đủ cho một aura, thu nhỏ vùng đánh (trừ khi chỉ đánh boss).
+- **Lợi chỉ khi Mana còn đầy**: build đánh liên tục mà thiếu Mana kể cả khi uống flask đều thì app chấm thêm một lần với Mana đã cạn lúc ăn đòn (`JUDGE.dried`). Thay đổi chỉ đạt luật nhờ Mana đỡ đòn thì thành đánh đổi, kèm lý do. Số chính vẫn như Path of Building, bên cạnh có đòn lớn nhất khi Mana cạn.
 - **Điểm passive còn dư** không cộng thì phí, nên có ích ở bất kỳ mặt nào là cộng, kể cả đòn của hệ khác hệ thấp nhất, né, chặn, EHP (`JUDGE.useful`), miễn không mặt nào giảm quá mức cho phép và không phạm điều kiện cứng.
 - **Né và chặn** không nằm trong ba kết quả, nhưng phần sát thương lọt qua tăng quá 5% thì cũng là mất.
 - Trước bước trang bị, đòn chịu được chỉ tính là tăng khi hệ thấp nhất tăng, vì đồ và rune bù kháng rẻ hơn gem và passive.
@@ -434,6 +437,7 @@ Các mức trên do app chọn, lý do nằm trong sổ giả định (`clear_ga
 | Giả định | App dùng | Thử từ | tới | Căn cứ của khoảng |
 | --- | --- | --- | --- | --- |
 | Mana từ flask mỗi giây | 40 | 0 | 80 | không uống, và gấp đôi; chưa có số đo |
+| Life từ flask mỗi giây | 120 | 0 | 240 | không uống, và gấp đôi (chỉ thử khi skill tốn Life); chưa có số đo |
 | Số Shade lặp lại đòn Ambush | 1 | 0 | 3 | giới hạn gốc của game |
 | Darkness khi đánh Ambush | đầy | phần chắc chắn | đầy | xem mục Ambush |
 | Purple Flame | 10 hoặc số tự nhập | 0 | 10 | tối đa của Path of Building |
@@ -441,6 +445,8 @@ Các mức trên do app chọn, lý do nằm trong sổ giả định (`clear_ga
 | Kháng của boss | 11% | 0 | 30 | trung bình ba hệ thấp nhất và cao nhất trong `bosses.json` |
 
 - **Mana lúc ăn đòn** (`MANA.install`, giả định `mana_full`). Path of Building tính "Damage taken from Mana before Life" bằng toàn bộ Mana chưa giữ chỗ, như thể Mana luôn đầy. Số đang hiện giữ như vậy. Khi thử một mức Mana từ flask mà ở mức đó đánh liên tục không đủ Mana, app coi Mana đã cạn lúc ăn đòn và để Path of Building tính lại phần phòng thủ với 0 Mana. Ở mức 0, flask mana bị bỏ hẳn, nên dòng như "if you've used a Mana Flask in the past 8 seconds" không có tác dụng. App ghi đòn lớn nhất chịu được khi Mana đầy và khi Mana cạn.
+- **Flask Life** (`life_flask`). Ở mức 0 app bỏ flask Life đang đeo và bỏ các ô "đang dùng", "vừa dùng trong 8 giây" mà người chơi tích, nên câu nào cần nó thì ghi là đổi khi không uống.
+- **Ô đang tích** (`ticked_state`). Dòng cần quái đang Ignited, Chilled, Shocked... mà trạng thái đó chỉ có vì người chơi tích trong Path of Building, còn build không chắc tự gây được, thì câu khuyên ghi là dựa vào ô đang tích.
 - Mỗi giả định thử riêng, các giả định khác giữ mức app chọn. Giả định không có trong build (không có Ambush, đã chọn boss có số riêng, đã tự nhập đủ kháng) thì không thử.
 - Thay đổi áp dụng lần lượt, nên mỗi mức thử giữ mốc riêng của nó. Một câu không đạt ở mức nào thì mốc của mức đó đặt lại ngay sau câu ấy, để câu sau không bị trách lây.
 - Với support, app chọn lại từ đầu trong mọi viên ở từng mức, theo đúng cách nó chọn ở mức chính. Passive, đồ, rune, anoint chỉ kiểm câu khuyên còn đạt luật không, không tìm lại xem có cái nào tốt hơn. Đánh đổi thì kiểm mặt được lợi còn tăng đủ để nêu không.
@@ -502,7 +508,7 @@ Chưa có: Cố vấn chưa gợi ý cộng thêm ổ jewel nào trên cây đan
 
 Cố vấn và "Hợp build?" hiện ba số, trước và sau từng thay đổi, đều lấy từ `RESULT` trong `runeglass_pob.lua`:
 
-- **DPS lên boss**: DPS của Path of Building lên boss đang chọn, tính cả vòng đánh và đòn Ambush theo nhịp, nhân phần thời gian đủ Mana khi uống flask đều (`MANA.uptime`, giả định 40 Mana mỗi giây). Bảng đầu ghi thêm mức khi không uống flask. Không cộng Eclipse. Build minion: Path of Building chỉ cho số của một đệ, nên nhãn ghi "một đệ".
+- **DPS lên boss**: DPS của Path of Building lên boss đang chọn, tính cả vòng đánh và đòn Ambush theo nhịp, nhân phần thời gian trả nổi cả Mana lẫn Life khi uống flask đều (`LIFE.sustain`, giả định 40 Mana và 120 Life mỗi giây). Bảng đầu ghi thêm mức khi không uống flask. Không cộng Eclipse. Build minion: Path of Building chỉ cho số của một đệ, nên nhãn ghi "một đệ".
 - **Đòn lớn nhất**: số `MaximumHitTaken` của Path of Building cho từng hệ, nêu hệ thấp nhất. Đây là đòn mạnh nhất còn sống được nếu bị trúng.
 - **Bầy mỗi phút**: ước lượng của app (`AIM.clear`, xem Hướng build). Không trừ lúc thiếu Mana, vì chạy giữa hai bầy vẫn hồi Mana; điểm để xếp thứ tự và phòng thử build cũng tính như vậy. Máu quái lấy theo level nhân vật, tối đa level 82.
 - **Né, chặn và EHP** để riêng bên cạnh, tính cho loại đòn đang chọn trong Path of Building. Deflect chỉ có trong EHP.
@@ -562,7 +568,7 @@ Vì vậy, với build người chơi nhập vào:
 - Kháng của boss: xem mục "Kháng của boss: PoB đặt cao hơn thật". Người chơi chỉ tự nhập một hoặc hai hệ thì các hệ còn lại vẫn theo mức chung, và app ghi rõ hệ nào theo số tự nhập.
 - Mức phạt kháng khi chưa tới khu level 65: app coi khu cùng level với nhân vật. PoB không ghi mức -60% vào file, nên người chơi level thấp cố ý chọn Endgame cũng được tính theo khu.
 - Purple Flame của Into the Breach: Path of Building mặc định coi như luôn đủ 10 ngọn. App đo lại với 0 ngọn và ghi cả hai DPS, kèm số ngọn giữ được trung bình nếu nhặt hết ngay (tốc độ lửa hiện ra, nhân 8 giây, coi như mỗi ngọn hết giờ riêng). Cơ hội tạo thêm Remnant của support, cây và đồ (Abundant Remnants, Remnant Attraction, affix "of Amanamu" trên dagger, rune) được cộng chung; cơ hội nhặt một tính là hai (nhóm affix `RemnantGrantEffectTwiceChance`) nhân riêng. Cách cộng và nhân này suy từ chữ trong game, chưa đo. "Remnants you create to grant their effects twice" (Empowering Remnants) chưa tính, vì chữ trong game không nói có cho hai tầng Purple Flame hay không. Hieu báo ngày 26/12/2026: game không hiện số tầng, nên không đo bằng mắt được. Người chơi nhập số khác trong Path of Building thì theo số đó.
-- Uống flask mana đều được thêm 40 Mana mỗi giây: xem "Phần đủ Mana" ở mục phòng thử.
+- Uống flask đều được thêm 40 Mana hoặc 120 Life mỗi giây: xem "Phần đủ Mana" và "Life mất khi đánh" ở mục phòng thử.
 - Inexorable Critical: bao lâu mới chí mạng một lần, xem mục "Skill và support".
 - Darkness đầy khi đánh Ambush, và thời gian ở trong Stealth: xem mục trên.
 - Shade lặp lại đòn Ambush, và Shade không lặp lại khi support thêm điều kiện dùng: xem mục trên.
@@ -570,14 +576,14 @@ Vì vậy, với build người chơi nhập vào:
 
 **Số nào làm đổi lời khuyên** (28/12/2026, build Stealth của chủ dự án, tăng giảm từng số một, PoB 0.28.1; chưa đo trong game). Đo trong game trước những số này:
 
-- Mana mỗi giây khi uống flask, app đặt 40: từ 30 trở xuống app khuyên Lifetap thay cho Efficiency II, tới 80 thì khuyên Hit and Run. Ngưỡng nằm giữa 30 và 40.
+- Mana mỗi giây khi uống flask, app đặt 40. Bảng này đo trước khi app tính Life mất khi đánh: lúc đó từ 30 trở xuống app khuyên Lifetap thay cho Efficiency II. Nay Lifetap không còn được chọn như bước thường ở mức nào, vì đổi thiếu Mana lấy mất Life.
 - Số Shade lặp lại đòn Ambush, app tính 1: từ 2 trở lên thì bước đổi hai notable lấy tốc độ đánh không còn đáng, đồ và rune cũng đổi.
 - Số Purple Flame giữ được, app theo mức 10 của PoB: 8 ngọn chỉ đổi mục Đánh đổi, 5 ngọn đổi thêm anoint, 3 ngọn đổi rune, 0 ngọn đổi cả đồ và skill phụ. DPS thì đổi mạnh: 12.293 với 10 ngọn, 8.298 với 5, 4.301 với 0.
 - Dọn quái: thời gian chạy giữa hai bầy (app đặt 2 giây) và số quái trúng theo vùng ảnh hưởng. Gấp đôi thì đổi bước passive và đồ, một nửa thì đổi rune.
 
 Không đổi lời khuyên: Darkness đầy (42) hay mức chắc chắn (30), kháng boss từ 0 tới 30%, thời gian ở trong Stealth.
 
-Các lượt đo trên chạy khi Cố vấn còn chia 15 giây cho các bước, trước khi có luật ba kết quả. Đo lại sau đó với Mana từ flask: 0 thì app khuyên Lifetap thay cho Efficiency II, 80 thì khuyên Hit and Run, đúng như câu khuyên Efficiency II tự ghi. Các số khác chưa đo lại từng mức; nay mỗi câu khuyên tự ghi số nào làm nó đổi.
+Các lượt đo trên chạy khi Cố vấn còn chia 15 giây cho các bước, trước khi có luật ba kết quả. Các số khác chưa đo lại từng mức; nay mỗi câu khuyên tự ghi số nào làm nó đổi.
 
 **Withered** (chữ của từ khóa; chữ trên skill Wither lại ghi khác, xem mục Chưa biết trong [CO_CHE_CLASS.md](game/CO_CHE_CLASS.md)): mỗi lần tăng 5% sát thương theo thời gian phải chịu, tối đa 10 lần. Đòn đánh trúng không hưởng gì, trừ khi build có dòng "Withered you inflict also increases Chaos (hoặc Fire) Hit Damage Taken". Vì vậy cố vấn chỉ giữ node Wither cho build sát thương theo thời gian hoặc build có dòng đó (`AIM.withers`).
 
@@ -603,6 +609,7 @@ Lấy từ `runeglass_buildscore::findings`. App không cho điểm build, và c
 | Dùng quá Spirit | Spirit đang có |
 | Ô trống | đồ đang mặc |
 | Thiếu Mana khi đánh liên tục | tốn so với hồi (`MANA`) |
+| Mất Life khi đánh liên tục nhanh hơn hồi | tốn so với hồi (`LIFE`) |
 | Không hồi máu | regen, leech, recoup và sạc khiên đều bằng 0 |
 
 Hai số chỉ nêu, không gọi là yếu, vì chưa có mốc nào có nguồn. Cả hai lấy từ `RESULT` và số của Path of Building, app không tính lại:

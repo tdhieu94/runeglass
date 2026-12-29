@@ -112,7 +112,7 @@ pub struct LabStats {
     pub spirit_free: f64,
     /// Tổng Str/Dex/Int còn thiếu để dùng gem và đồ.
     pub attribute_shortage: f64,
-    /// Phần thời gian đủ mana để dùng skill chính (0..1), đã tính một bình mana tầm trung.
+    /// Phần thời gian đủ Mana và trả nổi Life để dùng skill chính (0..1), khi uống flask đều (`LIFE.sustain`).
     pub mana_uptime: f64,
 }
 
