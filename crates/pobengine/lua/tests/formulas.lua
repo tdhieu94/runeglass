@@ -933,6 +933,7 @@ do
 	FUEL.now = {}
 	local mixed = UPTIME.blend({ { weight = 0.75, dps = 100, out = { T = 4 } }, { weight = 0.25, dps = 200, out = { T = 2 }, fed = true } })
 	same("Có Charge không làm giảm số quái trúng", mixed.PackTargets, 4)
+	-- mức app chọn: số ví dụ, vụ nổ trúng 8 con.
 	mixed = UPTIME.blend({ { weight = 0.75, dps = 100, out = { T = 4 } }, { weight = 0.25, dps = 200, out = { T = 8 }, fed = true } })
 	same("Vụ nổ rộng hơn thì chỉ thêm ở phần thời gian có Charge", mixed.PackTargets, 5)
 	AIM, FUEL.now = aim, fuel
@@ -1003,6 +1004,7 @@ do
 	FUEL.now.uses = { kinds = { "Frenzy" }, packs = true }
 	FUEL.now.kinds, FUEL.now.most.Frenzy, FUEL.now.lasts.Frenzy, FUEL.now.keep.Frenzy = { "Frenzy" }, 3, 15, 0
 	FUEL.now.sources = { { kind = "Frenzy", opener = 1, least = 1, busy = 0, gain = one(3) } }
+	-- mức app chọn: số ví dụ, Barrage là skill mở đường thứ hai.
 	FUEL.now.barrage = { opener = 2 }
 	local both = FUEL.shares({ 6, 6 }, 1)
 	same("Barrage làm mạnh một đòn mỗi 6 giây", both.Barrage[1], 1 / 6)
@@ -1016,6 +1018,7 @@ do
 	-- Skill không dùng được khi không có Charge.
 	FUEL.now.uses.required, FUEL.on = true, {}
 	same("Không có Charge thì không đánh được", FUEL.starved() and 1 or 0, 1)
+	-- mức app chọn: số ví dụ, đang có một Charge.
 	FUEL.on = { Frenzy = 1 }
 	same("Có Charge thì đánh được", FUEL.starved() and 1 or 0, 0)
 	FUEL.now, FUEL.on = nil, {}

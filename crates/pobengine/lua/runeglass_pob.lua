@@ -5300,6 +5300,7 @@ local function drop_uncastable(taken)
 end
 
 -- Phần hoàn thiện build phòng thử: jewel, rune, anoint, flask và charm. Hàm chấm dùng chung với cố vấn.
+-- mức app chọn: số node đi xa nhất và số ứng viên được thử kỹ, để dựng build không quá lâu (chuyển từ dưới lên, số không đổi).
 local KIT = { PATH = 5, TRY = 3 }
 -- Flask tốt nhất đã chọn cho từng level (`KIT.flasks`).
 KIT.planned = {}
@@ -5707,6 +5708,7 @@ function runeglass_lab_gains(json)
 			end
 			-- Lối chơi dọn quái: số bầy đo lúc chạy map, như `UPTIME.measure`.
 			-- Skill chính không dùng được lên boss đứng một mình thì vũ khí nào cũng ra DPS 0: chấm đồ bằng DPS lúc chạy map.
+			-- mức app chọn: 0 chỉ là phép so "không đánh được", không phải số của game.
 			local lone = UPTIME.now.kills and out_dps(base) <= 0
 			if lone then base = UPTIME.now.hunted end
 			local hunting = lone or UPTIME.now.kills and (tonumber(req.clear) or 0) > 0
