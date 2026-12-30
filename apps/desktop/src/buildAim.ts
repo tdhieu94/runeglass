@@ -3,7 +3,7 @@
 import { items as bosses } from "../../../crates/buildgen/data/codex/bosses.json";
 import { purposes } from "../../../crates/buildgen/data/codex/purposes.json";
 import { FIGHT, lang, t } from "./i18n";
-import type { AdviceStats, BossResist, BuildAim, BuildDirection, FlaskPick, FlaskRule, Heal, Outcome, Paid, Reason, SkillCycle, Tested, Upkeep } from "./types";
+import type { AdviceStats, Alone, BossResist, BuildAim, BuildDirection, FlaskPick, FlaskRule, Fuel, Heal, Outcome, Pace, Paid, Reason, SkillCycle, Tested, Upkeep } from "./types";
 
 /** Tên công dụng của một dòng chỉ số hay support, lấy từ từ điển game. */
 export const purposeNames = (ids: string[]) => ids.map((id) => purposes.find((p) => p.id === id)?.[lang.value] ?? id).join(", ");
@@ -192,3 +192,43 @@ export const whyLine = (l: Reason["lines"][number]) =>
 /** Các giả định đã thử mà câu khuyên vẫn đúng ở cả hai đầu. */
 export const heldText = (r: Reason, tested: Tested[]) => tested.filter((x) => !r.flips.some((f) => f.id === x.id))
   .map((x) => `${whyName(x.id)} ${t.whyRange(whyValue(x.id, x.low), whyValue(x.id, x.high))}`).join(", ");
+
+/** Nên bấm skill phụ này thế nào, theo số đo của `PACE`. */
+export function paceText(p: Pace): string {
+  const boss = p.alone ? t.asPaceAlone[p.alone] ?? t.asPaceOff : p.every ? t.asPace(p.every.toFixed(1), sharePct(p.busy ?? 0)) : t.asPaceOff;
+  return [boss, p.map && t.asPaceMap(p.map.toFixed(1))].filter(Boolean).join(" ");
+}
+
+/** Charge, Infusion mà skill chính tiêu: mỗi loại một câu, rồi câu chung. */
+export function fuelText(f: Fuel): string[] {
+  const name = (k: string) => t.fuelNames[k] ?? k;
+  const out: string[] = [];
+  for (const k of f.kinds) {
+    if (f.counted) {
+      out.push(k.ticked ? t.asFuelTicked(name(k.kind)) : f.required ? t.asFuelRequiredUnticked(name(k.kind)) : t.asFuelUnticked(name(k.kind)));
+      continue;
+    }
+    const made = (k.sources ?? []).map((s) => s.skill).join(", ");
+    // Có cũng không thêm DPS lên boss: câu ở dưới nói lý do, Charge tạo được thì để cho Barrage.
+    if (f.none) {
+      if (f.barrage && made) out.push(t.asFuelForBarrage(name(k.kind), made));
+      continue;
+    }
+    const from = (k.sources ?? []).map((s) => t.asFuelSource(s.skill, s.every.toFixed(1), s.gain.toFixed(1).replace(/\.0$/, ""), sharePct(s.busy ?? 0), !!s.timed));
+    const line = [
+      k.share > 0 && from.length ? t.asFuel(name(k.kind), from.join(", "), Math.max(1, sharePct(k.share))) : f.required ? t.asFuelRequired(name(k.kind)) : t.asFuelNone(name(k.kind)),
+      (k.hunt ?? 0) >= 0.01 && t.asFuelHunt(sharePct(k.hunt!)),
+      k.blocked?.length && t.asFuelBlocked(k.blocked.map((b) => `${b.skill} (${t.fuelBlocked[b.why] ?? b.why})`).join(", ")),
+    ];
+    out.push(line.filter(Boolean).join(" "));
+  }
+  if (f.none && t.asFuelUseless[f.none]) out.push(t.asFuelUseless[f.none]);
+  if (f.counted) return out;
+  if (f.barrage) out.push(t.asFuelBarrage(f.barrage.toFixed(1)));
+  if (typeof f.without === "number" && f.without >= 1 && f.kinds.some((k) => k.sources?.length)) out.push(t.asFuelWithout(Math.round(f.without).toLocaleString()));
+  const infusion = f.kinds.some((k) => !k.kind.match(/Frenzy|Power/) && k.sources?.length);
+  if (f.barrage || f.kinds.some((k) => k.share > 0 || (k.hunt ?? 0) > 0)) out.push(infusion ? t.asFuelNoteRemnant : t.asFuelNote);
+  return out;
+}
+
+export const aloneText = (a: Alone) => (a.counted ? t.asAloneCounted : t.asAloneZero)(a.skill, t.asAlone[a.why] ?? a.why);

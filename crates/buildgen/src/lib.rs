@@ -163,6 +163,9 @@ pub struct ExtraSkill {
     /// Điều kiện trên kẻ địch mà skill tạo ra (tên biến của PoB, ví dụ "conditionEnemyShocked").
     #[serde(default)]
     pub gives: Vec<String>,
+    /// Nhịp bấm đã đo (`lab::Pace`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pace: Option<lab::Pace>,
     /// Support GGG gợi ý cho skill này; chưa đo riêng.
     pub supports: Vec<GemPick>,
 }

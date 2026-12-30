@@ -288,7 +288,7 @@ Phần app tự tìm chỉ dùng dữ liệu game và phép tính của Path of 
    - **Điểm xuất phát** (`starts` trong `crates/pobengine/src/lab.rs`): cải thiện từng bước thì nơi bắt đầu quyết định nơi dừng, nên mỗi build được dựng từ kiểu phòng thủ của class, từ Evasion và từ Energy Shield, rồi giữ một bản theo luật ở mục "So các bản dựng" dưới đây. Đo 8 build mẫu với cả sáu kiểu, kiểu tốt nhất gần như luôn nằm trong ba kiểu này.
    - **Support được thử hết**, không cắt giờ. Trước đây mỗi lượt chỉ thử được khoảng một phần tư số support hợp với skill, có build vì vậy mất hơn nửa DPS. Cây passive mỗi vòng đổi nhiều node rồi mới đo lại cả cây.
    - **Bài học từ build đã dựng** (`crates/buildgen/src/recall.rs`, dùng ở `LEARN` trong `runeglass_pob.lua`): xem mục dưới.
-   - **Skill phụ** (`add_combo`): tối đa một curse, một mark, một buff hoặc warcry, hai skill mở đường và một skill di chuyển. Curse, mark, buff được đo trực tiếp. Skill mở đường chỉ được giữ khi tạo ra trạng thái (Shock, Blind...) mà skill chính chưa tự tạo, và DPS vẫn tăng sau khi trừ thời gian bấm nó (xem "Thời gian bấm skill mở đường"). Skill di chuyển chọn theo vũ khí và thuộc tính, vì PoB không đo được sự cơ động. Support của skill phụ là gợi ý của game, chưa đo.
+   - **Skill phụ** (`add_combo`): tối đa một curse, một mark, một buff hoặc warcry, hai skill mở đường và một skill di chuyển. Curse, mark, buff được đo trực tiếp. Skill mở đường chỉ được giữ khi tạo ra trạng thái (Shock, Blind...) mà skill chính chưa tự tạo, và DPS vẫn tăng sau khi trừ thời gian bấm nó (xem "Thời gian bấm skill mở đường"), hoặc khi nó tạo Charge, Infusion mà skill chính tiêu (xem "Charge và Infusion skill chính tiêu"). Skill di chuyển chọn theo vũ khí và thuộc tính, vì PoB không đo được sự cơ động. Support của skill phụ là gợi ý của game, chưa đo.
    - **Trang bị** (`optimize_gear`): từng ô, thêm dần affix có ích nhất cho cả build, tối đa 3 prefix, 3 suffix và 5 affix mỗi món, chỉ lấy affix ra được trên base đó. Giày luôn có tốc độ chạy. Vũ khí, trang sức và đai được thử nhiều base; giáp theo hệ phòng thủ của build. Spell so gậy hai tay với wand kèm món tay trái. Affix trong danh sách xếp theo mức mất đi khi thiếu nó.
    - **Đóng góp của từng món** (`runeglass_lab_gains`): so với base trắng cùng loại, lấy trung bình của hai cách đo (lắp vào bộ đồ trắng, tháo khỏi bộ đồ đủ). App dùng số này cùng giá trên trade để xếp món nên mua trước (`crates/trade/src/shopping.rs`).
    - **Unique** chỉ là gợi ý: món hơn đồ rare ở cùng ô ít nhất 3% theo PoB, không tính vào số của build.
@@ -333,7 +333,7 @@ Trước ngày 30/12/2026 số cuối cũng theo mức một lần, nên build n
 - **Blind và Maim** (4 giây): Path of Building có ô bật nhưng không tính tỉ lệ gây. App đọc tỉ lệ từ chỉ số trên gem và support (`UPTIME.inflicts`), hoặc từ danh sách skill mà chữ trên gem nói rõ là gây (giả định `inflict_text`), rồi tính như Shock. Chỉ nhắc tới Blind thì không tính: Blindside mạnh hơn với kẻ địch bị Blind nhưng chính nó "cannot inflict Blind".
 - **"Vừa giết quái"** chỉ có khi chạy map. DPS lên boss, đòn lớn nhất chịu được và EHP không tính các dòng đó, ở mọi lối chơi; số bầy mỗi phút thì có. Phần dò tìm chỉ bật nó khi lối chơi có phần dọn quái. Ví dụ Guts and Glory: "10% increased Damage if you've Killed Recently".
 
-Chưa tính: nhiều phát bắn trúng cùng lúc chỉ tính một lần gây, đòn chí mạng dễ gây Shock hơn nên hai trạng thái đó thật ra hay đi cùng nhau, và Blind, Maim từ đồ hoặc cây. Lightning Warp chỉ gây sát thương cho kẻ địch dưới ngưỡng Cull, nên Shock của nó lên boss chưa chắc có. Chưa đo trong game.
+Chưa tính: nhiều phát bắn trúng cùng lúc chỉ tính một lần gây, đòn chí mạng dễ gây Shock hơn nên hai trạng thái đó thật ra hay đi cùng nhau, và Blind, Maim từ đồ hoặc cây. Chưa đo trong game.
 
 ### Thời gian bấm skill mở đường
 
@@ -344,11 +344,51 @@ Mỗi lần bấm skill mở đường là một lúc không đánh skill chính
 - **Chọn nhịp**: cứ T giây bấm một lần, mỗi lần mất t giây, thì DPS = (1 - t / T) x (phần có trạng thái x DPS khi có + phần không có x DPS khi không có). Phần có trạng thái tính từ đúng số lần bấm đó, theo công thức ở mục trên. App thử vài mức T và cả việc không bấm, rồi lấy mức cho DPS cao nhất. Bấm kiểu nào cũng lỗ thì coi như không dùng, và app ghi rõ skill đó không nên bấm khi đánh boss.
 - **Nhiều skill mở đường**: trừ thời gian của tất cả, thử mọi cách ghép nhịp.
 - **Skill gây Engulfed cho đòn Ambush**: mỗi lần Ambush bấm một lần, vì đòn đó tiêu mất Engulfed.
-- **Dùng được trong lúc đánh skill khác** (Sand Scour, Shroud, Disengage...): chữ trên gem nói nó ngắt skill đang dùng, không phải chạy song song, nên vẫn trừ thời gian.
+- **Dùng được trong lúc đánh skill khác**: chữ trên Sand Scour, Shroud nói nó ngắt skill đang dùng ("to interrupt them"), nên vẫn trừ thời gian. Disengage và Frozen Locus chỉ nói "can be used while using other skills", không nói ngắt. App cũng trừ thời gian của hai skill này, nhưng đó là giả định (`beside_time`).
+- **Skill không dùng được lên boss đứng một mình** (`FUEL_ALONE` trong `cycles.lua`): xem mục "Skill cần xác hoặc quái sắp chết".
 
 Ví dụ tính tay: trạng thái tăng 50% DPS, kéo dài 4 giây, bấm mất 0,4 giây và chắc chắn gây được. Cứ 4 giây bấm một lần: 0,9 x 150 = 135% DPS. Bấm mất 0,8 giây: 0,8 x 150 = 120%. Bấm mất 1,6 giây: 0,6 x 150 = 90%, thua không bấm.
 
-Số bầy mỗi phút cũng trừ cùng phần thời gian đó. Chưa tính: Mana của skill mở đường, lúc chạy lại gần và lúc chuyển skill; thời gian bấm curse, mark và skill di chuyển.
+Số bầy mỗi phút cũng trừ phần thời gian bấm. Khi lúc chạy map khác lúc đánh boss (có skill cần giết quái, cần xác hoặc cần quái sắp chết) thì nhịp bấm cho map được chọn riêng. Chưa tính: Mana của skill mở đường, lúc chạy lại gần và lúc chuyển skill; thời gian bấm curse, skill di chuyển, và mark không tạo Charge cho skill chính.
+
+Kho ghi nhịp của từng skill phụ (`Extra.pace`), nên thẻ build nói được "dùng khoảng mỗi mấy giây" hay "đánh boss không nên bấm" cả khi chưa cài Path of Building.
+
+### Skill cần xác hoặc quái sắp chết
+
+Boss đứng một mình thì không có xác, và chỉ dưới ngưỡng Cull ở cuối trận. Các skill sau vì vậy không giữ được trạng thái nào trên boss, và nếu là skill chính thì DPS lên boss là 0 (`FUEL_ALONE`, nguồn: chữ trên gem trong `codex/skills.json`):
+
+- Cần quái dưới ngưỡng Cull: Lightning Warp, Vile Disruption, Power Siphon, Detonate Living.
+- Cần xác: Devour của Wyvern, Profane Ritual, Detonate Dead, Volatile Dead, Corpse Cloud, Bitter Dead.
+
+Số bầy mỗi phút vẫn tính như lúc nào cũng đủ điều kiện. Build của người chơi thì giữ số của Path of Building, app nói rõ đó là số khi luôn đủ điều kiện.
+
+### Charge và Infusion skill chính tiêu
+
+18 skill trong kho mạnh hơn khi tiêu Charge hoặc Infusion. Path of Building không biết build tạo được bao nhiêu, nên `FUEL` trong `runeglass_pob.lua` tính (bảng `FUEL_USES` và `FUEL_SOURCES` trong `cycles.lua`, giả định `fuel_cover`):
+
+1. **Tạo.** Mỗi nguồn trong build cho mấy cái, bao lâu một lần:
+   - Sniper's Mark: 3 Frenzy Charge khi boss (Unique) bị đánh chí mạng. Phần số lần được Charge = 1 - (1 - tỉ lệ trúng x tỉ lệ chí mạng)^(số đòn trước khi mark hết giờ hoặc bị đặt lại).
+   - Orb of Storms: để lại Remnant khi bắn đủ 6 tia, mỗi 4 giây một tia và mỗi lần niệm phép thêm một tia.
+   - Living Bomb: nổ khi đủ sát thương bằng 2 lần ngưỡng Ailment. Không đủ trong thời gian của nó thì không cho gì.
+   - Frost Bomb: nổ sau 4 giây, thời gian hồi 6 giây.
+   - Siphoning Strike: ăn mất Shock, nên lần sau phải chờ skill chính gây lại.
+   - Combat Frenzy: chờ Freeze, Electrocute hoặc Pin (giả định `fuel_buildup`).
+   - Cần giết quái, cần xác, cần Parried, Primed hay Rage: đánh boss là 0. Loại giết quái và cần xác chỉ tính vào dọn quái, mỗi bầy một cái (giả định `fuel_kill`).
+2. **Tiêu.** Một cái mỗi lần dùng, hoặc hết số đang có, theo chữ trên gem. Support có chỉ số "không mất Charge", node "Skills have ...% chance to not remove Elemental Infusions" thì trừ bớt. Support cấm tiêu thì không tính.
+3. **Phần được phủ** = số tạo mỗi giây / số tiêu mỗi giây, tối đa 1 (`FUEL.cover`). Giữ được 3 cái mỗi loại trừ khi có dòng tăng thêm. Charge mất sau 15 giây, Infusion sau 20 giây.
+4. **DPS** = (1 - phần thời gian bấm nguồn) x (phần được phủ x DPS khi có + phần còn lại x DPS khi không có). Path of Building đo cả hai số. Nhịp bấm nguồn chọn bằng `PACE`, thử cả nhịp vừa đủ và không bấm.
+
+Skill chính không dùng được lên boss đứng một mình thì DPS lên boss là 0 với mọi vũ khí, nên điểm từng món đồ của build đó tính bằng DPS lúc chạy map. Tổ hợp có Charge tính bằng phần skill khác thì lấy trung bình số quái trúng, không ít hơn lúc không có Charge (`UPTIME.blend`).
+
+"Cannot gain Charges while using this Skill" (Flicker Strike, Eviscerate, Oil Barrage): mark và Combat Frenzy cần đòn của chính skill đó nên không cho gì. Eviscerate không có Frenzy Charge thì không dùng được, nên không có nguồn thì DPS lên boss là 0. Vài skill không được thêm DPS lên một boss: Lightning Spear và Fireball chỉ trúng thêm quái khác, Bonestorm chỉ nổ rộng hơn, Whirlwind Lance chỉ thêm một tầng cho Whirlwind mà phần nổ khi bước vào không nằm trong DPS.
+
+**Barrage** chỉ làm mạnh một đòn mỗi lần bấm, rồi nguội 2 giây cộng 410% thời gian đánh. Path of Building cộng nó cho mọi đòn. Phòng thử build tính đúng phần đòn được làm mạnh. Khi skill chính không được lợi gì từ Frenzy Charge thì Barrage tiêu số Charge đó. Cố vấn vẫn dùng số của Path of Building cho build đang gắn Barrage.
+
+**Mưa tên và bão lửa** (Rain of Arrows, Firestorm): Path of Building tính như lúc nào cũng có một cái. Với Hourglass (nguội 10 giây) thì chỉ có trong phần thời gian nó kéo dài (`UpShare` trong `FUEL.install`, áp cho mọi số của Path of Building trong app).
+
+Ví dụ tính tay: Arc niệm 0,6 giây, Orb of Storms cho 1 Infusion mỗi 4 giây và mất 0,4 giây bấm. Skill chính đánh 90% thời gian, tức 1,5 lần mỗi giây, nên phủ 0,25 / 1,5 = 17%. Infusion làm Arc mạnh gấp đôi: 0,9 x (0,17 x 2 + 0,83) = 105% DPS, vừa đủ đáng bấm.
+
+Chưa tính: node và đồ tự cho Charge, Infusion (Infusion of Power, Conjurer's Cocktail, Defensive Styles...; không build nào trong kho có), Lightning Warp làm nổ Ball Lightning, và Endurance Charge.
 
 ### Sát thương cả vòng đánh của skill
 

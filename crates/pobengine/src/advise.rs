@@ -387,6 +387,10 @@ pub struct Assumes {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub killed: Option<bool>,
     pub fed: Option<FedLines>,
+    /// Charge, Infusion mà skill chính tiêu.
+    pub fuel: Option<runeglass_buildgen::lab::Fuel>,
+    /// Skill chính không làm gì được boss đứng một mình.
+    pub alone: Option<runeglass_buildgen::lab::Alone>,
     /// Support chưa biết nhóm (Category) mà build hoặc lời khuyên đang dùng, coi như gắn chung được với viên khác.
     pub category: Vec<String>,
 }
@@ -407,6 +411,14 @@ pub struct OpenerPace {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub every: Option<f64>,
     pub busy: f64,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub id: String,
+    /// Không dùng được lên boss đứng một mình: "cull" cần quái sắp chết, "corpse" cần xác (`FUEL_ALONE` trong cycles.lua).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alone: Option<String>,
+    /// Nhịp lúc chạy map, chỉ có khi nó khác lúc đánh boss.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub map: Option<f64>,
 }
 
 /// Skill chính tiêu charge flask để mạnh thêm (`DRINK.install`): mỗi lần dùng tiêu `eaten` charge, trong trận `fight` giây đủ cho `uses` lần, tức
