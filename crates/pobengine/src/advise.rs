@@ -377,8 +377,34 @@ pub struct Assumes {
     pub empowered: Option<EmpoweredLines>,
     pub crit_ramp: Option<CritRamp>,
     pub usage: Option<UsageLimits>,
+    /// Trạng thái chỉ có một phần thời gian: số đang hiện là trung bình theo phần đó. Chỉ có với build app dựng.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub states: Vec<StateShare>,
+    pub fed: Option<FedLines>,
     /// Support chưa biết nhóm (Category) mà build hoặc lời khuyên đang dùng, coi như gắn chung được với viên khác.
     pub category: Vec<String>,
+}
+
+/// Một trạng thái (Shock, vừa chí mạng...) build tự gây được một phần thời gian (`UPTIME` trong runeglass_pob.lua). `var`: tên ô trong PoB.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StateShare {
+    pub var: String,
+    /// 0 đến 1.
+    pub share: f64,
+}
+
+/// Skill chính tiêu charge flask để mạnh thêm (`DRINK.install`): mỗi lần dùng tiêu `eaten` charge, trong trận `fight` giây đủ cho `uses` lần, tức
+/// `share` (0 đến 1) số lần dùng.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FedLines {
+    pub names: Vec<String>,
+    pub share: f64,
+    pub uses: f64,
+    pub eaten: f64,
+    pub fight: f64,
+    /// Hết charge thì không dùng được skill nữa, chứ không chỉ mất phần mạnh thêm.
+    #[serde(default)]
+    pub needed: bool,
 }
 
 /// Support thêm điều kiện dùng vào skill chính (`USAGE`): PoB tính như đánh liên tục.
@@ -607,13 +633,23 @@ pub struct SpareSkill {
     pub text: String,
 }
 
-/// Một lần uống flask hồi được gì. `uses`: số lần uống ước lượng trong một trận.
+/// Một lần uống flask hồi được gì. `uses`: số lần uống ước lượng trong một trận boss, `map`: trong chừng đó giây chạy map (thêm charge từ giết quái).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Heal {
     pub total: f64,
     /// Hồi trong giây đầu.
     pub first: f64,
     pub uses: f64,
+    /// Không có khi lưu từ bản app cũ.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub map: Option<f64>,
+}
+
+/// Charm chạy được mấy lần trong một trận boss, và trong chừng đó giây chạy map.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Times {
+    pub uses: f64,
+    pub map: f64,
 }
 
 /// Vì sao một flask hoặc charm được chấm như vậy. PoB không đo được chúng nên cố vấn dùng quy tắc
@@ -646,6 +682,9 @@ pub struct Rule {
     pub value: Option<f64>,
     pub now: Option<Heal>,
     pub new: Option<Heal>,
+    /// Chỉ có với charm.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub times: Option<Times>,
 }
 
 /// Flask hoặc charm nên có; `gain` theo thang riêng, không cộng với trang bị.

@@ -13,6 +13,9 @@ Mở tab **Tạo build**. Mục 1 đến 5 không cần cài Path of Building.
 9. Mục "Trang bị cần tìm" có đủ vũ khí, mũ, áo, găng, giày, dây chuyền, 2 nhẫn, đai. Mở build trong Build Planner của game: mỗi ô có tên base và các dòng cần tìm.
    Dưới danh sách đó có rune cho từng món, notable nên anoint, flask và charm. Jewel nằm chung danh sách đồ, ghi ổ gần notable nào.
    Chép mã PoB: các jewel, rune, anoint, flask và charm này đều có trong build. File cho Build Planner ghi rune và anoint trong ô đồ.
+9a. Thẻ có nhãn "Cần uống flask Mana": mở ra thấy ghi quên uống thì đánh được bao nhiêu phần thời gian. Thẻ có nhãn "Thiếu Mana" hoặc "Thiếu Life": mở ra thấy uống đều vẫn chỉ đủ bao nhiêu. Thẻ không có nhãn nào là không uống cũng đủ. Đổi sang tiếng Anh: nhãn đổi theo.
+9b. Đã cài PoB, mở build có Shock hoặc chí mạng không đều: dưới các ô có dòng ghi từng trạng thái có bao nhiêu phần thời gian. Build Plasma Blast của Ranger có dòng Ambrosia II chỉ đủ charge cho mấy lần dùng.
+9c. Ở flask và charm: ghi hai số lần dùng, trận boss và chạy map.
 10. So "Unique đáng thử" với hiểu biết của bạn: ghi lại món nào vô lý với build.
 
 ## Lọc danh mục
@@ -27,6 +30,7 @@ Mở tab **Tạo build**. Mục 1 đến 5 không cần cài Path of Building.
 12. Build vừa dựng nằm trong "Build bạn đã dựng"; tắt mở lại app vẫn còn; nút **Bỏ** xoá được.
 13. Thử level 40: số điểm passive và Ascendancy đúng với level đó, đồ không đòi level cao hơn.
 14. Skill không gây sát thương (ví dụ Despair): thẻ ghi rõ Path of Building không tính được sát thương.
+14a. Build vừa dựng cũng có nhãn "Cần uống flask Mana", "Thiếu Mana", "Thiếu Life" như build có sẵn.
 
 ## Giá trang bị (cần mạng, chưa thử được với trang trade thật)
 

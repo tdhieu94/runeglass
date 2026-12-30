@@ -1,5 +1,5 @@
 //! Kiểm bằng Path of Building thật: phòng thử build đo theo cùng ba kết quả và cùng luật với Cố vấn. Support thêm điều kiện dùng không được
-//! tính vào số của build có sẵn, và các bản dựng được so bằng `JUDGE.pick` chứ không bằng EHP. Workflow Codex chạy file này.
+//! tính vào số của build có sẵn, và các bản dựng được so bằng `JUDGE.pick` chứ không bằng EHP, kể cả bản phải uống flask Mana. Workflow Codex chạy file này.
 //! cargo run --release -p runeglass-pobengine --example usage -- <thư mục engine>
 use runeglass_buildgen::lab::Play;
 use runeglass_pobengine::{
@@ -168,6 +168,55 @@ fn main() {
             check(
                 (i == usize::from(first)) == wins,
                 format!("{what}, {play:?}: chọn bản {}", i + 1),
+            );
+        }
+    }
+    // Kho nhận build phải uống flask Mana mới đủ, nhưng gần ngang thì nhường bản không cần flask. mức app chọn: số ví dụ để kiểm luật.
+    let mana = |by: f64, regen: f64, flask: f64| {
+        with(&|s| {
+            stronger(s, by);
+            s.mark["ManaPerSecondCost"] = 40.0.into();
+            s.mark["ManaLeechGainRate"] = 0.0.into();
+            s.mark["ManaRegenRecovery"] = regen.into();
+            s.mark["FlaskMana"] = flask.into();
+        })
+    };
+    let free = mana(1.0, 50.0, 0.0);
+    // Mức gần ngang là 20% DPS ở mọi lối chơi, dù trọng số DPS của từng lối chơi khác nhau.
+    let (under, over) = (mana(1.15, 20.0, 20.0), mana(1.25, 20.0, 20.0));
+    for (what, play, other, wins) in [
+        (
+            "cần flask Mana, mạnh gấp 3",
+            Play::Boss,
+            &mana(3.0, 20.0, 20.0),
+            true,
+        ),
+        ("cần flask Mana, hơn 15% DPS", Play::Boss, &under, false),
+        ("cần flask Mana, hơn 25% DPS", Play::Boss, &over, true),
+        ("cần flask Mana, hơn 15% DPS", Play::Cheap, &under, false),
+        ("cần flask Mana, hơn 25% DPS", Play::Cheap, &over, true),
+        ("cần flask Mana, hơn 15% DPS", Play::Tank, &under, false),
+        ("cần flask Mana, hơn 25% DPS", Play::Tank, &over, true),
+        (
+            "uống vẫn thiếu Mana, mạnh gấp 3",
+            Play::Boss,
+            &mana(3.0, 20.0, 10.0),
+            false,
+        ),
+    ] {
+        for first in [true, false] {
+            let list = if first {
+                [(&free, 1.0), (other, 1.0)]
+            } else {
+                [(other, 1.0), (&free, 1.0)]
+            };
+            let i = pick(&mut e, play, &list).unwrap();
+            check(
+                (i == usize::from(first)) == wins,
+                format!(
+                    "{what}, {play:?}, so với bản không cần flask: chọn bản {}",
+                    i + 1
+                ),
             );
         }
     }

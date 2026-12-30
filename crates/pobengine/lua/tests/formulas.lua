@@ -22,6 +22,8 @@ ASSUME.PENALTY_DEFAULT = tonumber((assert(source:match("\n\tPENALTY_DEFAULT = (%
 CRAFT = {}
 USAGE = assert(loadstring("return " .. assert(source:match("\nUSAGE = (%b{})\n"), "không thấy USAGE")))()
 SOCKET = {}
+FLASK = {}
+UPTIME = assert(loadstring("return " .. assert(source:match("\nUPTIME = (%b{})\n"), "không thấy UPTIME")))()
 INEXORABLE = {}
 LIMIT = {}
 JUDGE = assert(loadstring("return " .. assert(source:match("\nJUDGE = (%b{})\n"), "không thấy JUDGE")))()
@@ -35,7 +37,7 @@ for _, name in ipairs({ "AMBUSH.hit", "TRUST.list", "TRUST.note", "TRUST.start",
 	"TRUST.follow", "TRUST.take", "TRUST.mana_full", "TRUST.probe", "TRUST.effects", "JUDGE.spend", "JUDGE.raise", "JUDGE.anchor", "AMBUSH.refill", "AMBUSH.eclipse_seconds", "AMBUSH.added_condition", "AMBUSH.echoes", "AMBUSH.better", "ASSUME.flames_held", "ASSUME.enemy_resist", "ASSUME.typed",
 	"ASSUME.penalty_at", "ASSUME.player_penalty", "ASSUME.penalty", "CRAFT.each_rule", "CRAFT.limits", "CRAFT.crafted_limit",
 	"INEXORABLE.cycle", "ASSUME.against", "LIMIT.new", "RESULT.boss", "RESULT.hits", "DRINK.fight", "DRINK.low", "DRINK.read", "DRINK.uses", "DRINK.taken", "DRINK.measure", "DRINK.tell", "MANA.supply", "MANA.uptime", "MANA.read", "MANA.lost", "MANA.shield", "EMPOWER.blend", "AMBUSH.every", "AMBUSH.effect_ways", "CHECK.gives_rage",
-	"JUDGE.change", "JUDGE.broken", "JUDGE.call", "JUDGE.accept", "JUDGE.helps", "JUDGE.useful", "JUDGE.pick", "TRADE.note", "USAGE.kind", "USAGE.of", "USAGE.added", "TRUST.runes", "MANA.install", "MANA.ticks", "LIFE.cost", "LIFE.supply", "LIFE.uptime", "LIFE.read", "LIFE.lost", "LIFE.sustain",
+	"JUDGE.change", "JUDGE.broken", "JUDGE.call", "JUDGE.accept", "JUDGE.helps", "JUDGE.useful", "JUDGE.pick", "JUDGE.sift", "JUDGE.needs_flask", "UPTIME.share", "UPTIME.combos", "UPTIME.mean", "DRINK.kills", "DRINK.fed", "FLASK.uses", "TRADE.note", "USAGE.kind", "USAGE.of", "USAGE.added", "TRUST.runes", "MANA.install", "MANA.ticks", "LIFE.cost", "LIFE.supply", "LIFE.uptime", "LIFE.read", "LIFE.lost", "LIFE.sustain",
 	"JUDGE.weigh", "JUDGE.dried", "JUDGE.needs_mana", "JUDGE.reasons", "JUDGE.gains", "TRUST.mana_dry", "TRUST.ticked", "TRADE.costs_life" }) do
 	local code = source:match("\n(function " .. name:gsub("%.", "%%.") .. "%(.-\nend)\n")
 	-- `effect_ways` nhớ kết quả trong một biến ở ngoài hàm.
@@ -448,6 +450,81 @@ ramp("Đánh 5 lần mỗi giây, chí mạng gốc 40%", 0.2, 0.4, 40, 200, 3.8
 local never = INEXORABLE.cycle(1, { rate = 40, cap = 200 }, { rate = -10, cap = -50 }, function() return 0 end)
 same("Không bao giờ chí mạng thì giữ mức tối đa", never.inc, 200)
 
+-- Phần thời gian có một trạng thái. mức app chọn: số ví dụ để kiểm công thức, tính tay ở vế phải.
+do
+	same("Mỗi giây một đòn, 10% gây, kéo dài 4 giây", UPTIME.share(0.1, 1, 4), 1 - 0.9 ^ 4)
+	same("Đòn nào cũng gây, kéo dài nửa nhịp đánh", UPTIME.share(1, 2, 1), 0.5)
+	same("Đòn nào cũng gây, kéo dài hơn một nhịp", UPTIME.share(1, 2, 3), 1)
+	same("Hai đòn rưỡi trong thời gian kéo dài", UPTIME.share(0.4, 2, 5), 1 - 0.36 * (1 - 0.5 * 0.4))
+	same("Không gây được", UPTIME.share(0, 1, 4), 0)
+	-- Không có chỗ nhảy: tăng nhịp đánh từng 1% thì phần thời gian không tăng quá 1%.
+	local worst, last = 0, nil
+	for i = 0, 200 do
+		local v = UPTIME.share(0.25, 1.01 ^ (100 - i), 4)
+		if last then worst = math.max(worst, v / last - 1) end
+		last = v
+	end
+	same("Tăng nhịp đánh từng 1% thì không có bước nào nhảy quá 1%", worst <= 0.01 + 1e-9 and 1 or 0, 1)
+	local function weights(states)
+		local out, sum = {}, 0
+		for _, c in ipairs(UPTIME.combos(states)) do
+			local on = sorted_keys(c.set)
+			for i, k in ipairs(on) do if c.set[k] ~= true then on[i] = k .. "=" .. c.set[k] end end
+			out[table.concat(on, "+")], sum = c.weight, sum + c.weight
+		end
+		same("Các tổ hợp cộng lại đủ cả trận", sum, 1)
+		return out
+	end
+	-- Khác sự kiện thì độc lập, cùng sự kiện thì lồng nhau.
+	local w = weights({ { var = "a", value = true, share = 0.6, event = "crit" }, { var = "b", value = true, share = 0.5, event = "shock" } })
+	same("Độc lập: có cả hai", w["a+b"], 0.3)
+	same("Độc lập: không có gì", w[""], 0.2)
+	w = weights({ { var = "a", value = true, share = 0.3, event = "crit" }, { var = "b", value = true, share = 0.5, event = "crit" } })
+	same("Lồng nhau: có cả hai", w["a+b"], 0.3)
+	same("Lồng nhau: chỉ cái dài hơn", w["b"], 0.2)
+	same("Lồng nhau: không bao giờ chỉ có cái ngắn", w["a"] or 0, 0)
+	w = weights({ { var = "n", value = 2, share = 1, event = "poison" }, { var = "n", value = 3, share = 0.4, event = "poison" } })
+	same("Số đếm giữa hai mức: mức cao", w["n=3"], 0.4)
+	same("Số đếm giữa hai mức: mức thấp", w["n=2"], 0.6)
+	-- mức app chọn: số ví dụ
+	local m = UPTIME.mean({ { weight = 0.75, out = { A = 100, H = math.huge, T = { B = 8 }, S = "x" } }, { weight = 0.25, out = { A = 200, H = 50, T = { B = 4 }, S = "y" } } })
+	same("Trung bình theo phần thời gian", m.A, 125)
+	same("Trung bình cả trong bảng con", m.T.B, 7)
+	same("Miễn nhiễm chỉ một phần thời gian thì không phải miễn nhiễm", m.H, 50)
+	same("Chữ lấy của tổ hợp nhiều nhất", m.S == "x" and 1 or 0, 1)
+end
+
+-- Skill tiêu charge flask: chỉ phần số lần dùng còn charge mới có thưởng. mức app chọn: số ví dụ để kiểm công thức.
+do
+	local r = { max = 75, gain = 0 }
+	local share, times = DRINK.fed(r, 26, 0.5, 120)
+	same("75 charge, mỗi lần 26, không tự hồi: hai lần có thưởng", times, 2)
+	same("Hai trong 60 lần đánh", share, 2 / 60)
+	same("Trận dài gấp đôi thì phần có thưởng còn một nửa", (DRINK.fed(r, 26, 0.5, 240)), 1 / 60)
+	-- mức app chọn: số ví dụ
+	same("Tự hồi 13 charge mỗi giây là vừa đủ cho mọi lần", (DRINK.fed({ max = 75, gain = 13 }, 26, 0.5, 120)), 1)
+	-- mức app chọn: số ví dụ
+	same("Không đủ charge cho một lần", (DRINK.fed({ max = 20, gain = 0 }, 26, 0.5, 120)), 0)
+end
+
+-- Chọn flask và charm: đánh boss không có charge từ giết quái, chạy map thì có. mức app chọn: số ví dụ để kiểm công thức.
+do
+	local r = { max = 60, gain = 0.5, used = 20, skip = 0, duration = 4, more = 1.2 }
+	RESULT.packs = function() return 12 end
+	aim = { clear = 0.3 }
+	local u = FLASK.uses(r, {})
+	same("Đánh boss: (60 + 0,5 x 120) / 20", u.uses, 6)
+	same("Chạy map 12 bầy mỗi phút: thêm 1 charge mỗi giây x 1,2", u.map, math.floor((60 + 1.7 * 120) / 20 + 1e-9))
+	same("Số để chấm nằm giữa hai số", u.value, 6 ^ 0.7 * 13 ^ 0.3)
+	-- mức app chọn: số ví dụ
+	local less = FLASK.uses({ max = 60, gain = 0.5, used = 20, skip = 0, duration = 4, more = 1 }, {})
+	same("Bỏ dòng increased Charges gained: chạy map giảm", less.map, 12)
+	same("Bỏ dòng increased Charges gained: đánh boss giữ nguyên", less.uses, u.uses)
+	aim = { clear = 0 }
+	same("Chỉ đánh boss thì chỉ chấm số của boss", FLASK.uses(r, {}).value, 6)
+	aim = nil
+end
+
 -- Lỗi giữa lúc đo không được để lại boss, mức kháng mặc định của PoB hay build dở dang cho lần sau.
 ASSUME.enemy, ASSUME.raw, loadedXml = nil, false, "build"
 local fine = pcall(ASSUME.against, { name = "A" }, function() ASSUME.raw = true error("x") end)
@@ -559,6 +636,20 @@ do
 	left("bớt Spirit trống không phải là lỗi", { { spare = 1 }, { boss = 1 } }, "1 2")
 	left("EHP không có tiếng nói", { { TotalEHP = 1 }, { TotalEHP = 1e6 } }, "1 2") -- mức app chọn: số ví dụ
 	left("ba bản", { { boss = 3, SpiritUnreserved = -5 }, {}, { packs = 1 } }, "3")
+	-- Kho nhận build phải uống flask Mana mới đủ, nhưng gần ngang thì nhường bản không cần flask. mức app chọn: số ví dụ để kiểm luật.
+	local weight = 0.6 -- nguồn: Play::weight của lối đánh boss trong crates/buildgen/src/lab.rs
+	local function drinks(v) return { boss = math.log(v), strength = weight * math.log(v), weight = weight, ManaRegenRecovery = 30, FlaskMana = 30 } end
+	local function free(v) return { boss = math.log(v), strength = weight * math.log(v), weight = weight } end
+	left("bản cần flask mạnh gấp 3 lần thì thắng", { drinks(3), free(1) }, "1")
+	left("bản cần flask chỉ mạnh hơn 15% thì bản không cần flask thắng", { drinks(1.15), free(1) }, "2")
+	left("bản cần flask mạnh hơn 21% thì thắng", { free(1), drinks(1.21) }, "2")
+	left("bản cần flask mạnh hơn 25% thì thắng", { drinks(1.25), free(1) }, "1")
+	left("uống flask vẫn thiếu Mana thì thua bản đủ", { { boss = 3, strength = 3, weight = weight, ManaRegenRecovery = 10, FlaskMana = 10 }, drinks(1) }, "2")
+	left("hai bản đều cần flask thì so như thường", { drinks(1), drinks(1.15) }, "2")
+	left("gần ngang nhưng bản không cần flask bị thiếu kháng", { drinks(1.15), { boss = 0, strength = 0, weight = weight, FireResist = 20 } }, "1")
+	-- Chỉ phòng thử build nới, Cố vấn cho build của người chơi thì không.
+	says("Cố vấn: từ đủ Mana thành phải uống flask", drinks(3), "trade")
+	same("Chọn xong thì luật của Cố vấn trở lại như cũ", JUDGE.drinks and 1 or 0, 0)
 	-- Mana đỡ đòn mà đánh liên tục thì thiếu Mana: phải đạt luật cả khi Mana đã cạn.
 	local function dry(v) return { hit = v, TotalEHP = 1000, Physical = v, Fire = v, Cold = v, Lightning = v, Chaos = v } end
 	local full = { hit = 1, Physical = 1, Fire = 1, Cold = 1, Lightning = 1, Chaos = 1 }

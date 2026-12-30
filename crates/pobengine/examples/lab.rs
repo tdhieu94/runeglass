@@ -19,8 +19,8 @@
 use runeglass_buildgen::{
     classes, data, generate,
     lab::{
-        can_be_main, choose_all, is_plan, open, outliers, plans, style, Candidate, Catalog, Entry,
-        Plan, Play,
+        can_be_main, choose_all, is_plan, keep_unpaid, open, outliers, plans, style, Candidate,
+        Catalog, Entry, Plan, Play,
     },
     pob_request, skills_for, Generated, Request, SkillInfo, Stage,
 };
@@ -148,7 +148,7 @@ fn remeasure(e: &mut Engine, b: &Entry) -> Result<Built, String> {
         lab::complete(e, &mut b).map_err(|x| x.to_string())?;
         now = full(e, &b)?;
     }
-    b.mana_uptime = (lab::uptime(&now) * 100.0).round() / 100.0;
+    lab::write_upkeep(&mut b, &now);
     // DPS và EHP không cho thấy cách tính đòn Ambush đã đổi, nên build có đòn này luôn đo lại phần đó.
     if b.packs == 0.0 || b.hit == 0.0 || b.opener_dps > 0.0 {
         lab::count_extras(e, &mut b).map_err(|x| x.to_string())?;
@@ -189,7 +189,8 @@ fn one_each(e: &mut Engine, play: Play, all: Vec<Built>) -> Vec<Built> {
 
 /// Gộp hai kho theo từng lối chơi. Build tìm được khi nhắm đánh boss mà dọn quái nhanh hoặc trâu hơn cả bản dựng riêng thì
 /// cũng được vào danh sách đó; đồ rẻ thì không, vì hai bên không cùng mức đồ.
-fn merge(e: &mut Engine, old: &[Built], new: &[Built]) -> Vec<Entry> {
+/// `unpaid`: build cũ không trả nổi Mana hoặc Life, chỉ ở lại khi chưa có build thay (`keep_unpaid`).
+fn merge(e: &mut Engine, old: &[Built], new: &[Built], unpaid: &[Entry]) -> Vec<Entry> {
     let of = |play: Play| -> Vec<Built> {
         let mine = |b: &&Built| b.entry.play == play;
         old.iter()
@@ -216,6 +217,16 @@ fn merge(e: &mut Engine, old: &[Built], new: &[Built]) -> Vec<Entry> {
             );
         }
         out.extend(merge_play(e, all, play).into_iter().map(|b| b.entry));
+    }
+    let n = out.len();
+    keep_unpaid(&mut out, unpaid);
+    for b in &out[n..] {
+        eprintln!(
+            "giữ lại {} {} ({:?}): chưa có build thay",
+            b.class,
+            gem_name(&b.gems[0]),
+            b.play
+        );
     }
     mark_all(&mut out);
     out
@@ -374,16 +385,27 @@ fn main() {
         let (mut old, mut new) = (measure(&old), measure(&new));
         // Build không đạt điều kiện vào danh sách thì không được giành chỗ của bản dùng được.
         let sound = |b: &Built| {
-            let flaw = b.entry.flaw();
+            let flaw = b.entry.barred();
             if let Some(x) = &flaw {
                 eprintln!("loại {} {}: {x}", b.entry.class, gem_name(&b.entry.gems[0]));
             }
             flaw.is_none()
         };
+        let unpaid: Vec<Entry> = old
+            .iter()
+            .map(|b| &b.entry)
+            .filter(|b| b.plan.is_none() && b.starved().is_some())
+            .cloned()
+            .collect();
         old.retain(sound);
         new.retain(sound);
-        let builds = merge(&mut engines[0], &old, &new);
-        let known: Vec<&Entry> = old.iter().chain(&new).map(|b| &b.entry).collect();
+        let builds = merge(&mut engines[0], &old, &new, &unpaid);
+        let known: Vec<&Entry> = old
+            .iter()
+            .chain(&new)
+            .map(|b| &b.entry)
+            .chain(&unpaid)
+            .collect();
         let builds = spread(&mut engines, &builds, |e, b| {
             let mut b = b.clone();
             // Mượn từ danh sách đánh boss: đóng góp của từng món phải chấm lại theo lối chơi mới.

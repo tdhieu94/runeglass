@@ -604,6 +604,13 @@ pub struct Cycle {
     pub chosen: Option<String>,
 }
 
+/// Phần thời gian (0 đến 1) trả nổi chi phí skill khi đánh liên tục: không uống flask, và uống đều.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Paid {
+    pub bare: f64,
+    pub drink: f64,
+}
+
 /// Một build đã tối ưu, lưu gọn (id và hash); mở ra thành `Generated` khi người dùng xem.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Entry {
@@ -636,6 +643,11 @@ pub struct Entry {
     pub shortage: f64,
     /// Phần thời gian đủ Mana và trả nổi Life khi đánh liên tục (0..1).
     pub mana_uptime: f64,
+    /// Phần thời gian đủ Mana, trả nổi Life; không có khi lúc nào cũng đủ, kể cả không uống flask, hoặc khi file từ bản app cũ.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mana: Option<Paid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub life_cost: Option<Paid>,
     /// DPS cao bất thường so với các build cùng class: có thể PoB tính quá.
     pub doubtful: bool,
     /// Có khi build thuộc danh mục người chơi soạn; không có là build app tự tìm.
@@ -694,6 +706,27 @@ impl Entry {
         }
         // Phần hoàn thiện không được làm build yếu đi.
         (k.dps < self.dps || k.ehp < self.ehp * 0.9).then(|| "phần hoàn thiện làm yếu đi".into())
+    }
+
+    /// Uống flask đều mà đánh liên tục vẫn không trả nổi: thiếu Mana hay Life, đủ được bao nhiêu phần thời gian.
+    pub fn starved(&self) -> Option<String> {
+        [("Mana", self.mana), ("Life", self.life_cost)]
+            .into_iter()
+            .find_map(|(what, p)| {
+                let p = p.filter(|p| p.drink < 1.0)?;
+                let share = p.drink * 100.0;
+                Some(format!(
+                    "uống flask đều vẫn chỉ đủ {what} {share:.0}% thời gian"
+                ))
+            })
+    }
+
+    /// Vì sao kho không nhận build này: `flaw`, hoặc `starved` nếu là build app tự tìm. Build của danh mục thiếu Mana hay Life thì vẫn giữ, thẻ
+    /// ghi rõ. Build phải uống flask Mana mới đủ thì nhận, thẻ có nhãn. Build cũ
+    /// bị `starved` mà chưa có gì thay thì `keep_unpaid` giữ lại.
+    pub fn barred(&self) -> Option<String> {
+        self.flaw()
+            .or_else(|| self.plan.is_none().then(|| self.starved()).flatten())
     }
 }
 
@@ -872,6 +905,27 @@ pub fn cards(class: &str) -> Vec<Card> {
             .unwrap_or(std::cmp::Ordering::Equal)
     });
     out
+}
+
+/// Số build ít nhất của mỗi class cho mỗi lối chơi.
+/// mức app chọn: đủ để người chơi có lựa chọn; bằng số build tự tìm mà `lab merge` lấy cho ba lối chơi ngoài đánh boss.
+pub const LEAST: usize = 3;
+
+/// Build đang có trong kho mà uống flask đều vẫn không trả nổi Mana hoặc Life (`starved`) chỉ ở lại khi class và lối chơi đó còn dưới
+/// `LEAST` build, mạnh trước; thẻ vẫn ghi thiếu. Có build trả nổi thay vào thì lần gộp sau bỏ nó.
+pub fn keep_unpaid(list: &mut Vec<Entry>, unpaid: &[Entry]) {
+    let mark = |e: &Entry| e.play.mark(e.boss_dps() * e.mana_uptime, e.packs, e.hit);
+    let mut unpaid: Vec<&Entry> = unpaid.iter().filter(|e| e.flaw().is_none()).collect();
+    unpaid.sort_by(|a, b| mark(b).total_cmp(&mark(a)));
+    for e in unpaid {
+        let here = || {
+            list.iter()
+                .filter(|x| x.class == e.class && x.play == e.play)
+        };
+        if here().count() < LEAST && here().all(|x| x.gems[0] != e.gems[0]) {
+            list.push(e.clone());
+        }
+    }
 }
 
 /// Mở một build trong danh sách thành build đầy đủ như trình tạo build trả về.
@@ -1220,6 +1274,76 @@ mod tests {
     }
 
     #[test]
+    fn a_found_build_that_cannot_pay_even_when_drinking_is_barred() {
+        let mut e = catalog().builds[0].clone();
+        (e.plan, e.mana, e.life_cost) = (None, None, None);
+        assert_eq!(e.barred(), None);
+        let paid = |bare, drink| Some(Paid { bare, drink });
+        // Phải uống flask Mana mới đủ thì vẫn nhận.
+        e.mana = paid(0.3, 1.0);
+        assert_eq!(e.barred(), None);
+        e.mana = paid(0.3, 0.8);
+        assert!(e.barred().unwrap().contains("Mana 80%"));
+        (e.mana, e.life_cost) = (None, paid(0.1, 0.2));
+        assert!(e.barred().unwrap().contains("Life 20%"));
+        // Build của danh mục thì giữ, chỉ ghi nhãn.
+        e.plan = catalog().builds.iter().find_map(|x| x.plan.clone());
+        assert!(e.plan.is_some());
+        assert_eq!(e.barred(), None);
+        assert!(e.starved().is_some());
+    }
+
+    #[test]
+    fn an_unpaid_build_stays_only_until_enough_others_replace_it() {
+        let paid = |drink| Some(Paid { bare: 0.0, drink });
+        let entry = |skill: &str, dps: f64, drink| {
+            let mut e = catalog().builds[0].clone();
+            (e.plan, e.play, e.gems[0]) = (None, Play::Cheap, skill.into());
+            (e.dps, e.packs, e.hit, e.mana) = (dps, 10.0, 3000.0, paid(drink));
+            e
+        };
+        let skills = |v: &[Entry]| v.iter().map(|e| e.gems[0].clone()).collect::<Vec<_>>();
+        let unpaid = [entry("yeu", 1e4, 0.5), entry("manh", 1e5, 0.5)];
+
+        // Còn thiếu một chỗ: giữ đúng một build, bản mạnh hơn.
+        let mut list = vec![entry("a", 1e5, 1.0), entry("b", 1e5, 1.0)];
+        keep_unpaid(&mut list, &unpaid);
+        assert_eq!(skills(&list), ["a", "b", "manh"]);
+
+        // Đã đủ build trả nổi thì không giữ, dù build thiếu mạnh hơn.
+        let mut list: Vec<Entry> = ["a", "b", "c"].map(|s| entry(s, 1e3, 1.0)).into();
+        keep_unpaid(&mut list, &unpaid);
+        assert_eq!(skills(&list), ["a", "b", "c"]);
+
+        // Lối chơi khác không tính vào, và một skill không vào hai lần.
+        let mut other = entry("c", 1e5, 1.0);
+        other.play = Play::Boss;
+        let mut list = vec![entry("a", 1e5, 1.0), entry("manh", 1e3, 1.0), other];
+        keep_unpaid(&mut list, &unpaid);
+        assert_eq!(skills(&list), ["a", "manh", "c", "yeu"]);
+
+        // Hỏng vì lý do khác thì không giữ.
+        let mut broken = entry("hong", 1e6, 0.5);
+        broken.kit = None;
+        let mut list = vec![entry("a", 1e5, 1.0)];
+        keep_unpaid(&mut list, &[broken]);
+        assert_eq!(skills(&list), ["a"]);
+    }
+
+    /// Chưa bật: kho hiện có build app tự tìm không trả nổi Mana hoặc Life. Việc 5 của chặng 6 dựng lại kho rồi bỏ `ignore`.
+    #[test]
+    #[ignore = "chờ việc 5 của chặng 6 dựng lại kho"]
+    fn every_found_build_can_pay_when_drinking() {
+        let bad: Vec<String> = catalog()
+            .builds
+            .iter()
+            .filter(|e| e.plan.is_none())
+            .filter_map(|e| Some(format!("{} {}: {}", e.class, e.gems[0], e.starved()?)))
+            .collect();
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    #[test]
     fn catalog_builds_come_with_gear() {
         for e in &catalog().builds {
             let what = format!("{} {}", e.class, e.gems[0]);
@@ -1268,7 +1392,7 @@ mod tests {
                     .map(|c| c.entry)
                     .filter(|e| e.play == play)
                     .collect();
-                assert!(mine.len() >= 3, "{} {play:?} {}", c.name, mine.len());
+                assert!(mine.len() >= LEAST, "{} {play:?} {}", c.name, mine.len());
                 assert!(play != Play::Clear || mine.iter().all(|e| e.packs > 0.0));
             }
         }
