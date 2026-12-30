@@ -299,7 +299,7 @@ Phần app tự tìm chỉ dùng dữ liệu game và phép tính của Path of 
 Các bản dựng từ nhiều điểm xuất phát, bản đang có và bản vừa dựng trong kho, đều được so bằng cùng ba kết quả và cùng luật với Cố vấn (`lab::pick` trong `crates/pobengine/src/lab.rs`, luật ở `JUDGE.pick` trong `runeglass_pob.lua`). EHP không còn được dùng để so:
 
 1. Bỏ bản phạm điều kiện cứng mà bản khác không phạm: thiếu kháng (dưới 75%), thiếu thuộc tính, dùng quá Spirit, đánh liên tục mà uống flask Mana đều vẫn thiếu Mana, hoặc mất Life nhanh hơn hồi (có hay không uống flask Life). Một bản đủ Mana thắng một bản thiếu Mana dù bản sau có DPS cao hơn nhiều. Khác Cố vấn ở một chỗ: phải uống flask Mana mới đủ thì không phải là lỗi, vì kho nhận build đó và ghi nhãn trên thẻ. Cố vấn vẫn không tự đổi build của người chơi từ không cần flask thành cần flask.
-2. Bản phải uống flask Mana mà hơn bản không cần flask chưa tới 20% theo điểm của lối chơi (`Play::strength`) thì nhường bản không cần flask (`JUDGE.NEAR`, giả định `flask_near`).
+2. Bản phải uống flask Mana mà hơn bản không cần flask chưa tới 20% sức tấn công thì nhường bản không cần flask (`JUDGE.NEAR`, giả định `flask_near`). Đánh boss, trâu và đồ rẻ: đó là DPS lên boss. Dọn quái: đó là DPS và bầy mỗi phút gộp lại (`Play::offence`). Điểm của lối chơi (`Play::strength`) chỉ tính một phần sức tấn công (`Play::weight`: 0,6 khi đánh boss), nên mức 20% được nhân với phần đó khi so. Hai bản khác cả đòn chịu được thì phần chịu đòn cũng được tính theo trọng số ấy.
 3. Bỏ bản mà có bản khác hơn hẳn: một kết quả tăng từ 1%, không kết quả nào giảm quá 1%.
 4. Các bản còn lại được mặt này mất mặt kia. Khi đó lối chơi chọn (`Play::strength`, từ DPS lên boss, bầy mỗi phút và đòn lớn nhất chịu được). Hơn nhau chưa tới 1% thì giữ bản đứng trước.
 

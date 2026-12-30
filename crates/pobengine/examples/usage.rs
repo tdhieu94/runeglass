@@ -182,29 +182,41 @@ fn main() {
         })
     };
     let free = mana(1.0, 50.0, 0.0);
-    for (what, other, wins) in [
-        ("cần flask Mana, mạnh gấp 3", mana(3.0, 20.0, 20.0), true),
+    // Mức gần ngang là 20% DPS ở mọi lối chơi, dù trọng số DPS của từng lối chơi khác nhau.
+    let (under, over) = (mana(1.15, 20.0, 20.0), mana(1.25, 20.0, 20.0));
+    for (what, play, other, wins) in [
         (
-            "cần flask Mana, mạnh hơn 15%",
-            mana(1.15, 20.0, 20.0),
-            false,
+            "cần flask Mana, mạnh gấp 3",
+            Play::Boss,
+            &mana(3.0, 20.0, 20.0),
+            true,
         ),
+        ("cần flask Mana, hơn 15% DPS", Play::Boss, &under, false),
+        ("cần flask Mana, hơn 25% DPS", Play::Boss, &over, true),
+        ("cần flask Mana, hơn 15% DPS", Play::Cheap, &under, false),
+        ("cần flask Mana, hơn 25% DPS", Play::Cheap, &over, true),
+        ("cần flask Mana, hơn 15% DPS", Play::Tank, &under, false),
+        ("cần flask Mana, hơn 25% DPS", Play::Tank, &over, true),
         (
             "uống vẫn thiếu Mana, mạnh gấp 3",
-            mana(3.0, 20.0, 10.0),
+            Play::Boss,
+            &mana(3.0, 20.0, 10.0),
             false,
         ),
     ] {
         for first in [true, false] {
             let list = if first {
-                [(&free, 1.0), (&other, 1.0)]
+                [(&free, 1.0), (other, 1.0)]
             } else {
-                [(&other, 1.0), (&free, 1.0)]
+                [(other, 1.0), (&free, 1.0)]
             };
-            let i = pick(&mut e, Play::Boss, &list).unwrap();
+            let i = pick(&mut e, play, &list).unwrap();
             check(
                 (i == usize::from(first)) == wins,
-                format!("{what}, so với bản không cần flask: chọn bản {}", i + 1),
+                format!(
+                    "{what}, {play:?}, so với bản không cần flask: chọn bản {}",
+                    i + 1
+                ),
             );
         }
     }

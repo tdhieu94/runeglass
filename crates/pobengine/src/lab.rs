@@ -221,6 +221,7 @@ pub fn pick(engine: &mut Engine, play: Play, list: &[(&Stats, f64)]) -> Result<u
         .map(|i| {
             let mut m = list[i].0.mark.clone();
             m["strength"] = value(i).into();
+            m["weight"] = play.weight().into();
             m
         })
         .collect();

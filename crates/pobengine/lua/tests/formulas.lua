@@ -637,14 +637,16 @@ do
 	left("EHP không có tiếng nói", { { TotalEHP = 1 }, { TotalEHP = 1e6 } }, "1 2") -- mức app chọn: số ví dụ
 	left("ba bản", { { boss = 3, SpiritUnreserved = -5 }, {}, { packs = 1 } }, "3")
 	-- Kho nhận build phải uống flask Mana mới đủ, nhưng gần ngang thì nhường bản không cần flask. mức app chọn: số ví dụ để kiểm luật.
-	local function drinks(v) return { boss = math.log(v), strength = math.log(v), ManaRegenRecovery = 30, FlaskMana = 30 } end
-	local function free(v) return { boss = math.log(v), strength = math.log(v) } end
+	local weight = 0.6 -- nguồn: Play::weight của lối đánh boss trong crates/buildgen/src/lab.rs
+	local function drinks(v) return { boss = math.log(v), strength = weight * math.log(v), weight = weight, ManaRegenRecovery = 30, FlaskMana = 30 } end
+	local function free(v) return { boss = math.log(v), strength = weight * math.log(v), weight = weight } end
 	left("bản cần flask mạnh gấp 3 lần thì thắng", { drinks(3), free(1) }, "1")
 	left("bản cần flask chỉ mạnh hơn 15% thì bản không cần flask thắng", { drinks(1.15), free(1) }, "2")
 	left("bản cần flask mạnh hơn 21% thì thắng", { free(1), drinks(1.21) }, "2")
-	left("uống flask vẫn thiếu Mana thì thua bản đủ", { { boss = 3, strength = 3, ManaRegenRecovery = 10, FlaskMana = 10 }, drinks(1) }, "2")
+	left("bản cần flask mạnh hơn 25% thì thắng", { drinks(1.25), free(1) }, "1")
+	left("uống flask vẫn thiếu Mana thì thua bản đủ", { { boss = 3, strength = 3, weight = weight, ManaRegenRecovery = 10, FlaskMana = 10 }, drinks(1) }, "2")
 	left("hai bản đều cần flask thì so như thường", { drinks(1), drinks(1.15) }, "2")
-	left("gần ngang nhưng bản không cần flask bị thiếu kháng", { drinks(1.15), { boss = 0, strength = 0, FireResist = 20 } }, "1")
+	left("gần ngang nhưng bản không cần flask bị thiếu kháng", { drinks(1.15), { boss = 0, strength = 0, weight = weight, FireResist = 20 } }, "1")
 	-- Chỉ phòng thử build nới, Cố vấn cho build của người chơi thì không.
 	says("Cố vấn: từ đủ Mana thành phải uống flask", drinks(3), "trade")
 	same("Chọn xong thì luật của Cố vấn trở lại như cũ", JUDGE.drinks and 1 or 0, 0)

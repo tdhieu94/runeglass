@@ -1587,7 +1587,8 @@ JUDGE = {
 	steer = nil,
 	-- Đang so các bản dựng của phòng thử build (`JUDGE.pick`): phải uống flask Mana không phải là lỗi.
 	drinks = false,
-	-- Bản phải uống flask Mana phải mạnh hơn bản không cần từ mức này, theo điểm của lối chơi (`Play::strength`), mới được chọn.
+	-- Bản phải uống flask Mana phải hơn bản không cần từ 20% sức tấn công (đánh boss, trâu, đồ rẻ: DPS lên boss) mới được chọn. Điểm của
+	-- lối chơi (`Play::strength`) chỉ tính một phần sức tấn công (`weight`), nên khi so phải nhân mức này với phần đó.
 	-- giả định: flask_near
 	NEAR = math.log(1.2),
 }
@@ -1696,7 +1697,7 @@ end
 -- Ô charm, Spirit trống và vùng đánh là thứ người chơi đang có và chọn giữ, không phải lỗi của một bản dựng mới.
 JUDGE.FAULTS = { resist = true, attribute = true, spirit = true, mana = true, life = true, aim = true, usage = true }
 -- Bản đủ Mana nhờ uống flask thì không có lỗi, nhưng gần ngang bản không cần flask thì nhường bản đó (`JUDGE.NEAR`). `strength` của mỗi bản
--- là điểm theo lối chơi, do nơi gọi tính.
+-- là điểm theo lối chơi, `weight` là phần của sức tấn công trong điểm đó, đều do nơi gọi đặt.
 function JUDGE.pick(marks)
 	JUDGE.drinks = true
 	local ok, r = pcall(JUDGE.sift, marks)
@@ -1724,7 +1725,7 @@ function JUDGE.sift(marks)
 	drop(function(a, b) return faulty(b, a) and not faulty(a, b) end)
 	drop(function(a, b)
 		-- giả định: flask_near
-		return JUDGE.needs_flask(a) and MANA.uptime(b, true) >= 1 and a.strength and b.strength and a.strength - b.strength < JUDGE.NEAR
+		return JUDGE.needs_flask(a) and MANA.uptime(b, true) >= 1 and a.strength and b.strength and a.strength - b.strength < a.weight * JUDGE.NEAR
 	end)
 	drop(function(a, b) return JUDGE.call(a, b, JUDGE.UP.swap) == "better" end)
 	return left
