@@ -1,5 +1,6 @@
-//! Kiểm bằng Path of Building thật ba chỗ từng cho số cao hơn thật: trạng thái (Shock, vừa chí mạng...) chỉ có một phần thời gian, skill tiêu
-//! charge flask để mạnh thêm, và charge từ giết quái khi chọn flask, charm. Workflow Codex chạy file này.
+//! Kiểm bằng Path of Building thật các chỗ từng cho số cao hơn thật: trạng thái (Shock, vừa chí mạng...) chỉ có một phần thời gian, skill mở đường
+//! mất thời gian bấm, Blind phải do skill gây thật, "vừa giết quái" không có khi đánh boss, skill tiêu charge flask để mạnh thêm, và charge từ giết
+//! quái khi chọn flask, charm. Workflow Codex chạy file này.
 //! cargo run --release -p runeglass-pobengine --example share -- <thư mục engine>
 use runeglass_pobengine::{
     advise::{item_fit, Aim, FedLines, Rule},
@@ -11,6 +12,12 @@ const FLURRY: &str = "Metadata/Items/Gems/SkillGemTempestFlurry";
 const BELL: &str = "Metadata/Items/Gem/SkillGemTempestBell";
 const STORM: &str = "Metadata/Items/Gem/SkillGemGatheringStorm";
 const ASSAULT: &str = "Metadata/Items/Gem/SkillGemShadowAssault";
+const PERFORATE: &str = "Metadata/Items/Gems/SkillGemPerforate";
+const ARC: &str = "Metadata/Items/Gems/SkillGemArc";
+const BLINDSIDE: &str = "Metadata/Items/Gem/SupportGemBlindside";
+const SWORD: &str = "Greatsword";
+/// Đường từ chỗ Duelist bắt đầu tới Guts and Glory. nguồn: codex/passives.json
+const GUTS: [u32; 5] = [59779, 97, 14254, 13081, 44605];
 const RAPID: &str = "Metadata/Items/Gems/SupportGemMartialTempoTwo";
 const AMBROSIA: &str = "Metadata/Items/Gem/SupportGemAmbrosiaTwo";
 /// Chép riêng ở đây để đổi số trong Lua thì kiểm tra này hỏng. giả định: fight_length
@@ -105,6 +112,126 @@ fn main() {
         extra > 0.0 && main < 1.0 && extra < main / 2.0,
         format!("Gathering Storm giữ Shock {main:.3} thời gian khi là skill chính, {extra:.3} khi là skill phụ"),
     );
+
+    // Skill mở đường: Arc gây Shock cho Perforate (đòn vật lý, tự nó không gây Shock được). Mỗi lần niệm là một lần không đâm.
+    let opened = |e: &mut Engine, extras: &[&str], line: &str| -> Stats {
+        e.calc_gen(
+            &json!({
+                "class": "Duelist", "ascendancy_id": "Duelist1", "level": 80, "defence": "Armour", "nodes": [], "weapon": "Two Hand Sword",
+                "gems": [PERFORATE], "extras": extras, "openers": extras, "gear": "rare",
+                "items": [
+                    { "slot": "Weapon 1", "base": SWORD, "implicit": [], "mods": ["Adds 26 to 45 Physical Damage"] },
+                    { "slot": "Amulet", "base": "Jade Amulet", "implicit": [], "mods": ["900% increased chance to Shock", "Adds 20000 to 40000 Lightning Damage to Spells", line] },
+                ],
+            })
+            .to_string(),
+        )
+        .unwrap()
+    };
+    let opener = |s: &Stats| s.assumes.as_ref().unwrap().openers.first().cloned();
+    let bare = opened(&mut e, &[], "");
+    let (fast, slow) = (
+        opened(&mut e, &[ARC], "100% more Cast Speed"),
+        opened(&mut e, &[ARC], ""),
+    );
+    let pace = |s: &Stats| opener(s).map_or((1.0, 0.0), |o| (o.every.unwrap_or(1.0), o.busy));
+    let ((f_every, f_busy), (s_every, s_busy)) = (pace(&fast), pace(&slow));
+    check(
+        fast.dps > bare.dps && f_busy > 0.0 && shock(&fast) > 0.0,
+        format!(
+            "Arc giữ Shock {:.3} thời gian, mất {:.1}% thời gian đâm: DPS {:.0} lên {:.0}",
+            shock(&fast),
+            f_busy * 100.0,
+            bare.dps,
+            fast.dps
+        ),
+    );
+    check(
+        slow.dps < fast.dps && (s_busy * s_every / (f_busy * f_every) - 2.0).abs() < 1e-6,
+        format!(
+            "niệm Arc lâu gấp đôi ({:.2} rồi {:.2} giây): DPS giảm từ {:.0} xuống {:.0}",
+            f_busy * f_every,
+            s_busy * s_every,
+            fast.dps,
+            slow.dps
+        ),
+    );
+    // Tính tay: DPS = phần thời gian đâm x (phần có Shock x DPS khi có Shock + phần không có x DPS khi không có). Lấy DPS khi có Shock từ lần đo
+    // thứ nhất rồi đoán lần thứ hai.
+    let shocked =
+        |x: &Stats, busy: f64| (x.dps / (1.0 - busy) - (1.0 - shock(x)) * bare.dps) / shock(x);
+    let (one, two) = (shocked(&fast, f_busy), shocked(&slow, s_busy));
+    check(
+        one > bare.dps && (one / two - 1.0).abs() < 1e-3,
+        format!("DPS khi đang có Shock tính ngược từ hai lần đo: {one:.1} và {two:.1}"),
+    );
+    let gone = opened(&mut e, &[ARC], "50% less Cast Speed");
+    check(
+        opener(&gone).is_none_or(|o| o.every.is_none()) && gone.dps == bare.dps,
+        format!(
+            "niệm quá lâu thì không đáng dùng, DPS đúng bằng khi tháo Arc: {:.1} và {:.1}",
+            gone.dps, bare.dps
+        ),
+    );
+
+    // Whirlwind gây Blind; Blindside tăng sát thương lên kẻ địch bị Blind nhưng chính nó không gây được.
+    let blind = |e: &mut Engine, gems: &[&str]| -> f64 {
+        e.calc_gen(
+            &json!({
+                "class": "Monk", "ascendancy_id": "Monk1", "level": 80, "defence": "Evasion", "nodes": [], "weapon": "Quarterstaff",
+                "gems": gems, "extras": [], "gear": "rare",
+            })
+            .to_string(),
+        )
+        .unwrap()
+        .dps
+    };
+    let (own, blindside) = (
+        blind(&mut e, &[FLURRY]),
+        blind(&mut e, &[FLURRY, BLINDSIDE]),
+    );
+    check(
+        own > 0.0 && blindside == own,
+        format!(
+            "Blindside không có ai gây Blind cho thì không tăng gì: DPS {blindside:.1} và {own:.1}"
+        ),
+    );
+
+    // Guts and Glory: "10% increased Damage if you've Killed Recently" chỉ có khi chạy map, vì đánh boss không có quái nào chết.
+    // So với chính hai dòng còn lại của node đặt lên đồ.
+    let killed = |e: &mut Engine, clear: f64, nodes: &[u32], lines: &[&str]| -> Stats {
+        e.calc_gen(
+            &json!({
+                "class": "Duelist", "ascendancy_id": "Duelist1", "level": 80, "defence": "Armour", "nodes": nodes, "weapon": "Two Hand Sword",
+                "gems": [PERFORATE], "extras": [], "gear": "rare", "clear": clear,
+                "items": [
+                    { "slot": "Weapon 1", "base": SWORD, "implicit": [], "mods": ["Adds 26 to 45 Physical Damage"] },
+                    { "slot": "Amulet", "base": "Jade Amulet", "implicit": [], "mods": lines },
+                ],
+            })
+            .to_string(),
+        )
+        .unwrap()
+    };
+    for clear in [0.0, 0.5] {
+        let plain = killed(
+            &mut e,
+            clear,
+            &GUTS[..4],
+            &[
+                "15% increased Attack Damage",
+                "+5 to Strength and Dexterity",
+            ],
+        );
+        let node = killed(&mut e, clear, &GUTS, &[]);
+        check(
+            node.dps == plain.dps && node.packs > plain.packs,
+            format!(
+                "Guts and Glory, lối chơi có phần dọn quái {clear}: DPS lên boss {:.1} và {:.1}, bầy mỗi phút {:.3} và {:.3}",
+                node.dps, plain.dps, node.packs.unwrap(), plain.packs.unwrap()
+            ),
+        );
+    }
 
     // Ambrosia II tiêu charge flask Mana: chỉ phần số lần dùng còn charge mới có thưởng.
     let fed = |e: &mut Engine, regen: f64, supports: &[&str]| -> (f64, Option<FedLines>) {

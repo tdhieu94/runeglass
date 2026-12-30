@@ -380,6 +380,12 @@ pub struct Assumes {
     /// Trạng thái chỉ có một phần thời gian: số đang hiện là trung bình theo phần đó. Chỉ có với build app dựng.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub states: Vec<StateShare>,
+    /// Skill mở đường: dùng lại bao lâu một lần để giữ trạng thái, mất bao nhiêu thời gian đánh. Chỉ có với build app dựng.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub openers: Vec<OpenerPace>,
+    /// Build có dòng chỉ mạnh khi vừa giết quái: chỉ tính cho số bầy dọn mỗi phút, không tính cho DPS lên boss.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub killed: Option<bool>,
     pub fed: Option<FedLines>,
     /// Support chưa biết nhóm (Category) mà build hoặc lời khuyên đang dùng, coi như gắn chung được với viên khác.
     pub category: Vec<String>,
@@ -391,6 +397,16 @@ pub struct StateShare {
     pub var: String,
     /// 0 đến 1.
     pub share: f64,
+}
+
+/// Một skill mở đường (`PACE` trong runeglass_pob.lua): cứ `every` giây dùng một lần, None là bấm nó thì đánh boss yếu đi nên số đo coi như không
+/// dùng. `busy` (0 đến 1): phần thời gian đánh mất vì bấm nó, 0 khi tay người chơi rảnh.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OpenerPace {
+    pub skill: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub every: Option<f64>,
+    pub busy: f64,
 }
 
 /// Skill chính tiêu charge flask để mạnh thêm (`DRINK.install`): mỗi lần dùng tiêu `eaten` charge, trong trận `fight` giây đủ cho `uses` lần, tức

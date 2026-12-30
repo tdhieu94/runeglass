@@ -1337,6 +1337,8 @@ end
 
 -- Số bầy quái thường dọn được mỗi phút: đánh cho chết cả bầy rồi chạy sang bầy kế.
 function AIM.clear(o)
+	-- Phòng thử build đo riêng lúc chạy map (`UPTIME.measure`).
+	if o.Packs then return o.Packs end
 	local m = AIM.source(o)
 	local pack = o.PackShare or 1
 	local dps = out_dps(o) * pack
@@ -1345,7 +1347,7 @@ function AIM.clear(o)
 	local level = math.min(82, math.max(1, build.characterLevel or 1))
 	local life = num(data.monsterLifeTable[level]) * num((data.mapLevelLifeMult or {})[level] or 1)
 	local speed = AIM.read(m, "Speed")
-	speed = speed > 0 and speed / slowdown or 1
+	speed = speed > 0 and speed / slowdown * (o.Free or 1) or 1
 	if CYCLE.on then dps, speed = dps * CYCLE.on.clear, speed * CYCLE.on.pace end
 	-- Đánh dư sát thương thì thời gian do tốc độ đánh quyết định, thiếu thì do DPS.
 	local swing = 1 / speed + life / dps
@@ -3280,12 +3282,96 @@ end
 
 local RECENTLY = 4 -- giây, định nghĩa "Recently" của game
 
--- Hiệu ứng không có số trong PoB, nhận ra qua mô tả gem đang gắn.
-local BY_TEXT = {
-	{ var = "conditionEnemyBlinded", find = "Blind" },
-	{ var = "conditionEnemyMaimed", find = "Maim" },
-	{ var = "conditionStealthBrokenRecently", find = "enter Stealth" },
+-- ===== Thời gian bấm skill khác =====
+-- Lúc bấm một skill khác thì không đánh skill chính được. Dùng chung cho mọi skill phải bấm lại đều để giữ một thứ gì đó (trạng thái, và sau này
+-- là Charge, Infusion). Skill nói "can be used while using other Skills" cũng tính: chữ trên gem ghi là nó ngắt skill kia. nguồn: codex/skills.json
+-- (Sand Scour, Shroud; loại CanCancelActions)
+PACE = {
+	-- mức app chọn: các nhịp dùng lại được thử, so với thời gian thứ cần giữ kéo dài. Cứ `span * k` giây dùng một lần.
+	TRIES = { 0.25, 0.35, 0.5, 0.7, 1, 1.4, 2 },
 }
+
+-- Các nhịp thử cho một skill {least: nhanh nhất bao nhiêu giây một lần, span: thứ nó giữ kéo dài bao lâu, fixed: nhịp đã định, vì thứ khác cần nó}. math.huge là không dùng.
+function PACE.tries(s)
+	if s.fixed then return { s.fixed } end
+	-- Không mất thời gian thì dùng nhanh nhất có thể.
+	if s.busy <= 0 then return { s.least } end
+	local list = { math.huge, s.least }
+	for _, k in ipairs(PACE.TRIES) do if s.span * k > s.least then list[#list + 1] = s.span * k end end
+	return list
+end
+
+-- Phần thời gian còn lại để đánh skill chính, khi skill thứ i (mỗi lần bấm mất `busy` giây) được dùng cứ `every[i]` giây một lần.
+function PACE.free(skills, every)
+	local left = 1
+	for i, s in ipairs(skills) do left = left - s.busy / every[i] end
+	return math.max(0, left)
+end
+
+-- Nhịp cho sát thương cao nhất sau khi trừ thời gian bấm. `value(every)`: sát thương khi giữ các nhịp đó mà chưa trừ. Bằng nhau thì bấm ít hơn.
+-- Trả về every, free, sát thương sau khi trừ.
+function PACE.best(skills, value)
+	local best, bestFree, bestDps
+	local every = {}
+	local function try(i)
+		if i <= #skills then
+			for _, v in ipairs(PACE.tries(skills[i])) do
+				every[i] = v
+				try(i + 1)
+			end
+			every[i] = nil
+			return
+		end
+		local free = PACE.free(skills, every)
+		if free <= 0 then return end
+		local dps = value(every) * free
+		-- mức app chọn: 1e-6 là sai số làm tròn.
+		if not best or dps > bestDps * (1 + 1e-6) then best, bestFree, bestDps = { unpack(every, 1, #skills) }, free, dps end
+	end
+	try(1)
+	if not best then
+		best = {}
+		for i in ipairs(skills) do best[i] = math.huge end
+		bestFree, bestDps = 1, value(best)
+	end
+	return best, bestFree, bestDps
+end
+
+-- Thời gian đánh riêng của skill mà PoB bỏ qua (soát ở 0.28.1): "+350%" nghĩa là mỗi lần đánh lâu gấp 4,5.
+local function attack_slowdown(gemId)
+	local g = gem_of(gemId)
+	local set = g and g.grantedEffect and g.grantedEffect.statSets and g.grantedEffect.statSets[1]
+	for _, s in ipairs(set and set.constantStats or {}) do
+		if s[1] == "display_attack_time_+%" and not data.skillStatMap[s[1]] then return 1 + s[2] / 100 end
+	end
+	return 1
+end
+
+-- Skill đang mở (`o`: số PoB vừa tính cho nó) bấm nhanh nhất bao lâu một lần, mỗi lần mất mấy giây, và trúng mấy lần. PoB gộp thời gian hồi vào nhịp
+-- đánh; `CastRate` là nhịp trước khi gộp, nên là thời gian bấm thật.
+function PACE.read(o, inst, types)
+	local e, slow = inst.gemData.grantedEffect, attack_slowdown(inst.gemData.gameId)
+	local function hand(key)
+		local sum, n = 0, 0
+		for _, h in ipairs({ o.MainHand or {}, o.OffHand or {} }) do if num(h[key]) > 0 then sum, n = sum + 1 / h[key], n + 1 end end
+		return n > 0 and sum / n or num(o[key]) > 0 and 1 / o[key] or 0
+	end
+	local swing, strike = num(o.Speed) > 0 and slow / o.Speed or 0, hand("HitSpeed") * slow
+	local least, busy, hits = swing, hand("CastRate") * slow, 1
+	if types[SkillType.Channel] then
+		-- Giữ chuột: một lần dùng là cả lúc tụ.
+		least = strike > 0 and strike or swing
+		busy = least
+	elseif strike > 0 and strike < swing then hits = swing / strike end
+	-- Bẫy: PoB tính vụ nổ nên không thấy thời gian hồi của skill đặt bẫy.
+	local level = e.levels and e.levels[inst.level or 1]
+	least = math.max(least, level and num(level.cooldown) or 0)
+	-- Súng nạp đạn: thời gian nạp chia đều cho mỗi viên.
+	if busy <= 0 or num((o.MainHand or o).BoltCount) > 0 then busy = swing end
+	local t = e.skillTypes or {}
+	if num(e.castTime) <= 0 and not t[SkillType.Attack] or t[SkillType.Instant] or t[SkillType.Persistent] or t[SkillType.Triggered] then busy = 0 end
+	return { least = least, busy = math.min(busy, least), hits = hits }
+end
 
 -- ===== Trạng thái chỉ có một phần thời gian =====
 -- Shock, Ignite, "vừa chí mạng"... chỉ có mặt khi đòn gần nhất gây ra nó chưa quá lâu. `UPTIME.share` tính phần thời gian đó từ nhịp đánh, tỉ lệ
@@ -3302,7 +3388,44 @@ UPTIME = {
 	mine = {},
 	-- Id gem của các skill mở đường trong build đang đo.
 	openers = {},
+	-- Chỉ số trên gem nói mỗi đòn trúng gây Blind, Maim: phần tên của chỉ số -> trạng thái. Chỉ số là cờ thì luôn gây.
+	STATS = { ["chance_to_blind_on_hit_%"] = "Blinded", ["maim_on_hit"] = "Maimed" },
+	-- Skill tự gây mà PoB không có chỉ số. nguồn: codex/keywords.json (Whirlwind), codex/skills.json (Shroud, Rapid Assault). Whirlwind của Maraketh
+	-- Standard thì không tính: phải đủ Glory mới cắm được cờ, chưa có số cho việc đó.
+	TEXT = { WhirlwindLancePlayer = "Blinded", WhirlingSlashPlayer = "Blinded", ShroudPlayer = "Blinded", RapidAssaultPlayer = "Maimed" },
+	-- nguồn: codex/keywords.json (Blind, Maim: 4 giây nếu không ghi khác)
+	LASTS = 4,
 }
+
+-- Các phần của skill PoB đang tính: chính nó và support gắn được vào nó.
+function UPTIME.effects(main)
+	local list = {}
+	for _, e in ipairs(main and main.effectList or {}) do list[#list + 1] = e.grantedEffect end
+	return list
+end
+
+-- Mỗi đòn trúng của skill có các phần `effects` (skill và support của nó) gây Blind, Maim với tỉ lệ bao nhiêu (0 đến 1). Mô tả chỉ nhắc tới Blind thì
+-- không tính, ví dụ Blindside: tăng sát thương lên kẻ địch bị Blind, còn chính nó thì "cannot inflict Blind".
+function UPTIME.inflicts(effects)
+	local out, never = { Blinded = 0, Maimed = 0 }, {}
+	for _, e in ipairs(effects) do
+		-- Chữ trên gem không ghi tỉ lệ: đòn nào trúng cũng gây. giả định: inflict_text
+		if UPTIME.TEXT[e.id] then out[UPTIME.TEXT[e.id]] = 1 end
+		local function stat(id, v)
+			if id == "cannot_inflict_blind" then never.Blinded = true elseif id == "cannot_inflict_maim" then never.Maimed = true end
+			-- "Blind on Hit against targets on full life": boss chỉ đầy máu ở đòn đầu.
+			for find, state in pairs(UPTIME.STATS) do
+				if id:find(find, 1, true) and not id:find("consume", 1, true) then out[state] = math.min(1, out[state] + v / 100) end
+			end
+		end
+		for _, set in ipairs(e.statSets or {}) do
+			for _, s in ipairs(set.constantStats or {}) do stat(s[1], num(s[2])) end
+			for _, s in ipairs(set.stats or {}) do if s:find("_on_hit$") or s:find("^cannot_inflict") then stat(s, 100) end end
+		end
+	end
+	for state in pairs(never) do out[state] = 0 end
+	return out
+end
 
 -- Phần thời gian có trạng thái (0 đến 1). Cứ `every` giây một đòn, mỗi đòn gây được với tỉ lệ `chance` (0 đến 1), mỗi lần gây kéo dài `seconds`
 -- giây và làm mới lần trước. Lúc bất kỳ thì trong `seconds` giây vừa qua có n đòn, hoặc n + 1 đòn; không đòn nào gây được thì không có trạng thái.
@@ -3384,8 +3507,10 @@ end
 
 -- Số của PoB lấy trung bình theo các tổ hợp. Số của app (bầy mỗi phút, đủ Mana bao lâu, đòn lớn nhất chịu được...) tính từ đó như từ một lần tính
 -- thường, riêng DPS cả vòng đánh thì lấy trung bình của từng tổ hợp.
+-- Thời gian bấm skill mở đường thì không đánh skill chính (`PACE`): trừ vào DPS ở đây.
 function UPTIME.blend(list)
-	if #list == 1 then return list[1].out end
+	local free = UPTIME.now and UPTIME.now.free or 1
+	if #list == 1 and free >= 1 then return list[1].out end
 	local dry = false
 	for _, x in ipairs(list) do dry = dry or x.out.Dry ~= nil end
 	local rows, dps = {}, 0
@@ -3402,14 +3527,14 @@ function UPTIME.blend(list)
 		rows[i], dps = { weight = x.weight, out = o }, dps + x.weight * x.dps
 	end
 	local out = UPTIME.mean(rows)
-	out.AveragedDPS = dps
+	out.AveragedDPS, out.Free = dps * free, free
 	return out
 end
 
 -- Bật đúng các ô của tổ hợp `c` rồi để PoB tính lại.
 function UPTIME.set(c)
 	local input = build.configTab.input
-	for _, x in ipairs(UPTIME.now.combos) do for var in pairs(x.set) do input[var] = nil end end
+	for _, list in ipairs({ UPTIME.now.combos, UPTIME.now.kills }) do for _, x in ipairs(list) do for var in pairs(x.set) do input[var] = nil end end end
 	for var, v in pairs(c.set) do input[var] = v end
 	build.configTab:BuildModList()
 	rebuild()
@@ -3417,7 +3542,8 @@ end
 
 -- Tính lại build đang mở ở mọi tổ hợp, trả số trung bình. `see(o, i, c)` chạy ở từng tổ hợp. Xong thì build ở tổ hợp nhiều khả năng nhất, và
 -- `mainOutput` vẫn là số trung bình của lần đo chính. Không đo theo trung bình thì chỉ tính lại một lần.
-function UPTIME.output(see)
+-- `combos`: tổ hợp khác, ví dụ lúc chạy map (`UPTIME.now.kills`).
+function UPTIME.output(see, combos)
 	local now = UPTIME.now
 	if not now then
 		build.configTab:BuildModList()
@@ -3425,9 +3551,10 @@ function UPTIME.output(see)
 		return build.calcsTab.mainOutput
 	end
 	local list = {}
-	for i = #now.combos, 1, -1 do
-		local c = now.combos[i]
-		if #now.combos > 1 then UPTIME.set(c) else build.configTab:BuildModList() rebuild() end
+	combos = combos or now.combos
+	for i = #combos, 1, -1 do
+		local c = combos[i]
+		if combos ~= now.combos or #combos > 1 or now.kills then UPTIME.set(c) else build.configTab:BuildModList() rebuild() end
 		if see then see(build.calcsTab.mainOutput, i, c) else CYCLE.on = c.cycle end
 		list[i] = { weight = c.weight, out = build.calcsTab.mainOutput, dps = out_dps(build.calcsTab.mainOutput) }
 	end
@@ -3474,24 +3601,42 @@ function UPTIME.matter(states, cycle)
 	return list
 end
 
--- mode "map": đang dọn quái, nên cả "vừa giết quái" cũng đúng.
+-- Phần thời gian có trạng thái `c` khi skill mở đường thứ i được dùng cứ `every[i]` giây một lần, và skill chính chỉ đánh trong phần `free` thời
+-- gian. Nhiều skill cùng gây thì lấy bên giữ được lâu hơn.
+function UPTIME.held(c, every, free)
+	local most = 0
+	for _, s in ipairs(c.from) do
+		local share = s.share
+		if s.opener then share = UPTIME.share(s.chance, every[s.opener], s.seconds)
+		elseif s.main then share = UPTIME.share(s.chance, s.every / free, s.seconds) end
+		most = math.max(most, share)
+	end
+	return most
+end
+
+-- mode "map": đang dọn quái, nên cả "vừa giết quái" cũng đúng. Đánh boss thì không có quái nào chết.
 -- `only`: chỉ xét nhóm skill ở vị trí này.
--- Trả về mọi trạng thái build tạo ra được: {var, value, why, share: phần thời gian có, event: do sự kiện nào, on: mức bật tắt khi dò tìm}.
--- Skill mở đường (`UPTIME.openers`) được dùng để giữ trạng thái nên theo nhịp của chính nó, skill tự chạy (aura, kích hoạt, totem) cũng vậy. Skill
+-- Trả về mọi trạng thái build tạo ra được: {var, value, why, share: phần thời gian có, event: do sự kiện nào, on: mức bật tắt khi dò tìm, from: các
+-- skill gây ra nó}, và các skill mở đường cho `PACE.best`.
+-- Skill mở đường (`UPTIME.openers`) được dùng để giữ trạng thái: ở đây là nhịp nhanh nhất, nhịp thật do `UPTIME.plan` chọn. Skill tự chạy (aura, kích
+-- hoạt, totem) theo nhịp của chính nó. Skill
 -- phụ khác (di chuyển, mark...) thì chỉ tính một lần dùng mỗi khi trạng thái nó gây hết hạn, vì người chơi đang đánh bằng skill chính.
 -- Hai skill cùng gây một trạng thái thì lấy bên giữ được lâu hơn. giả định: state_mix
 local function detect_states(mode, only)
-	local found, order = {}, {}
-	local function add(var, value, why, share, event, on)
+	local found, order, openers, swing = {}, {}, {}, 1
+	-- Build đệ, hay skill chính tự chạy: tay người chơi rảnh.
+	local idle = false
+	local function add(var, value, why, share, event, on, from)
 		if share <= 0 then return end
 		-- Số đếm được có hai mức (làm tròn xuống và lên) nên mỗi mức một dòng.
 		local key = type(value) == "number" and var .. " " .. value or var
 		local f = found[key]
 		if not f then
 			order[#order + 1] = key
-			f = { var = var, value = value, share = 0, event = event, on = false }
+			f = { var = var, value = value, share = 0, event = event, on = false, from = {} }
 			found[key] = f
 		end
+		f.from[#f.from + 1] = from or { share = share }
 		if share > f.share then f.share, f.why = share, why end
 		if on and not f.on then f.on, f.why = true, why end
 	end
@@ -3513,16 +3658,47 @@ local function detect_states(mode, only)
 			-- Nhịp trúng khác nhịp ra đòn ở vài skill (skill giữ chuột, vùng nổ): PoB cũng tính Ailment theo nhịp trúng.
 			local swings, strikes = num(o.Speed) / slow, (num(o.HitSpeed) > 0 and num(o.HitSpeed) or num(o.Speed)) / slow
 			local hit = best("HitChance") / 100
+			local name, given = gem.name, gem.grantedEffect.skillTypes or {}
+			if i == keep then
+				swing = swings > 0 and swings or 1
+				idle = AIM.source(o) ~= o or types[SkillType.Persistent] or types[SkillType.Triggered] or types[SkillType.SummonsTotem] or false
+			end
+			-- Skill vào Stealth để mở đầu bằng Ambush: nhịp dùng và thời gian bấm đã tính trong `AMBUSH.dps`.
+			local enters = AMBUSH.on and i ~= keep and AMBUSH.on.skill == name and AMBUSH.every(AMBUSH.on.cooldown, swing) or nil
+			if given[SkillType.GrantsStealth] and not given[SkillType.Triggered] and i ~= keep and num(o.Cooldown) > 0 then
+				local every = enters or math.max(num(o.Cooldown), RECENTLY)
+				add("conditionStealthBrokenRecently", true, name, UPTIME.share(1, every, RECENTLY), "stealth", every <= RECENTLY)
+			end
 			if strikes * hit > 0 and out_dps(o) > 0 then
-				local name = gem.name
-				local alone = i == keep or UPTIME.openers[gem.gameId] or types[SkillType.Persistent] or types[SkillType.Triggered] or types[SkillType.SummonsTotem]
+				local alone = i == keep or types[SkillType.Persistent] or types[SkillType.Triggered] or types[SkillType.SummonsTotem]
+				local opener, use
+				if UPTIME.openers[gem.gameId] and i ~= keep and not enters then
+					use = PACE.read(o, group.gemList[1], types)
+					opener = #openers + 1
+					openers[opener] = { name = name, least = use.least, busy = use.busy, span = 0 }
+					-- Gây Engulfed cho đòn Ambush tiêu: mức app chọn: mỗi lần Ambush bấm một lần, vì đòn đó tiêu mất Engulfed.
+					for _, e in ipairs(AMBUSH.on and gem.additionalGrantedEffects or {}) do
+						if e.id:find("^EngulfedInDarkness") then openers[opener].fixed = math.max(use.least, AMBUSH.every(AMBUSH.on.cooldown, swing)) end
+					end
+				end
 				-- Nhịp gây của skill này, `again`: trạng thái kéo dài bao lâu, tức bao lâu mới phải dùng lại skill phụ.
-				local function pace(rate, again) return alone and rate or math.min(rate, 1 / again) end
+				local function pace(rate, again) return enters and 1 / enters or alone and rate or math.min(rate, 1 / again) end
 				-- `chance`: mỗi đòn gây được với tỉ lệ bao nhiêu.
 				local function state(var, event, chance, seconds, rate, again)
 					rate = rate or strikes
 					-- giả định: lab_condition
-					add(var, true, name, UPTIME.share(chance, 1 / pace(rate, again or seconds), seconds), event, chance * rate * seconds >= 1)
+					local on = chance * rate * seconds >= 1
+					if opener then
+						local each = 1 - (1 - math.min(1, chance)) ^ use.hits
+						if each > 0 then openers[opener].span = math.max(openers[opener].span, seconds) end
+						return add(var, true, name, UPTIME.share(each, use.least, seconds), event, on, { opener = opener, chance = each, seconds = seconds })
+					end
+					local every = 1 / pace(rate, again or seconds)
+					add(var, true, name, UPTIME.share(chance, every, seconds), event, on, i == keep and { main = true, chance = chance, every = every, seconds = seconds } or nil)
+				end
+				-- Blind, Maim: PoB có ô bật nhưng không tính tỉ lệ gây.
+				for name, chance in pairs(UPTIME.inflicts(UPTIME.effects(main))) do
+					if chance > 0 then state("conditionEnemy" .. name, name, hit * chance, UPTIME.LASTS) end
 				end
 				state("conditionHitRecently", "hit", hit, RECENTLY)
 				if types[SkillType.Melee] then state("conditionHitMeleeRecently", "hit", hit, RECENTLY) end
@@ -3550,12 +3726,6 @@ local function detect_states(mode, only)
 				if best("LifeLeechRateTotal") > 0 then add("conditionLeechingLife", true, name, 1, "leech", true) end
 				if mode == "map" then add("conditionKilledRecently", true, name, 1, "kill", true) end
 			end
-			for _, inst in ipairs(group.gemList) do
-				local e = inst.enabled and inst.gemData and inst.gemData.grantedEffect
-				for _, t in ipairs(BY_TEXT) do
-					if e and (e.description or ""):find(t.find, 1, true) then add(t.var, true, inst.gemData.name, 1, t.var, true) end
-				end
-			end
 		end
 	end
 	build.mainSocketGroup = keep
@@ -3563,14 +3733,60 @@ local function detect_states(mode, only)
 	local list = {}
 	table.sort(order)
 	for _, key in ipairs(order) do list[#list + 1] = found[key] end
-	return list
+	if idle then for _, s in ipairs(openers) do s.busy = 0 end end
+	return list, openers
+end
+
+-- Chọn nhịp dùng các skill mở đường (`PACE.best`). `value(set)`: DPS khi bật đúng các ô của tổ hợp đó. Trả về {free, uses: {{name, every, busy}}, idle:
+-- tên các skill không đáng bấm} và ghi `share` của từng trạng thái theo nhịp đã chọn.
+function UPTIME.plan(states, openers, value)
+	local used, at = {}, {}
+	for i, s in ipairs(openers) do
+		if s.fixed then used[#used + 1], at[i] = s, #used + 1 end
+		for _, c in ipairs(states) do
+			for _, x in ipairs(c.from) do if x.opener == i and not at[i] then used[#used + 1], at[i] = s, #used + 1 end end
+		end
+	end
+	local function spread(every)
+		local all = {}
+		for i in ipairs(openers) do all[i] = at[i] and every[at[i]] or math.huge end
+		return all, PACE.free(used, every)
+	end
+	local seen = {}
+	local every, free = PACE.best(used, function(every)
+		local all, left = spread(every)
+		local now, sum = {}, 0
+		for i, c in ipairs(states) do now[i] = { var = c.var, value = c.value, event = c.event, share = UPTIME.held(c, all, left) } end
+		for _, x in ipairs(UPTIME.combos(now)) do
+			local key = {}
+			for var, v in pairs(x.set) do key[#key + 1] = var .. "=" .. tostring(v) end
+			table.sort(key)
+			key = table.concat(key, " ")
+			seen[key] = seen[key] or value(x.set)
+			sum = sum + x.weight * seen[key]
+		end
+		return sum
+	end)
+	local all = spread(every)
+	for _, c in ipairs(states) do c.share = UPTIME.held(c, all, free) end
+	local uses, idle = {}, {}
+	for i, s in ipairs(openers) do
+		if all[i] < math.huge then uses[#uses + 1] = { name = s.name, every = all[i], busy = s.busy } else idle[#idle + 1] = s.name end
+	end
+	return { free = free, uses = uses, idle = idle }
+end
+
+-- Lúc dò tìm chỉ có một lần đo cho cả boss lẫn bầy: lối chơi dọn quái mới coi như vừa giết quái, để build đánh boss không chọn node chỉ mạnh sau khi
+-- giết quái. giả định: lab_condition
+function UPTIME.mode(req)
+	return req.mode or (tonumber(req.clear) or 0) > 0 and "map" or "boss"
 end
 
 -- Bật hoặc tắt, cho phần dò tìm và cho câu "build có tự gây được trạng thái này không" của Cố vấn: đủ trung bình một lần trong thời gian nó kéo
 -- dài thì coi như luôn có. giả định: lab_condition
 local function detect_conditions(mode, only)
 	local list, at = setmetatable({}, { __jsontype = "array" }), {}
-	for _, c in ipairs(detect_states(mode, only)) do
+	for _, c in ipairs((detect_states(mode, only))) do
 		if c.on then
 			local one = { var = c.var, value = c.value, why = c.why }
 			if not at[c.var] then
@@ -3602,34 +3818,97 @@ end
 
 -- Đo lần cuối: bỏ các ô phần dò tìm đã bật, nhận lại trạng thái từ build trắng, rồi lấy trung bình mọi tổ hợp. `cycle(first)` đo lại vòng đánh ở
 -- từng tổ hợp. Xong thì `mainOutput` là số trung bình, để mọi thứ đọc sau đó dùng chung một số. `states`: dùng lại trạng thái đã nhận ra.
-function UPTIME.measure(mode, cycle, states)
+-- DPS là lúc đánh boss nên "vừa giết quái" tắt; số bầy mỗi phút là lúc chạy map nên đo thêm với ô đó bật.
+function UPTIME.measure(cycle, again)
 	local input = build.configTab.input
 	for _, var in ipairs(UPTIME.mine) do input[var] = nil end
 	UPTIME.mine, UPTIME.now = {}, nil
 	build.configTab:BuildModList()
 	rebuild()
-	if not states then
+	local states, plan, kills
+	if again then states, plan, kills = again.states, again.plan, again.kills
+	else
 		states = {}
 		-- Điều kiện đã đặt sẵn trong build thì giữ nguyên.
-		for _, c in ipairs(detect_states(mode)) do if input[c.var] == nil then states[#states + 1] = c end end
+		local all, openers = detect_states()
+		for _, c in ipairs(all) do if input[c.var] == nil then states[#states + 1] = c end end
 		states = UPTIME.matter(states, cycle)
+		plan = { free = 1, uses = {}, idle = {} }
+		if #openers > 0 then
+			UPTIME.now = { combos = UPTIME.combos(states) }
+			UPTIME.set(UPTIME.now.combos[1])
+			cycle(true)
+			plan = UPTIME.plan(states, openers, function(set)
+				local c = { set = set }
+				UPTIME.now.combos[#UPTIME.now.combos + 1] = c
+				UPTIME.set(c)
+				cycle(false)
+				return RESULT.dps(build.calcsTab.mainOutput)
+			end)
+			UPTIME.set({ set = {} })
+		end
 	end
-	UPTIME.now = { combos = UPTIME.combos(states), states = states }
+	UPTIME.now = { combos = UPTIME.combos(states), states = states, free = plan.free, uses = plan.uses, idle = plan.idle }
 	UPTIME.set(UPTIME.now.combos[1])
 	cycle(true)
-	local found = {}
-	local o, list = UPTIME.output(function(_, i, c)
-		cycle(false)
-		c.cycle, found[i] = CYCLE.on, CYCLE.found
-	end)
-	local function mean(of)
-		local rows = {}
-		for i, c in ipairs(UPTIME.now.combos) do if of(i, c) then rows[#rows + 1] = { weight = c.weight, out = of(i, c) } end end
-		return #rows == #list and UPTIME.mean(rows) or of(1, UPTIME.now.combos[1])
+	-- Đo mọi tổ hợp của `combos`, trả số trung bình và vòng đánh trung bình.
+	local function average(combos)
+		local found = {}
+		local o, list = UPTIME.output(function(_, i, c)
+			cycle(false)
+			c.cycle, found[i] = CYCLE.on, CYCLE.found
+		end, combos)
+		local function mean(of)
+			local rows = {}
+			for i, c in ipairs(combos) do if of(i, c) then rows[#rows + 1] = { weight = c.weight, out = of(i, c) } end end
+			return #rows == #list and UPTIME.mean(rows) or of(1, combos[1])
+		end
+		return o, mean(function(_, c) return c.cycle end), mean(function(i) return found[i] end)
 	end
-	CYCLE.on, CYCLE.found = mean(function(_, c) return c.cycle end), mean(function(i) return found[i] end)
+	-- Lúc chạy map: cùng các tổ hợp đó, thêm "vừa giết quái". Build không có gì cần ô này thì số như cũ, khỏi đo lại.
+	local packs
+	if kills == nil then
+		kills = false
+		if input.conditionKilledRecently == nil then
+			local function read()
+				rebuild()
+				cycle(false)
+				local o = build.calcsTab.mainOutput
+				return { out_dps(o), num(o.MovementSpeedMod), num(o.Speed), num(o.AmbushHit), AIM.targets(o) }
+			end
+			for _, on in ipairs({ UPTIME.now.combos[1], UPTIME.widest(states) }) do
+				UPTIME.set(on)
+				local without = read()
+				input.conditionKilledRecently = true
+				build.configTab:BuildModList()
+				-- mức app chọn: 1e-6 là sai số làm tròn.
+				for i, v in ipairs(read()) do kills = kills or math.abs(v - without[i]) > 1e-6 * math.max(1, math.abs(v)) end
+				input.conditionKilledRecently = nil
+			end
+		end
+	end
+	if kills then
+		UPTIME.now.kills = {}
+		for i, c in ipairs(UPTIME.now.combos) do
+			local set = { conditionKilledRecently = true }
+			for k, v in pairs(c.set) do set[k] = v end
+			UPTIME.now.kills[i] = { weight = c.weight, set = set }
+		end
+		local o, on = average(UPTIME.now.kills)
+		CYCLE.on = on
+		packs, UPTIME.now.hunt = RESULT.packs(o), on
+	end
+	local o, on, found = average(UPTIME.now.combos)
+	CYCLE.on, CYCLE.found, o.Packs = on, found, packs
 	build.calcsTab.mainOutput, UPTIME.now.output, UPTIME.now.cycle = o, o, CYCLE.on
-	return states
+	return { states = states, plan = plan, kills = kills }
+end
+
+-- Tổ hợp bật mọi trạng thái cùng lúc.
+function UPTIME.widest(states)
+	local set = {}
+	for _, c in ipairs(states) do if c.share >= UPTIME.LEAST then set[c.var] = c.value end end
+	return { set = set }
 end
 
 -- {xml, mode} -> điều kiện nhận ra, vì kỹ năng nào, và chỉ số trước/sau khi bật.
@@ -4953,7 +5232,7 @@ local MAX_OPENERS = 2
 local function add_combo(w, req, pool, deadline, partners)
 	local groups = build.skillsTab.socketGroupList
 	local input = build.configTab.input
-	local mode = req.mode or "map"
+	local mode = UPTIME.mode(req)
 	local taken = { unpack(partners or {}) }
 	local has = {}
 	for _, p in ipairs(partners or {}) do has[p.id] = true end
@@ -5021,24 +5300,30 @@ local function add_combo(w, req, pool, deadline, partners)
 			if keep(c, role, c.gain) then break end
 		end
 	end
-	-- Mỗi skill mở đường tạo được điều kiện gì khi đi trong build này.
+	-- Mỗi skill mở đường tạo được điều kiện gì khi đi trong build này, và bấm mất bao lâu.
+	local first = build.calcsTab.mainEnv.player.mainSkill
+	local idle = AIM.source(build.calcsTab.mainOutput) ~= build.calcsTab.mainOutput or first and (first.skillTypes[SkillType.Persistent] or first.skillTypes[SkillType.Triggered] or first.skillTypes[SkillType.SummonsTotem])
+	local busy = 0
 	for _, c in ipairs(openers) do
 		if os.clock() >= deadline then break end
 		if LEARN.worth("extras", c.gem.gameId) then
 			groups[#groups + 1] = c.group
-			local ok, found = pcall(detect_conditions, mode, #groups)
+			UPTIME.openers = { [c.gem.gameId] = true }
+			local ok, found, uses = pcall(detect_states, mode, #groups)
+			UPTIME.openers = {}
 			table.remove(groups)
-			c.conditions = ok and found or {}
+			c.conditions, c.use = ok and found or {}, ok and uses[1] or nil
+			if c.use and idle then c.use.busy = 0 end
 		end
 	end
 	rebuild()
 	for _ = 1, MAX_OPENERS do
-		local b = objective(build.calcsTab.mainOutput, w)
+		local b, dps = objective(build.calcsTab.mainOutput, w), RESULT.dps(build.calcsTab.mainOutput)
 		local seen, list = {}, {}
 		for _, c in ipairs(openers) do
 			local fresh, names = {}, {}
 			for _, x in ipairs(c.conditions or {}) do
-				if input[x.var] == nil and x.var:find("^conditionEnemy") then
+				if c.use and input[x.var] == nil and x.var:find("^conditionEnemy") and x.from[1].opener then
 					fresh[#fresh + 1] = x
 					names[#names + 1] = x.var
 				end
@@ -5049,13 +5334,21 @@ local function add_combo(w, req, pool, deadline, partners)
 					for _, x in ipairs(fresh) do input[x.var] = x.value end
 					build.configTab:BuildModList()
 					rebuild()
-					seen[key] = { gain = objective(build.calcsTab.mainOutput, w) - b }
-					seen[key].fine = seen[key].gain > LEAST.ADD
-					if JUDGE.ref then seen[key].fine = JUDGE.ok(build.calcsTab.mainOutput, JUDGE.UP.add) end
+					seen[key] = { gain = objective(build.calcsTab.mainOutput, w) - b, dps = RESULT.dps(build.calcsTab.mainOutput) }
 					for _, x in ipairs(fresh) do input[x.var] = nil end
 				end
-				c.gain, c.gives, c.fresh = seen[key].gain, names, fresh
-				if seen[key].fine then list[#list + 1] = c end
+				-- Trừ thời gian bấm: DPS phải vẫn tăng ở nhịp tốt nhất. Nhiều trạng thái thì lấy phần thời gian của cái có ít nhất.
+				local function held(every)
+					local least = 1
+					for _, x in ipairs(fresh) do least = math.min(least, UPTIME.held(x, { every }, 1)) end
+					return least
+				end
+				local on = seen[key]
+				local every, free, net = PACE.best({ c.use }, function(e) return dps + held(e[1]) * (on.dps - dps) end)
+				c.share, c.busy, c.gives, c.fresh = held(every[1]), 1 - free, names, fresh
+				-- Skill mở đường thứ hai chỉ còn phần thời gian skill thứ nhất để lại.
+				c.gain = busy + c.busy < 1 and c.share * on.gain + w * math.log((1 - busy - c.busy) / (1 - busy)) or 0
+				if net * (1 - busy - c.busy) / ((1 - busy) * free) > dps and c.gain > LEAST.ADD then list[#list + 1] = c end
 			end
 		end
 		build.configTab:BuildModList()
@@ -5076,12 +5369,9 @@ local function add_combo(w, req, pool, deadline, partners)
 		local got
 		for _, c in ipairs(list) do
 			if keep(c, "opener", c.gain) then
-				apply_conditions(c.fresh)
-				if JUDGE.ref then
-					-- Đo lại khi điều kiện nó tạo ra đã bật: mức tăng nằm ở đây.
-					JUDGE.accept(build.calcsTab.mainOutput, JUDGE.UP.add)
-					taken[#taken].reason = TRUST.gem(TRUST.take() or TRUST.note(), c.gem, req.gem_level)
-				end
+				busy = busy + c.busy
+				-- mức app chọn: có từ nửa thời gian trở lên thì phần dò tìm coi như luôn có.
+				if c.share >= 0.5 then apply_conditions(c.fresh) end
 				got = true
 				break
 			end
@@ -5120,16 +5410,6 @@ local function lab_stats()
 	return s
 end
 
--- Thời gian đánh riêng của skill mà PoB bỏ qua (soát ở 0.28.1): "+350%" nghĩa là mỗi lần đánh lâu gấp 4,5.
-local function attack_slowdown(gemId)
-	local g = gem_of(gemId)
-	local set = g and g.grantedEffect and g.grantedEffect.statSets and g.grantedEffect.statSets[1]
-	for _, s in ipairs(set and set.constantStats or {}) do
-		if s[1] == "display_attack_time_+%" and not data.skillStatMap[s[1]] then return 1 + s[2] / 100 end
-	end
-	return 1
-end
-
 -- Phần hoàn thiện build phòng thử: jewel, rune, anoint, flask và charm. Hàm chấm dùng chung với cố vấn.
 local KIT = { PATH = 5, TRY = 3 }
 -- Flask tốt nhất đã chọn cho từng level (`KIT.flasks`).
@@ -5145,14 +5425,14 @@ function KIT.cycle(req)
 end
 
 -- Lần đo cuối của phòng thử build (`UPTIME.measure`). Mọi tổ hợp trạng thái đo cùng một phần skill, không thì số trung bình trộn hai skill khác nhau.
-function KIT.settle(req, states)
+function KIT.settle(req, again)
 	local fixed = req.fixed_part
 	UPTIME.openers = {}
 	for _, id in ipairs(req.openers or {}) do UPTIME.openers[id] = true end
-	local ok, r = pcall(UPTIME.measure, req.mode or "map", function(first)
+	local ok, r = pcall(UPTIME.measure, function(first)
 		req.fixed_part = fixed or not first
 		KIT.cycle(req)
-	end, states)
+	end, again)
 	req.fixed_part = fixed
 	if not ok then error(r, 0) end
 	return r
@@ -5296,20 +5576,32 @@ function runeglass_lab_gains(json)
 			conditions = KIT.settle(req, conditions)
 			local base = build.calcsTab.mainOutput
 			local function read(o) return { v = objective(o, w), dps = out_dps(o), hit = select(2, RESULT.hits(o)) } end
-			local items, rows, out = {}, {}, {}
-			for i, p in ipairs(swap) do items[i], rows[i] = new("Item"):Item(piece_text(p, req.level)), {} end
+			local items, rows, hunts, out = {}, {}, {}, {}
+			for i, p in ipairs(swap) do items[i], rows[i], hunts[i] = new("Item"):Item(piece_text(p, req.level)), {}, {} end
 			-- Cùng trạng thái cho mọi món, cũng lấy trung bình theo từng tổ hợp.
-			UPTIME.output(function(_, n, c)
-				CYCLE.on = c.cycle
-				local calcFunc = build.calcsTab:GetMiscCalculator()
-				for i, p in ipairs(swap) do
-					local o = calcFunc({ repSlotName = p.slot, repItem = items[i] })
-					rows[i][n] = { weight = c.weight, out = o, dps = out_dps(o) }
-				end
-			end)
+			local function try(list, combos)
+				UPTIME.output(function(_, n, c)
+					CYCLE.on = c.cycle
+					local calcFunc = build.calcsTab:GetMiscCalculator()
+					for i, p in ipairs(swap) do
+						local o = calcFunc({ repSlotName = p.slot, repItem = items[i] })
+						list[i][n] = { weight = c.weight, out = o, dps = out_dps(o) }
+					end
+				end, combos)
+			end
+			-- Lối chơi dọn quái: số bầy đo lúc chạy map, như `UPTIME.measure`.
+			local hunting = UPTIME.now.kills and (tonumber(req.clear) or 0) > 0
+			if hunting then try(hunts, UPTIME.now.kills) end
+			try(rows)
 			UPTIME.back()
 			for i in ipairs(swap) do
-				out[i] = read(UPTIME.blend(rows[i]))
+				local o = UPTIME.blend(rows[i])
+				if hunting then
+					CYCLE.on = UPTIME.now.hunt
+					o.Packs = RESULT.packs(UPTIME.blend(hunts[i]))
+					CYCLE.on = UPTIME.now.cycle
+				end
+				out[i] = read(o)
 				out[i].kind = item_kind(items[i].base)
 			end
 			return read(base), out, conditions
@@ -5358,7 +5650,7 @@ function runeglass_lab_build(json)
 		LEARN.load(req)
 		local summoner = lab_load(req)
 		local before = lab_stats()
-		local conditions = detect_conditions(req.mode or "map")
+		local conditions = detect_conditions(UPTIME.mode(req))
 		apply_conditions(conditions)
 		KIT.cycle(req)
 		-- Số bầy dọn được ít đổi theo từng thay đổi nhỏ (phần lớn thời gian là chạy), nên nhắm thẳng vào nó từ build trắng thì
@@ -5389,7 +5681,7 @@ function runeglass_lab_build(json)
 			optimize_tree(w, math.max(within(0.35), treeUntil), log)
 			assign_attributes()
 			-- Support và cây đã đổi: điều kiện mới có thể bật được, support tốt nhất có thể khác.
-			local more = detect_conditions(req.mode or "map")
+			local more = detect_conditions(UPTIME.mode(req))
 			apply_conditions(more)
 			conditions = more
 			KIT.cycle(req)
@@ -6211,9 +6503,18 @@ end
 function ASSUME.states()
 	local out = setmetatable({}, { __jsontype = "array" })
 	for _, c in ipairs(UPTIME.now and UPTIME.now.states or {}) do
-		if c.share <= 1 - UPTIME.LEAST and type(c.value) == "boolean" then out[#out + 1] = { var = c.var, share = c.share } end
+		-- mức app chọn: gần như luôn có hoặc không có thì không cần kể ra.
+		if c.share >= UPTIME.LEAST and c.share <= 1 - UPTIME.LEAST and type(c.value) == "boolean" then out[#out + 1] = { var = c.var, share = c.share } end
 	end
 	table.sort(out, function(a, b) return a.share > b.share or (a.share == b.share and a.var < b.var) end)
+	return #out > 0 and out or nil
+end
+
+-- Skill mở đường: app tính người chơi dùng lại bao lâu một lần, và mất bao nhiêu phần thời gian đánh (`PACE`).
+function ASSUME.openers()
+	local out = setmetatable({}, { __jsontype = "array" })
+	for _, u in ipairs(UPTIME.now and UPTIME.now.uses or {}) do out[#out + 1] = { skill = u.name, every = u.every, busy = u.busy / u.every } end
+	for _, name in ipairs(UPTIME.now and UPTIME.now.idle or {}) do out[#out + 1] = { skill = name, busy = 0 } end
 	return #out > 0 and out or nil
 end
 
@@ -6223,7 +6524,7 @@ function ASSUME.fed()
 end
 
 function ASSUME.list(read)
-	return { states = ASSUME.states(), fed = ASSUME.fed(), usage = ASSUME.usage(), crit_ramp = ASSUME.crit_ramp(), darkness = ASSUME.darkness(), empowered = ASSUME.empowered(), mana = ASSUME.mana(), life = ASSUME.life(), mana_full = ASSUME.mana_full(), boss = ASSUME.boss(read), penalty = ASSUME.penalty_now(), flames = ASSUME.flames(read), shades = ASSUME.shades(), stealth = ASSUME.stealth(), category = FAMILY.unsure() }
+	return { states = ASSUME.states(), openers = ASSUME.openers(), killed = UPTIME.now and UPTIME.now.kills and true or nil, fed = ASSUME.fed(), usage = ASSUME.usage(), crit_ramp = ASSUME.crit_ramp(), darkness = ASSUME.darkness(), empowered = ASSUME.empowered(), mana = ASSUME.mana(), life = ASSUME.life(), mana_full = ASSUME.mana_full(), boss = ASSUME.boss(read), penalty = ASSUME.penalty_now(), flames = ASSUME.flames(read), shades = ASSUME.shades(), stealth = ASSUME.stealth(), category = FAMILY.unsure() }
 end
 
 -- Dòng nói đòn đánh gây Impale (khác với dòng chỉ làm Impale mạnh thêm).
@@ -6613,7 +6914,7 @@ function runeglass_lab_kit(json)
 		knownNodes = req.known_nodes and set_ids(req.known_nodes)
 		req.kit = nil
 		lab_load(req)
-		apply_conditions(detect_conditions(req.mode or "map"))
+		apply_conditions(detect_conditions(UPTIME.mode(req)))
 		KIT.cycle(req)
 		attributeSlack = 0
 		local jewels = KIT.jewels(w, req)

@@ -786,6 +786,8 @@ export interface Assumes {
   usage?: { names: string[]; counted: boolean } | null;
   /** Trạng thái chỉ có `share` (0 đến 1) thời gian; các số là trung bình theo phần đó. Chỉ có với build app dựng. */
   states?: { var: string; share: number }[];
+  openers?: { skill: string; every?: number; busy: number }[];
+  killed?: boolean;
   /** Skill tiêu charge flask: mỗi lần dùng tiêu `eaten`, trận `fight` giây đủ cho `uses` lần, tức `share` số lần dùng. `needed`: hết charge thì không dùng được skill. */
   fed?: { names: string[]; share: number; uses: number; eaten: number; fight: number; needed: boolean } | null;
   /** Support chưa biết nhóm (Category), coi như gắn chung được với viên khác. */

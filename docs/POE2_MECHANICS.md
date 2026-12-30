@@ -288,7 +288,7 @@ Phần app tự tìm chỉ dùng dữ liệu game và phép tính của Path of 
    - **Điểm xuất phát** (`starts` trong `crates/pobengine/src/lab.rs`): cải thiện từng bước thì nơi bắt đầu quyết định nơi dừng, nên mỗi build được dựng từ kiểu phòng thủ của class, từ Evasion và từ Energy Shield, rồi giữ một bản theo luật ở mục "So các bản dựng" dưới đây. Đo 8 build mẫu với cả sáu kiểu, kiểu tốt nhất gần như luôn nằm trong ba kiểu này.
    - **Support được thử hết**, không cắt giờ. Trước đây mỗi lượt chỉ thử được khoảng một phần tư số support hợp với skill, có build vì vậy mất hơn nửa DPS. Cây passive mỗi vòng đổi nhiều node rồi mới đo lại cả cây.
    - **Bài học từ build đã dựng** (`crates/buildgen/src/recall.rs`, dùng ở `LEARN` trong `runeglass_pob.lua`): xem mục dưới.
-   - **Skill phụ** (`add_combo`): tối đa một curse, một mark, một buff hoặc warcry, hai skill mở đường và một skill di chuyển. Curse, mark, buff được đo trực tiếp. Skill mở đường chỉ được giữ khi tạo ra trạng thái (Shock, Blind...) mà skill chính chưa tự tạo và trạng thái đó có ích. Skill di chuyển chọn theo vũ khí và thuộc tính, vì PoB không đo được sự cơ động. Support của skill phụ là gợi ý của game, chưa đo.
+   - **Skill phụ** (`add_combo`): tối đa một curse, một mark, một buff hoặc warcry, hai skill mở đường và một skill di chuyển. Curse, mark, buff được đo trực tiếp. Skill mở đường chỉ được giữ khi tạo ra trạng thái (Shock, Blind...) mà skill chính chưa tự tạo, và DPS vẫn tăng sau khi trừ thời gian bấm nó (xem "Thời gian bấm skill mở đường"). Skill di chuyển chọn theo vũ khí và thuộc tính, vì PoB không đo được sự cơ động. Support của skill phụ là gợi ý của game, chưa đo.
    - **Trang bị** (`optimize_gear`): từng ô, thêm dần affix có ích nhất cho cả build, tối đa 3 prefix, 3 suffix và 5 affix mỗi món, chỉ lấy affix ra được trên base đó. Giày luôn có tốc độ chạy. Vũ khí, trang sức và đai được thử nhiều base; giáp theo hệ phòng thủ của build. Spell so gậy hai tay với wand kèm món tay trái. Affix trong danh sách xếp theo mức mất đi khi thiếu nó.
    - **Đóng góp của từng món** (`runeglass_lab_gains`): so với base trắng cùng loại, lấy trung bình của hai cách đo (lắp vào bộ đồ trắng, tháo khỏi bộ đồ đủ). App dùng số này cùng giá trên trade để xếp món nên mua trước (`crates/trade/src/shopping.rs`).
    - **Unique** chỉ là gợi ý: món hơn đồ rare ở cùng ô ít nhất 3% theo PoB, không tính vào số của build.
@@ -323,14 +323,32 @@ Shock, Ignite, "vừa chí mạng"... chỉ có mặt khi lần gây gần nhấ
 - **Phần thời gian.** Cứ T giây một đòn, mỗi đòn gây được với tỉ lệ q (tỉ lệ trúng x tỉ lệ gây), mỗi lần kéo dài D giây và làm mới lần trước. Đặt n là phần nguyên và f là phần lẻ của D / T. Phần thời gian có trạng thái = 1 - (1 - q)^n x (1 - f x q). Tỉ lệ gây lấy trung bình giữa đòn chí mạng và đòn thường. Nhịp đánh đã trừ phần Path of Building bỏ qua.
 - **DPS** = tổng của (phần thời gian x DPS khi đó) qua mọi tổ hợp bật tắt. Ví dụ Fireball của Shadow: "vừa chí mạng" 61%, Shock 26%, bốn tổ hợp 45%, 29%, 16%, 10% với DPS 198.939, 189.460, 240.229, 228.782, trung bình 205.998.
 - **Nhiều trạng thái.** Cùng một sự kiện thì lồng nhau: "vừa chí mạng" (4 giây) nằm trong "chí mạng trong 8 giây qua". Khác sự kiện thì coi như độc lập, nhân các phần thời gian với nhau.
-- **Skill phụ.** Skill mở đường (`openers` trong yêu cầu gửi PoB) được dùng để giữ trạng thái cho skill chính, nên tính theo nhịp của chính nó; skill tự chạy (aura, skill kích hoạt, totem) cũng vậy. Skill phụ khác (di chuyển, mark) chỉ tính một lần dùng mỗi khi trạng thái nó gây hết hạn, vì người chơi đang đánh bằng skill chính. Ví dụ Gathering Storm gây Shock 9,6% mỗi lần trúng thì chỉ giữ được Shock khoảng 10% thời gian, không phải 57% như khi đánh nó liên tục. Hai skill cùng gây một trạng thái thì lấy bên giữ được lâu hơn.
+- **Skill phụ.** Skill mở đường (`openers` trong yêu cầu gửi PoB) theo nhịp ở mục "Thời gian bấm skill mở đường" dưới đây. Skill tự chạy (aura, skill kích hoạt, totem) theo nhịp của chính nó. Skill phụ khác (di chuyển, mark) chỉ tính một lần dùng mỗi khi trạng thái nó gây hết hạn, vì người chơi đang đánh bằng skill chính. Ví dụ Gathering Storm gây Shock 9,6% mỗi lần trúng thì chỉ giữ được Shock khoảng 10% thời gian, không phải 57% như khi đánh nó liên tục. Hai skill cùng gây một trạng thái thì lấy bên giữ được lâu hơn.
 - **Đếm được** (số Poison vừa gây): giữ số trung bình. Dòng chỉ nhận số nguyên thì chia thời gian giữa hai mức sát nhau.
 - **Điều kiện người chơi tự đặt trong Path of Building** giữ nguyên. Cố vấn và "Hợp build?" không dùng cách này, chỉ theo điều kiện đã tích.
-- **Lúc dò tìm** support, cây, đồ thì vẫn bật hoặc tắt cho nhanh: trung bình từ một lần trở lên là luôn có (giả định `lab_condition`). Số ghi vào kho và hiện ra luôn đo lại bằng cách trên.
+- **Lúc dò tìm** support, cây, đồ thì vẫn bật hoặc tắt cho nhanh: trung bình từ một lần trở lên là luôn có, riêng skill mở đường thì phải giữ được từ nửa thời gian (giả định `lab_condition`). Số ghi vào kho và hiện ra luôn đo lại bằng cách trên.
 
 Trước ngày 30/12/2026 số cuối cũng theo mức một lần, nên build nằm sát mức đó nhảy hẳn khi thêm một chút nhịp đánh.
 
-Chưa tính: thời gian bỏ ra để bấm skill mở đường (nên DPS nhờ trạng thái đó còn cao hơn thật), nhiều phát bắn trúng cùng lúc chỉ tính một lần gây, và đòn chí mạng dễ gây Shock hơn nên hai trạng thái đó thật ra hay đi cùng nhau. Chưa đo trong game.
+- **Blind và Maim** (4 giây): Path of Building có ô bật nhưng không tính tỉ lệ gây. App đọc tỉ lệ từ chỉ số trên gem và support (`UPTIME.inflicts`), hoặc từ danh sách skill mà chữ trên gem nói rõ là gây (giả định `inflict_text`), rồi tính như Shock. Chỉ nhắc tới Blind thì không tính: Blindside mạnh hơn với kẻ địch bị Blind nhưng chính nó "cannot inflict Blind".
+- **"Vừa giết quái"** chỉ có khi chạy map. DPS lên boss, đòn lớn nhất chịu được và EHP không tính các dòng đó, ở mọi lối chơi; số bầy mỗi phút thì có. Phần dò tìm chỉ bật nó khi lối chơi có phần dọn quái. Ví dụ Guts and Glory: "10% increased Damage if you've Killed Recently".
+
+Chưa tính: nhiều phát bắn trúng cùng lúc chỉ tính một lần gây, đòn chí mạng dễ gây Shock hơn nên hai trạng thái đó thật ra hay đi cùng nhau, và Blind, Maim từ đồ hoặc cây. Lightning Warp chỉ gây sát thương cho kẻ địch dưới ngưỡng Cull, nên Shock của nó lên boss chưa chắc có. Chưa đo trong game.
+
+### Thời gian bấm skill mở đường
+
+Mỗi lần bấm skill mở đường là một lúc không đánh skill chính. `PACE` trong `runeglass_pob.lua` chọn nhịp dùng (giả định `opener_pace`):
+
+- **Thời gian mỗi lần bấm**: thời gian niệm hoặc ra đòn từ Path of Building. Skill giữ chuột tính cả lúc tụ. Súng nạp đạn thì thời gian nạp chia đều cho mỗi viên. Niệm tức thì, skill tự chạy và build đệ thì không mất thời gian.
+- **Nhịp nhanh nhất**: thời gian bấm hoặc thời gian hồi, bên nào lâu hơn.
+- **Chọn nhịp**: cứ T giây bấm một lần, mỗi lần mất t giây, thì DPS = (1 - t / T) x (phần có trạng thái x DPS khi có + phần không có x DPS khi không có). Phần có trạng thái tính từ đúng số lần bấm đó, theo công thức ở mục trên. App thử vài mức T và cả việc không bấm, rồi lấy mức cho DPS cao nhất. Bấm kiểu nào cũng lỗ thì coi như không dùng, và app ghi rõ skill đó không nên bấm khi đánh boss.
+- **Nhiều skill mở đường**: trừ thời gian của tất cả, thử mọi cách ghép nhịp.
+- **Skill gây Engulfed cho đòn Ambush**: mỗi lần Ambush bấm một lần, vì đòn đó tiêu mất Engulfed.
+- **Dùng được trong lúc đánh skill khác** (Sand Scour, Shroud, Disengage...): chữ trên gem nói nó ngắt skill đang dùng, không phải chạy song song, nên vẫn trừ thời gian.
+
+Ví dụ tính tay: trạng thái tăng 50% DPS, kéo dài 4 giây, bấm mất 0,4 giây và chắc chắn gây được. Cứ 4 giây bấm một lần: 0,9 x 150 = 135% DPS. Bấm mất 0,8 giây: 0,8 x 150 = 120%. Bấm mất 1,6 giây: 0,6 x 150 = 90%, thua không bấm.
+
+Số bầy mỗi phút cũng trừ cùng phần thời gian đó. Chưa tính: Mana của skill mở đường, lúc chạy lại gần và lúc chuyển skill; thời gian bấm curse, mark và skill di chuyển.
 
 ### Sát thương cả vòng đánh của skill
 
