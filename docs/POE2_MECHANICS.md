@@ -305,7 +305,7 @@ Các bản dựng từ nhiều điểm xuất phát, bản đang có và bản v
 
 Hai skill khác nhau thì không có chuyện bản nào thay bản nào: danh sách xếp theo kết quả mà lối chơi cần nhất. Riêng mức tối thiểu 5.000 EHP vẫn còn, chỉ để loại build quá mỏng, không để so.
 
-**Điều kiện Mana và Life của kho** (`Entry::barred` trong `crates/buildgen/src/lab.rs`). Build app tự tìm mà uống flask đều trong trận 120 giây vẫn không trả nổi Mana hoặc Life thì không được giữ ở lần dựng sau. Build của danh mục người chơi soạn thì vẫn giữ. Thẻ ghi "Cần uống flask Mana" khi uống đều thì đủ, và "Thiếu Mana" hoặc "Thiếu Life" khi uống đều vẫn thiếu; mở ra thì ghi đủ bao nhiêu phần thời gian, kể cả khi quên uống. Bài kiểm cả kho (`every_found_build_can_pay_when_drinking`) đang tắt, chờ kho được dựng lại ở việc 5 của chặng 6.
+**Điều kiện Mana và Life của kho** (`Entry::barred` trong `crates/buildgen/src/lab.rs`). Build app tự tìm mà uống flask đều trong trận 120 giây vẫn không trả nổi Mana hoặc Life thì không được giữ ở lần dựng sau, trừ khi bỏ đi thì class đó còn dưới 3 build cho lối chơi đó (`keep_unpaid`): lúc ấy bản mạnh nhất ở lại, thẻ vẫn ghi thiếu, và lần gộp nào có build trả nổi thay vào thì bỏ. Build của danh mục người chơi soạn thì vẫn giữ. Thẻ ghi "Cần uống flask Mana" khi uống đều thì đủ, và "Thiếu Mana" hoặc "Thiếu Life" khi uống đều vẫn thiếu; mở ra thì ghi đủ bao nhiêu phần thời gian, kể cả khi quên uống. Bài kiểm cả kho (`every_found_build_can_pay_when_drinking`) đang tắt, chờ kho được dựng lại ở việc 5 của chặng 6.
 
 ### Support thêm điều kiện dùng
 
@@ -371,7 +371,7 @@ Lịch `Build lab` trên GitHub (`.github/workflows/lab.yml`) chạy rạng sán
 
 1. Cài bản Path of Building mới nhất, mỗi class một máy dựng đủ bốn lối chơi, một máy dựng danh mục soạn sẵn.
 2. Mỗi lượt có một số riêng (`RUNEGLASS_LAB_SEED`). Số đó xê dịch điểm đo nhanh tối đa 30% khi chọn skill để dựng, và đổi nhóm thứ lạ được đo, nên lượt sau không lặp lại lượt trước.
-3. `lab merge` đo lại mọi build, cũ lẫn mới, bằng cùng bản PoB rồi giữ một bản cho mỗi skill theo luật ở mục "So các bản dựng". Ngang nhau thì giữ bản đang có. Build có gem mà game đã bỏ, hoặc không đạt điều kiện vào danh sách (`Entry::barred`: thiếu thuộc tính, quá mỏng, thiếu phần hoàn thiện, uống flask đều vẫn thiếu Mana hoặc Life) thì bị loại trước khi chọn.
+3. `lab merge` đo lại mọi build, cũ lẫn mới, bằng cùng bản PoB rồi giữ một bản cho mỗi skill theo luật ở mục "So các bản dựng". Ngang nhau thì giữ bản đang có. Build có gem mà game đã bỏ, hoặc không đạt điều kiện vào danh sách (`Entry::barred`: thiếu thuộc tính, quá mỏng, thiếu phần hoàn thiện, uống flask đều vẫn thiếu Mana hoặc Life) thì bị loại trước khi chọn; riêng build cũ thiếu Mana hoặc Life thì ở lại khi chưa đủ 3 build để thay (`keep_unpaid`).
 4. Chạy kiểm thử với kho mới. Có build đổi thì mở PR trên nhánh `lab/auto`, ghi rõ build nào đổi và đổi bao nhiêu; không thì thôi.
 
 Người vẫn là bên quyết định gộp. PR chưa gộp thì lượt sau cộng tiếp vào nó, đóng PR là bỏ các build trong đó. Gộp xong thì app đã cài tự tải danh sách mới, và lượt dựng sau học từ danh sách mới. GitHub tự tắt lịch khi kho mã 60 ngày không có thay đổi nào; bật lại ở tab Actions.

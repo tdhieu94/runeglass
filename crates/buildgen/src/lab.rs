@@ -722,7 +722,8 @@ impl Entry {
     }
 
     /// Vì sao kho không nhận build này: `flaw`, hoặc `starved` nếu là build app tự tìm. Build của danh mục thiếu Mana hay Life thì vẫn giữ, thẻ
-    /// ghi rõ. Build phải uống flask Mana mới đủ thì nhận, thẻ có nhãn.
+    /// ghi rõ. Build phải uống flask Mana mới đủ thì nhận, thẻ có nhãn. Build cũ
+    /// bị `starved` mà chưa có gì thay thì `keep_unpaid` giữ lại.
     pub fn barred(&self) -> Option<String> {
         self.flaw()
             .or_else(|| self.plan.is_none().then(|| self.starved()).flatten())
@@ -904,6 +905,27 @@ pub fn cards(class: &str) -> Vec<Card> {
             .unwrap_or(std::cmp::Ordering::Equal)
     });
     out
+}
+
+/// Số build ít nhất của mỗi class cho mỗi lối chơi.
+/// mức app chọn: đủ để người chơi có lựa chọn; bằng số build tự tìm mà `lab merge` lấy cho ba lối chơi ngoài đánh boss.
+pub const LEAST: usize = 3;
+
+/// Build đang có trong kho mà uống flask đều vẫn không trả nổi Mana hoặc Life (`starved`) chỉ ở lại khi class và lối chơi đó còn dưới
+/// `LEAST` build, mạnh trước; thẻ vẫn ghi thiếu. Có build trả nổi thay vào thì lần gộp sau bỏ nó.
+pub fn keep_unpaid(list: &mut Vec<Entry>, unpaid: &[Entry]) {
+    let mark = |e: &Entry| e.play.mark(e.boss_dps() * e.mana_uptime, e.packs, e.hit);
+    let mut unpaid: Vec<&Entry> = unpaid.iter().filter(|e| e.flaw().is_none()).collect();
+    unpaid.sort_by(|a, b| mark(b).total_cmp(&mark(a)));
+    for e in unpaid {
+        let here = || {
+            list.iter()
+                .filter(|x| x.class == e.class && x.play == e.play)
+        };
+        if here().count() < LEAST && here().all(|x| x.gems[0] != e.gems[0]) {
+            list.push(e.clone());
+        }
+    }
 }
 
 /// Mở một build trong danh sách thành build đầy đủ như trình tạo build trả về.
@@ -1271,6 +1293,43 @@ mod tests {
         assert!(e.starved().is_some());
     }
 
+    #[test]
+    fn an_unpaid_build_stays_only_until_enough_others_replace_it() {
+        let paid = |drink| Some(Paid { bare: 0.0, drink });
+        let entry = |skill: &str, dps: f64, drink| {
+            let mut e = catalog().builds[0].clone();
+            (e.plan, e.play, e.gems[0]) = (None, Play::Cheap, skill.into());
+            (e.dps, e.packs, e.hit, e.mana) = (dps, 10.0, 3000.0, paid(drink));
+            e
+        };
+        let skills = |v: &[Entry]| v.iter().map(|e| e.gems[0].clone()).collect::<Vec<_>>();
+        let unpaid = [entry("yeu", 1e4, 0.5), entry("manh", 1e5, 0.5)];
+
+        // Còn thiếu một chỗ: giữ đúng một build, bản mạnh hơn.
+        let mut list = vec![entry("a", 1e5, 1.0), entry("b", 1e5, 1.0)];
+        keep_unpaid(&mut list, &unpaid);
+        assert_eq!(skills(&list), ["a", "b", "manh"]);
+
+        // Đã đủ build trả nổi thì không giữ, dù build thiếu mạnh hơn.
+        let mut list: Vec<Entry> = ["a", "b", "c"].map(|s| entry(s, 1e3, 1.0)).into();
+        keep_unpaid(&mut list, &unpaid);
+        assert_eq!(skills(&list), ["a", "b", "c"]);
+
+        // Lối chơi khác không tính vào, và một skill không vào hai lần.
+        let mut other = entry("c", 1e5, 1.0);
+        other.play = Play::Boss;
+        let mut list = vec![entry("a", 1e5, 1.0), entry("manh", 1e3, 1.0), other];
+        keep_unpaid(&mut list, &unpaid);
+        assert_eq!(skills(&list), ["a", "manh", "c", "yeu"]);
+
+        // Hỏng vì lý do khác thì không giữ.
+        let mut broken = entry("hong", 1e6, 0.5);
+        broken.kit = None;
+        let mut list = vec![entry("a", 1e5, 1.0)];
+        keep_unpaid(&mut list, &[broken]);
+        assert_eq!(skills(&list), ["a"]);
+    }
+
     /// Chưa bật: kho hiện có build app tự tìm không trả nổi Mana hoặc Life. Việc 5 của chặng 6 dựng lại kho rồi bỏ `ignore`.
     #[test]
     #[ignore = "chờ việc 5 của chặng 6 dựng lại kho"]
@@ -1333,7 +1392,7 @@ mod tests {
                     .map(|c| c.entry)
                     .filter(|e| e.play == play)
                     .collect();
-                assert!(mine.len() >= 3, "{} {play:?} {}", c.name, mine.len());
+                assert!(mine.len() >= LEAST, "{} {play:?} {}", c.name, mine.len());
                 assert!(play != Play::Clear || mine.iter().all(|e| e.packs > 0.0));
             }
         }

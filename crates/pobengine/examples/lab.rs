@@ -19,8 +19,8 @@
 use runeglass_buildgen::{
     classes, data, generate,
     lab::{
-        can_be_main, choose_all, is_plan, open, outliers, plans, style, Candidate, Catalog, Entry,
-        Plan, Play,
+        can_be_main, choose_all, is_plan, keep_unpaid, open, outliers, plans, style, Candidate,
+        Catalog, Entry, Plan, Play,
     },
     pob_request, skills_for, Generated, Request, SkillInfo, Stage,
 };
@@ -189,7 +189,8 @@ fn one_each(e: &mut Engine, play: Play, all: Vec<Built>) -> Vec<Built> {
 
 /// Gộp hai kho theo từng lối chơi. Build tìm được khi nhắm đánh boss mà dọn quái nhanh hoặc trâu hơn cả bản dựng riêng thì
 /// cũng được vào danh sách đó; đồ rẻ thì không, vì hai bên không cùng mức đồ.
-fn merge(e: &mut Engine, old: &[Built], new: &[Built]) -> Vec<Entry> {
+/// `unpaid`: build cũ không trả nổi Mana hoặc Life, chỉ ở lại khi chưa có build thay (`keep_unpaid`).
+fn merge(e: &mut Engine, old: &[Built], new: &[Built], unpaid: &[Entry]) -> Vec<Entry> {
     let of = |play: Play| -> Vec<Built> {
         let mine = |b: &&Built| b.entry.play == play;
         old.iter()
@@ -216,6 +217,16 @@ fn merge(e: &mut Engine, old: &[Built], new: &[Built]) -> Vec<Entry> {
             );
         }
         out.extend(merge_play(e, all, play).into_iter().map(|b| b.entry));
+    }
+    let n = out.len();
+    keep_unpaid(&mut out, unpaid);
+    for b in &out[n..] {
+        eprintln!(
+            "giữ lại {} {} ({:?}): chưa có build thay",
+            b.class,
+            gem_name(&b.gems[0]),
+            b.play
+        );
     }
     mark_all(&mut out);
     out
@@ -380,10 +391,21 @@ fn main() {
             }
             flaw.is_none()
         };
+        let unpaid: Vec<Entry> = old
+            .iter()
+            .map(|b| &b.entry)
+            .filter(|b| b.plan.is_none() && b.starved().is_some())
+            .cloned()
+            .collect();
         old.retain(sound);
         new.retain(sound);
-        let builds = merge(&mut engines[0], &old, &new);
-        let known: Vec<&Entry> = old.iter().chain(&new).map(|b| &b.entry).collect();
+        let builds = merge(&mut engines[0], &old, &new, &unpaid);
+        let known: Vec<&Entry> = old
+            .iter()
+            .chain(&new)
+            .map(|b| &b.entry)
+            .chain(&unpaid)
+            .collect();
         let builds = spread(&mut engines, &builds, |e, b| {
             let mut b = b.clone();
             // Mượn từ danh sách đánh boss: đóng góp của từng món phải chấm lại theo lối chơi mới.
