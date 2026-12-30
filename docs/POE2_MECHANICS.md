@@ -367,7 +367,7 @@ Số bầy mỗi phút vẫn tính như lúc nào cũng đủ điều kiện. Bu
 18 skill trong kho mạnh hơn khi tiêu Charge hoặc Infusion. Path of Building không biết build tạo được bao nhiêu, nên `FUEL` trong `runeglass_pob.lua` tính (bảng `FUEL_USES` và `FUEL_SOURCES` trong `cycles.lua`, giả định `fuel_cover`):
 
 1. **Tạo.** Mỗi nguồn trong build cho mấy cái, bao lâu một lần:
-   - Sniper's Mark: 3 Frenzy Charge khi boss (Unique) bị đánh chí mạng. Phần số lần được Charge = 1 - (1 - tỉ lệ trúng x tỉ lệ chí mạng)^(số đòn trước khi mark hết giờ hoặc bị đặt lại).
+   - Sniper's Mark: 3 Frenzy Charge khi boss (Unique) bị đánh chí mạng. Phần số lần được Charge = 1 - (1 - tỉ lệ trúng x tỉ lệ chí mạng)^(số đòn trước khi mark hết giờ hoặc bị đặt lại). Mỗi lần nhận không quá số giữ được: mặc định giữ 3 nên "50% chance ... to gain an additional Frenzy Charge" không thêm gì cho mark (`FUEL.more`).
    - Orb of Storms: để lại Remnant khi bắn đủ 6 tia, mỗi 4 giây một tia và mỗi lần niệm phép thêm một tia.
    - Living Bomb: nổ khi đủ sát thương bằng 2 lần ngưỡng Ailment. Không đủ trong thời gian của nó thì không cho gì.
    - Frost Bomb: nổ sau 4 giây, thời gian hồi 6 giây.
@@ -382,7 +382,11 @@ Skill chính không dùng được lên boss đứng một mình thì DPS lên b
 
 "Cannot gain Charges while using this Skill" (Flicker Strike, Eviscerate, Oil Barrage): mark và Combat Frenzy cần đòn của chính skill đó nên không cho gì. Eviscerate không có Frenzy Charge thì không dùng được, nên không có nguồn thì DPS lên boss là 0. Vài skill không được thêm DPS lên một boss: Lightning Spear và Fireball chỉ trúng thêm quái khác, Bonestorm chỉ nổ rộng hơn, Whirlwind Lance chỉ thêm một tầng cho Whirlwind mà phần nổ khi bước vào không nằm trong DPS.
 
-**Barrage** chỉ làm mạnh một đòn mỗi lần bấm, rồi nguội 2 giây cộng 410% thời gian đánh. Path of Building cộng nó cho mọi đòn. Phòng thử build tính đúng phần đòn được làm mạnh. Khi skill chính không được lợi gì từ Frenzy Charge thì Barrage tiêu số Charge đó. Cố vấn vẫn dùng số của Path of Building cho build đang gắn Barrage.
+**Barrage** chỉ làm mạnh một đòn mỗi lần bấm, rồi nguội 2 giây cộng 410% thời gian đánh. Path of Building cộng nó cho mọi đòn. Phòng thử build tính đúng phần đòn được làm mạnh. Khi skill chính không được lợi gì từ Frenzy Charge thì Barrage tiêu số Charge đó. Build không nên bấm nó thì DPS đúng bằng khi tháo nó ra.
+
+**Sniper's Mark** cũng vậy (`FUEL.ONCE`): gem nói "Next Critical Hit", đòn đó tiêu mất mark, nên mỗi lần đặt chỉ một đòn chí mạng được thêm (`FUEL.marked`), trong khi Path of Building cộng cho mọi đòn chí mạng. Freezing Mark và Voltaic Mark cũng mất khi kích hoạt nhưng để lại buff 10 giây; app vẫn tính như buff lúc nào cũng có, chưa tính bao lâu mới Freeze hay Electrocute được boss.
+
+Cố vấn chấm bằng số của Path of Building nên không khuyên thêm Barrage hay Sniper's Mark. Build của người chơi đang gắn chúng thì app giữ số của Path of Building và ghi là cao hơn thật.
 
 **Mưa tên và bão lửa** (Rain of Arrows, Firestorm): Path of Building tính như lúc nào cũng có một cái. Với Hourglass (nguội 10 giây) thì chỉ có trong phần thời gian nó kéo dài (`UpShare` trong `FUEL.install`, áp cho mọi số của Path of Building trong app).
 

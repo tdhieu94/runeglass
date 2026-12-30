@@ -1,11 +1,12 @@
 //! Kiểm bằng Path of Building thật cách tính Charge và Infusion mà skill chính tiêu (`FUEL` trong runeglass_pob.lua): có nguồn thì DPS tăng theo phần
 //! thời gian đánh được phủ, tháo nguồn thì về đúng số không có, tạo thừa thì không tăng thêm; Eviscerate không có Charge thì không đánh được boss; skill
-//! cần xác hay quái sắp chết không đánh được boss đứng một mình; Barrage chỉ làm mạnh một đòn; ô người chơi tự tích trong PoB thì giữ nguyên.
+//! cần xác hay quái sắp chết không đánh được boss đứng một mình; Barrage, Sniper's Mark chỉ làm mạnh một đòn mỗi lần bấm, không bấm thì như tháo ra, và
+//! Cố vấn không khuyên thêm chúng bằng số của PoB; ô người chơi tự tích trong PoB thì giữ nguyên.
 //! Workflow Codex chạy file này.
 //! cargo run --release -p runeglass-pobengine --example fuel -- <thư mục engine>
 use runeglass_buildgen::lab::Fuel;
 use runeglass_pobengine::{
-    advise::{item_fit, Aim},
+    advise::{advise, item_fit, Aim},
     Engine, Stats,
 };
 use serde_json::json;
@@ -360,6 +361,110 @@ fn the_rest(e: &mut Engine) -> Lines {
     out
 }
 
+/// Sniper's Mark và Barrage chỉ làm mạnh một đòn mỗi lần bấm.
+fn once(e: &mut Engine) -> Lines {
+    let mut out = Vec::new();
+    let mut check = |ok: bool, what: String| out.push((ok, what));
+    // Lightning Spear không được thêm DPS lên boss từ Frenzy Charge, nên mark chỉ còn phần chí mạng.
+    let spear = |lines: &'static [&'static str]| Case {
+        gems: &[LIGHTNING_SPEAR],
+        lines,
+        ..CASES[1]
+    };
+    // Chí mạng hiếm: mark không đáng bấm, DPS phải đúng bằng khi tháo nó ra.
+    let c = spear(&["Adds 20 to 40 Physical Damage to Attacks"]);
+    let (with, gone) = (measure(e, &c, &[MARK], &[]), measure(e, &c, &[], &[]));
+    check(
+        fuel(&with).mark.is_none() && (with.dps / gone.dps - 1.0).abs() < 1e-6,
+        format!(
+            "Sniper's Mark không đáng bấm: DPS {:.2}, tháo ra {:.2}, bấm mỗi {:?} giây",
+            with.dps,
+            gone.dps,
+            fuel(&with).mark
+        ),
+    );
+    // Chí mạng nhiều, sát thương chí mạng thấp: mark thêm nhiều cho mỗi đòn chí mạng, nhưng 6 giây mới một đòn.
+    let c = spear(&[
+        "Adds 20 to 40 Physical Damage to Attacks",
+        "+60% to Critical Hit Chance",
+        "300% increased Critical Damage Bonus",
+    ]);
+    let (with, gone) = (measure(e, &c, &[MARK], &[]), measure(e, &c, &[], &[]));
+    let gain = with.dps / gone.dps - 1.0;
+    // Một đòn mỗi 6 giây, trong khi 6 giây có hơn 6 đòn: không thể thêm quá một phần mười.
+    check(
+        (-1e-6..0.1).contains(&gain),
+        format!(
+            "Sniper's Mark khi chí mạng nhiều: DPS {:.1}, tháo ra {:.1}, bấm mỗi {:?} giây",
+            with.dps,
+            gone.dps,
+            fuel(&with).mark
+        ),
+    );
+    // Giữ được 3 Charge mà mark cho 3 một lần: dòng cho thêm một cái không thêm được gì, giữ được 4 thì có.
+    let glacial = &CASES[1];
+    let more = "50% chance when you gain a Frenzy Charge to gain an additional Frenzy Charge";
+    let gain = |s: &Stats| fuel(s).kinds[0].sources[0].gain;
+    let plain = measure(e, glacial, &[MARK], &[]);
+    let capped = measure(e, glacial, &[MARK], &[more]);
+    let four = measure(e, glacial, &[MARK], &[more, "+1 to Maximum Frenzy Charges"]);
+    check(
+        (gain(&capped) / gain(&plain) - 1.0).abs() < 1e-6 && gain(&four) > gain(&plain) * 1.1,
+        format!(
+            "Glacial Lance, mỗi lần đặt mark được {:.3} Charge; thêm dòng cho một cái nữa {:.3}; giữ được 4 thì {:.3}",
+            gain(&plain),
+            gain(&capped),
+            gain(&four)
+        ),
+    );
+    out
+}
+
+/// Cố vấn chấm bằng số của PoB, mà số đó cộng Barrage và Sniper's Mark cho mọi đòn: không khuyên thêm, và build đang gắn thì nói ra.
+fn advisor(e: &mut Engine) -> Lines {
+    let mut out = Vec::new();
+    let mut check = |ok: bool, what: String| out.push((ok, what));
+    let c = Case {
+        class: "Ranger",
+        weapon: "Bow",
+        base: "Guardian Bow",
+        gems: &["Metadata/Items/Gems/SkillGemLightningArrow"],
+        source: "",
+        kind: "",
+        none: "",
+        lines: &[
+            "Adds 20 to 40 Physical Damage to Attacks",
+            "+20% to Critical Hit Chance",
+        ],
+    };
+    let xml = measure(e, &c, &[], &[]).xml.unwrap();
+    let r = advise(e, &xml, 80, &Aim::default(), None, 120).unwrap();
+    let text = serde_json::to_string(&r).unwrap();
+    // Skill nào đó phải được khuyên thêm, không thì bài này không kiểm được gì.
+    let steps = serde_json::to_value(&r.steps).unwrap();
+    let steps = steps.as_array().unwrap();
+    let skills: Vec<&str> = steps.iter().filter_map(|s| s["kind"].as_str()).collect();
+    check(
+        skills.contains(&"skill") && !text.contains("Barrage\"") && !text.contains("Sniper's Mark"),
+        format!("Cố vấn cho build cung không có Barrage: các bước {skills:?}, không bước nào thêm Barrage hay Sniper's Mark"),
+    );
+    let worn = measure(e, &c, &[BARRAGE, MARK], &[]).xml.unwrap();
+    let ring = "Rarity: MAGIC\nIron Ring\nItem Level: 80\nImplicits: 0\n+50 to maximum Life\n";
+    let told = item_fit(e, &worn, ring, &Aim::default())
+        .unwrap()
+        .assumes
+        .fuel
+        .unwrap_or_default();
+    check(
+        told.counted && told.once == ["Barrage", "Mark"],
+        format!(
+            "build đang gắn Barrage và Sniper's Mark thì app nói DPS cao hơn thật: {:?}",
+            told.once
+        ),
+    );
+    out
+}
+
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     if a.get(1).map(String::as_str) == Some(runeglass_pobengine::worker::FLAG) {
@@ -379,8 +484,12 @@ fn main() {
                     let i = next.fetch_add(1, Ordering::Relaxed);
                     let lines = match CASES.get(i) {
                         Some(c) => one_case(&mut e, c),
-                        None if i == CASES.len() => the_rest(&mut e),
-                        None => break,
+                        None => match i - CASES.len() {
+                            0 => advisor(&mut e),
+                            1 => the_rest(&mut e),
+                            2 => once(&mut e),
+                            _ => break,
+                        },
                     };
                     done.lock().unwrap().push((i, lines));
                 }
@@ -389,7 +498,7 @@ fn main() {
     });
     let mut done = done.into_inner().unwrap();
     done.sort_by_key(|x| x.0);
-    let mut wrong = done.len() != CASES.len() + 1;
+    let mut wrong = done.len() != CASES.len() + 3;
     for (ok, what) in done.into_iter().flat_map(|x| x.1) {
         println!("{} {what}", if ok { "đạt" } else { "SAI" });
         wrong |= !ok;

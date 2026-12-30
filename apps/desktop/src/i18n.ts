@@ -671,6 +671,11 @@ const vi = {
   asFuelUseless: { packs: "Charge, Infusion chỉ giúp skill này trúng thêm quái, không thêm DPS lên một boss.", area: "Charge chỉ làm vụ nổ rộng hơn, không thêm DPS lên một boss.", collapse: "Charge chỉ thêm một tầng cho Whirlwind, mà phần Whirlwind nổ khi bước vào không nằm trong DPS này." } as Record<string, string>,
   asFuelWithout: (dps: string) => `Không có Charge, Infusion nào thì còn ${dps} DPS.`,
   asFuelBarrage: (every: string) => `Barrage chỉ làm mạnh một đòn mỗi lần bấm. App tính bấm nó mỗi ${every} giây, còn Path of Building cộng nó cho mọi đòn nên ra số cao hơn.`,
+  asFuelMark: (every: string) => `Mỗi lần đặt Sniper's Mark chỉ một đòn chí mạng được thêm sát thương. App tính đặt nó mỗi ${every} giây, còn Path of Building cộng nó cho mọi đòn chí mạng nên ra số cao hơn.`,
+  asFuelOnce: {
+    Barrage: "Build đang gắn Barrage. DPS này là số của Path of Building, tính như đòn nào cũng được Barrage làm mạnh, nên cao hơn thật: mỗi lần bấm chỉ một đòn được.",
+    Mark: "Build đang gắn Sniper's Mark. DPS này là số của Path of Building, tính như đòn chí mạng nào cũng được mark làm mạnh, nên cao hơn thật: mỗi lần đặt chỉ một đòn được.",
+  } as Record<string, string>,
   asFuelTicked: (kind: string) => `Bạn đã tích ${kind} trong Path of Building, nên DPS tính như lần dùng nào cũng có. App giữ theo ý bạn, chưa kiểm build có tạo đủ không.`,
   asFuelUnticked: (kind: string) => `Skill chính tiêu ${kind}. Build trong Path of Building chưa tích ô đó, nên DPS là lúc không có.`,
   asFuelRequiredUnticked: (kind: string) => `Skill chính chỉ dùng được khi có ${kind}. DPS ở đây là số của Path of Building, như thể lúc nào cũng dùng được. App chưa kiểm build có tạo được không.`,
@@ -1602,6 +1607,11 @@ const en: Dict = {
   asFuelUseless: { packs: "Charges and Infusions only help this skill hit more enemies; they add no DPS on a single boss.", area: "Charges only make the explosion larger; they add no DPS on a single boss.", collapse: "A Charge only adds one stage to the Whirlwind, and the burst from entering the Whirlwind is not part of this DPS." } as Record<string, string>,
   asFuelWithout: (dps: string) => `Without any Charges or Infusions it is ${dps} DPS.`,
   asFuelBarrage: (every: string) => `Barrage only empowers one attack per use. Runeglass counts it once every ${every} seconds, while Path of Building adds it to every attack and shows a higher number.`,
+  asFuelMark: (every: string) => `Each Sniper's Mark only strengthens one critical hit. Runeglass counts it once every ${every} seconds, while Path of Building adds it to every critical hit and shows a higher number.`,
+  asFuelOnce: {
+    Barrage: "This build uses Barrage. This is Path of Building's DPS, which treats every attack as empowered by it, so it is higher than in the game: each use only empowers one attack.",
+    Mark: "This build uses Sniper's Mark. This is Path of Building's DPS, which adds the mark to every critical hit, so it is higher than in the game: each mark only strengthens one.",
+  } as Record<string, string>,
   asFuelTicked: (kind: string) => `You ticked ${kind} in Path of Building, so the DPS assumes every use has them. Runeglass keeps your choice and has not checked that the build creates enough.`,
   asFuelUnticked: (kind: string) => `The main skill consumes ${kind}. That option is not ticked in this Path of Building build, so the DPS is without them.`,
   asFuelRequiredUnticked: (kind: string) => `The main skill can only be used with ${kind}. The DPS here is Path of Building's, as if it could always be used. Runeglass has not checked that the build creates them.`,

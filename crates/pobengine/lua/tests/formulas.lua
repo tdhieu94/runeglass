@@ -39,7 +39,7 @@ for _, name in ipairs({ "AMBUSH.hit", "TRUST.list", "TRUST.note", "TRUST.start",
 	"TRUST.follow", "TRUST.take", "TRUST.mana_full", "TRUST.probe", "TRUST.effects", "JUDGE.spend", "JUDGE.raise", "JUDGE.anchor", "AMBUSH.refill", "AMBUSH.eclipse_seconds", "AMBUSH.added_condition", "AMBUSH.echoes", "AMBUSH.better", "ASSUME.flames_held", "ASSUME.enemy_resist", "ASSUME.typed",
 	"ASSUME.penalty_at", "ASSUME.player_penalty", "ASSUME.penalty", "CRAFT.each_rule", "CRAFT.limits", "CRAFT.crafted_limit",
 	"INEXORABLE.cycle", "ASSUME.against", "LIMIT.new", "RESULT.boss", "RESULT.hits", "DRINK.fight", "DRINK.low", "DRINK.read", "DRINK.uses", "DRINK.taken", "DRINK.measure", "DRINK.tell", "MANA.supply", "MANA.uptime", "MANA.read", "MANA.lost", "MANA.shield", "EMPOWER.blend", "AMBUSH.every", "AMBUSH.effect_ways", "CHECK.gives_rage",
-	"JUDGE.change", "JUDGE.broken", "JUDGE.call", "JUDGE.accept", "JUDGE.helps", "JUDGE.useful", "JUDGE.pick", "JUDGE.sift", "JUDGE.needs_flask", "FUEL.cover", "FUEL.more", "FUEL.source", "FUEL.every", "FUEL.shares", "FUEL.held", "FUEL.states_of", "FUEL.starved", "FUEL.spec", "PACE.tries", "PACE.free", "PACE.best", "UPTIME.held", "UPTIME.inflicts", "UPTIME.plan", "UPTIME.mode", "UPTIME.blend", "UPTIME.share", "UPTIME.combos", "UPTIME.mean", "DRINK.kills", "DRINK.fed", "FLASK.uses", "TRADE.note", "USAGE.kind", "USAGE.of", "USAGE.added", "TRUST.runes", "MANA.install", "MANA.ticks", "LIFE.cost", "LIFE.supply", "LIFE.uptime", "LIFE.read", "LIFE.lost", "LIFE.sustain",
+	"JUDGE.change", "JUDGE.broken", "JUDGE.call", "JUDGE.accept", "JUDGE.helps", "JUDGE.useful", "JUDGE.pick", "JUDGE.sift", "JUDGE.needs_flask", "FUEL.cover", "FUEL.more", "FUEL.marked", "FUEL.source", "FUEL.every", "FUEL.shares", "FUEL.held", "FUEL.states_of", "FUEL.starved", "FUEL.spec", "PACE.tries", "PACE.free", "PACE.best", "UPTIME.held", "UPTIME.inflicts", "UPTIME.plan", "UPTIME.mode", "UPTIME.blend", "UPTIME.share", "UPTIME.combos", "UPTIME.mean", "DRINK.kills", "DRINK.fed", "FLASK.uses", "TRADE.note", "USAGE.kind", "USAGE.of", "USAGE.added", "TRUST.runes", "MANA.install", "MANA.ticks", "LIFE.cost", "LIFE.supply", "LIFE.uptime", "LIFE.read", "LIFE.lost", "LIFE.sustain",
 	"JUDGE.weigh", "JUDGE.dried", "JUDGE.needs_mana", "JUDGE.reasons", "JUDGE.gains", "TRUST.mana_dry", "TRUST.ticked", "TRADE.costs_life" }) do
 	local code = source:match("\n(function " .. name:gsub("%.", "%%.") .. "%(.-\nend)\n")
 	-- `effect_ways` nhớ kết quả trong một biến ở ngoài hàm.
@@ -970,7 +970,17 @@ do
 	same("Tiêu hết một lần: dồn được 2 cái giữa hai lần dùng", n, 2)
 
 	-- mức app chọn: số ví dụ. Mark cho 3 cái ở 60% số lần: 1,8 cái, và 50% được thêm một cái chỉ ở những lần đó.
-	same("Được thêm một cái ở nửa số lần nhận", FUEL.more(1.8, 3, 0.5, 0, 3), 2.1)
+	same("Đang giữ được 3 thì nhận 3 cái không thêm được cái nào", FUEL.more(1.8, 3, 0.5, 0, 3), 1.8)
+	-- mức app chọn: số ví dụ, giữ được 4 cái thì nửa số lần nhận được đủ 4.
+	same("Giữ được 4 thì được thêm một cái ở nửa số lần nhận", FUEL.more(1.8, 3, 0.5, 0, 4), 2.1)
+	-- mức app chọn: số ví dụ, giữ được 2 cái thì mỗi lần nhận chỉ được 2.
+	same("Giữ được ít hơn số nhận thì phần dư mất", FUEL.more(1.8, 3, 0, 0, 2), 1.2)
+	-- mức app chọn: số ví dụ. 2 đòn mỗi giây, nửa số đòn chí mạng: 4 giây có 4 đòn chí mạng, mark chỉ làm mạnh một.
+	local mark = { crit = 0.5, strikes = 2, duration = 8 }
+	same("Mark chỉ làm mạnh một đòn chí mạng mỗi lần đặt", FUEL.marked(mark, 4, 1), (1 - 0.5 ^ 8) / 4)
+	same("Không đặt mark thì không đòn nào được", FUEL.marked(mark, math.huge, 1), 0)
+	-- mức app chọn: số ví dụ, đánh một nửa thời gian thì có một nửa số đòn chí mạng.
+	same("Đánh ít đòn hơn thì phần được làm mạnh lớn hơn", FUEL.marked(mark, 4, 0.5), (1 - 0.5 ^ 8) / 2)
 	same("Một phần mười số lần nhận thì đầy", FUEL.more(0.5, 1, 0, 0.1, 3), 0.9 * 0.5 + 0.1 * 0.5 * 3)
 	same("Không nhận lần nào", FUEL.more(0, 1, 1, 1, 3), 0)
 

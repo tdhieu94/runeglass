@@ -409,6 +409,12 @@ pub struct Fuel {
     /// Build có Barrage và nên bấm: bao lâu một lần.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub barrage: Option<f64>,
+    /// Build có Sniper's Mark và nên bấm: bao lâu một lần. Mỗi lần chỉ một đòn chí mạng được thêm.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mark: Option<f64>,
+    /// "Barrage", "Mark": skill chỉ làm mạnh một đòn mỗi lần bấm mà DPS đang hiện (số của PoB) cộng cho mọi đòn (build của người chơi).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub once: Vec<String>,
     /// DPS đang hiện là số của PoB theo ô người chơi tích, chưa tính phần có đủ (build của người chơi).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub counted: bool,
@@ -462,6 +468,7 @@ impl Fuel {
         let mut f = self.clone();
         f.without = f.without.map(f64::round);
         f.barrage = f.barrage.map(|v| round(v, 10.0));
+        f.mark = f.mark.map(|v| round(v, 10.0));
         for k in &mut f.kinds {
             (k.share, k.hunt) = (round(k.share, 1000.0), round(k.hunt, 1000.0));
             for s in &mut k.sources {

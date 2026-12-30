@@ -223,11 +223,12 @@ export function fuelText(f: Fuel): string[] {
     out.push(line.filter(Boolean).join(" "));
   }
   if (f.none && t.asFuelUseless[f.none]) out.push(t.asFuelUseless[f.none]);
-  if (f.counted) return out;
+  if (f.counted) return [...out, ...(f.once ?? []).map((k) => t.asFuelOnce[k] ?? k)];
   if (f.barrage) out.push(t.asFuelBarrage(f.barrage.toFixed(1)));
+  if (f.mark) out.push(t.asFuelMark(f.mark.toFixed(1)));
   if (typeof f.without === "number" && f.without >= 1 && f.kinds.some((k) => k.sources?.length)) out.push(t.asFuelWithout(Math.round(f.without).toLocaleString()));
   const infusion = f.kinds.some((k) => !k.kind.match(/Frenzy|Power/) && k.sources?.length);
-  if (f.barrage || f.kinds.some((k) => k.share > 0 || (k.hunt ?? 0) > 0)) out.push(infusion ? t.asFuelNoteRemnant : t.asFuelNote);
+  if (f.barrage || f.mark || f.kinds.some((k) => k.share > 0 || (k.hunt ?? 0) > 0)) out.push(infusion ? t.asFuelNoteRemnant : t.asFuelNote);
   return out;
 }
 

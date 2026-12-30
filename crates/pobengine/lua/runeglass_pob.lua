@@ -3872,6 +3872,8 @@ function UPTIME.measure(cycle, again)
 	local input = build.configTab.input
 	for _, var in ipairs(UPTIME.mine) do input[var] = nil end
 	UPTIME.mine, UPTIME.now, FUEL.now, PACE.load = {}, nil, nil, 1
+	-- Trạng thái skill chính tự gây (Shock, chí mạng...) đọc ở đòn thường.
+	if not again then FUEL.quiet(true) end
 	build.configTab:BuildModList()
 	rebuild()
 	local states, plan, roam, kills
@@ -5348,10 +5350,11 @@ local function add_combo(w, req, pool, deadline, partners)
 		return true
 	end
 	-- Nguồn Charge, Infusion cho skill chính, và Barrage: DPS lên boss khi gắn thêm so với chưa gắn, đã trừ thời gian bấm (`FUEL.trial`). PoB coi Charge
-	-- là có sẵn hoặc không có, và cộng Barrage cho mọi đòn, nên không chấm bằng số của nó được.
+	-- là có sẵn hoặc không có, và cộng Barrage, Sniper's Mark cho mọi đòn, nên không chấm bằng số của nó được.
 	local uses = FUEL_USES[(FUEL.main_id())]
 	local function fuels(gem)
-		if gem.grantedEffect.id == "BarragePlayer" then
+		if FUEL.ONCE[gem.grantedEffect.id] == "Mark" then return true end
+		if FUEL.ONCE[gem.grantedEffect.id] == "Barrage" then
 			local main = build.calcsTab.mainEnv.player.mainSkill
 			return main and main.skillTypes[SkillType.Barrageable] or false
 		end
@@ -5379,7 +5382,8 @@ local function add_combo(w, req, pool, deadline, partners)
 		local gem = gem_of(id)
 		local e = gem and gem.grantedEffect
 		local t = e and e.skillTypes
-		if t and id ~= req.gems[1] and not has[id] and usable_with(gem, req.weapon) then
+		-- Cố vấn chấm bằng số của PoB, mà số đó cộng Barrage, Sniper's Mark cho mọi đòn: không khuyên thêm bằng số quá cao.
+		if t and id ~= req.gems[1] and not has[id] and not (JUDGE.ref and FUEL.ONCE[e.id]) and usable_with(gem, req.weapon) then
 			local c = { gem = gem, group = group_of(gem) }
 			if t[SkillType.Travel] then moves[#moves + 1] = c
 			elseif t[SkillType.Mark] then table.insert(direct.mark, c)
@@ -5399,7 +5403,7 @@ local function add_combo(w, req, pool, deadline, partners)
 			local ok, o = pcall(calcFunc, nil, false, nil, false)
 			table.remove(groups)
 			c.gain = ok and objective(o, w) - b or 0
-			if not JUDGE.ref and fuels(c.gem) then c.gain = (c.gem.grantedEffect.id == "BarragePlayer" and 0 or c.gain) + fuel_gain(c, (measured())) end
+			if not JUDGE.ref and fuels(c.gem) then c.gain = (FUEL.ONCE[c.gem.grantedEffect.id] and 0 or c.gain) + fuel_gain(c, (measured())) end
 			local fine = c.gain > LEAST.ADD
 			if JUDGE.ref then fine = ok and JUDGE.ok(o, JUDGE.UP.add) end
 			if fine then list[#list + 1] = c end
@@ -6663,6 +6667,9 @@ FUEL = {
 	CHARGES = { Frenzy = true, Power = true },
 	-- Barrage: nguội 2 giây cộng 410% thời gian đánh, tối đa 30 giây. nguồn: codex/skills.json (Barrage)
 	BARRAGE = { slow = 4.1, most = 30 },
+	-- Skill phụ chỉ làm mạnh một đòn mỗi lần bấm mà PoB cộng cho mọi đòn: Barrage một đòn, Sniper's Mark đòn chí mạng kế tiếp rồi mất. nguồn:
+	-- codex/skills.json. Freezing Mark, Voltaic Mark cũng mất khi kích hoạt nhưng để lại buff 10 giây, không thuộc loại này.
+	ONCE = { BarragePlayer = "Barrage", SnipersMarkPlayer = "Mark" },
 	-- Mỗi mũi tên của Rain of Arrows rơi cách nhau (giây). nguồn: codex/skills.json (Rain of Arrows)
 	ARROW = 0.08,
 	-- Đang đo build có skill tiêu Charge, Infusion: xem `FUEL.detect`.
@@ -6763,12 +6770,22 @@ function FUEL.lines(main)
 	return r
 end
 
--- Barrage chỉ làm mạnh một đòn mỗi lần dùng, mà PoB cộng nó cho mọi đòn.
-function FUEL.barrage()
+-- Skill phụ loại `ONCE` trong build: `kind` là "Barrage" hay "Mark".
+function FUEL.once(kind)
 	for i, g in ipairs(build.skillsTab.socketGroupList) do
 		local gem = g.gemList[1] and g.gemList[1].gemData
-		if gem and gem.grantedEffect.id == "BarragePlayer" and i ~= build.mainSocketGroup then return g end
+		if gem and FUEL.ONCE[gem.grantedEffect.id] == kind and i ~= build.mainSocketGroup then return g, i end
 	end
+end
+
+-- Tắt (hoặc bật lại) các skill loại `ONCE`, để số của skill chính là số của đòn thường. Trả true khi có đổi.
+function FUEL.quiet(off)
+	local changed = false
+	for _, kind in pairs(FUEL.ONCE) do
+		local g = FUEL.once(kind)
+		if g and g.enabled == off then g.enabled, changed = not off, true end
+	end
+	return changed
 end
 
 -- Một nguồn trong build: {name, kind, least: nhanh nhất bao lâu một lần, busy: mất mấy giây bấm, gain(every): được mấy cái mỗi lần}. `m`: skill chính.
@@ -6801,23 +6818,38 @@ function FUEL.source(spec, name, use, m)
 	return s
 end
 
--- Trung bình được `n` cái mỗi lần dùng, lần nào được thì được `each` cái. `more`: tỉ lệ được thêm một cái mỗi lần nhận, `full`: tỉ lệ được đầy `most` cái.
--- Nhận mấy cái cùng lúc thì tính là một lần nhận. giả định: fuel_cover
+-- Trung bình nhận được mấy cái mỗi lần dùng nguồn, khi tính cả các dòng cho thêm. `n`: trung bình khi chưa có dòng nào, mỗi lần nhận `each` cái.
+-- `more`: tỉ lệ được thêm một cái mỗi lần nhận, `full`: tỉ lệ được đầy `most` cái. Nhận mấy cái cùng lúc là một lần nhận. Không lần nhận nào quá `most`
+-- cái, nên chặn trước rồi mới lấy trung bình. giả định: fuel_cover
 function FUEL.more(n, each, more, full, most)
-	local events = math.min(1, n / each)
-	full = math.min(1, full)
-	return (1 - full) * (n + events * more) + full * events * math.max(most, each)
+	full, more = math.min(1, full), math.min(1, more)
+	local got = (1 - more) * math.min(most, each) + more * math.min(most, each + 1)
+	return math.min(1, n / each) * ((1 - full) * got + full * most)
+end
+
+-- Phần số đòn chí mạng được mark làm mạnh: mỗi lần đặt chỉ một đòn, và chỉ khi có chí mạng trước lúc mark hết giờ hay bị đặt lại. `crit`: tỉ lệ
+-- mỗi đòn chí mạng, `strikes`: số đòn mỗi giây khi đang đánh, `free`: phần thời gian đánh.
+function FUEL.marked(mark, every, free)
+	local crits = mark.crit * mark.strikes * free
+	if every == math.huge or crits <= 0 then return 0 end
+	return math.min(1, (1 - (1 - math.min(1, mark.crit)) ^ (math.min(mark.duration, every) * mark.strikes)) / every / crits)
 end
 
 -- Skill chính, các nguồn và Barrage của build đang mở. `openers`: các skill mở đường đã nhận ra, nguồn phải bấm thì thêm vào đó; skill vừa gây trạng
 -- thái vừa tạo Infusion thì vẫn là một dòng, chỉ tính thời gian bấm một lần. nil khi không có gì để tính.
 function FUEL.detect(openers)
 	FUEL.now, FUEL.on = nil, {}
+	if FUEL.quiet(true) then rebuild() end
 	local tab, keep = build.skillsTab.socketGroupList, build.mainSocketGroup
 	local id, main = FUEL.main_id()
 	local uses, barrage = FUEL_USES[id], nil
-	if main and main.skillTypes[SkillType.Barrageable] then barrage = FUEL.barrage() end
-	if not uses and not barrage then return nil end
+	if main and main.skillTypes[SkillType.Barrageable] then barrage = FUEL.once("Barrage") end
+	local mark = FUEL.once("Mark")
+	local function nothing()
+		if FUEL.quiet(false) then rebuild() end
+		return nil
+	end
+	if not uses and not barrage and not mark then return nothing() end
 	uses = uses or { kinds = {} }
 	local o = build.calcsTab.mainOutput
 	local lines = FUEL.lines(main)
@@ -6850,16 +6882,22 @@ function FUEL.detect(openers)
 	for i, g in ipairs(tab) do
 		local inst = g.gemList[1]
 		local gem = inst and inst.gemData
-		local spec = gem and g.enabled and i ~= keep and FUEL_SOURCES[gem.grantedEffect.id]
+		local spec = gem and (g.enabled or g == mark) and i ~= keep and FUEL_SOURCES[gem.grantedEffect.id]
 		if spec then
-			build.mainSocketGroup = i
+			local on = g.enabled
+			build.mainSocketGroup, g.enabled = i, true
 			rebuild()
+			g.enabled = on
 			local so = build.calcsTab.mainOutput
 			local types = build.calcsTab.mainEnv.player.mainSkill.skillTypes
 			local use = PACE.read(so, inst, types)
 			use.duration = num(so.Duration)
 			local s = FUEL.source(spec, gem.name, use, m)
 			s.kind = lines.swap[s.kind] or s.kind
+			if g == mark then
+				openers[#openers + 1] = { id = gem.gameId, name = s.name, least = s.least, busy = s.busy, span = 0, source = true, extra = {} }
+				now.mark = { opener = #openers, crit = m.crit, strikes = m.strikes, duration = use.duration }
+			end
 			if wanted[s.kind] or not s.kind then
 				now.sources[#now.sources + 1] = s
 				if not s.kill and not s.never and not s.alone then
@@ -6891,17 +6929,13 @@ function FUEL.detect(openers)
 		if s.kind then
 			local gain, charge = s.gain, FUEL.CHARGES[s.kind]
 			local more, full, most = lines.more[charge and s.kind or "infusion"] or 0, lines.full[s.kind] or 0, now.most[s.kind]
-			if more > 0 or full > 0 then
-				s.gain = function(every)
-					return FUEL.more(gain(every), s.each, more, full, most)
-				end
-			end
+			s.gain = function(every) return FUEL.more(gain(every), s.each, more, full, most) end
 		end
 	end
 	if barrage then
-		build.mainSocketGroup = 0
-		for i, g in ipairs(tab) do if g == barrage then build.mainSocketGroup = i end end
+		build.mainSocketGroup, barrage.enabled = select(2, FUEL.once("Barrage")), true
 		rebuild()
+		barrage.enabled = false
 		local bo = build.calcsTab.mainOutput
 		local rate, cooldown = num(bo.CastRate), num(bo.Cooldown)
 		build.mainSocketGroup = keep
@@ -6916,7 +6950,7 @@ function FUEL.detect(openers)
 			now.barrage = { opener = #openers }
 		else barrage = nil end
 	end
-	if #now.kinds == 0 and not now.barrage then return nil end
+	if #now.kinds == 0 and not now.barrage and not now.mark then return nothing() end
 	FUEL.now = now
 	return now
 end
@@ -6975,8 +7009,10 @@ function FUEL.set(set)
 		local kind = var:match("^fuel (%a+)$")
 		if kind then FUEL.on[kind] = v end
 	end
-	local barrage = FUEL.barrage()
-	if now.barrage and barrage then barrage.enabled = FUEL.on.Barrage ~= nil end
+	for _, kind in pairs(FUEL.ONCE) do
+		local g = FUEL.once(kind)
+		if g then g.enabled = FUEL.on[kind] ~= nil end
+	end
 	for kind in pairs(FUEL.CHARGES) do
 		local n = FUEL.on[kind]
 		-- Đòn của Barrage: mức 1 là không có Charge nào để tiêu, mỗi mức sau thêm một.
@@ -6990,8 +7026,8 @@ end
 function FUEL.release()
 	if not FUEL.now then return end
 	FUEL.set({})
-	local barrage, group = FUEL.barrage(), build.skillsTab.socketGroupList[1]
-	if barrage then barrage.enabled = true end
+	local group = build.skillsTab.socketGroupList[1]
+	FUEL.quiet(false)
 	FUEL.rebase(group, group.gemList[1])
 	FUEL.now = nil
 	build.configTab:BuildModList()
@@ -7018,6 +7054,7 @@ function FUEL.states(cycle)
 	end
 	for _, kind in ipairs(now.kinds) do if has(kind) and not now.uses.none then add(kind, now.uses.all and now.most[kind] or 1) end end
 	if now.barrage then add("Barrage", 1 + (has("Frenzy") and now.most.Frenzy or 0)) end
+	if now.mark then add("Mark", 1) end
 	now.states = out
 	-- Một lần dùng mất bao lâu ở từng mức.
 	local function time(set)
@@ -7138,6 +7175,7 @@ function FUEL.shares(every, free, hunt)
 		out.Barrage = { share }
 		for k = 1, now.most.Frenzy do out.Barrage[1 + k] = share * math.max(0, math.min(1, n - k + 1)) end
 	end
+	if now.mark then out.Mark = { FUEL.marked(now.mark, every[now.mark.opener] or math.huge, hunt and now.fight / pack or free) } end
 	return out
 end
 
@@ -7185,12 +7223,19 @@ function ASSUME.fuel()
 	if not now then
 		-- Build của người chơi: PoB chỉ tính Charge, Infusion khi người chơi tích, và tích rồi thì coi như lần dùng nào cũng có.
 		local uses, input = FUEL_USES[(FUEL.main_id())], build.configTab.input
-		if not uses then return nil end
+		local once = setmetatable({}, { __jsontype = "array" })
+		local main = build.calcsTab.mainEnv.player.mainSkill
+		for _, kind in ipairs({ "Barrage", "Mark" }) do
+			local g = FUEL.once(kind)
+			if g and g.enabled and main and (kind ~= "Barrage" or main.skillTypes[SkillType.Barrageable]) then once[#once + 1] = kind end
+		end
+		if not uses and #once == 0 then return nil end
+		uses = uses or { kinds = {} }
 		for _, kind in ipairs(uses.kinds) do
 			local ticked = FUEL.CHARGES[kind] and input["use" .. kind .. "Charges"] or uses.config and input[uses.config]
 			list[#list + 1] = { kind = kind, share = 0, ticked = ticked and true or nil }
 		end
-		return { counted = true, kinds = list, required = uses.required, none = uses.none and uses.why or uses.packs and "packs" or nil }
+		return { counted = true, once = once, kinds = list, required = uses.required, none = uses.none and uses.why or uses.packs and "packs" or nil }
 	end
 	local plan, never = UPTIME.now.plan, {}
 	for _, s in ipairs(now.sources) do if not s.kind then never[#never + 1] = { skill = s.name, why = s.never } end end
@@ -7211,9 +7256,11 @@ function ASSUME.fuel()
 		list[#list + 1] = k
 	end
 	local barrage = now.barrage and plan and plan.every[now.barrage.opener]
+	local mark = now.mark and plan and plan.every[now.mark.opener]
 	return {
 		kinds = list, required = now.uses.required, none = now.uses.none and now.uses.why or now.uses.packs and "packs" or nil,
 		without = plan and plan.without or nil, barrage = barrage and barrage < math.huge and barrage or nil,
+		mark = mark and mark < math.huge and mark or nil,
 	}
 end
 

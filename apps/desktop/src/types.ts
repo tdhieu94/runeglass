@@ -824,6 +824,9 @@ export interface Fuel {
   none?: string;
   without?: number;
   barrage?: number;
+  mark?: number;
+  /** "Barrage", "Mark": DPS đang hiện cộng skill này cho mọi đòn. */
+  once?: string[];
   /** Build của người chơi: DPS theo ô đã tích trong PoB. */
   counted?: boolean;
 }
