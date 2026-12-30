@@ -1,9 +1,12 @@
 <script setup lang="ts">
 // Giả định trong các số của build (`ASSUME` trong runeglass_pob.lua): thứ phụ thuộc cách chơi mà chưa đo được trong game.
+import { computed } from "vue";
 import { bossText, flaskText, sharePct, stateName } from "./buildAim";
 import { t } from "./i18n";
 import type { Assumes } from "./types";
-defineProps<{ assumes: Assumes | null | undefined }>();
+const props = defineProps<{ assumes: Assumes | null | undefined }>();
+const pressed = computed(() => (props.assumes?.openers ?? []).filter((o) => o.every));
+const skipped = computed(() => (props.assumes?.openers ?? []).filter((o) => !o.every));
 const fmt = (n: number) => Math.round(n).toLocaleString();
 </script>
 
@@ -20,6 +23,9 @@ const fmt = (n: number) => Math.round(n).toLocaleString();
   <p v-if="assumes?.crit_ramp" class="small">{{ t.asCritRamp(assumes.crit_ramp.support, assumes.crit_ramp.seconds?.toFixed(1) ?? null, Math.round(assumes.crit_ramp.inc), Math.round(assumes.crit_ramp.most), Math.round(assumes.crit_ramp.less)) }}</p>
   <p v-if="assumes?.shades" class="small">{{ assumes.shades.blocked ? t.asShadesBlocked(assumes.shades.blocked) : t.asShades(assumes.shades.counted, assumes.shades.limit) }}</p>
   <p v-if="assumes?.states?.length" class="small">{{ t.asStates(assumes.states.map((s) => `${stateName(s.var)} ${Math.max(1, sharePct(s.share))}%`).join(", ")) }}</p>
+  <p v-if="pressed.length" class="small">{{ t.asOpeners(pressed.map((o) => t.asOpener(o.skill, o.every!.toFixed(1), sharePct(o.busy))).join(", ")) }}</p>
+  <p v-if="skipped.length" class="small">{{ t.asOpenersOff(skipped.map((o) => o.skill).join(", ")) }}</p>
+  <p v-if="assumes?.killed" class="small">{{ t.asKilled }}</p>
   <p v-if="assumes?.fed" class="small">{{ t.asFed(assumes.fed.names.join(", "), assumes.fed.eaten, Math.round(assumes.fed.uses), assumes.fed.fight, sharePct(assumes.fed.share), assumes.fed.needed) }}</p>
   <p v-if="assumes?.usage" class="small">{{ t.asUsage(assumes.usage.names.join(", "), assumes.usage.counted) }}</p>
   <p v-if="assumes?.category?.length" class="small">{{ t.asCategory(assumes.category.join(", ")) }}</p>

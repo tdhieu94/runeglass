@@ -15,6 +15,7 @@ Mở tab **Tạo build**. Mục 1 đến 5 không cần cài Path of Building.
    Chép mã PoB: các jewel, rune, anoint, flask và charm này đều có trong build. File cho Build Planner ghi rune và anoint trong ô đồ.
 9a. Thẻ có nhãn "Cần uống flask Mana": mở ra thấy ghi quên uống thì đánh được bao nhiêu phần thời gian. Thẻ có nhãn "Thiếu Mana" hoặc "Thiếu Life": mở ra thấy uống đều vẫn chỉ đủ bao nhiêu. Thẻ không có nhãn nào là không uống cũng đủ. Đổi sang tiếng Anh: nhãn đổi theo.
 9b. Đã cài PoB, mở build có Shock hoặc chí mạng không đều: dưới các ô có dòng ghi từng trạng thái có bao nhiêu phần thời gian. Build Plasma Blast của Ranger có dòng Ambrosia II chỉ đủ charge cho mấy lần dùng.
+9c. Build có skill vai trò "mở đường" (ví dụ Lightning Arrow của Ranger có Electrocuting Arrow): dưới các ô có dòng ghi cứ mấy giây bấm một lần và mất bao nhiêu thời gian đánh, hoặc dòng nói không nên bấm nó khi đánh boss. Build có Guts and Glory: có dòng nói thứ chỉ mạnh sau khi giết quái không tính cho DPS lên boss.
 9c. Ở flask và charm: ghi hai số lần dùng, trận boss và chạy map.
 10. So "Unique đáng thử" với hiểu biết của bạn: ghi lại món nào vô lý với build.
 

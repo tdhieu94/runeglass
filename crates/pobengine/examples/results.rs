@@ -12,6 +12,8 @@ use std::collections::HashSet;
 const HITS: [&str; 5] = ["Physical", "Fire", "Cold", "Lightning", "Chaos"];
 /// Nhẫn làm đổi cả ba mặt: đánh nhanh hơn, thêm máu, thêm kháng Chaos.
 const RING: &str = "Rarity: RARE\nThu\nIron Ring\nItem Level: 80\nImplicits: 0\n12% increased Attack Speed\n12% increased Cast Speed\n+90 to maximum Life\n+20% to Chaos Resistance\n";
+/// Nhẫn không có dòng nào.
+const PLAIN: &str = "Rarity: NORMAL\nIron Ring\nItem Level: 80\nImplicits: 0\n";
 /// Làm phép tốn mana tới mức uống flask đều vẫn thiếu. Dòng chỉ để kiểm, không phải affix của game.
 const COSTLY: &str = "Rarity: RARE\nThu mana\nIron Ring\nItem Level: 80\nImplicits: 0\n300% increased Mana Cost of Skills\n";
 /// Miễn nhiễm Chaos: PoB trả đòn lớn nhất là vô cực, sang JSON thành null. Dòng chỉ để kiểm, không phải affix của game.
@@ -164,14 +166,21 @@ fn main() {
         let made = e.calc_gen(&r.to_string()).unwrap();
         let ambush = made.ambush.clone();
         let mut xml = made.xml.unwrap();
-        if what == "phép Cold" {
-            xml = e.equip_item(&xml, COSTLY, "Ring 2").unwrap();
+        // Số build app dựng ghi trong file có thể là trung bình của nhiều lần tính (Blind của Shroud chỉ có một phần thời gian), nên đeo một nhẫn để
+        // PoB tính lại một lần với đúng các ô đang bật.
+        let ring = match what {
+            "phép Cold" => Some(COSTLY),
+            "Stealth" => Some(PLAIN),
+            _ => None,
+        };
+        if let Some(ring) = ring {
+            xml = e.equip_item(&xml, ring, "Ring 2").unwrap();
         }
         // Tính lại bằng PoB đang cài rồi đọc số nó tự ghi.
         let mut saved = e.calc_xml(&xml).unwrap().xml.unwrap_or_else(|| xml.clone());
-        if what == "phép Cold" {
+        if let Some(ring) = ring {
             // PoB ghi số vào file trước khi tính lại món vừa thay, nên đeo lại đúng nhẫn đó thì file mới có số của build này.
-            saved = e.equip_item(&xml, COSTLY, "Ring 2").unwrap();
+            saved = e.equip_item(&xml, ring, "Ring 2").unwrap();
         }
         let fits: Vec<_> = aims
             .iter()
@@ -213,7 +222,7 @@ fn main() {
         };
         let full = ambush.as_ref().map_or(steady, |m| {
             let busy = ENTER + 1.0 / stat(&saved, "Speed");
-            steady + (m.hit - steady * busy).max(0.0) / m.every
+            steady + (base.ambush - steady * busy).max(0.0) / m.every
         });
         check(
             ambush.is_some() == (what == "Stealth"),

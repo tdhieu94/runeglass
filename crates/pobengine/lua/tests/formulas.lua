@@ -24,6 +24,7 @@ USAGE = assert(loadstring("return " .. assert(source:match("\nUSAGE = (%b{})\n")
 SOCKET = {}
 FLASK = {}
 UPTIME = assert(loadstring("return " .. assert(source:match("\nUPTIME = (%b{})\n"), "không thấy UPTIME")))()
+PACE = assert(loadstring("return " .. assert(source:match("\nPACE = (%b{})\n"), "không thấy PACE")))()
 INEXORABLE = {}
 LIMIT = {}
 JUDGE = assert(loadstring("return " .. assert(source:match("\nJUDGE = (%b{})\n"), "không thấy JUDGE")))()
@@ -37,7 +38,7 @@ for _, name in ipairs({ "AMBUSH.hit", "TRUST.list", "TRUST.note", "TRUST.start",
 	"TRUST.follow", "TRUST.take", "TRUST.mana_full", "TRUST.probe", "TRUST.effects", "JUDGE.spend", "JUDGE.raise", "JUDGE.anchor", "AMBUSH.refill", "AMBUSH.eclipse_seconds", "AMBUSH.added_condition", "AMBUSH.echoes", "AMBUSH.better", "ASSUME.flames_held", "ASSUME.enemy_resist", "ASSUME.typed",
 	"ASSUME.penalty_at", "ASSUME.player_penalty", "ASSUME.penalty", "CRAFT.each_rule", "CRAFT.limits", "CRAFT.crafted_limit",
 	"INEXORABLE.cycle", "ASSUME.against", "LIMIT.new", "RESULT.boss", "RESULT.hits", "DRINK.fight", "DRINK.low", "DRINK.read", "DRINK.uses", "DRINK.taken", "DRINK.measure", "DRINK.tell", "MANA.supply", "MANA.uptime", "MANA.read", "MANA.lost", "MANA.shield", "EMPOWER.blend", "AMBUSH.every", "AMBUSH.effect_ways", "CHECK.gives_rage",
-	"JUDGE.change", "JUDGE.broken", "JUDGE.call", "JUDGE.accept", "JUDGE.helps", "JUDGE.useful", "JUDGE.pick", "JUDGE.sift", "JUDGE.needs_flask", "UPTIME.share", "UPTIME.combos", "UPTIME.mean", "DRINK.kills", "DRINK.fed", "FLASK.uses", "TRADE.note", "USAGE.kind", "USAGE.of", "USAGE.added", "TRUST.runes", "MANA.install", "MANA.ticks", "LIFE.cost", "LIFE.supply", "LIFE.uptime", "LIFE.read", "LIFE.lost", "LIFE.sustain",
+	"JUDGE.change", "JUDGE.broken", "JUDGE.call", "JUDGE.accept", "JUDGE.helps", "JUDGE.useful", "JUDGE.pick", "JUDGE.sift", "JUDGE.needs_flask", "PACE.tries", "PACE.free", "PACE.best", "UPTIME.held", "UPTIME.inflicts", "UPTIME.plan", "UPTIME.mode", "UPTIME.blend", "UPTIME.share", "UPTIME.combos", "UPTIME.mean", "DRINK.kills", "DRINK.fed", "FLASK.uses", "TRADE.note", "USAGE.kind", "USAGE.of", "USAGE.added", "TRUST.runes", "MANA.install", "MANA.ticks", "LIFE.cost", "LIFE.supply", "LIFE.uptime", "LIFE.read", "LIFE.lost", "LIFE.sustain",
 	"JUDGE.weigh", "JUDGE.dried", "JUDGE.needs_mana", "JUDGE.reasons", "JUDGE.gains", "TRUST.mana_dry", "TRUST.ticked", "TRADE.costs_life" }) do
 	local code = source:match("\n(function " .. name:gsub("%.", "%%.") .. "%(.-\nend)\n")
 	-- `effect_ways` nhớ kết quả trong một biến ở ngoài hàm.
@@ -872,6 +873,79 @@ do
 		local code = assert(source:match("\nfunction " .. name:gsub("%.", "%%.") .. "%(.-\nend\n"), name)
 		same(name .. " đọc đòn Ambush qua AMBUSH.hit", select(2, code:gsub("AmbushHit", "")) == 0 and code:find("AMBUSH.hit(o)", 1, true) and 1 or 0, 1)
 	end
+end
+
+-- Skill mở đường: mỗi lần bấm mất thời gian của skill chính. mức app chọn: mọi số ở đây là ví dụ để kiểm công thức.
+do
+	-- Trạng thái tăng 50% DPS, kéo dài 4 giây, chắc chắn gây được.
+	local function value(every) return 100 * (1 + 0.5 * UPTIME.share(1, every[1], 4)) end
+	local function run(busy) return PACE.best({ { least = 1, busy = busy, span = 4 } }, value) end
+	local every, free, dps = run(0.4)
+	same("Bấm 0,4 giây: dùng đúng lúc trạng thái hết", every[1], 4)
+	same("Phần thời gian còn lại", free, 0.9)
+	same("DPS sau khi trừ", dps, 135)
+	same("Bấm lâu gấp đôi thì DPS giảm", (select(3, run(0.8))), 120)
+	every, free, dps = run(1.6)
+	same("Bấm quá lâu thì không dùng", every[1] == math.huge and 1 or 0, 1)
+	same("Không dùng thì không mất thời gian", free, 1)
+	same("Không dùng thì DPS như khi không có trạng thái", dps, 100)
+	-- mức app chọn: số ví dụ
+	every, free, dps = PACE.best({ { least = 1, busy = 0, span = 4 } }, value)
+	same("Tay rảnh thì dùng nhanh nhất có thể", every[1], 1)
+	same("Tay rảnh thì không trừ gì", dps, 150)
+	-- mức app chọn: số ví dụ
+	every = PACE.best({ { least = 5, busy = 0.4, span = 4 } }, value)
+	same("Không nhanh hơn thời gian hồi", every[1], 5)
+	-- mức app chọn: số ví dụ
+	every, free = PACE.best({ { least = 1, busy = 0.5, fixed = 10 } }, function() return 100 end)
+	same("Nhịp đã định thì giữ nguyên", every[1], 10)
+	same("Nhịp đã định vẫn trừ thời gian", free, 0.95)
+	-- mức app chọn: số ví dụ
+	free = select(2, PACE.best({ { least = 1, busy = 0.4, span = 4 }, { least = 1, busy = 0.2, span = 4 } }, function(e)
+		return 100 * (1 + UPTIME.share(1, e[1], 4)) * (1 + UPTIME.share(1, e[2], 4))
+	end))
+	same("Hai skill thì trừ cả hai", free, 1 - 0.1 - 0.05)
+	same("Không skill nào", (select(3, PACE.best({}, function() return 7 end))), 7)
+
+	-- Hai nguồn cùng gây một trạng thái: skill chính tự gây được 20% thì skill mở đường chỉ thêm phần còn lại.
+	local shock = { var = "s", value = true, event = "Shock", share = 1, from = { { main = true, chance = 0.1, every = 1, seconds = 2 }, { opener = 1, chance = 1, seconds = 4 } } }
+	same("Skill mở đường không dùng thì còn phần skill chính gây", UPTIME.held(shock, { math.huge }, 1), 0.19)
+	same("Skill chính đánh thưa hơn thì gây ít hơn", UPTIME.held(shock, { math.huge }, 0.5), 0.1)
+	same("Lấy bên giữ lâu hơn", UPTIME.held(shock, { 8 }, 0.9), 0.5)
+	local plan = UPTIME.plan({ shock }, { { name = "Arc", least = 1, busy = 0.4, span = 4 } }, function(set) return set.s and 150 or 100 end)
+	same("Kế hoạch dùng: nhịp", plan.uses[1].every, 4)
+	same("Kế hoạch dùng: phần thời gian còn lại", plan.free, 0.9)
+	same("Kế hoạch dùng: ghi lại phần thời gian có trạng thái", shock.share, 1)
+	plan = UPTIME.plan({ shock }, { { name = "Arc", least = 1, busy = 0.4, span = 4 } }, function() return 100 end)
+	same("Trạng thái không làm DPS tăng thì không bấm", #plan.uses, 0)
+	same("Skill không đáng bấm thì ghi tên ra", plan.idle[1] == "Arc" and 1 or 0, 1)
+	same("Không bấm thì trạng thái chỉ còn phần skill chính gây", shock.share, 0.19)
+
+	RESULT.HITS = RESULT.HITS or {}
+	-- mức app chọn: số ví dụ
+	UPTIME.now = { free = 0.9 }
+	local o = UPTIME.blend({ { weight = 0.5, dps = 100, out = { X = 1 } }, { weight = 0.5, dps = 200, out = { X = 3 } } })
+	same("DPS trung bình trừ thời gian bấm", o.AveragedDPS, 135)
+	same("Số khác không bị trừ", o.X, 2)
+	UPTIME.now = nil
+
+	-- mức app chọn: số ví dụ
+	same("Lối chơi đánh boss: không vừa giết quái", UPTIME.mode({ clear = 0 }) == "boss" and 1 or 0, 1)
+	same("Lối chơi dọn quái: vừa giết quái", UPTIME.mode({ clear = 0.5 }) == "map" and 1 or 0, 1)
+end
+
+-- Blind, Maim: chỉ khi skill gây thật. nguồn: tên chỉ số trong codex/skills.json, codex/supports.json
+do
+	local function kinds(...)
+		local list = {}
+		for i, x in ipairs({ ... }) do list[i] = type(x) == "string" and { id = x } or { id = "x", statSets = { x } } end
+		return UPTIME.inflicts(list)
+	end
+	same("Mô tả nhắc tới mà không gây", kinds({ constantStats = { { "damage_+%_vs_blinded_enemies", 30 } } }).Blinded, 0)
+	same("Skill gây Blind", kinds("WhirlingSlashPlayer").Blinded, 1)
+	same("Blindside không cho gây Blind", kinds("WhirlingSlashPlayer", { stats = { "cannot_inflict_blind" } }).Blinded, 0)
+	same("Không gây Blind thì cũng không gây Maim", kinds("WhirlingSlashPlayer").Maimed, 0)
+	same("Rapid Assault gây Maim", kinds("RapidAssaultPlayer").Maimed, 1)
 end
 
 if failed > 0 then os.exit(1) end
