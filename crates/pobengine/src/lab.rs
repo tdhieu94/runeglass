@@ -4,7 +4,7 @@
 use crate::{Engine, EngineError, LabBuild, LabStats, Stats};
 use runeglass_buildgen::{
     ascendancy_points, data, generate,
-    lab::{catalog, extra_pool, open, style, Entry, Extra, GearPiece, Plan, Play, UniqueTip},
+    lab::{catalog, extra_pool, open, style, Entry, Extra, GearPiece, Paid, Plan, Play, UniqueTip},
     pob_request,
     recall::recall,
     support_pool, Defence, Generated, Request,
@@ -120,11 +120,31 @@ pub fn uptime(s: &Stats) -> f64 {
     })
 }
 
+/// Ghi phần thời gian trả nổi Mana và Life của build kèm phần hoàn thiện.
+pub fn write_upkeep(entry: &mut Entry, s: &Stats) {
+    // Chưa đủ thì không được làm tròn thành đủ.
+    let round = |v: f64| {
+        if v < 1.0 {
+            (v * 100.0).round().min(99.0) / 100.0
+        } else {
+            1.0
+        }
+    };
+    let paid = |x: Option<runeglass_buildscore::Upkeep>| {
+        x.filter(|x| x.bare < 1.0 || x.uptime < 1.0).map(|x| Paid {
+            bare: round(x.bare),
+            drink: round(x.uptime),
+        })
+    };
+    entry.mana_uptime = round(uptime(s));
+    entry.mana = paid(s.assumes.as_ref().and_then(|a| a.mana));
+    entry.life_cost = paid(s.assumes.as_ref().and_then(|a| a.life));
+}
+
 /// Đo lại mọi số của một build đã lưu bằng cách tính hiện tại, giữ nguyên gem, cây, đồ và phần hoàn thiện.
 pub fn renumber(engine: &mut Engine, entry: &mut Entry) -> Result<(), EngineError> {
     measure(engine, entry)?;
-    let s = measure_kit(engine, entry)?;
-    entry.mana_uptime = (uptime(&s) * 100.0).round() / 100.0;
+    measure_kit(engine, entry)?;
     Ok(())
 }
 
@@ -138,6 +158,7 @@ fn measure_kit(engine: &mut Engine, entry: &mut Entry) -> Result<Stats, EngineEr
         k.packs = round_packs(s.packs);
         k.hit = round_hit(s.hit);
     }
+    write_upkeep(entry, &s);
     Ok(s)
 }
 
@@ -191,13 +212,19 @@ pub fn pick(engine: &mut Engine, play: Play, list: &[(&Stats, f64)]) -> Result<u
     if list.len() < 2 {
         return Ok(0);
     }
-    let marks: Vec<_> = list.iter().map(|(s, _)| &s.mark).collect();
-    let rule = engine.lab_pick(&marks)?;
     let value = |i: usize| {
         let (s, uptime) = list[i];
         // Miễn nhiễm mọi hệ thì đòn chịu được là vô cực.
         play.strength(s.offence(play, uptime), s.hit.unwrap_or(f64::MAX))
     };
+    let marks: Vec<_> = (0..list.len())
+        .map(|i| {
+            let mut m = list[i].0.mark.clone();
+            m["strength"] = value(i).into();
+            m
+        })
+        .collect();
+    let rule = engine.lab_pick(&marks)?;
     let mut best = *rule
         .keep
         .first()
@@ -397,7 +424,10 @@ fn finish(
         life: 0.0,
         energy_shield: 0.0,
         shortage: x.attribute_shortage.round(),
-        mana_uptime: (x.mana_uptime * 100.0).round() / 100.0,
+        // Ghi khi đo kèm phần hoàn thiện (`complete`).
+        mana_uptime: 0.0,
+        mana: None,
+        life_cost: None,
         doubtful: false,
         plan: None,
         part: r.part.clone(),

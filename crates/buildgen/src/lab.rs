@@ -604,6 +604,13 @@ pub struct Cycle {
     pub chosen: Option<String>,
 }
 
+/// Phần thời gian (0 đến 1) trả nổi chi phí skill khi đánh liên tục: không uống flask, và uống đều.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Paid {
+    pub bare: f64,
+    pub drink: f64,
+}
+
 /// Một build đã tối ưu, lưu gọn (id và hash); mở ra thành `Generated` khi người dùng xem.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Entry {
@@ -636,6 +643,11 @@ pub struct Entry {
     pub shortage: f64,
     /// Phần thời gian đủ Mana và trả nổi Life khi đánh liên tục (0..1).
     pub mana_uptime: f64,
+    /// Phần thời gian đủ Mana, trả nổi Life; không có khi lúc nào cũng đủ, kể cả không uống flask, hoặc khi file từ bản app cũ.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mana: Option<Paid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub life_cost: Option<Paid>,
     /// DPS cao bất thường so với các build cùng class: có thể PoB tính quá.
     pub doubtful: bool,
     /// Có khi build thuộc danh mục người chơi soạn; không có là build app tự tìm.
@@ -694,6 +706,26 @@ impl Entry {
         }
         // Phần hoàn thiện không được làm build yếu đi.
         (k.dps < self.dps || k.ehp < self.ehp * 0.9).then(|| "phần hoàn thiện làm yếu đi".into())
+    }
+
+    /// Uống flask đều mà đánh liên tục vẫn không trả nổi: thiếu Mana hay Life, đủ được bao nhiêu phần thời gian.
+    pub fn starved(&self) -> Option<String> {
+        [("Mana", self.mana), ("Life", self.life_cost)]
+            .into_iter()
+            .find_map(|(what, p)| {
+                let p = p.filter(|p| p.drink < 1.0)?;
+                let share = p.drink * 100.0;
+                Some(format!(
+                    "uống flask đều vẫn chỉ đủ {what} {share:.0}% thời gian"
+                ))
+            })
+    }
+
+    /// Vì sao kho không nhận build này: `flaw`, hoặc `starved` nếu là build app tự tìm. Build của danh mục thiếu Mana hay Life thì vẫn giữ, thẻ
+    /// ghi rõ. Build phải uống flask Mana mới đủ thì nhận, thẻ có nhãn.
+    pub fn barred(&self) -> Option<String> {
+        self.flaw()
+            .or_else(|| self.plan.is_none().then(|| self.starved()).flatten())
     }
 }
 
@@ -1217,6 +1249,39 @@ mod tests {
         e.shortage = 0.0;
         e.kit = None;
         assert!(e.flaw().is_some());
+    }
+
+    #[test]
+    fn a_found_build_that_cannot_pay_even_when_drinking_is_barred() {
+        let mut e = catalog().builds[0].clone();
+        (e.plan, e.mana, e.life_cost) = (None, None, None);
+        assert_eq!(e.barred(), None);
+        let paid = |bare, drink| Some(Paid { bare, drink });
+        // Phải uống flask Mana mới đủ thì vẫn nhận.
+        e.mana = paid(0.3, 1.0);
+        assert_eq!(e.barred(), None);
+        e.mana = paid(0.3, 0.8);
+        assert!(e.barred().unwrap().contains("Mana 80%"));
+        (e.mana, e.life_cost) = (None, paid(0.1, 0.2));
+        assert!(e.barred().unwrap().contains("Life 20%"));
+        // Build của danh mục thì giữ, chỉ ghi nhãn.
+        e.plan = catalog().builds.iter().find_map(|x| x.plan.clone());
+        assert!(e.plan.is_some());
+        assert_eq!(e.barred(), None);
+        assert!(e.starved().is_some());
+    }
+
+    /// Chưa bật: kho hiện có build app tự tìm không trả nổi Mana hoặc Life. Việc 5 của chặng 6 dựng lại kho rồi bỏ `ignore`.
+    #[test]
+    #[ignore = "chờ việc 5 của chặng 6 dựng lại kho"]
+    fn every_found_build_can_pay_when_drinking() {
+        let bad: Vec<String> = catalog()
+            .builds
+            .iter()
+            .filter(|e| e.plan.is_none())
+            .filter_map(|e| Some(format!("{} {}: {}", e.class, e.gems[0], e.starved()?)))
+            .collect();
+        assert!(bad.is_empty(), "{bad:#?}");
     }
 
     #[test]

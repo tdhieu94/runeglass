@@ -7,6 +7,7 @@ function runeglass_init()
 	-- Trước EMPOWER và AMBUSH: mỗi lần đo của hai phần đó cũng phải đi qua hai phép tính này.
 	INEXORABLE.install()
 	EMPOWER.install()
+	DRINK.install()
 	AMBUSH.install()
 	ASSUME.install()
 	-- Sau cùng: cần chi phí Mana cuối cùng của skill.
@@ -114,39 +115,53 @@ local function line_source(source)
 	return id and id:match("([^:]+)$") or source or "?"
 end
 
+-- Cho PoB tính hai lần, có và không có các mod mà `drop` chọn (`name`: chỉ tìm mod tên đó), rồi lấy trung bình theo phần số đòn có chúng:
+-- `share(on)`, với `on` là số khi có. Kết quả nằm ở `actor.output` như một lần tính thường. Trả các mod đó và phần số đòn.
+function EMPOWER.part(offence, env, actor, skill, name, drop, share)
+	local lines, undo = EMPOWER.without(skill, name, drop)
+	undo()
+	if #lines == 0 then return lines, 0, offence(env, actor, skill) end
+	local out, keep, sizes = actor.output, {}, {}
+	for k, v in pairs(out) do keep[k] = v end
+	EMPOWER.each(skill, nil, function(list) sizes[list] = #list end)
+	offence(env, actor, skill)
+	local on = {}
+	for k, v in pairs(out) do on[k] = v end
+	-- Xoá mọi mod lần tính này để lại (có mod PoB thêm thẳng vào nhân vật), không thì lần sau cộng hai lần.
+	EMPOWER.each(skill, nil, function(list) for i = #list, (sizes[list] or 0) + 1, -1 do list[i] = nil end end)
+	for k in pairs(out) do out[k] = nil end
+	for k, v in pairs(keep) do out[k] = v end
+	_, undo = EMPOWER.without(skill, name, drop)
+	offence(env, actor, skill)
+	undo()
+	local part = share(on)
+	EMPOWER.blend(on, out, part)
+	for _, hand in ipairs({ "MainHand", "OffHand" }) do
+		if type(on[hand]) == "table" and type(out[hand]) == "table" then EMPOWER.blend(on[hand], out[hand], part) end
+	end
+	return lines, part
+end
+
+-- Tên các nguồn của `lines`, không trùng, xếp theo chữ cái.
+function EMPOWER.names(lines)
+	local names, seen = setmetatable({}, { __jsontype = "array" }), {}
+	for _, m in ipairs(lines) do
+		local name = line_source(m.source)
+		if not seen[name] then seen[name], names[#names + 1] = true, name end
+	end
+	table.sort(names)
+	return names
+end
+
 function EMPOWER.install()
 	local calcs = require("Modules.CalcBase")
 	local offence = calcs.offence
 	calcs.offence = function(env, actor, skill)
 		if not EMPOWER.by_rhythm(skill) then return offence(env, actor, skill) end
-		local lines, undo = EMPOWER.without(skill, nil, when_empowered)
-		undo()
-		if #lines == 0 then return offence(env, actor, skill) end
-		local out, keep, sizes = actor.output, {}, {}
-		for k, v in pairs(out) do keep[k] = v end
-		EMPOWER.each(skill, nil, function(list) sizes[list] = #list end)
-		offence(env, actor, skill)
-		local on = {}
-		for k, v in pairs(out) do on[k] = v end
-		-- Xoá mọi mod lần tính này để lại (có mod PoB thêm thẳng vào nhân vật), không thì lần sau cộng hai lần.
-		EMPOWER.each(skill, nil, function(list) for i = #list, (sizes[list] or 0) + 1, -1 do list[i] = nil end end)
-		for k in pairs(out) do out[k] = nil end
-		for k, v in pairs(keep) do out[k] = v end
-		_, undo = EMPOWER.without(skill, nil, when_empowered)
-		offence(env, actor, skill)
-		undo()
-		local share = num(on.Speed) > 0 and math.min(100, num(on.ExertedAttackUptimeRatio)) / 100 or 0
-		EMPOWER.blend(on, out, share)
-		for _, hand in ipairs({ "MainHand", "OffHand" }) do
-			if type(on[hand]) == "table" and type(out[hand]) == "table" then EMPOWER.blend(on[hand], out[hand], share) end
-		end
-		local names, seen = setmetatable({}, { __jsontype = "array" }), {}
-		for _, m in ipairs(lines) do
-			local name = line_source(m.source)
-			if not seen[name] then seen[name], names[#names + 1] = true, name end
-		end
-		table.sort(names)
-		out.EmpoweredLines = { names = names, share = share }
+		local lines, share = EMPOWER.part(offence, env, actor, skill, nil, when_empowered, function(on)
+			return num(on.Speed) > 0 and math.min(100, num(on.ExertedAttackUptimeRatio)) / 100 or 0
+		end)
+		if #lines > 0 then actor.output.EmpoweredLines = { names = EMPOWER.names(lines), share = share } end
 	end
 end
 
@@ -796,10 +811,13 @@ CYCLE = {
 function CYCLE.part_dps(o)
 	local dps = num(o.CombinedDPS) + (o.Minion and num(o.Minion.CombinedDPS) * minionCount or 0)
 	if dps <= 0 then dps = num(o.TotalDPS) end
-	return dps / slowdown
+	-- Hết charge flask thì không dùng được nữa (`DRINK.install`).
+	return dps / slowdown * (o.FedShare or 1)
 end
 
 local function out_dps(o)
+	-- Số đã lấy trung bình theo phần thời gian có từng trạng thái (`UPTIME.blend`).
+	if o.AveragedDPS then return o.AveragedDPS end
 	return CYCLE.part_dps(o) * (CYCLE.on and CYCLE.on.factor or 1)
 end
 
@@ -825,10 +843,11 @@ function MANA.read(o)
 		bare = MANA.uptime(o, true), uptime = MANA.uptime(o),
 	})
 end
--- Đang đủ mà thành thiếu, ở một trong hai mức: build không cần flask thì không bị đổi thành build phải uống flask.
+-- Đang đủ mà thành thiếu, ở một trong hai mức: build không cần flask thì không bị đổi thành build phải uống flask. Phòng thử build thì chỉ xét mức
+-- uống đều (`JUDGE.drinks`): kho nhận build phải uống flask Mana, có ghi nhãn trên thẻ.
 function MANA.lost(was, o)
 	-- mức app chọn: 1 là trả đủ mọi lúc, theo định nghĩa của `MANA.uptime`
-	for _, bare in ipairs({ true, false }) do
+	for _, bare in ipairs(JUDGE.drinks and { false } or { true, false }) do
 		if MANA.uptime(was, bare) >= 1 and MANA.uptime(o, bare) < 1 then return true end
 	end
 	return false
@@ -849,10 +868,18 @@ DRINK = {
 	NO_LIFE = { "Flasks do not recover Life", "Cannot use Life Flasks" },
 	-- Đánh một đòn là tiêu charge của flask, nên đánh liên tục thì không còn charge để uống.
 	-- nguồn: codex/passives.json, Trarthan Ingenuity: Grenade tiêu charge của flask Mana.
-	GRENADES = 33420,
+	GRENADES = 33420, GRENADE_CHARGES = 10,
 	-- nguồn: codex/uniques.json, The Lethal Draw: đòn bằng cung tiêu charge của flask Life.
 	BOWS = "Bow Attacks consume 10% of your maximum Life Flask Charges",
+	-- Charge nhận từ một bầy khi chạy map: 10 quái Normal (cùng cỡ bầy với `AIM.clear`), mỗi con Power 1 cho nửa Power. Magic, Rare cho nhiều hơn
+	-- nên số thật thường cao hơn. nguồn: codex/keywords.json, Flask và Power. giả định: kill_charges
+	PACK = 10 * 0.5,
 }
+
+-- Charge mỗi giây từ giết quái khi chạy map, theo số bầy mỗi phút.
+function DRINK.kills(packs)
+	return packs * DRINK.PACK / 60
+end
 
 function DRINK.fight()
 	return DRINK.at or DRINK.FIGHT
@@ -890,13 +917,16 @@ function DRINK.read(db, o, item)
 		gain = (d.gainBase + db:Sum("BASE", nil, "FlaskChargesGenerated", K .. "FlaskChargesGenerated")) * d.gainMod
 			* (1 + (d.gainInc + db:Sum("INC", nil, "FlaskChargesGained", K .. "FlaskChargesGained")) / 100),
 		skip = math.min(1, db:Sum("BASE", nil, "FlaskChanceNotConsumeCharges") / 100),
+		-- Charge nhận từ giết quái được nhân bao nhiêu.
+		more = d.gainMod * (1 + (d.gainInc + db:Sum("INC", nil, "FlaskChargesGained", K .. "FlaskChargesGained")) / 100),
 	}
 end
 
 -- Uống được mấy lần trong `fight` giây: đủ charge tới đâu uống tới đó, và mỗi lần phải chờ lần trước hồi xong.
--- mức app chọn: flask hồi ngay thì coi như cách nhau ít nhất một giây.
-function DRINK.uses(r, fight)
-	local charges = math.floor((r.max + r.gain * fight) / math.max(1, r.used) + 1e-9)
+-- mức app chọn: flask hồi ngay thì coi như cách nhau ít nhất một giây. `kills`: charge mỗi giây từ giết quái, chưa nhân dòng "increased Charges
+-- gained"; bỏ trống là đánh boss, không có quái để giết.
+function DRINK.uses(r, fight, kills)
+	local charges = math.floor((r.max + (r.gain + (kills or 0) * (r.more or 1)) * fight) / math.max(1, r.used) + 1e-9)
 	return math.min(r.skip < 1 and charges / (1 - r.skip) or math.huge, fight / math.max(1, r.duration))
 end
 
@@ -911,6 +941,66 @@ function DRINK.taken(env, actor, skill)
 		mana = env.allocNodes[DRINK.GRENADES] and types[SkillType.Grenade] or eats("Mana"),
 		life = bow and types[SkillType.Attack] and types[SkillType.Bow] or eats("Life"),
 	}
+end
+
+-- Skill tiêu charge flask để mạnh thêm (Ambrosia, Concoct): trong `fight` giây chỉ có charge lúc đầu và charge tự hồi, nên chỉ chừng này phần
+-- số lần dùng có thưởng (0 đến 1). `eaten`: charge mỗi lần dùng tiêu, `speed`: số lần dùng mỗi giây. Trả thêm số lần có thưởng.
+-- Coi như đánh liên tục cả trận; PoB cũng làm tròn xuống số charge mỗi lần tiêu.
+function DRINK.fed(r, eaten, speed, fight)
+	if eaten <= 0 or speed <= 0 then return 1, 0 end
+	local times = math.floor((r.max + r.gain * fight) / eaten + 1e-9)
+	return math.min(1, times / (speed * fight)), times
+end
+
+-- Flask loại `kind` đang đeo, đọc theo build đang tính.
+function DRINK.worn(env, actor, kind)
+	local tab, swap = build.itemsTab, env.override
+	for _, name in ipairs({ "Flask 1", "Flask 2" }) do
+		local item = tab.items[tab.slots[name].selItemId]
+		if swap and swap.repSlotName == name then item = swap.repItem end
+		local r = item and item.base and item.base.flask and DRINK.read(actor.modDB, actor.output, item)
+		if r and r.kind == kind then return r end
+	end
+	return nil
+end
+
+-- PoB cộng thưởng của charge đã tiêu cho mọi lần dùng, như thể charge không bao giờ hết. Tính hai lần, có và không có thưởng, rồi lấy trung bình
+-- theo phần số lần có thưởng (`DRINK.fed`). Áp cho mọi support mà `DRINK.taken` nhận ra. giả định: fight_length
+-- Grenade với Trarthan Ingenuity thì khác: hết charge là không ném được nữa ("require consuming"), nên cả đòn chỉ có chừng đó lần
+-- (`FedShare`, đọc ở `CYCLE.part_dps`). Dòng cho cung của The Lethal Draw thì PoB không cộng sát thương nào, nên không có gì để bớt.
+function DRINK.install()
+	local calcs = require("Modules.CalcBase")
+	local offence = calcs.offence
+	local function with(kinds, env, actor, skill)
+		local kind = table.remove(kinds)
+		if not kind then return offence(env, actor, skill) end
+		local var = "Multiplier:" .. DRINK.KINDS[kind] .. "FlaskMaxChargesPercent"
+		local percent, r = skill.skillModList:Sum("BASE", skill.skillCfg, var), DRINK.worn(env, actor, kind)
+		local rest = function(...) return with({ unpack(kinds) }, ...) end
+		if not r then return rest(env, actor, skill) end
+		local times, eaten = 0, math.floor(r.max * percent / 100)
+		local lines, share = EMPOWER.part(rest, env, actor, skill, var, function(m) return m.name == var end, function(on)
+			local part
+			part, times = DRINK.fed(r, eaten, num(on.Speed) / slowdown, DRINK.fight())
+			return part
+		end)
+		if #lines > 0 then actor.output.FedLines = { names = EMPOWER.names(lines), share = share, uses = times, eaten = eaten, fight = DRINK.fight() } end
+	end
+	calcs.offence = function(env, actor, skill)
+		if actor ~= env.player then return offence(env, actor, skill) end
+		local kinds = {}
+		for _, kind in ipairs({ "life", "mana" }) do
+			if skill.skillModList:Sum("BASE", skill.skillCfg, "Multiplier:" .. DRINK.KINDS[kind] .. "FlaskMaxChargesPercent") > 0 then kinds[#kinds + 1] = kind end
+		end
+		with(kinds, env, actor, skill)
+		if env.allocNodes[DRINK.GRENADES] and skill.skillTypes[SkillType.Grenade] then
+			local o, r = actor.output, DRINK.worn(env, actor, "mana")
+			local share, times = 0, 0
+			if r then share, times = DRINK.fed(r, DRINK.GRENADE_CHARGES, num(o.Speed) / slowdown, DRINK.fight()) end
+			local names = setmetatable({ build.spec.nodes[DRINK.GRENADES].dn }, { __jsontype = "array" })
+			o.FedShare, o.FedLines = share, { names = names, share = share, uses = times, eaten = DRINK.GRENADE_CHARGES, fight = DRINK.fight(), needed = true }
+		end
+	end
 end
 
 -- Ghi vào số của PoB: `FlaskMana`, `FlaskLife` là Mana, Life mỗi giây từ flask, `FlaskUse` là mỗi lần hồi bao nhiêu và uống mấy lần.
@@ -1495,7 +1585,17 @@ JUDGE = {
 	ref = nil,
 	-- Đang dò món đồ hay rune sao cho đạt luật: {ref, least}.
 	steer = nil,
+	-- Đang so các bản dựng của phòng thử build (`JUDGE.pick`): phải uống flask Mana không phải là lỗi.
+	drinks = false,
+	-- Bản phải uống flask Mana phải mạnh hơn bản không cần từ mức này, theo điểm của lối chơi (`Play::strength`), mới được chọn.
+	-- giả định: flask_near
+	NEAR = math.log(1.2),
 }
+
+-- Đánh liên tục thì phải uống flask Mana mới đủ.
+function JUDGE.needs_flask(m)
+	return MANA.uptime(m, true) < 1 and MANA.uptime(m) >= 1 -- mức app chọn: 1 là đủ cả thời gian
+end
 
 -- Các số của một build mà luật cần: ba kết quả (log), né và chặn, và những thứ của điều kiện cứng.
 function JUDGE.mark(o)
@@ -1595,7 +1695,16 @@ end
 -- có bản khác hơn hẳn ("better"). Còn lại nhiều bản thì chúng là đánh đổi của nhau, nơi gọi chọn theo lối chơi. Trả về vị trí các bản còn lại.
 -- Ô charm, Spirit trống và vùng đánh là thứ người chơi đang có và chọn giữ, không phải lỗi của một bản dựng mới.
 JUDGE.FAULTS = { resist = true, attribute = true, spirit = true, mana = true, life = true, aim = true, usage = true }
+-- Bản đủ Mana nhờ uống flask thì không có lỗi, nhưng gần ngang bản không cần flask thì nhường bản đó (`JUDGE.NEAR`). `strength` của mỗi bản
+-- là điểm theo lối chơi, do nơi gọi tính.
 function JUDGE.pick(marks)
+	JUDGE.drinks = true
+	local ok, r = pcall(JUDGE.sift, marks)
+	JUDGE.drinks = false
+	if not ok then error(r, 0) end
+	return r
+end
+function JUDGE.sift(marks)
 	local left = {}
 	for i = 1, #marks do left[i] = i end
 	local function faulty(was, now)
@@ -1613,6 +1722,10 @@ function JUDGE.pick(marks)
 		if #out > 0 then left = out end
 	end
 	drop(function(a, b) return faulty(b, a) and not faulty(a, b) end)
+	drop(function(a, b)
+		-- giả định: flask_near
+		return JUDGE.needs_flask(a) and MANA.uptime(b, true) >= 1 and a.strength and b.strength and a.strength - b.strength < JUDGE.NEAR
+	end)
 	drop(function(a, b) return JUDGE.call(a, b, JUDGE.UP.swap) == "better" end)
 	return left
 end
@@ -3173,17 +3286,213 @@ local BY_TEXT = {
 	{ var = "conditionStealthBrokenRecently", find = "enter Stealth" },
 }
 
+-- ===== Trạng thái chỉ có một phần thời gian =====
+-- Shock, Ignite, "vừa chí mạng"... chỉ có mặt khi đòn gần nhất gây ra nó chưa quá lâu. `UPTIME.share` tính phần thời gian đó từ nhịp đánh, tỉ lệ
+-- trúng, tỉ lệ gây và thời gian kéo dài. PoB chỉ biết bật hoặc tắt, nên số ghi vào kho và hiện ra là trung bình của mọi tổ hợp bật tắt, theo phần
+-- thời gian của từng tổ hợp (`UPTIME.combos`). Cách ghép nhiều trạng thái: cùng một sự kiện (cùng do chí mạng, cùng do Shock) thì lồng nhau, đang
+-- "vừa chí mạng trong 4 giây" thì chắc chắn cũng "trong 8 giây"; khác sự kiện thì coi như độc lập. giả định: state_mix
+-- Lúc dò tìm support, cây, đồ thì chỉ bật hoặc tắt cho nhanh (`detect_conditions`). giả định: lab_condition
+UPTIME = {
+	-- mức app chọn: phần thời gian dưới mức này thì coi là không có, cách 1 không tới mức này thì coi là luôn có. Chỉ để bớt lần tính.
+	LEAST = 0.001,
+	-- {combos, output}: đang đo theo trung bình, chỉ có ở lần đo cuối của phòng thử build (`UPTIME.measure`).
+	now = nil,
+	-- Các ô phần dò tìm đã bật (`apply_conditions`), để lần đo cuối bỏ ra.
+	mine = {},
+	-- Id gem của các skill mở đường trong build đang đo.
+	openers = {},
+}
+
+-- Phần thời gian có trạng thái (0 đến 1). Cứ `every` giây một đòn, mỗi đòn gây được với tỉ lệ `chance` (0 đến 1), mỗi lần gây kéo dài `seconds`
+-- giây và làm mới lần trước. Lúc bất kỳ thì trong `seconds` giây vừa qua có n đòn, hoặc n + 1 đòn; không đòn nào gây được thì không có trạng thái.
+function UPTIME.share(chance, every, seconds)
+	if chance <= 0 or every <= 0 or every == math.huge or seconds <= 0 then return 0 end
+	chance = math.min(1, chance)
+	local n = math.floor(seconds / every + 1e-9)
+	local more = math.max(0, seconds / every - n)
+	return 1 - (1 - chance) ^ n * (1 - more * chance)
+end
+
+-- Mọi tổ hợp bật tắt của `states` ({var, value, share, event}), nhiều khả năng nhất đứng đầu: {{weight, set = {[var] = value}}}.
+function UPTIME.combos(states)
+	local events, order = {}, {}
+	for _, c in ipairs(states) do
+		if c.share >= UPTIME.LEAST then
+			if not events[c.event] then events[c.event], order[#order + 1] = {}, c.event end
+			table.insert(events[c.event], { var = c.var, value = c.value, share = c.share > 1 - UPTIME.LEAST and 1 or c.share })
+		end
+	end
+	local list = { { weight = 1, set = {} } }
+	for _, event in ipairs(order) do
+		local levels, out = events[event], {}
+		-- Lồng nhau: thứ có nhiều thời gian hơn thì bật trước. Cùng một ô có hai mức thì mức cao, hiếm hơn, đè lên.
+		table.sort(levels, function(a, b)
+			if a.share ~= b.share then return a.share > b.share end
+			if a.var ~= b.var then return a.var < b.var end
+			return a.value ~= b.value and type(a.value) == "number" and a.value < b.value
+		end)
+		for _, c in ipairs(list) do
+			for i = 0, #levels do
+				local part = (i == 0 and 1 or levels[i].share) - (i < #levels and levels[i + 1].share or 0)
+				if part > 0 then
+					local set = {}
+					for k, v in pairs(c.set) do set[k] = v end
+					for j = 1, i do set[levels[j].var] = levels[j].value end
+					out[#out + 1] = { weight = c.weight * part, set = set }
+				end
+			end
+		end
+		list = out
+	end
+	local at = {}
+	for i, c in ipairs(list) do at[c] = i end
+	table.sort(list, function(a, b) return a.weight > b.weight or (a.weight == b.weight and at[a] < at[b]) end)
+	return list
+end
+
+-- Trung bình có trọng số của nhiều lần tính (`list`: {{weight, out}}, nhiều khả năng nhất đứng đầu). Bảng con (tay chính, đệ, từng phần của vòng đánh)
+-- cũng vậy. Chữ, cờ và thứ không phải số thì lấy của tổ hợp đứng đầu. Có tổ hợp miễn nhiễm (vô cực), có tổ hợp không: lấy số nhỏ nhất.
+function UPTIME.mean(list, depth)
+	local out = {}
+	for k, v in pairs(list[1].out) do out[k] = v end
+	local keys = {}
+	for _, x in ipairs(list) do for k, v in pairs(x.out) do keys[k] = keys[k] or type(v) end end
+	for k, kind in pairs(keys) do
+		if kind == "number" then
+			local sum, least, whole = 0, math.huge, true
+			for _, x in ipairs(list) do
+				local v = num(x.out[k])
+				sum, least = sum + x.weight * (math.abs(v) < math.huge and v or 0), math.min(least, v)
+				whole = whole and math.abs(v) < math.huge
+			end
+			out[k] = whole and sum or least
+		elseif kind == "table" and (depth or 0) < 3 then
+			local some = {}
+			for _, x in ipairs(list) do if type(x.out[k]) == "table" then some[#some + 1] = { weight = x.weight, out = x.out[k] } end end
+			-- Tổ hợp nào cũng cùng một bảng thì không phải số đo.
+			local same, total = #some == #list, 0
+			for _, x in ipairs(some) do same, total = same and x.out == some[1].out, total + x.weight end
+			if not same then
+				for _, x in ipairs(some) do x.weight = x.weight / total end
+				out[k] = setmetatable(UPTIME.mean(some, (depth or 0) + 1), getmetatable(some[1].out))
+			end
+		end
+	end
+	return out
+end
+
+-- Số của PoB lấy trung bình theo các tổ hợp. Số của app (bầy mỗi phút, đủ Mana bao lâu, đòn lớn nhất chịu được...) tính từ đó như từ một lần tính
+-- thường, riêng DPS cả vòng đánh thì lấy trung bình của từng tổ hợp.
+function UPTIME.blend(list)
+	if #list == 1 then return list[1].out end
+	local dry = false
+	for _, x in ipairs(list) do dry = dry or x.out.Dry ~= nil end
+	local rows, dps = {}, 0
+	for i, x in ipairs(list) do
+		local o = x.out
+		-- Tổ hợp vẫn đủ Mana thì lúc ăn đòn Mana chưa cạn: số khi cạn chính là số thường.
+		if dry and not o.Dry then
+			local filled = {}
+			for k, v in pairs(o) do filled[k] = v end
+			filled.Dry = { TotalEHP = o.TotalEHP }
+			for _, k in ipairs(RESULT.HITS) do filled.Dry[k .. "MaximumHitTaken"] = o[k .. "MaximumHitTaken"] end
+			o = filled
+		end
+		rows[i], dps = { weight = x.weight, out = o }, dps + x.weight * x.dps
+	end
+	local out = UPTIME.mean(rows)
+	out.AveragedDPS = dps
+	return out
+end
+
+-- Bật đúng các ô của tổ hợp `c` rồi để PoB tính lại.
+function UPTIME.set(c)
+	local input = build.configTab.input
+	for _, x in ipairs(UPTIME.now.combos) do for var in pairs(x.set) do input[var] = nil end end
+	for var, v in pairs(c.set) do input[var] = v end
+	build.configTab:BuildModList()
+	rebuild()
+end
+
+-- Tính lại build đang mở ở mọi tổ hợp, trả số trung bình. `see(o, i, c)` chạy ở từng tổ hợp. Xong thì build ở tổ hợp nhiều khả năng nhất, và
+-- `mainOutput` vẫn là số trung bình của lần đo chính. Không đo theo trung bình thì chỉ tính lại một lần.
+function UPTIME.output(see)
+	local now = UPTIME.now
+	if not now then
+		build.configTab:BuildModList()
+		rebuild()
+		return build.calcsTab.mainOutput
+	end
+	local list = {}
+	for i = #now.combos, 1, -1 do
+		local c = now.combos[i]
+		if #now.combos > 1 then UPTIME.set(c) else build.configTab:BuildModList() rebuild() end
+		if see then see(build.calcsTab.mainOutput, i, c) else CYCLE.on = c.cycle end
+		list[i] = { weight = c.weight, out = build.calcsTab.mainOutput, dps = out_dps(build.calcsTab.mainOutput) }
+	end
+	return UPTIME.blend(list), list
+end
+
+-- Trả build về số trung bình của lần đo chính, sau khi đã thử mức khác.
+function UPTIME.back()
+	local now = UPTIME.now
+	if not now then return UPTIME.output() end
+	UPTIME.set(now.combos[1])
+	build.calcsTab.mainOutput, CYCLE.on = now.output, now.cycle
+end
+
+-- Bỏ các trạng thái không làm đổi số nào của build, để bớt tổ hợp: đo khi mọi thứ khác đều bật, và khi mọi thứ khác đều tắt.
+function UPTIME.matter(states, cycle)
+	local input, list = build.configTab.input, {}
+	local all = {}
+	for _, c in ipairs(states) do if c.share >= UPTIME.LEAST then all[#all + 1] = c end end
+	local function measure(on)
+		for _, c in ipairs(all) do input[c.var] = nil end
+		for _, c in ipairs(all) do if on(c) then input[c.var] = c.value end end
+		build.configTab:BuildModList()
+		rebuild()
+		-- Vòng đánh nhiều phần: trạng thái có khi chỉ đổi phần PoB không đang tính.
+		if CYCLE.found and #(CYCLE.found.parts or {}) > 1 then cycle(false) end
+		local o = build.calcsTab.mainOutput
+		local s = JUDGE.mark(o)
+		s.dps, s.ehp, s.move, s.mana, s.shield, s.speed, s.ambush = math.log(out_dps(o) + 1), math.log(num(o.TotalEHP) + 1), num(o.MovementSpeedMod), num(o.Mana), num(o.EnergyShield), num(o.Speed), num(o.AmbushHit)
+		return s
+	end
+	local function differ(a, b)
+		-- mức app chọn: 1e-5 là sai số làm tròn.
+		for k, v in pairs(a) do if type(v) == "number" and v ~= b[k] and not (math.abs(v - num(b[k])) < 1e-5) then return true end end
+		return false
+	end
+	local function sure(c) return c.share > 1 - UPTIME.LEAST end
+	local function yes() return true end
+	local full, none = measure(yes), measure(sure)
+	for _, c in ipairs(all) do
+		if sure(c) or differ(full, measure(function(x) return x ~= c end)) or differ(none, measure(function(x) return x == c or sure(x) end)) then list[#list + 1] = c end
+	end
+	for _, c in ipairs(all) do input[c.var] = nil end
+	return list
+end
+
 -- mode "map": đang dọn quái, nên cả "vừa giết quái" cũng đúng.
 -- `only`: chỉ xét nhóm skill ở vị trí này.
-local function detect_conditions(mode, only)
+-- Trả về mọi trạng thái build tạo ra được: {var, value, why, share: phần thời gian có, event: do sự kiện nào, on: mức bật tắt khi dò tìm}.
+-- Skill mở đường (`UPTIME.openers`) được dùng để giữ trạng thái nên theo nhịp của chính nó, skill tự chạy (aura, kích hoạt, totem) cũng vậy. Skill
+-- phụ khác (di chuyển, mark...) thì chỉ tính một lần dùng mỗi khi trạng thái nó gây hết hạn, vì người chơi đang đánh bằng skill chính.
+-- Hai skill cùng gây một trạng thái thì lấy bên giữ được lâu hơn. giả định: state_mix
+local function detect_states(mode, only)
 	local found, order = {}, {}
-	local function add(var, value, why)
-		if not found[var] then
-			order[#order + 1] = var
-			found[var] = { var = var, value = value, why = why }
-		elseif type(value) == "number" and value > found[var].value then
-			found[var].value, found[var].why = value, why
+	local function add(var, value, why, share, event, on)
+		if share <= 0 then return end
+		-- Số đếm được có hai mức (làm tròn xuống và lên) nên mỗi mức một dòng.
+		local key = type(value) == "number" and var .. " " .. value or var
+		local f = found[key]
+		if not f then
+			order[#order + 1] = key
+			f = { var = var, value = value, share = 0, event = event, on = false }
+			found[key] = f
 		end
+		if share > f.share then f.share, f.why = share, why end
+		if on and not f.on then f.on, f.why = true, why end
 	end
 	local keep = build.mainSocketGroup
 	for i, group in ipairs(build.skillsTab.socketGroupList) do
@@ -3198,49 +3507,78 @@ local function detect_conditions(mode, only)
 			local function best(key)
 				return math.max(num(o[key]), o.MainHand and num(o.MainHand[key]) or 0, o.OffHand and num(o.OffHand[key]) or 0)
 			end
-			local rate = num(o.Speed) * best("HitChance") / 100
-			if rate > 0 and out_dps(o) > 0 then
+			-- Thời gian đánh riêng mà PoB bỏ qua (`slowdown`) là của skill chính.
+			local slow = i == keep and slowdown or 1
+			-- Nhịp trúng khác nhịp ra đòn ở vài skill (skill giữ chuột, vùng nổ): PoB cũng tính Ailment theo nhịp trúng.
+			local swings, strikes = num(o.Speed) / slow, (num(o.HitSpeed) > 0 and num(o.HitSpeed) or num(o.Speed)) / slow
+			local hit = best("HitChance") / 100
+			if strikes * hit > 0 and out_dps(o) > 0 then
 				local name = gem.name
-				-- Đủ ít nhất một lần trong khoảng thời gian thì coi như luôn có. Build sát mức này thì số nhảy hẳn. giả định: lab_condition
-				local function lasts(per_second, seconds) return per_second * seconds >= 1 end
-				if lasts(rate, RECENTLY) then
-					add("conditionHitRecently", true, name)
-					if types[SkillType.Melee] then add("conditionHitMeleeRecently", true, name) end
-					if types[SkillType.Spell] then add("conditionHitSpellRecently", true, name) end
-					if types[SkillType.Attack] and types[SkillType.Projectile] then add("conditionHitProjectileRecently", true, name) end
+				local alone = i == keep or UPTIME.openers[gem.gameId] or types[SkillType.Persistent] or types[SkillType.Triggered] or types[SkillType.SummonsTotem]
+				-- Nhịp gây của skill này, `again`: trạng thái kéo dài bao lâu, tức bao lâu mới phải dùng lại skill phụ.
+				local function pace(rate, again) return alone and rate or math.min(rate, 1 / again) end
+				-- `chance`: mỗi đòn gây được với tỉ lệ bao nhiêu.
+				local function state(var, event, chance, seconds, rate, again)
+					rate = rate or strikes
+					-- giả định: lab_condition
+					add(var, true, name, UPTIME.share(chance, 1 / pace(rate, again or seconds), seconds), event, chance * rate * seconds >= 1)
 				end
-				if types[SkillType.Attack] and lasts(num(o.Speed), RECENTLY) then add("conditionAttackedRecently", true, name) end
-				local crits = rate * best("CritChance") / 100
-				if lasts(crits, RECENTLY) then add("conditionCritRecently", true, name) end
-				if lasts(crits, 8) then add("conditionCritInPast8Sec", true, name) end
+				state("conditionHitRecently", "hit", hit, RECENTLY)
+				if types[SkillType.Melee] then state("conditionHitMeleeRecently", "hit", hit, RECENTLY) end
+				if types[SkillType.Spell] then state("conditionHitSpellRecently", "hit", hit, RECENTLY) end
+				if types[SkillType.Attack] and types[SkillType.Projectile] then state("conditionHitProjectileRecently", "hit", hit, RECENTLY) end
+				if types[SkillType.Attack] and swings > 0 then state("conditionAttackedRecently", "attack", 1, RECENTLY, swings) end
+				local crit = best("CritChance") / 100
+				state("conditionCritRecently", "crit", hit * crit, RECENTLY)
+				state("conditionCritInPast8Sec", "crit", hit * crit, 8)
 				for ailment, var in pairs({ Poison = "Poisoned", Bleed = "Bleeding", Ignite = "Ignited", Shock = "Shocked", Chill = "Chilled" }) do
-					local per_second = rate * math.max(best(ailment .. "ChanceOnHit"), best(ailment .. "Chance")) / 100
+					-- Đòn chí mạng có tỉ lệ gây riêng: lấy trung bình theo tỉ lệ chí mạng, như Path of Building.
+					local chance = hit * math.max(best(ailment .. "Chance"), best(ailment .. "ChanceOnHit") * (1 - crit) + best(ailment .. "ChanceOnCrit") * crit) / 100
 					local seconds = best(ailment .. "Duration")
 					if seconds <= 0 then seconds = RECENTLY end
-					if lasts(per_second, seconds) then add("conditionEnemy" .. var, true, name) end
-					if ailment ~= "Poison" and ailment ~= "Bleed" and lasts(per_second, RECENTLY) then
-						add("condition" .. var .. "EnemyRecently", true, name)
-					end
-					if ailment == "Poison" and lasts(per_second, RECENTLY) then
-						add("multiplierPoisonAppliedRecently", math.floor(per_second * RECENTLY), name)
+					state("conditionEnemy" .. var, ailment, chance, seconds)
+					if ailment ~= "Poison" and ailment ~= "Bleed" then state("condition" .. var .. "EnemyRecently", ailment, chance, RECENTLY, nil, seconds) end
+					if ailment == "Poison" then
+						-- Đếm được: giữ số trung bình. Các dòng theo số Poison chỉ nhận số nguyên, nên số lẻ là một phần thời gian ở mức cao hơn.
+						local count = chance * pace(strikes, seconds) * RECENTLY
+						local whole = math.floor(count + 1e-9)
+						if whole > 0 then add("multiplierPoisonAppliedRecently", whole, name, 1, "Poison count", true) end
+						add("multiplierPoisonAppliedRecently", whole + 1, name, count - whole, "Poison count", false)
 					end
 				end
-				if best("LifeLeechRateTotal") > 0 then add("conditionLeechingLife", true, name) end
-				if mode == "map" then add("conditionKilledRecently", true, name) end
+				if best("LifeLeechRateTotal") > 0 then add("conditionLeechingLife", true, name, 1, "leech", true) end
+				if mode == "map" then add("conditionKilledRecently", true, name, 1, "kill", true) end
 			end
 			for _, inst in ipairs(group.gemList) do
 				local e = inst.enabled and inst.gemData and inst.gemData.grantedEffect
 				for _, t in ipairs(BY_TEXT) do
-					if e and (e.description or ""):find(t.find, 1, true) then add(t.var, true, inst.gemData.name) end
+					if e and (e.description or ""):find(t.find, 1, true) then add(t.var, true, inst.gemData.name, 1, t.var, true) end
 				end
 			end
 		end
 	end
 	build.mainSocketGroup = keep
 	rebuild()
-	local list = setmetatable({}, { __jsontype = "array" })
+	local list = {}
 	table.sort(order)
-	for _, var in ipairs(order) do list[#list + 1] = found[var] end
+	for _, key in ipairs(order) do list[#list + 1] = found[key] end
+	return list
+end
+
+-- Bật hoặc tắt, cho phần dò tìm và cho câu "build có tự gây được trạng thái này không" của Cố vấn: đủ trung bình một lần trong thời gian nó kéo
+-- dài thì coi như luôn có. giả định: lab_condition
+local function detect_conditions(mode, only)
+	local list, at = setmetatable({}, { __jsontype = "array" }), {}
+	for _, c in ipairs(detect_states(mode, only)) do
+		if c.on then
+			local one = { var = c.var, value = c.value, why = c.why }
+			if not at[c.var] then
+				list[#list + 1], at[c.var] = one, #list + 1
+			elseif c.value > list[at[c.var]].value then
+				list[at[c.var]] = one
+			end
+		end
+	end
 	return list
 end
 
@@ -3255,10 +3593,42 @@ local function apply_conditions(list)
 	local input = build.configTab.input
 	for _, c in ipairs(list) do
 		c.set = input[c.var] == nil
-		if c.set then input[c.var] = c.value end
+		if c.set then input[c.var], UPTIME.mine[#UPTIME.mine + 1] = c.value, c.var end
 	end
 	build.configTab:BuildModList()
 	rebuild()
+end
+
+-- Đo lần cuối: bỏ các ô phần dò tìm đã bật, nhận lại trạng thái từ build trắng, rồi lấy trung bình mọi tổ hợp. `cycle(first)` đo lại vòng đánh ở
+-- từng tổ hợp. Xong thì `mainOutput` là số trung bình, để mọi thứ đọc sau đó dùng chung một số. `states`: dùng lại trạng thái đã nhận ra.
+function UPTIME.measure(mode, cycle, states)
+	local input = build.configTab.input
+	for _, var in ipairs(UPTIME.mine) do input[var] = nil end
+	UPTIME.mine, UPTIME.now = {}, nil
+	build.configTab:BuildModList()
+	rebuild()
+	if not states then
+		states = {}
+		-- Điều kiện đã đặt sẵn trong build thì giữ nguyên.
+		for _, c in ipairs(detect_states(mode)) do if input[c.var] == nil then states[#states + 1] = c end end
+		states = UPTIME.matter(states, cycle)
+	end
+	UPTIME.now = { combos = UPTIME.combos(states), states = states }
+	UPTIME.set(UPTIME.now.combos[1])
+	cycle(true)
+	local found = {}
+	local o, list = UPTIME.output(function(_, i, c)
+		cycle(false)
+		c.cycle, found[i] = CYCLE.on, CYCLE.found
+	end)
+	local function mean(of)
+		local rows = {}
+		for i, c in ipairs(UPTIME.now.combos) do if of(i, c) then rows[#rows + 1] = { weight = c.weight, out = of(i, c) } end end
+		return #rows == #list and UPTIME.mean(rows) or of(1, UPTIME.now.combos[1])
+	end
+	CYCLE.on, CYCLE.found = mean(function(_, c) return c.cycle end), mean(function(i) return found[i] end)
+	build.calcsTab.mainOutput, UPTIME.now.output, UPTIME.now.cycle = o, o, CYCLE.on
+	return states
 end
 
 -- {xml, mode} -> điều kiện nhận ra, vì kỹ năng nào, và chỉ số trước/sau khi bật.
@@ -4773,6 +5143,20 @@ function KIT.cycle(req)
 	AMBUSH.tune(group, group.gemList[1])
 end
 
+-- Lần đo cuối của phòng thử build (`UPTIME.measure`). Mọi tổ hợp trạng thái đo cùng một phần skill, không thì số trung bình trộn hai skill khác nhau.
+function KIT.settle(req, states)
+	local fixed = req.fixed_part
+	UPTIME.openers = {}
+	for _, id in ipairs(req.openers or {}) do UPTIME.openers[id] = true end
+	local ok, r = pcall(UPTIME.measure, req.mode or "map", function(first)
+		req.fixed_part = fixed or not first
+		KIT.cycle(req)
+	end, states)
+	req.fixed_part = fixed
+	if not ok then error(r, 0) end
+	return r
+end
+
 -- Phòng thử build: tháo các viên đó khỏi skill chính. Ô vẫn còn, để `optimize_supports` thay bằng viên khác.
 function USAGE.hold(group)
 	USAGE.held = {}
@@ -4875,6 +5259,7 @@ function runeglass_lab_run(json, body)
 	local ok, r = pcall(body, dkjson.decode(json))
 	minionCount, planGear, slowdown, attributeSlack, CYCLE.on, CYCLE.found = 1, false, 1, 30, nil, nil
 	knownNodes, aim, AMBUSH.on, PACK.on, GEAR.now, LEARN.now, USAGE.held = nil, nil, nil, false, GEAR.mid, nil, nil
+	UPTIME.now, UPTIME.mine = nil, {}
 	if not ok then error(r, 0) end
 	return dkjson.encode(r)
 end
@@ -4885,8 +5270,7 @@ function runeglass_lab_calc(json)
 		-- Số bầy dọn được luôn đo với quái thường, để so được các build khác lối chơi.
 		PACK.on = true
 		lab_load(req)
-		apply_conditions(detect_conditions(req.mode or "map"))
-		KIT.cycle(req)
+		KIT.settle(req)
 		local s = lab_stats()
 		s.assumes = ASSUME.list(out_dps)
 		USAGE.release(build.skillsTab.socketGroupList[1])
@@ -4908,18 +5292,26 @@ function runeglass_lab_gains(json)
 			req.items = worn
 			lab_load(req)
 			attributeSlack = 0
-			conditions = conditions or detect_conditions(req.mode or "map")
-			apply_conditions(conditions)
-			KIT.cycle(req)
-			local calcFunc = build.calcsTab:GetMiscCalculator()
+			conditions = KIT.settle(req, conditions)
+			local base = build.calcsTab.mainOutput
 			local function read(o) return { v = objective(o, w), dps = out_dps(o), hit = select(2, RESULT.hits(o)) } end
-			local out = {}
-			for i, p in ipairs(swap) do
-				local item = new("Item"):Item(piece_text(p, req.level))
-				out[i] = read(calcFunc({ repSlotName = p.slot, repItem = item }))
-				out[i].kind = item_kind(item.base)
+			local items, rows, out = {}, {}, {}
+			for i, p in ipairs(swap) do items[i], rows[i] = new("Item"):Item(piece_text(p, req.level)), {} end
+			-- Cùng trạng thái cho mọi món, cũng lấy trung bình theo từng tổ hợp.
+			UPTIME.output(function(_, n, c)
+				CYCLE.on = c.cycle
+				local calcFunc = build.calcsTab:GetMiscCalculator()
+				for i, p in ipairs(swap) do
+					local o = calcFunc({ repSlotName = p.slot, repItem = items[i] })
+					rows[i][n] = { weight = c.weight, out = o, dps = out_dps(o) }
+				end
+			end)
+			UPTIME.back()
+			for i in ipairs(swap) do
+				out[i] = read(UPTIME.blend(rows[i]))
+				out[i].kind = item_kind(items[i].base)
 			end
-			return read(build.calcsTab.mainOutput), out, conditions
+			return read(base), out, conditions
 		end
 		local all, without, conditions = measure(full, plain)
 		local none, with = measure(plain, full, conditions)
@@ -5014,7 +5406,9 @@ function runeglass_lab_build(json)
 		setmetatable(uniques, { __jsontype = "array" })
 		-- Số bầy đo với quái thường như `runeglass_lab_calc`, để so được với build đã lưu.
 		PACK.on = true
-		rebuild()
+		req.openers = {}
+		for _, x in ipairs(combo) do if x.role == "opener" then table.insert(req.openers, x.id) end end
+		KIT.settle(req)
 		return {
 			items = items, uniques = uniques,
 			can_ambush = untried or false, weapon = req.weapon, part = req.part, minions = minionCount, nodes = allocated_nodes(), gems = main_gems(), auras = auras, combo = combo,
@@ -5030,6 +5424,8 @@ function runeglass_lab_pick(json)
 		-- JSON không có số vô cực: hệ miễn nhiễm về đây là trống.
 		for _, k in ipairs(RESULT.HITS) do m[k] = m[k] or math.huge end
 		m.hit = m.hit or math.huge
+		-- Không đỡ đòn bằng Mana, hoặc đủ Mana, thì trống.
+		if m.dry then for _, k in ipairs(RESULT.HITS) do m.dry[k] = m.dry[k] or math.huge end end
 	end
 	local keep = setmetatable({}, { __jsontype = "array" })
 	for n, i in ipairs(JUDGE.pick(marks)) do keep[n] = i - 1 end
@@ -5272,9 +5668,14 @@ function FLASK.bare()
 	return o
 end
 
--- Dùng được mấy lần trong một trận, cùng độ dài trận và cùng cách đếm với `DRINK`.
-function FLASK.uses(r)
-	return math.max(0.1, DRINK.uses(r, DRINK.FIGHT))
+-- Dùng được mấy lần, cùng cách đếm với `DRINK`: đánh boss (một trận, không tính charge từ giết quái) và chạy map (cũng chừng đó giây, có tính).
+-- `value`: số để chấm, pha hai số theo phần dọn quái của hướng build như `AIM.offence`.
+function FLASK.uses(r, o)
+	if not o.MapPacks then o.MapPacks = RESULT.packs(o) end
+	local boss = math.max(0.1, DRINK.uses(r, DRINK.FIGHT))
+	local map = math.max(0.1, DRINK.uses(r, DRINK.FIGHT, DRINK.kills(o.MapPacks)))
+	local c = aim and aim.clear or 0
+	return { uses = boss, map = map, value = boss ^ (1 - c) * map ^ c }
 end
 
 -- Dùng khi chấm flask mà không theo build nào.
@@ -5289,8 +5690,9 @@ function FLASK.heal(item, o, db)
 	local d = item.flaskData
 	local more = DRINK.low(item)
 	local now, slow = num(d[key .. "Instant"]) * more, num(d[key .. "Gradual"]) * more
+	local times = FLASK.uses(DRINK.read(db or build.calcsTab.mainEnv.player.modDB, o, item), o)
 	return {
-		pool = key, total = now + slow, first = now + slow / math.max(1, num(d.duration)), uses = FLASK.uses(DRINK.read(db or build.calcsTab.mainEnv.player.modDB, o, item)),
+		pool = key, total = now + slow, first = now + slow / math.max(1, num(d.duration)), uses = times.uses, map = times.map, value = times.value,
 		full = pool,
 	}
 end
@@ -5301,7 +5703,7 @@ function FLASK.flask(item, o, db)
 	-- Hồi quá đầy thì thừa.
 	local first, total = math.min(h.first, h.full), math.min(h.total, h.full)
 	-- giả định: flask_score
-	return 0.45 * math.log(first + 1) + 0.3 * math.log(total + 1) + 0.25 * math.log(h.uses)
+	return 0.45 * math.log(first + 1) + 0.3 * math.log(total + 1) + 0.25 * math.log(h.value)
 end
 
 -- Build cần loại charm này tới đâu, và vì sao: "immune" (đã miễn nhiễm), "capped" (kháng đã đủ), "resist", "open".
@@ -5323,15 +5725,16 @@ function FLASK.charm(item, o)
 	local need, why, now = FLASK.need(item.baseName, o)
 	local d, life = item.charmData, math.max(1, num(o.Life) + num(o.EnergyShield))
 	-- giả định: charm_score
-	local uses = FLASK.uses({ max = d.chargesMax, used = d.chargesUsed, gain = d.gainBase * d.gainMod * (1 + d.gainInc / 100), skip = 0, duration = d.duration })
-	local extra = 0.2 * math.log(uses / 2) + 0.2 * math.log(math.max(0.1, d.duration) / item.base.charm.duration)
+	local more = d.gainMod * (1 + d.gainInc / 100)
+	local uses = FLASK.uses({ max = d.chargesMax, used = d.chargesUsed, gain = d.gainBase * more, more = more, skip = 0, duration = d.duration }, o)
+	local extra = 0.2 * math.log(uses.value / 2) + 0.2 * math.log(math.max(0.1, d.duration) / item.base.charm.duration)
 	for _, l in ipairs(item.explicitModLines) do
 		local heal = tonumber(l.line:match("Recover ([%d%.]+) Life when Used") or l.line:match("Also grants ([%d%.]+) Guard"))
 		local mana = tonumber(l.line:match("Recover ([%d%.]+) Mana when Used"))
 		if heal then extra = extra + 0.5 * math.min(1, heal / life) end
 		if mana then extra = extra + 0.05 * math.min(1, mana / math.max(1, num(o.Mana))) end
 	end
-	return math.max(0, need * (1 + extra)), why, now
+	return math.max(0, need * (1 + extra)), why, now, { uses = uses.uses, map = uses.map }
 end
 
 -- Điểm của cả bộ charm. Hai charm cùng loại chạy cùng lúc nên chỉ tính một.
@@ -5437,8 +5840,8 @@ function FLASK.advise(level)
 		end
 		if not best then break end
 		set[best.i], changed[best.i] = best.c.item, true
-		local _, why, now = FLASK.charm(best.c.item, o)
-		pick("Charm " .. best.i, best.c.piece, "Charm", worn[best.i], best.gain, { why = why, value = now })
+		local _, why, now, times = FLASK.charm(best.c.item, o)
+		pick("Charm " .. best.i, best.c.piece, "Charm", worn[best.i], best.gain, { why = why, value = now, times = times })
 	end
 	for i = 1, limit do
 		if worn[i] and not changed[i] then
@@ -5466,7 +5869,7 @@ function FLASK.fit(item)
 	end
 	local worn, limit = FLASK.charms(o)
 	local was = FLASK.set(worn, o)
-	local _, why, now = FLASK.charm(item, o)
+	local _, why, now, times = FLASK.charm(item, o)
 	for i = 1, limit do
 		local set, dup = {}, false
 		for k, x in pairs(worn) do
@@ -5479,7 +5882,7 @@ function FLASK.fit(item)
 				set[i] = x
 				return FLASK.set(set, o) - was
 			end,
-			rule = { why = dup and "dup" or item.rarity == "UNIQUE" and "unique" or why, value = now },
+			rule = { why = dup and "dup" or item.rarity == "UNIQUE" and "unique" or why, value = now, times = times },
 		}
 	end
 	return slots
@@ -5647,20 +6050,14 @@ function ASSUME.boss(read)
 	local kind, typed = input.enemyIsBoss or "Pinnacle", ASSUME.typed(input)
 	-- Tự nhập một hệ thì hệ còn lại vẫn theo mức của app: chỉ khi nhập đủ ba hệ mới không còn giả định.
 	if not boss and (kind == "None" or typed.fire and typed.cold and typed.lightning) then return nil end
-	local function measure(raw)
-		ASSUME.raw = raw
-		local ok, err = pcall(function()
-			config:BuildModList()
-			rebuild()
-		end)
-		-- Lỗi cũng phải trả về mức của app, không thì mọi lần tính sau dùng kháng mặc định của PoB.
-		ASSUME.raw = false
-		if not ok then error(err, 0) end
-		return read(build.calcsTab.mainOutput)
-	end
-	local dps, pob = read(build.calcsTab.mainOutput), measure(true)
+	local dps = read(build.calcsTab.mainOutput)
+	ASSUME.raw = true
+	local ok, pob = pcall(function() return read((UPTIME.output())) end)
+	-- Lỗi cũng phải trả về mức của app, không thì mọi lần tính sau dùng kháng mặc định của PoB.
+	ASSUME.raw = false
+	if not ok then error(pob, 0) end
 	local default = num(config.configSets[config.activeConfigSetId].placeholder.enemyFireResist)
-	measure(false)
+	UPTIME.back()
 	if not boss and (dps <= 0 or math.abs(pob - dps) < 0.01 * dps) then return nil end
 	local mine = setmetatable({}, { __jsontype = "array" })
 	for _, element in ipairs({ "fire", "cold", "lightning", "chaos" }) do
@@ -5679,14 +6076,10 @@ function ASSUME.flames(read)
 	local count = config.input.purpleFlameStacks
 	if not skill or num(count) <= 0 then return nil end
 	local dps = read(build.calcsTab.mainOutput)
-	local function set(v)
-		config.input.purpleFlameStacks = v
-		config:BuildModList()
-		rebuild()
-	end
-	set(0)
-	local without = read(build.calcsTab.mainOutput)
-	set(count)
+	config.input.purpleFlameStacks = 0
+	local without = read((UPTIME.output()))
+	config.input.purpleFlameStacks = count
+	UPTIME.back()
 	-- Support đổi ngọn lửa sang màu khác thì Purple Flame không có tác dụng gì.
 	if without >= 0.999 * dps then return nil end
 	-- giả định: flames_full
@@ -5783,11 +6176,12 @@ function ASSUME.mana_full()
 	local chosen, set = TRUST.knob("mana_flask")
 	set(0)
 	local ok, dry = pcall(function()
+		if UPTIME.now then return select(2, RESULT.hits((UPTIME.output()))) end
 		build.configTab:BuildModList()
 		return select(2, RESULT.hits(TRUST.output({ pob = true })))
 	end)
 	set(chosen, true)
-	build.configTab:BuildModList()
+	if UPTIME.now then UPTIME.back() else build.configTab:BuildModList() end
 	if not ok then error(dry, 0) end
 	local _, hit = RESULT.hits(o)
 	return hit < math.huge and dry < hit and { hit = hit, dry = dry, short = MANA.uptime(o) < 1 } or nil
@@ -5812,8 +6206,23 @@ function ASSUME.usage()
 	return #names > 0 and { names = names, counted = USAGE.held == nil } or nil
 end
 
+-- Các trạng thái chỉ có một phần thời gian mà làm đổi số của build, để nói cho người chơi: {{var, share}}.
+function ASSUME.states()
+	local out = setmetatable({}, { __jsontype = "array" })
+	for _, c in ipairs(UPTIME.now and UPTIME.now.states or {}) do
+		if c.share <= 1 - UPTIME.LEAST and type(c.value) == "boolean" then out[#out + 1] = { var = c.var, share = c.share } end
+	end
+	table.sort(out, function(a, b) return a.share > b.share or (a.share == b.share and a.var < b.var) end)
+	return #out > 0 and out or nil
+end
+
+-- Skill chính tiêu charge flask để mạnh thêm: trong một trận chỉ đủ cho mấy lần dùng (`DRINK.install`).
+function ASSUME.fed()
+	return build.calcsTab.mainOutput.FedLines
+end
+
 function ASSUME.list(read)
-	return { usage = ASSUME.usage(), crit_ramp = ASSUME.crit_ramp(), darkness = ASSUME.darkness(), empowered = ASSUME.empowered(), mana = ASSUME.mana(), life = ASSUME.life(), mana_full = ASSUME.mana_full(), boss = ASSUME.boss(read), penalty = ASSUME.penalty_now(), flames = ASSUME.flames(read), shades = ASSUME.shades(), stealth = ASSUME.stealth(), category = FAMILY.unsure() }
+	return { states = ASSUME.states(), fed = ASSUME.fed(), usage = ASSUME.usage(), crit_ramp = ASSUME.crit_ramp(), darkness = ASSUME.darkness(), empowered = ASSUME.empowered(), mana = ASSUME.mana(), life = ASSUME.life(), mana_full = ASSUME.mana_full(), boss = ASSUME.boss(read), penalty = ASSUME.penalty_now(), flames = ASSUME.flames(read), shades = ASSUME.shades(), stealth = ASSUME.stealth(), category = FAMILY.unsure() }
 end
 
 -- Dòng nói đòn đánh gây Impale (khác với dòng chỉ làm Impale mạnh thêm).

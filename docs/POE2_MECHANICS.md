@@ -298,11 +298,14 @@ Phần app tự tìm chỉ dùng dữ liệu game và phép tính của Path of 
 
 Các bản dựng từ nhiều điểm xuất phát, bản đang có và bản vừa dựng trong kho, đều được so bằng cùng ba kết quả và cùng luật với Cố vấn (`lab::pick` trong `crates/pobengine/src/lab.rs`, luật ở `JUDGE.pick` trong `runeglass_pob.lua`). EHP không còn được dùng để so:
 
-1. Bỏ bản phạm điều kiện cứng mà bản khác không phạm: thiếu kháng (dưới 75%), thiếu thuộc tính, dùng quá Spirit, đánh liên tục mà không uống flask thì thiếu Mana hoặc mất Life nhanh hơn hồi. Như ở Cố vấn, một bản đủ Mana thắng một bản thiếu Mana dù bản sau có DPS cao hơn nhiều.
-2. Bỏ bản mà có bản khác hơn hẳn: một kết quả tăng từ 1%, không kết quả nào giảm quá 1%.
-3. Các bản còn lại được mặt này mất mặt kia. Khi đó lối chơi chọn (`Play::strength`, từ DPS lên boss, bầy mỗi phút và đòn lớn nhất chịu được). Hơn nhau chưa tới 1% thì giữ bản đứng trước.
+1. Bỏ bản phạm điều kiện cứng mà bản khác không phạm: thiếu kháng (dưới 75%), thiếu thuộc tính, dùng quá Spirit, đánh liên tục mà uống flask Mana đều vẫn thiếu Mana, hoặc mất Life nhanh hơn hồi (có hay không uống flask Life). Một bản đủ Mana thắng một bản thiếu Mana dù bản sau có DPS cao hơn nhiều. Khác Cố vấn ở một chỗ: phải uống flask Mana mới đủ thì không phải là lỗi, vì kho nhận build đó và ghi nhãn trên thẻ. Cố vấn vẫn không tự đổi build của người chơi từ không cần flask thành cần flask.
+2. Bản phải uống flask Mana mà hơn bản không cần flask chưa tới 20% theo điểm của lối chơi (`Play::strength`) thì nhường bản không cần flask (`JUDGE.NEAR`, giả định `flask_near`).
+3. Bỏ bản mà có bản khác hơn hẳn: một kết quả tăng từ 1%, không kết quả nào giảm quá 1%.
+4. Các bản còn lại được mặt này mất mặt kia. Khi đó lối chơi chọn (`Play::strength`, từ DPS lên boss, bầy mỗi phút và đòn lớn nhất chịu được). Hơn nhau chưa tới 1% thì giữ bản đứng trước.
 
 Hai skill khác nhau thì không có chuyện bản nào thay bản nào: danh sách xếp theo kết quả mà lối chơi cần nhất. Riêng mức tối thiểu 5.000 EHP vẫn còn, chỉ để loại build quá mỏng, không để so.
+
+**Điều kiện Mana và Life của kho** (`Entry::barred` trong `crates/buildgen/src/lab.rs`). Build app tự tìm mà uống flask đều trong trận 120 giây vẫn không trả nổi Mana hoặc Life thì không được giữ ở lần dựng sau. Build của danh mục người chơi soạn thì vẫn giữ. Thẻ ghi "Cần uống flask Mana" khi uống đều thì đủ, và "Thiếu Mana" hoặc "Thiếu Life" khi uống đều vẫn thiếu; mở ra thì ghi đủ bao nhiêu phần thời gian, kể cả khi quên uống. Bài kiểm cả kho (`every_found_build_can_pay_when_drinking`) đang tắt, chờ kho được dựng lại ở việc 5 của chặng 6.
 
 ### Support thêm điều kiện dùng
 
@@ -313,9 +316,21 @@ App chưa biết mỗi điều kiện mất bao lâu trong trận, nên không t
 - **Cố vấn**: thêm một viên như vậy luôn là đánh đổi, không bao giờ là một bước thường. Mục Đánh đổi có suất riêng cho chúng và ghi rõ điều kiện. Build đang gắn sẵn thì số vẫn là của PoB, kèm dòng giả định.
 - **Phòng thử build**: không tự chọn chúng. Build trong kho có sẵn viên đó thì vẫn giữ viên đó, nhưng các số là khi không gắn nó, và app nói ra.
 
-### Trạng thái chỉ tính có hoặc không
+### Trạng thái tính theo phần thời gian
 
-Phòng thử coi một trạng thái (Shock, Ignite, vừa chí mạng...) là luôn có khi build tạo được trung bình từ một lần trong thời gian nó kéo dài, còn dưới mức đó thì là không có. Build nằm sát mức một lần thì chỉ thêm một chút là số nhảy hẳn. Ví dụ build Hexblast của Lich: sát thương chính là Chaos, nhưng Archmage thêm sát thương Lightning. Chưa có rune và anoint thì trung bình được 0,89 Shock, có rồi thì hơn 1, nên cả phần Shock (khoảng 20% DPS) xuất hiện cùng lúc. Không phải do điều kiện chí mạng. Đo ngày 29/12/2026 trên 259 build: 16 build nằm trong khoảng 0,8 đến 1,25 lần và có số đổi trên 3% khi bật hay tắt trạng thái đó, nhiều nhất 56%. Cách tính này chưa đổi (sổ giả định: `lab_condition`). Cố vấn và "Hợp build?" không dùng nó, chỉ theo điều kiện người chơi đã tích trong PoB.
+Shock, Ignite, "vừa chí mạng"... chỉ có mặt khi lần gây gần nhất chưa quá lâu. Path of Building chỉ có bật hoặc tắt, nên phòng thử tính phần thời gian có từng trạng thái rồi lấy trung bình (`UPTIME` trong `runeglass_pob.lua`, giả định `state_mix`):
+
+- **Phần thời gian.** Cứ T giây một đòn, mỗi đòn gây được với tỉ lệ q (tỉ lệ trúng x tỉ lệ gây), mỗi lần kéo dài D giây và làm mới lần trước. Đặt n là phần nguyên và f là phần lẻ của D / T. Phần thời gian có trạng thái = 1 - (1 - q)^n x (1 - f x q). Tỉ lệ gây lấy trung bình giữa đòn chí mạng và đòn thường. Nhịp đánh đã trừ phần Path of Building bỏ qua.
+- **DPS** = tổng của (phần thời gian x DPS khi đó) qua mọi tổ hợp bật tắt. Ví dụ Fireball của Shadow: "vừa chí mạng" 61%, Shock 26%, bốn tổ hợp 45%, 29%, 16%, 10% với DPS 198.939, 189.460, 240.229, 228.782, trung bình 205.998.
+- **Nhiều trạng thái.** Cùng một sự kiện thì lồng nhau: "vừa chí mạng" (4 giây) nằm trong "chí mạng trong 8 giây qua". Khác sự kiện thì coi như độc lập, nhân các phần thời gian với nhau.
+- **Skill phụ.** Skill mở đường (`openers` trong yêu cầu gửi PoB) được dùng để giữ trạng thái cho skill chính, nên tính theo nhịp của chính nó; skill tự chạy (aura, skill kích hoạt, totem) cũng vậy. Skill phụ khác (di chuyển, mark) chỉ tính một lần dùng mỗi khi trạng thái nó gây hết hạn, vì người chơi đang đánh bằng skill chính. Ví dụ Gathering Storm gây Shock 9,6% mỗi lần trúng thì chỉ giữ được Shock khoảng 10% thời gian, không phải 57% như khi đánh nó liên tục. Hai skill cùng gây một trạng thái thì lấy bên giữ được lâu hơn.
+- **Đếm được** (số Poison vừa gây): giữ số trung bình. Dòng chỉ nhận số nguyên thì chia thời gian giữa hai mức sát nhau.
+- **Điều kiện người chơi tự đặt trong Path of Building** giữ nguyên. Cố vấn và "Hợp build?" không dùng cách này, chỉ theo điều kiện đã tích.
+- **Lúc dò tìm** support, cây, đồ thì vẫn bật hoặc tắt cho nhanh: trung bình từ một lần trở lên là luôn có (giả định `lab_condition`). Số ghi vào kho và hiện ra luôn đo lại bằng cách trên.
+
+Trước ngày 30/12/2026 số cuối cũng theo mức một lần, nên build nằm sát mức đó nhảy hẳn khi thêm một chút nhịp đánh.
+
+Chưa tính: thời gian bỏ ra để bấm skill mở đường (nên DPS nhờ trạng thái đó còn cao hơn thật), nhiều phát bắn trúng cùng lúc chỉ tính một lần gây, và đòn chí mạng dễ gây Shock hơn nên hai trạng thái đó thật ra hay đi cùng nhau. Chưa đo trong game.
 
 ### Sát thương cả vòng đánh của skill
 
@@ -356,7 +371,7 @@ Lịch `Build lab` trên GitHub (`.github/workflows/lab.yml`) chạy rạng sán
 
 1. Cài bản Path of Building mới nhất, mỗi class một máy dựng đủ bốn lối chơi, một máy dựng danh mục soạn sẵn.
 2. Mỗi lượt có một số riêng (`RUNEGLASS_LAB_SEED`). Số đó xê dịch điểm đo nhanh tối đa 30% khi chọn skill để dựng, và đổi nhóm thứ lạ được đo, nên lượt sau không lặp lại lượt trước.
-3. `lab merge` đo lại mọi build, cũ lẫn mới, bằng cùng bản PoB rồi giữ một bản cho mỗi skill theo luật ở mục "So các bản dựng". Ngang nhau thì giữ bản đang có. Build có gem mà game đã bỏ, hoặc không đạt điều kiện vào danh sách (`Entry::flaw`: thiếu thuộc tính, quá mỏng, thiếu phần hoàn thiện) thì bị loại trước khi chọn.
+3. `lab merge` đo lại mọi build, cũ lẫn mới, bằng cùng bản PoB rồi giữ một bản cho mỗi skill theo luật ở mục "So các bản dựng". Ngang nhau thì giữ bản đang có. Build có gem mà game đã bỏ, hoặc không đạt điều kiện vào danh sách (`Entry::barred`: thiếu thuộc tính, quá mỏng, thiếu phần hoàn thiện, uống flask đều vẫn thiếu Mana hoặc Life) thì bị loại trước khi chọn.
 4. Chạy kiểm thử với kho mới. Có build đổi thì mở PR trên nhánh `lab/auto`, ghi rõ build nào đổi và đổi bao nhiêu; không thì thôi.
 
 Người vẫn là bên quyết định gộp. PR chưa gộp thì lượt sau cộng tiếp vào nó, đóng PR là bỏ các build trong đó. Gộp xong thì app đã cài tự tải danh sách mới, và lượt dựng sau học từ danh sách mới. GitHub tự tắt lịch khi kho mã 60 ngày không có thay đổi nào; bật lại ở tab Actions.
@@ -405,7 +420,8 @@ Giới hạn:
   - Lượng hồi, thời gian hồi, charge tối đa, charge tốn mỗi lần, charge tự sinh lấy từ flask, thắt lưng và passive của build, theo đúng cách Path of Building ghi ở ô thông tin của flask. "Increased Recovery rate" chỉ làm hồi nhanh hơn, không hồi nhiều hơn.
   - Trận dài 120 giây, chung cho Mana, Life và quy tắc chọn flask, charm (giả định `fight_length`). Số lần uống bị chặn bởi hai thứ: charge (vào trận với flask đầy, cộng charge tự sinh, không tính charge từ giết quái) và mỗi thời gian hồi chỉ uống một lần.
   - Không đeo flask loại nào thì loại đó bằng 0. Đeo hai flask cùng loại thì cộng lại. Dòng làm flask không hồi được (Killjoy, Reverie, "cannot Recover Life other than from Leech") thì cũng bằng 0.
-  - Skill đang đánh tự tiêu charge của flask thì đánh liên tục là hết charge để uống, nên loại đó bằng 0: support Ambrosia, support Bleeding tiêu charge flask Life, Grenade với Trarthan Ingenuity, đòn cung với The Lethal Draw. Sát thương mà charge đó đem lại thì vẫn theo Path of Building, tức coi như đòn nào cũng còn charge, nên có thể cao hơn thật.
+  - Skill đang đánh tự tiêu charge của flask thì đánh liên tục là hết charge để uống, nên loại đó bằng 0: support Ambrosia, support Bleeding tiêu charge flask Life, Grenade với Trarthan Ingenuity, đòn cung với The Lethal Draw. Phần mạnh thêm nhờ charge đó thì chỉ tính cho số lần dùng còn đủ charge (dòng dưới).
+  - **Phần mạnh thêm của skill tiêu charge** (`DRINK.install`). Path of Building coi như charge không bao giờ hết. App lấy (charge lúc vào trận + charge tự hồi trong 120 giây) chia cho charge mỗi lần tiêu, làm tròn xuống, ra số lần dùng có thưởng, rồi lấy trung bình của số có thưởng và không thưởng theo phần số lần đó. Ví dụ flask 75 charge, Ambrosia II tiêu 26 mỗi lần, đánh 1,72 giây một lần: 2 lần trong 69,7 lần, tức 2,9%. Áp cho Ambrosia và Concoct. Grenade với Trarthan Ingenuity thì hết charge là không ném được, nên cả DPS nhân với phần đó. Dòng cho cung của The Lethal Draw thì Path of Building không cộng sát thương nào, nên không có gì để bớt.
   - Mẫu: Ultimate Mana Flask hồi 517,7 mỗi lần, uống được 7 lần thì trận 120 giây được 30,2 Mana mỗi giây, trận 45 giây được 80,5, trận 180 giây được 20,1.
   - Chưa tính: Mana và Life có sẵn lúc vào trận (thật ra đánh được lâu hơn), phần hồi thừa khi một lần uống nhiều hơn chỗ trống (thật ra được ít hơn), phần flask Life phải để dành cứu mạng. Chưa đối chiếu trong game.
   - Build app dựng mà chưa chọn đồ phụ thì đeo sẵn flask Life và Mana tốt nhất của level đó theo quy tắc `FLASK`.
@@ -482,7 +498,7 @@ PoB đếm số đòn chịu được sai khi có Runic Ward (25 Ward làm EHP g
 
 Flask và charm chấm bằng quy tắc (`FLASK` trong `runeglass_pob.lua`), vì PoB chỉ cho biết lượng hồi, số charge và build đang miễn nhiễm gì, không cho biết chúng giúp sống lâu hơn bao nhiêu:
 
-- Flask: 45% lượng hồi trong giây đầu, 30% tổng lượng hồi, 25% số lần uống trong một trận (đều lấy log; phần hồi quá đầy không tính). Số lần uống tính cho trận 120 giây, không có charge từ giết quái, cùng cách đếm với "Mana và Life từ flask" (`DRINK`). Trước đây phần này tính riêng trận 20 giây và 30 charge từ giết quái, nên nay flask nhiều charge được coi trọng hơn. Build không có máu (Chaos Inoculation) thì flask máu không có giá trị. Dòng có mặt trái (rút mana hoặc máu) không tự đề nghị.
+- Flask: 45% lượng hồi trong giây đầu, 30% tổng lượng hồi, 25% số lần uống trong một trận (đều lấy log; phần hồi quá đầy không tính). Số lần uống có hai số, cùng cách đếm với "Mana và Life từ flask" (`DRINK`): trận boss 120 giây không có charge từ giết quái, và 120 giây chạy map có charge từ giết quái. Điểm pha hai số theo phần dọn quái của hướng build (chỉ đánh boss 0, cả hai 0,3, dọn quái 0,7), nên flask và charm có "increased Charges gained" chỉ được cộng ở phần chạy map. Mỗi bầy cho 5 charge: 10 quái Normal, mỗi con nửa charge (giả định `kill_charges`, ước lượng thấp). Màn hình ghi cả hai số. Charm cũng vậy. Trước đây phần này tính riêng trận 20 giây và 30 charge từ giết quái, nên nay flask nhiều charge được coi trọng hơn. Build không có máu (Chaos Inoculation) thì flask máu không có giá trị. Dòng có mặt trái (rút mana hoặc máu) không tự đề nghị.
 - Charm: mỗi loại có một mức cần, đóng băng 1, choáng 0,9, chảy máu 0,65, làm chậm 0,6, đốt và sốc 0,5, độc 0,45, nguyền rủa 0,3, và giảm theo phần trăm build đã tránh được. Charm kháng tính theo kháng còn thiếu, tối đa 0,55 (chaos 0,4), vì đồ bù kháng rẻ hơn. Hai charm cùng loại chỉ tính một. Thứ tự này là đánh giá của app, không phải số đo.
 - Miễn nhiễm được đọc khi mọi charm và flask trong PoB đã tắt, để charm đang bật không làm build trông như đã miễn nhiễm.
 - Số ô charm lấy từ PoB (đai, passive), hoặc từ charm đang mang nếu nhiều hơn, vì ô từ quest có thể không có trong build đã nhập.

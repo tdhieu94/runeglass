@@ -461,7 +461,7 @@ impl Engine {
     }
 
     /// Các bản dựng cho cùng một chỗ, theo luật nhận thay đổi của Cố vấn (`JUDGE.pick`): bản nào còn lại. `marks` là `Stats::mark`.
-    pub fn lab_pick(&mut self, marks: &[&serde_json::Value]) -> Result<LabPick, EngineError> {
+    pub fn lab_pick(&mut self, marks: &[serde_json::Value]) -> Result<LabPick, EngineError> {
         let marks = serde_json::json!(marks).to_string();
         self.call("lab_pick", &marks).and_then(|s| parse(&s))
     }

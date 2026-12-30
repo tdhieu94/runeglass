@@ -148,7 +148,7 @@ fn remeasure(e: &mut Engine, b: &Entry) -> Result<Built, String> {
         lab::complete(e, &mut b).map_err(|x| x.to_string())?;
         now = full(e, &b)?;
     }
-    b.mana_uptime = (lab::uptime(&now) * 100.0).round() / 100.0;
+    lab::write_upkeep(&mut b, &now);
     // DPS và EHP không cho thấy cách tính đòn Ambush đã đổi, nên build có đòn này luôn đo lại phần đó.
     if b.packs == 0.0 || b.hit == 0.0 || b.opener_dps > 0.0 {
         lab::count_extras(e, &mut b).map_err(|x| x.to_string())?;
@@ -374,7 +374,7 @@ fn main() {
         let (mut old, mut new) = (measure(&old), measure(&new));
         // Build không đạt điều kiện vào danh sách thì không được giành chỗ của bản dùng được.
         let sound = |b: &Built| {
-            let flaw = b.entry.flaw();
+            let flaw = b.entry.barred();
             if let Some(x) = &flaw {
                 eprintln!("loại {} {}: {x}", b.entry.class, gem_name(&b.entry.gems[0]));
             }

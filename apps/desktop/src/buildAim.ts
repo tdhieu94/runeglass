@@ -3,7 +3,7 @@
 import { items as bosses } from "../../../crates/buildgen/data/codex/bosses.json";
 import { purposes } from "../../../crates/buildgen/data/codex/purposes.json";
 import { FIGHT, lang, t } from "./i18n";
-import type { AdviceStats, BossResist, BuildAim, BuildDirection, FlaskPick, FlaskRule, Heal, Outcome, Reason, SkillCycle, Tested, Upkeep } from "./types";
+import type { AdviceStats, BossResist, BuildAim, BuildDirection, FlaskPick, FlaskRule, Heal, Outcome, Paid, Reason, SkillCycle, Tested, Upkeep } from "./types";
 
 /** Tên công dụng của một dòng chỉ số hay support, lấy từ từ điển game. */
 export const purposeNames = (ids: string[]) => ids.map((id) => purposes.find((p) => p.id === id)?.[lang.value] ?? id).join(", ");
@@ -35,15 +35,28 @@ export function bossText(b: BossResist): string {
 /** Tên ô đồ của PoB cho người đọc. Ổ jewel ("Jewel 1234") gọi theo notable gần nhất. */
 export const gearSlot = (slot: string, place: string | null = null) => (slot.startsWith("Jewel ") ? t.jewelSlot(place) : t.scSlots[slot] ?? slot);
 
-const healText = (h: Heal) => t.flHeal(Math.round(h.first), Math.round(h.total), Math.round(h.uses));
+const healText = (h: Heal) => [t.flHeal(Math.round(h.first), Math.round(h.total), Math.round(h.uses)), h.map != null && t.flMap(Math.round(h.map))].filter(Boolean).join(" ");
 /** Mana hoặc Life mỗi giây từ flask đang đeo ra từ đâu: mỗi lần hồi bao nhiêu, uống mấy lần, trong trận dài bao lâu. */
 export const flaskText = (kind: "Mana" | "Life", x: Upkeep) =>
   (x.flask > 0 ? t.fkUse(kind, whole(x.each), `${+x.uses.toFixed(1)}`, x.fight, whole(x.flask)) : t.fkNone(kind));
 /** Vì sao flask hoặc charm được chấm như vậy. */
 export function flaskWhy(r: FlaskRule): string {
-  if (r.why !== "flask") return t.flWhy[r.why](Math.round(r.value ?? 0));
+  if (r.why !== "flask") return [t.flWhy[r.why](Math.round(r.value ?? 0)), r.times && t.flTimes(Math.round(r.times.uses), Math.round(r.times.map))].filter(Boolean).join(" ");
   return [r.new && healText(r.new), r.now && `${t.flNow}: ${healText(r.now)}`].filter(Boolean).join(" ");
 }
+/** Trạng thái trong PoB thành chữ: "conditionEnemyShocked" -> "Shocked". */
+export const stateName = (v: string) => t.stateNames[v] ?? v.replace(/^condition(Enemy)?/, "").replace(/([a-z])([A-Z])/g, "$1 $2");
+
+/** Nhãn của build trong kho và ở tab Tạo build: phải uống flask Mana mới đủ, hay uống đều vẫn thiếu gì. */
+export function upkeepNotes(c: { mana?: Paid | null; life_cost?: Paid | null }): { label: string; text: string }[] {
+  const out: { label: string; text: string }[] = [];
+  for (const [kind, p] of [["Mana", c.mana], ["Life", c.life_cost]] as const) {
+    if (p && p.drink < 1) out.push({ label: t.labShort(kind), text: t.labShortNote(kind, sharePct(p.drink), sharePct(p.bare)) });
+    else if (p) out.push({ label: t.labDrink(kind), text: t.labDrinkNote(kind, sharePct(p.bare)) });
+  }
+  return out;
+}
+
 /** Lý do theo ô, cho `notes` của GearList. */
 export const flaskNotes = (l: FlaskPick[]) => Object.fromEntries(l.map((p) => [p.slot, flaskWhy(p)]));
 

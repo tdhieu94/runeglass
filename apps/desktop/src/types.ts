@@ -366,6 +366,11 @@ export interface GearPlan {
   left: number;
 }
 
+export interface Paid {
+  bare: number;
+  drink: number;
+}
+
 /** Build phòng thử đã dựng sẵn, trong danh sách của một class. */
 /** Lối chơi mà build được dựng cho (`Play` trong buildgen). */
 export type LabPlay = "boss" | "clear" | "tank" | "cheap";
@@ -390,6 +395,9 @@ export interface LabCard {
   energy_shield: number;
   shortage: number;
   mana_uptime: number;
+  /** Phần thời gian (0 đến 1) đủ Mana, trả nổi Life: không uống flask, và uống đều. Không có khi lúc nào cũng đủ. */
+  mana?: Paid | null;
+  life_cost?: Paid | null;
   doubtful: boolean;
   /** Không có là đánh boss. */
   play?: LabPlay;
@@ -776,6 +784,10 @@ export interface Assumes {
   crit_ramp?: { support: string; seconds?: number | null; inc: number; most: number; less: number } | null;
   /** Support thêm điều kiện dùng vào skill chính. `counted`: số coi như lúc nào cũng đủ điều kiện; không thì số là khi không gắn chúng. */
   usage?: { names: string[]; counted: boolean } | null;
+  /** Trạng thái chỉ có `share` (0 đến 1) thời gian; các số là trung bình theo phần đó. Chỉ có với build app dựng. */
+  states?: { var: string; share: number }[];
+  /** Skill tiêu charge flask: mỗi lần dùng tiêu `eaten`, trận `fight` giây đủ cho `uses` lần, tức `share` số lần dùng. `needed`: hết charge thì không dùng được skill. */
+  fed?: { names: string[]; share: number; uses: number; eaten: number; fight: number; needed: boolean } | null;
   /** Support chưa biết nhóm (Category), coi như gắn chung được với viên khác. */
   category?: string[];
 }
@@ -884,11 +896,12 @@ export interface GearWants {
   flasks: FlaskPick[];
 }
 
-/** Một lần uống flask: hồi trong giây đầu, tổng, và số lần uống ước lượng mỗi trận. */
+/** Một lần uống flask: hồi trong giây đầu, tổng, và số lần uống ước lượng trong một trận boss (`uses`), trong chừng đó giây chạy map (`map`). */
 export interface Heal {
   total: number;
   first: number;
   uses: number;
+  map?: number | null;
 }
 
 /** Vì sao flask hoặc charm được chấm như vậy (`Why` trong crates/pobengine/src/advise.rs). */
@@ -897,6 +910,8 @@ export interface FlaskRule {
   value: number | null;
   now?: Heal | null;
   new: Heal | null;
+  /** Chỉ có với charm: chạy được mấy lần. */
+  times?: { uses: number; map: number } | null;
 }
 export type FlaskPick = GearPiece & FlaskRule;
 export interface Flasks {

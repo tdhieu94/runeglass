@@ -182,6 +182,9 @@ pub struct PobRequest {
     pub auras: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub extras: Vec<String>,
+    /// Trong `extras`, skill mở đường: dùng để giữ một trạng thái cho skill chính, khác với skill di chuyển, curse, mark.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub openers: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub items: Vec<lab::GearPiece>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -215,6 +218,12 @@ pub fn pob_request(b: &Generated) -> PobRequest {
         gems,
         auras: b.auras.iter().map(|g| g.id.clone()).collect(),
         extras: b.extras.iter().map(|x| x.gem.id.clone()).collect(),
+        openers: b
+            .extras
+            .iter()
+            .filter(|x| x.role == lab::Role::Opener)
+            .map(|x| x.gem.id.clone())
+            .collect(),
         items: b.gear.clone(),
         weapon: b.weapon.clone(),
         part: b.part.clone(),
