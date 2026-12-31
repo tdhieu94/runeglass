@@ -111,7 +111,8 @@ pub struct Candidate {
     pub dps: f64,
     /// `Play::mark` của lối chơi đang chọn.
     pub mark: f64,
-    pub ehp: f64,
+    /// Đòn lớn nhất chịu được của hệ thấp nhất.
+    pub hit: f64,
     /// Thuộc tính còn thiếu sau khi đã dùng hết node thuộc tính trên cây.
     pub shortage: f64,
     /// Skill hợp với class tới đâu (xem `class_fit`).
@@ -132,6 +133,8 @@ pub fn class_fit(class: [u32; 3], gem: [u32; 3]) -> f64 {
 
 /// Thiếu tối đa chừng này thuộc tính thì vài dòng trên đồ bù được.
 const MAX_SHORTAGE: f64 = 60.0;
+/// mức app chọn: mỏng hơn mức này thì không phải build chơi được ở endgame. Chỉ để lọc, không để so.
+const MIN_EHP: f64 = 5000.0;
 /// Yếu hơn mức này so với nhóm đầu thì không đáng đề xuất.
 const MIN_SHARE: f64 = 0.15;
 /// Cao hơn mức này so với nhóm đầu thì nghi PoB tính quá (giả định luôn đủ điều kiện).
@@ -201,12 +204,12 @@ impl Play {
         }
     }
 
-    /// Con số nói lên lối chơi: DPS, số bầy mỗi phút, hoặc EHP.
-    pub fn mark(self, dps: f64, packs: f64, ehp: f64) -> f64 {
+    /// Kết quả mà lối chơi cần nhất: DPS lên boss, số bầy mỗi phút, hoặc đòn lớn nhất chịu được.
+    pub fn mark(self, dps: f64, packs: f64, hit: f64) -> f64 {
         match self {
             Play::Boss | Play::Cheap => dps,
             Play::Clear => packs,
-            Play::Tank => ehp,
+            Play::Tank => hit,
         }
     }
 
@@ -216,7 +219,7 @@ impl Play {
         match self {
             Play::Boss | Play::Cheap => 0.0,
             Play::Clear => 0.75 * reference(marks, 5),
-            // EHP giữa các build chênh nhau nhiều hơn số bầy.
+            // Mức chịu đòn giữa các build chênh nhau nhiều hơn số bầy.
             Play::Tank => 0.6 * reference(marks, 5),
         }
     }
@@ -252,9 +255,11 @@ impl Play {
         dps.max(0.0).powf(1.0 - c) * packs.max(0.0).powf(2.0 * c)
     }
 
-    /// Điểm của một build, cùng cách chấm với `objective` trong runeglass_pob.lua.
-    pub fn strength(self, offence: f64, ehp: f64) -> f64 {
-        self.weight() * offence.max(1.0).ln() + (1.0 - self.weight()) * ehp.max(1.0).ln()
+    /// Lối chơi thích bản nào hơn, từ ba kết quả của Cố vấn: `offence` gộp DPS lên boss và bầy mỗi phút, `hit` là đòn lớn nhất chịu được
+    /// của hệ thấp nhất. Hai bản của cùng một skill thì luật chung loại bản kém trước (`runeglass_pobengine::lab::pick`), số này chỉ chọn
+    /// giữa các bản được mặt này mất mặt kia. Hai skill khác nhau thì không bản nào thay bản nào, số này chỉ xếp thứ tự.
+    pub fn strength(self, offence: f64, hit: f64) -> f64 {
+        self.weight() * offence.max(1.0).ln() + (1.0 - self.weight()) * hit.max(1.0).ln()
     }
 
     fn is_boss(&self) -> bool {
@@ -279,7 +284,7 @@ pub fn choose_all(classes: &[Vec<Candidate>], n: usize, play: Play) -> Vec<Vec<u
         .iter()
         .map(|c| {
             let playable: Vec<usize> = (0..c.len())
-                .filter(|&i| c[i].dps > 0.0 && c[i].ehp > 0.0 && c[i].shortage <= MAX_SHORTAGE)
+                .filter(|&i| c[i].dps > 0.0 && c[i].hit > 0.0 && c[i].shortage <= MAX_SHORTAGE)
                 .collect();
             let top = reference_dps(playable.iter().map(|&i| c[i].dps));
             // Một skill có nhiều bản dựng thì chỉ tính bản giỏi nhất, để mốc không lệch theo số bản.
@@ -306,7 +311,7 @@ pub fn choose_all(classes: &[Vec<Candidate>], n: usize, play: Play) -> Vec<Vec<u
             let c = p.c;
             let value = |i: usize| {
                 let x = &c[i];
-                let strength = play.strength(x.dps.min(OUTLIER * p.top), x.ehp) + 1.2 * x.fit;
+                let strength = play.strength(x.dps.min(OUTLIER * p.top), x.hit) + 1.2 * x.fit;
                 // Giống nhất với build nào thì tính theo build đó, cộng một phần nhỏ của các build còn lại.
                 let sims = p.chosen.iter().map(|&j| similarity(x, &c[j]));
                 let max = sims.clone().fold(0.0, f64::max);
@@ -364,6 +369,130 @@ pub struct Extra {
     pub role: Role,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gives: Vec<String>,
+    /// Nhịp bấm lúc đo; không có với skill app không trừ thời gian bấm.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pace: Option<Pace>,
+}
+
+/// Skill phụ dùng bao lâu một lần để DPS lên boss cao nhất (`PACE` trong runeglass_pob.lua).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Pace {
+    /// Giây; không có là đánh boss thì không nên bấm.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub every: Option<f64>,
+    /// Phần thời gian đánh mất vì bấm nó (0 đến 1).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub busy: f64,
+    /// Vì sao không dùng được lên boss đứng một mình: "cull", "corpse".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub alone: Option<String>,
+    /// Nhịp lúc chạy map, chỉ có khi nó khác lúc đánh boss.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub map: Option<f64>,
+}
+
+/// Charge, Infusion mà skill chính tiêu (`FUEL` trong runeglass_pob.lua).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Fuel {
+    pub kinds: Vec<FuelKind>,
+    /// Không có Charge thì không dùng được skill.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub required: bool,
+    /// Có Charge, Infusion cũng không thêm DPS lên một boss: mã lý do trong `FUEL_USES`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub none: Option<String>,
+    /// DPS lên boss cao nhất khi không có cái nào.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub without: Option<f64>,
+    /// Build có Barrage và nên bấm: bao lâu một lần.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub barrage: Option<f64>,
+    /// Build có Sniper's Mark và nên bấm: bao lâu một lần. Mỗi lần chỉ một đòn chí mạng được thêm.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mark: Option<f64>,
+    /// "Barrage", "Mark": skill chỉ làm mạnh một đòn mỗi lần bấm mà DPS đang hiện (số của PoB) cộng cho mọi đòn (build của người chơi).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub once: Vec<String>,
+    /// DPS đang hiện là số của PoB theo ô người chơi tích, chưa tính phần có đủ (build của người chơi).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub counted: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FuelKind {
+    /// "Frenzy", "Power", "Fire", "Cold", "Lightning".
+    pub kind: String,
+    /// Phần thời gian đánh boss có cái để tiêu (0 đến 1), và lúc chạy map.
+    pub share: f64,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub hunt: f64,
+    /// Người chơi tự tích ô này trong PoB: số là khi lúc nào cũng có.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub ticked: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sources: Vec<FuelSource>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub blocked: Vec<FuelBlocked>,
+}
+
+/// Một skill trong build tạo ra Charge, Infusion khi đánh boss.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FuelSource {
+    pub skill: String,
+    /// Bao lâu một lần (giây), mỗi lần được mấy cái, mất bao nhiêu phần thời gian đánh.
+    pub every: f64,
+    pub gain: f64,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub busy: f64,
+    /// Phải canh đúng lúc mới có.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub timed: bool,
+}
+
+/// Skill có trong build nhưng không tạo được Charge, Infusion khi đánh boss: mã lý do trong `FUEL_SOURCES`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FuelBlocked {
+    pub skill: String,
+    pub why: String,
+}
+
+impl Fuel {
+    /// Bản ghi vào kho: làm tròn, đủ để hiện trên thẻ.
+    pub fn stored(&self) -> Fuel {
+        let round = |v: f64, n: f64| (v * n).round() / n;
+        let mut f = self.clone();
+        f.without = f.without.map(f64::round);
+        f.barrage = f.barrage.map(|v| round(v, 10.0));
+        f.mark = f.mark.map(|v| round(v, 10.0));
+        for k in &mut f.kinds {
+            (k.share, k.hunt) = (round(k.share, 1000.0), round(k.hunt, 1000.0));
+            for s in &mut k.sources {
+                (s.every, s.gain, s.busy) = (
+                    round(s.every, 10.0),
+                    round(s.gain, 100.0),
+                    round(s.busy, 1000.0),
+                );
+            }
+        }
+        f
+    }
+}
+
+/// Skill chính không làm gì được boss đứng một mình (`ASSUME.alone` trong runeglass_pob.lua).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Alone {
+    pub skill: String,
+    /// "cull": cần quái sắp chết; "corpse": cần xác.
+    pub why: String,
+    /// DPS đang hiện vẫn là số của PoB, như thể lúc nào cũng đủ điều kiện (build của người chơi).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub counted: bool,
 }
 
 /// Skill phụ người chơi có thể cắt từ Uncut Skill Gem và tự bấm.
@@ -404,7 +533,7 @@ pub struct GearPiece {
     /// Điểm build tăng so với base trắng cùng loại; cộng được giữa các món.
     #[serde(default)]
     pub gain: f64,
-    /// DPS và lượng sát thương chịu được tăng nhờ món này (0,1 = 10%).
+    /// DPS và đòn lớn nhất chịu được của hệ thấp nhất tăng nhờ món này (0,1 = 10%).
     #[serde(default)]
     pub dps_gain: f64,
     #[serde(default)]
@@ -469,6 +598,9 @@ pub struct Kit {
     pub energy_shield: f64,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub packs: f64,
+    /// Đòn lớn nhất chịu được của hệ thấp nhất; 0 khi file từ bản app cũ chưa đo.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub hit: f64,
 }
 
 /// Unique mạnh hơn món rare ở cùng ô theo PoB; không tính vào số của build.
@@ -596,6 +728,13 @@ pub struct Cycle {
     pub chosen: Option<String>,
 }
 
+/// Phần thời gian (0 đến 1) trả nổi chi phí skill khi đánh liên tục: không uống flask, và uống đều.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Paid {
+    pub bare: f64,
+    pub drink: f64,
+}
+
 /// Một build đã tối ưu, lưu gọn (id và hash); mở ra thành `Generated` khi người dùng xem.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Entry {
@@ -626,8 +765,13 @@ pub struct Entry {
     pub energy_shield: f64,
     /// Str/Dex/Int còn thiếu, cần lấy trên đồ.
     pub shortage: f64,
-    /// Phần thời gian đủ mana (0..1).
+    /// Phần thời gian đủ Mana và trả nổi Life khi đánh liên tục (0..1).
     pub mana_uptime: f64,
+    /// Phần thời gian đủ Mana, trả nổi Life; không có khi lúc nào cũng đủ, kể cả không uống flask, hoặc khi file từ bản app cũ.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mana: Option<Paid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub life_cost: Option<Paid>,
     /// DPS cao bất thường so với các build cùng class: có thể PoB tính quá.
     pub doubtful: bool,
     /// Có khi build thuộc danh mục người chơi soạn; không có là build app tự tìm.
@@ -643,6 +787,15 @@ pub struct Entry {
     /// Ước lượng số bầy quái dọn được mỗi phút; 0 khi chưa đo.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub packs: f64,
+    /// Đòn lớn nhất chịu được của hệ thấp nhất; 0 khi file từ bản app cũ chưa đo.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub hit: f64,
+    /// Charge, Infusion mà skill chính tiêu; không có với skill không tiêu gì, hoặc khi file từ bản app cũ.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fuel: Option<Fuel>,
+    /// Có khi skill chính không làm gì được boss đứng một mình: `dps` là 0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alone: Option<Alone>,
 }
 
 fn is_zero(v: &f64) -> bool {
@@ -650,6 +803,12 @@ fn is_zero(v: &f64) -> bool {
 }
 
 impl Entry {
+    /// Hai support cùng nhóm trên skill chính: game không cho gắn, nên build này không dùng được.
+    pub fn clash(&self) -> Option<(&str, &str)> {
+        let ids: Vec<&str> = self.gems.iter().skip(1).map(String::as_str).collect();
+        crate::codex::clash_in(&ids)
+    }
+
     /// DPS dùng để so các build với nhau.
     pub fn boss_dps(&self) -> f64 {
         if self.opener_dps > 0.0 {
@@ -659,13 +818,55 @@ impl Entry {
         }
     }
 
-    /// Sức tấn công theo lối chơi của build.
-    pub fn offence(&self) -> f64 {
-        self.play.offence(self.boss_dps(), self.packs)
+    /// Skill chính không dùng được lên boss đứng một mình: cần xác, cần quái sắp chết, hoặc cần Charge mà build không tạo được khi đánh boss.
+    /// DPS lên boss lúc đó là 0.
+    pub fn helpless(&self) -> bool {
+        self.alone.is_some()
+            || self
+                .fuel
+                .as_ref()
+                .is_some_and(|f| f.required && f.kinds.iter().all(|k| k.share <= 0.0))
     }
 
-    pub fn strength(&self) -> f64 {
-        self.play.strength(self.offence(), self.ehp)
+    /// Vì sao build này không được vào danh sách: người chơi không mặc được đồ, quá mỏng, hoặc phần hoàn thiện thiếu.
+    pub fn flaw(&self) -> Option<String> {
+        // Đồ và cây phải để lại một nhân vật sống được, không chỉ có DPS. EHP ở đây chỉ để lọc, không để so.
+        if self.ehp < MIN_EHP {
+            return Some(format!("EHP {:.0}", self.ehp));
+        }
+        // Thiếu nhỏ hơn 5 thì một node thuộc tính bù được, thẻ có ghi số thiếu.
+        if self.shortage >= 5.0 {
+            return Some(format!("thiếu {:.0} thuộc tính", self.shortage));
+        }
+        let Some(k) = &self.kit else {
+            return Some("chưa có phần hoàn thiện".into());
+        };
+        if k.flasks.len() < 2 || k.runes.is_empty() {
+            return Some("thiếu flask hoặc rune".into());
+        }
+        // Phần hoàn thiện không được làm build yếu đi.
+        (k.dps < self.dps || k.ehp < self.ehp * 0.9).then(|| "phần hoàn thiện làm yếu đi".into())
+    }
+
+    /// Uống flask đều mà đánh liên tục vẫn không trả nổi: thiếu Mana hay Life, đủ được bao nhiêu phần thời gian.
+    pub fn starved(&self) -> Option<String> {
+        [("Mana", self.mana), ("Life", self.life_cost)]
+            .into_iter()
+            .find_map(|(what, p)| {
+                let p = p.filter(|p| p.drink < 1.0)?;
+                let share = p.drink * 100.0;
+                Some(format!(
+                    "uống flask đều vẫn chỉ đủ {what} {share:.0}% thời gian"
+                ))
+            })
+    }
+
+    /// Vì sao kho không nhận build này: `flaw`, hoặc `starved` nếu là build app tự tìm. Build của danh mục thiếu Mana hay Life thì vẫn giữ, thẻ
+    /// ghi rõ. Build phải uống flask Mana mới đủ thì nhận, thẻ có nhãn. Build cũ
+    /// bị `starved` mà chưa có gì thay thì `keep_unpaid` giữ lại.
+    pub fn barred(&self) -> Option<String> {
+        self.flaw()
+            .or_else(|| self.plan.is_none().then(|| self.starved()).flatten())
     }
 }
 
@@ -776,6 +977,7 @@ fn with_kit(e: &Entry) -> Entry {
         if k.packs > 0.0 {
             e.packs = k.packs;
         }
+        e.hit = k.hit;
     }
     e
 }
@@ -835,7 +1037,7 @@ pub fn cards(class: &str) -> Vec<Card> {
         .collect();
     let key = |c: &Card| {
         let e = &c.entry;
-        e.play.mark(e.dps, e.packs, e.ehp)
+        e.play.mark(e.dps, e.packs, e.hit)
     };
     out.sort_by(|a, b| {
         (a.entry.doubtful, key(b))
@@ -843,6 +1045,27 @@ pub fn cards(class: &str) -> Vec<Card> {
             .unwrap_or(std::cmp::Ordering::Equal)
     });
     out
+}
+
+/// Số build ít nhất của mỗi class cho mỗi lối chơi.
+/// mức app chọn: đủ để người chơi có lựa chọn; bằng số build tự tìm mà `lab merge` lấy cho ba lối chơi ngoài đánh boss.
+pub const LEAST: usize = 3;
+
+/// Build đang có trong kho mà uống flask đều vẫn không trả nổi Mana hoặc Life (`starved`) chỉ ở lại khi class và lối chơi đó còn dưới
+/// `LEAST` build, mạnh trước; thẻ vẫn ghi thiếu. Có build trả nổi thay vào thì lần gộp sau bỏ nó.
+pub fn keep_unpaid(list: &mut Vec<Entry>, unpaid: &[Entry]) {
+    let mark = |e: &Entry| e.play.mark(e.boss_dps() * e.mana_uptime, e.packs, e.hit);
+    let mut unpaid: Vec<&Entry> = unpaid.iter().filter(|e| e.flaw().is_none()).collect();
+    unpaid.sort_by(|a, b| mark(b).total_cmp(&mark(a)));
+    for e in unpaid {
+        let here = || {
+            list.iter()
+                .filter(|x| x.class == e.class && x.play == e.play)
+        };
+        if here().count() < LEAST && here().all(|x| x.gems[0] != e.gems[0]) {
+            list.push(e.clone());
+        }
+    }
 }
 
 /// Mở một build trong danh sách thành build đầy đủ như trình tạo build trả về.
@@ -867,6 +1090,7 @@ pub fn open(e: &Entry) -> Result<Generated, GenError> {
             gem: gem_pick(&x.id),
             role: x.role,
             gives: x.gives.clone(),
+            pace: x.pace.clone(),
             supports: data::gems()
                 .get(&x.id)
                 .map(|g| supports(g, e.level))
@@ -899,7 +1123,7 @@ mod tests {
             weapon: weapon.into(),
             dps,
             mark: dps,
-            ehp: 8000.0,
+            hit: 8000.0,
             shortage: 0.0,
             fit: 1.0,
         }
@@ -1023,7 +1247,7 @@ mod tests {
     #[test]
     fn choose_takes_each_skill_once_and_skips_unplayable() {
         let mut weak = cand("Weak", "A", &["spell", "chaos"], "Staff", 500.0);
-        weak.ehp = 8000.0;
+        weak.hit = 8000.0;
         let mut greedy = cand(
             "Needs Str",
             "A",
@@ -1143,8 +1367,55 @@ mod tests {
             if let Some(w) = &p.weapon {
                 assert_eq!(&e.weapon, w, "{id}");
             }
-            assert!(e.dps > 0.0, "{id}: DPS 0");
+            assert!(e.dps > 0.0 || e.helpless(), "{id}: DPS 0");
         }
+    }
+
+    #[test]
+    fn a_build_without_boss_dps_says_why() {
+        for e in &catalog().builds {
+            let dps = e.kit.as_ref().map_or(e.dps, |k| k.dps);
+            assert_eq!(dps < 1.0, e.helpless(), "{} {}", e.class, e.gems[0]);
+        }
+    }
+
+    #[test]
+    fn every_opener_in_the_store_says_how_often_to_use_it() {
+        for e in &catalog().builds {
+            // Skill chỉ để vào Stealth đi theo nhịp đòn Ambush (`AMBUSH` trong runeglass_pob.lua), không có nhịp riêng.
+            let own = |x: &&Extra| x.role == Role::Opener && x.gives != ["Stealth"];
+            for x in e.extras.iter().filter(own) {
+                let p = x.pace.as_ref();
+                let p = p.unwrap_or_else(|| panic!("{} {}: thiếu nhịp bấm", e.gems[0], x.id));
+                assert!(p.alone.is_none() || p.every.is_none(), "{}", x.id);
+            }
+        }
+    }
+
+    #[test]
+    fn fuel_is_rounded_for_the_store_and_optional_in_old_files() {
+        let f = Fuel {
+            kinds: vec![FuelKind {
+                kind: "Fire".into(),
+                share: 0.123456,
+                sources: vec![FuelSource {
+                    skill: "Living Bomb".into(),
+                    every: 1.23456,
+                    gain: 1.0,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            without: Some(1234.56),
+            ..Default::default()
+        }
+        .stored();
+        assert_eq!((f.kinds[0].share, f.without), (0.123, Some(1235.0)));
+        assert_eq!(f.kinds[0].sources[0].every, 1.2);
+        let json = serde_json::to_string(&f).unwrap();
+        assert_eq!(serde_json::from_str::<Fuel>(&json).unwrap(), f);
+        let old: Extra = serde_json::from_str(r#"{"id":"x","role":"opener"}"#).unwrap();
+        assert_eq!(old.pace, None);
     }
 
     #[test]
@@ -1180,6 +1451,89 @@ mod tests {
     }
 
     #[test]
+    fn a_build_that_cannot_wear_its_gear_is_flawed() {
+        let mut e = catalog().builds[0].clone();
+        assert_eq!(e.flaw(), None);
+        e.shortage = 8.0;
+        assert!(e.flaw().is_some());
+        e.shortage = 0.0;
+        e.kit = None;
+        assert!(e.flaw().is_some());
+    }
+
+    #[test]
+    fn a_found_build_that_cannot_pay_even_when_drinking_is_barred() {
+        let mut e = catalog().builds[0].clone();
+        (e.plan, e.mana, e.life_cost) = (None, None, None);
+        assert_eq!(e.barred(), None);
+        let paid = |bare, drink| Some(Paid { bare, drink });
+        // Phải uống flask Mana mới đủ thì vẫn nhận.
+        e.mana = paid(0.3, 1.0);
+        assert_eq!(e.barred(), None);
+        e.mana = paid(0.3, 0.8);
+        assert!(e.barred().unwrap().contains("Mana 80%"));
+        (e.mana, e.life_cost) = (None, paid(0.1, 0.2));
+        assert!(e.barred().unwrap().contains("Life 20%"));
+        // Build của danh mục thì giữ, chỉ ghi nhãn.
+        e.plan = catalog().builds.iter().find_map(|x| x.plan.clone());
+        assert!(e.plan.is_some());
+        assert_eq!(e.barred(), None);
+        assert!(e.starved().is_some());
+    }
+
+    #[test]
+    fn an_unpaid_build_stays_only_until_enough_others_replace_it() {
+        let paid = |drink| Some(Paid { bare: 0.0, drink });
+        let entry = |skill: &str, dps: f64, drink| {
+            // Build mẫu phải đánh được boss, vì build có DPS lên boss là 0 thì `flaw` loại vì lý do khác.
+            let able = catalog().builds.iter().find(|b| !b.helpless());
+            let mut e = able.unwrap().clone();
+            (e.plan, e.play, e.gems[0]) = (None, Play::Cheap, skill.into());
+            (e.dps, e.packs, e.hit, e.mana) = (dps, 10.0, 3000.0, paid(drink));
+            e
+        };
+        let skills = |v: &[Entry]| v.iter().map(|e| e.gems[0].clone()).collect::<Vec<_>>();
+        let unpaid = [entry("yeu", 1e4, 0.5), entry("manh", 1e5, 0.5)];
+
+        // Còn thiếu một chỗ: giữ đúng một build, bản mạnh hơn.
+        let mut list = vec![entry("a", 1e5, 1.0), entry("b", 1e5, 1.0)];
+        keep_unpaid(&mut list, &unpaid);
+        assert_eq!(skills(&list), ["a", "b", "manh"]);
+
+        // Đã đủ build trả nổi thì không giữ, dù build thiếu mạnh hơn.
+        let mut list: Vec<Entry> = ["a", "b", "c"].map(|s| entry(s, 1e3, 1.0)).into();
+        keep_unpaid(&mut list, &unpaid);
+        assert_eq!(skills(&list), ["a", "b", "c"]);
+
+        // Lối chơi khác không tính vào, và một skill không vào hai lần.
+        let mut other = entry("c", 1e5, 1.0);
+        other.play = Play::Boss;
+        let mut list = vec![entry("a", 1e5, 1.0), entry("manh", 1e3, 1.0), other];
+        keep_unpaid(&mut list, &unpaid);
+        assert_eq!(skills(&list), ["a", "manh", "c", "yeu"]);
+
+        // Hỏng vì lý do khác thì không giữ.
+        let mut broken = entry("hong", 1e6, 0.5);
+        broken.kit = None;
+        let mut list = vec![entry("a", 1e5, 1.0)];
+        keep_unpaid(&mut list, &[broken]);
+        assert_eq!(skills(&list), ["a"]);
+    }
+
+    /// Chưa bật: kho hiện có build app tự tìm không trả nổi Mana hoặc Life. Việc 5 của chặng 6 dựng lại kho rồi bỏ `ignore`.
+    #[test]
+    #[ignore = "chờ việc 5 của chặng 6 dựng lại kho"]
+    fn every_found_build_can_pay_when_drinking() {
+        let bad: Vec<String> = catalog()
+            .builds
+            .iter()
+            .filter(|e| e.plan.is_none())
+            .filter_map(|e| Some(format!("{} {}: {}", e.class, e.gems[0], e.starved()?)))
+            .collect();
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    #[test]
     fn catalog_builds_come_with_gear() {
         for e in &catalog().builds {
             let what = format!("{} {}", e.class, e.gems[0]);
@@ -1192,22 +1546,13 @@ mod tests {
                     g.slot
                 );
             }
-            // Đồ và cây phải để lại một nhân vật sống được, không chỉ có DPS.
-            assert!(e.ehp >= 5000.0, "{what} EHP {}", e.ehp);
-            // Thiếu nhỏ hơn 5 thì một node thuộc tính bù được, thẻ có ghi số thiếu.
-            assert!(e.shortage < 5.0, "{what} thiếu {}", e.shortage);
+            assert_eq!(e.flaw(), None, "{what}");
             let boots = e.gear.iter().find(|g| g.slot == "Boots").unwrap();
             assert!(boots.mods.iter().any(|m| m.contains("Movement Speed")));
 
             let b = open(e).unwrap();
             assert_eq!(crate::pob_request(&b).items, e.gear);
-            // Mỗi build có đủ flask và rune, và phần hoàn thiện không làm build yếu đi.
-            let k = e
-                .kit
-                .as_ref()
-                .unwrap_or_else(|| panic!("{what} chưa có kit"));
-            assert!(k.flasks.len() >= 2 && !k.runes.is_empty(), "{what}");
-            assert!(k.dps >= e.dps && k.ehp >= e.ehp * 0.9, "{what}");
+            let k = e.kit.as_ref().unwrap();
             for j in &k.jewels {
                 let node: u32 = j.piece.slot["Jewel ".len()..].parse().unwrap();
                 assert!(e.nodes.contains(&node), "{what} {}", j.piece.slot);
@@ -1237,7 +1582,7 @@ mod tests {
                     .map(|c| c.entry)
                     .filter(|e| e.play == play)
                     .collect();
-                assert!(mine.len() >= 3, "{} {play:?} {}", c.name, mine.len());
+                assert!(mine.len() >= LEAST, "{} {play:?} {}", c.name, mine.len());
                 assert!(play != Play::Clear || mine.iter().all(|e| e.packs > 0.0));
             }
         }
@@ -1264,7 +1609,7 @@ mod tests {
 
     #[test]
     fn plays_rank_the_same_builds_differently() {
-        // DPS, bầy mỗi phút, EHP.
+        // DPS, bầy mỗi phút, đòn lớn nhất chịu được.
         let builds = [
             (300_000.0, 12.0, 15_000.0),
             (150_000.0, 26.0, 14_000.0),
@@ -1291,6 +1636,11 @@ mod tests {
             assert_eq!(b.extras.len(), e.extras.len());
             assert!(b.extras.iter().all(|x| x.gem.id != b.main_skill.id));
             assert!(b.extras.iter().all(|x| x.supports.len() <= EXTRA_SUPPORTS));
+            assert_eq!(e.clash(), None, "{} {}", e.class, b.main_skill.name);
+            for x in &b.extras {
+                let ids: Vec<&str> = x.supports.iter().map(|s| s.id.as_str()).collect();
+                assert_eq!(crate::codex::clash_in(&ids), None, "{}", x.gem.name);
+            }
             // Kẻ địch chỉ chịu một curse và một mark cùng lúc.
             for role in [Role::Curse, Role::Mark, Role::Move] {
                 assert!(b.extras.iter().filter(|x| x.role == role).count() <= 1);

@@ -2,13 +2,14 @@
 // Trang nhân vật: đồ đang mặc, chỉ số, cây passive và kỹ năng của build đã import.
 import { computed, onMounted, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
+import AssumeNote from "./AssumeNote.vue";
 import { t } from "./i18n";
 import PassiveTree from "./PassiveTree.vue";
 import QuestRewards from "./QuestRewards.vue";
 import { REWARDS } from "./questRewards";
 import type { CharacterCalc, CharacterData, CharItem, GuideState, PobBuild, PobSkillGroup, TreeMap } from "./types";
 
-const props = defineProps<{ build: PobBuild; name: string | null; icons: Record<string, string>; engReady: boolean; guide: GuideState | null; part: string }>();
+const props = defineProps<{ build: PobBuild; name: string | null; icons: Record<string, string>; engReady: boolean; guide: GuideState | null; part: string; boss: string }>();
 
 const data = ref<CharacterData | null>(null);
 const map = ref<TreeMap | null>(null);
@@ -38,6 +39,8 @@ async function load() {
   }
 }
 watch(() => props.build, load);
+// DPS tính theo kháng của boss đang chọn ở Cố vấn: đổi boss thì số cũ không còn đúng.
+watch(() => props.boss, () => { calc.value = null; });
 onMounted(async () => {
   await load();
   if (props.build.game === "poe2") map.value = await invoke<TreeMap>("passive_tree").catch(() => null);
@@ -47,15 +50,16 @@ watch(() => props.build.game, async (g) => {
 });
 
 async function runCalc() {
-  const build = props.build;
+  const { build, boss } = props;
+  const current = () => build === props.build && boss === props.boss;
   calcBusy.value = true;
   calcError.value = null;
   try {
     const r = await invoke<CharacterCalc>("character_calc");
-    // Build đổi trong lúc tính thì kết quả này không còn đúng.
-    if (build === props.build) calc.value = r;
+    // Build hoặc boss đổi trong lúc tính thì kết quả này không còn đúng.
+    if (current()) calc.value = r;
   } catch (e) {
-    if (build === props.build) calcError.value = String(e);
+    if (current()) calcError.value = String(e);
   } finally {
     calcBusy.value = false;
   }
@@ -323,6 +327,7 @@ const updated = computed(() => (data.value?.updated ? new Date(data.value.update
         </div>
         <template v-if="build.game === 'poe2'">
           <button class="small calc" :disabled="!engReady || calcBusy" @click="runCalc">{{ calcBusy ? t.engCalcing : t.chCalc }}</button>
+          <AssumeNote :assumes="calc?.assumes" />
           <p v-if="!engReady" class="quiet small">{{ t.engNeed }}</p>
           <p v-if="calcError" class="error small">{{ calcError }}</p>
         </template>

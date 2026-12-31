@@ -4,6 +4,7 @@
 //! `lab -- <thư mục engine> check <file.json>`: tính lại từng build đã lưu, báo build nào lệch số.
 //! `lab -- <thư mục engine> one <class> <ascendancy> <id gem> [level]`: dựng một build, in ra JSON.
 //! `lab -- <thư mục engine> gains <file.json>`: tính lại đóng góp của từng món đồ, ghi đè file.
+//! `lab -- <thư mục engine> numbers <file.json>`: chỉ đo lại số của từng build theo cách tính hiện tại (kèm dấu DPS cao bất thường), giữ nguyên build và danh sách.
 //! `lab -- <thư mục engine> parts <poe2_plans.json>`: DPS từng phần skill của các build trong danh mục.
 //! `lab -- <thư mục engine> plans <file.json>`: dựng lại các build của danh mục (poe2_plans.json), ghi vào file.
 //! `lab -- <thư mục engine> kit <file.json> [số build]`: làm lại phần jewel, rune, anoint, flask, charm; không dựng lại build.
@@ -18,12 +19,12 @@
 use runeglass_buildgen::{
     classes, data, generate,
     lab::{
-        can_be_main, choose_all, is_plan, open, outliers, plans, style, Candidate, Catalog, Entry,
-        Plan, Play,
+        can_be_main, choose_all, is_plan, keep_unpaid, open, outliers, plans, style, Candidate,
+        Catalog, Entry, Plan, Play,
     },
     pob_request, skills_for, Generated, Request, SkillInfo, Stage,
 };
-use runeglass_pobengine::{lab, Engine, LabBuild, LabScreen};
+use runeglass_pobengine::{lab, Engine, LabBuild, LabScreen, Stats};
 use std::{
     collections::HashSet,
     hash::{Hash, Hasher},
@@ -32,8 +33,6 @@ use std::{
 };
 
 const LEVEL: u32 = 90;
-/// Mỏng hơn mức này thì không phải build chơi được ở endgame.
-const MIN_EHP: f64 = 5000.0;
 
 fn gem_name(id: &str) -> String {
     data::gems().get(id).map_or(id, |g| &g.name).to_string()
@@ -115,41 +114,52 @@ fn candidate(
         dps: s.offence(play),
         mark: play.mark(
             s.stats.boss_dps() * s.mana_uptime,
-            s.stats.packs.unwrap_or(0.0) * s.mana_uptime,
-            s.stats.ehp,
+            s.stats.packs.unwrap_or(0.0),
+            s.stats.hit.unwrap_or(f64::MAX),
         ),
-        ehp: s.stats.ehp,
+        hit: s.stats.hit.unwrap_or(f64::MAX),
         shortage: s.attribute_shortage,
         fit: skill.fit,
     }
 }
 
 /// Kết quả của build kèm phần hoàn thiện, đúng như app tính lại.
-fn full(e: &mut Engine, b: &Entry) -> Result<runeglass_pobengine::Stats, String> {
+fn full(e: &mut Engine, b: &Entry) -> Result<Stats, String> {
     let g = open(b).map_err(|x| x.to_string())?;
     e.calc_gen(&serde_json::to_string(&pob_request(&g)).unwrap())
         .map_err(|x| x.to_string())
 }
 
-/// Đo lại một build đã lưu. Cách tính đã đổi với build này thì chọn lại phần hoàn thiện theo số mới.
-fn remeasure(e: &mut Engine, b: &Entry) -> Result<Entry, String> {
-    let mut b = b.clone();
-    if off(&b, &full(e, &b)?) > 0.01 {
-        lab::complete(e, &mut b).map_err(|x| x.to_string())?;
-    }
-    if b.packs == 0.0 {
-        lab::count_packs(e, &mut b).map_err(|x| x.to_string())?;
-    }
-    Ok(b)
+/// Một build đã lưu và số đo lúc này, để so theo luật chung.
+#[derive(Clone)]
+struct Built {
+    entry: Entry,
+    now: Stats,
 }
 
-fn off(b: &Entry, s: &runeglass_pobengine::Stats) -> f64 {
+/// Đo lại một build đã lưu. Cách tính đã đổi với build này thì chọn lại phần hoàn thiện theo số mới.
+fn remeasure(e: &mut Engine, b: &Entry) -> Result<Built, String> {
+    let mut b = b.clone();
+    if let Some((x, y)) = b.clash() {
+        return Err(format!("{} và {} cùng nhóm", gem_name(x), gem_name(y)));
+    }
+    let mut now = full(e, &b)?;
+    if off(&b, &now) > 0.01 {
+        lab::complete(e, &mut b).map_err(|x| x.to_string())?;
+        now = full(e, &b)?;
+    }
+    lab::write_upkeep(&mut b, &now);
+    // DPS và EHP không cho thấy cách tính đòn Ambush đã đổi, nên build có đòn này luôn đo lại phần đó.
+    if b.packs == 0.0 || b.hit == 0.0 || b.opener_dps > 0.0 {
+        lab::count_extras(e, &mut b).map_err(|x| x.to_string())?;
+    }
+    Ok(Built { entry: b, now })
+}
+
+fn off(b: &Entry, s: &Stats) -> f64 {
     let (dps, ehp) = b.kit.as_ref().map_or((b.dps, b.ehp), |k| (k.dps, k.ehp));
     (s.dps / dps - 1.0).abs().max((s.ehp / ehp - 1.0).abs())
 }
-
-/// Bản mới hơn bản đang có ít hơn mức này (khoảng 1%) thì không đáng đổi: lịch chạy định kỳ sẽ đổi qua đổi lại mãi.
-const MIN_GAIN: f64 = 0.01;
 
 /// Hai bản dựng của cùng một chỗ trong kho: cùng build của danh mục, hoặc cùng skill, class và lối chơi.
 fn same(a: &Entry, b: &Entry) -> bool {
@@ -157,37 +167,92 @@ fn same(a: &Entry, b: &Entry) -> bool {
     (a.play, &a.class, &a.gems[0], id(a)) == (b.play, &b.class, &b.gems[0], id(b))
 }
 
+/// Mỗi chỗ trong kho giữ một bản, chọn bằng luật chung của Cố vấn (`lab::pick`). Bản đứng trước (đang có) thắng khi hai bản ngang nhau,
+/// nếu không thì lịch chạy định kỳ sẽ đổi qua đổi lại mãi.
+fn one_each(e: &mut Engine, play: Play, all: Vec<Built>) -> Vec<Built> {
+    let mut spots: Vec<Vec<Built>> = Vec::new();
+    for b in all {
+        match spots.iter_mut().find(|s| same(&s[0].entry, &b.entry)) {
+            Some(s) => s.push(b),
+            None => spots.push(vec![b]),
+        }
+    }
+    spots
+        .into_iter()
+        .map(|mut s| {
+            let list: Vec<_> = s.iter().map(|b| (&b.now, lab::uptime(&b.now))).collect();
+            let i = lab::pick(e, play, &list).unwrap();
+            s.swap_remove(i)
+        })
+        .collect()
+}
+
 /// Gộp hai kho theo từng lối chơi. Build tìm được khi nhắm đánh boss mà dọn quái nhanh hoặc trâu hơn cả bản dựng riêng thì
 /// cũng được vào danh sách đó; đồ rẻ thì không, vì hai bên không cùng mức đồ.
-fn merge(old: Vec<Entry>, new: Vec<Entry>) -> Vec<Entry> {
-    let of = |l: &[Entry], play: Play| -> Vec<Entry> {
-        l.iter().filter(|e| e.play == play).cloned().collect()
+/// `unpaid`: build cũ không trả nổi Mana hoặc Life, chỉ ở lại khi chưa có build thay (`keep_unpaid`).
+fn merge(e: &mut Engine, old: &[Built], new: &[Built], unpaid: &[Entry]) -> Vec<Entry> {
+    let of = |play: Play| -> Vec<Built> {
+        let mine = |b: &&Built| b.entry.play == play;
+        old.iter()
+            .filter(mine)
+            .chain(new.iter().filter(mine))
+            .cloned()
+            .collect()
     };
-    let boss = merge_play(of(&old, Play::Boss), of(&new, Play::Boss), Play::Boss);
-    let mut out = boss.clone();
+    let boss = merge_play(e, of(Play::Boss), Play::Boss);
+    let mut out: Vec<Entry> = boss.iter().map(|b| b.entry.clone()).collect();
     for play in [Play::Clear, Play::Tank, Play::Cheap] {
-        let mut old = of(&old, play);
+        let mut all = of(play);
         if play != Play::Cheap {
-            old.extend(
+            all.extend(
                 boss.iter()
-                    .filter(|e| e.plan.is_none() && !e.doubtful)
-                    .map(|e| Entry { play, ..e.clone() }),
+                    .filter(|b| b.entry.plan.is_none() && !b.entry.doubtful)
+                    .map(|b| Built {
+                        entry: Entry {
+                            play,
+                            ..b.entry.clone()
+                        },
+                        now: b.now.clone(),
+                    }),
             );
         }
-        let mut mine = merge_play(old, of(&new, play), play);
-        // Vài build mỗi class không đủ để biết số nào là lạ: so với danh sách đánh boss.
-        for e in &mut mine {
-            let mut dps: Vec<f64> = boss
-                .iter()
-                .filter(|b| b.class == e.class && b.plan.is_none())
-                .map(|b| b.dps)
-                .collect();
-            dps.push(e.dps);
-            e.doubtful = outliers(&dps).last().copied().unwrap_or(false);
-        }
-        out.extend(mine);
+        out.extend(merge_play(e, all, play).into_iter().map(|b| b.entry));
     }
+    let n = out.len();
+    keep_unpaid(&mut out, unpaid);
+    for b in &out[n..] {
+        eprintln!(
+            "giữ lại {} {} ({:?}): chưa có build thay",
+            b.class,
+            gem_name(&b.gems[0]),
+            b.play
+        );
+    }
+    mark_all(&mut out);
     out
+}
+
+/// Gắn lại dấu ngờ cho cả kho theo số hiện có. Build đánh boss so với nhau trong cùng class; vài build mỗi class của lối chơi khác
+/// không đủ để biết số nào là lạ, nên so với danh sách đánh boss.
+fn mark_all(builds: &mut [Entry]) {
+    let boss: Vec<(String, f64)> = builds
+        .iter()
+        .filter(|e| e.play == Play::Boss && e.plan.is_none())
+        .map(|e| (e.class.clone(), e.dps))
+        .collect();
+    for e in builds.iter_mut().filter(|e| e.plan.is_none()) {
+        let mut dps: Vec<f64> = boss
+            .iter()
+            .filter(|(class, _)| *class == e.class)
+            .map(|(_, dps)| *dps)
+            .collect();
+        if e.play != Play::Boss {
+            dps.push(e.dps);
+        }
+        // `outliers` so từng số với mốc của cả nhóm, nên lấy đúng dòng của build này.
+        let i = dps.iter().position(|d| *d == e.dps).unwrap();
+        e.doubtful = outliers(&dps)[i];
+    }
 }
 
 /// Số build tự tìm của mỗi class cho một lối chơi. Danh sách đánh boss dài hơn vì là danh sách chính.
@@ -195,36 +260,30 @@ fn per_class(play: Play) -> usize {
     env("BUILDS", if play == Play::Boss { 10 } else { 3 })
 }
 
-/// Build trong danh mục lấy bản mạnh hơn, build tự tìm chọn lại từ cả hai bên.
-fn merge_play(old: Vec<Entry>, new: Vec<Entry>, play: Play) -> Vec<Entry> {
-    let (old_plans, old): (Vec<Entry>, Vec<Entry>) =
-        old.into_iter().partition(|e| e.plan.is_some());
-    let (new_plans, new): (Vec<Entry>, Vec<Entry>) =
-        new.into_iter().partition(|e| e.plan.is_some());
-    let all: Vec<Entry> = old.into_iter().chain(new).collect();
-    let (mine, cands): (Vec<Vec<&Entry>>, Vec<Vec<Candidate>>) = classes()
+/// Mỗi chỗ lấy một bản (`one_each`); build của danh mục giữ hết, build tự tìm thì chọn lại từ các bản đó.
+fn merge_play(e: &mut Engine, all: Vec<Built>, play: Play) -> Vec<Built> {
+    let (plans, all): (Vec<Built>, Vec<Built>) = one_each(e, play, all)
+        .into_iter()
+        .partition(|b| b.entry.plan.is_some());
+    let (mine, cands): (Vec<Vec<&Built>>, Vec<Vec<Candidate>>) = classes()
         .iter()
         .map(|c| {
             let skills = skills_for(&c.name, Some(Stage::Endgame)).unwrap();
             all.iter()
-                .filter(|e| e.class == c.name && e.ehp >= MIN_EHP)
-                .filter_map(|e| {
+                .filter(|b| b.entry.class == c.name)
+                .filter_map(|b| {
+                    let e = &b.entry;
                     let s = skills.iter().find(|s| s.id == e.gems[0])?;
                     Some((
-                        e,
+                        b,
                         Candidate {
                             skill: s.id.clone(),
                             ascendancy: e.ascendancy.clone(),
                             style: e.style,
                             weapon: e.weapon.clone(),
-                            mark: play.mark(
-                                e.boss_dps() * e.mana_uptime,
-                                e.packs * e.mana_uptime,
-                                e.ehp,
-                            ),
-                            dps: play
-                                .offence(e.boss_dps() * e.mana_uptime, e.packs * e.mana_uptime),
-                            ehp: e.ehp,
+                            mark: play.mark(e.boss_dps() * e.mana_uptime, e.packs, e.hit),
+                            dps: play.offence(e.boss_dps() * e.mana_uptime, e.packs),
+                            hit: e.hit,
                             shortage: e.shortage,
                             fit: s.fit,
                         },
@@ -235,26 +294,18 @@ fn merge_play(old: Vec<Entry>, new: Vec<Entry>, play: Play) -> Vec<Entry> {
         .unzip();
     let mut out = Vec::new();
     for (mine, picks) in mine.iter().zip(choose_all(&cands, per_class(play), play)) {
-        let mut picked: Vec<Entry> = picks.into_iter().map(|i| mine[i].clone()).collect();
-        mark_odd(&mut picked);
+        let mut picked: Vec<Built> = picks.into_iter().map(|i| mine[i].clone()).collect();
+        mark_odd(picked.iter_mut().map(|b| &mut b.entry).collect());
         out.extend(picked);
     }
-    out.extend(old_plans.into_iter().map(|e| {
-        let id = &e.plan.as_ref().unwrap().id;
-        let better = new_plans
-            .iter()
-            .filter(|n| &n.plan.as_ref().unwrap().id == id)
-            .max_by(|a, b| a.strength().total_cmp(&b.strength()))
-            .filter(|n| n.strength() > e.strength());
-        better.cloned().unwrap_or(e)
-    }));
+    out.extend(plans);
     out
 }
 
 /// So với chính các build đã tối ưu của class: con số lạ thì gắn dấu ngờ.
-fn mark_odd(builds: &mut [Entry]) {
+fn mark_odd(builds: Vec<&mut Entry>) {
     let dps: Vec<f64> = builds.iter().map(|e| e.dps).collect();
-    for (e, odd) in builds.iter_mut().zip(outliers(&dps)) {
+    for (e, odd) in builds.into_iter().zip(outliers(&dps)) {
         e.doubtful = odd;
     }
 }
@@ -319,7 +370,7 @@ fn main() {
         let mut engines: Vec<Engine> = (0..env("WORKERS", 4))
             .map(|_| Engine::spawn(&exe, std::path::Path::new(&a[1])).unwrap())
             .collect();
-        let mut measure = |l: &[Entry]| -> Vec<Entry> {
+        let mut measure = |l: &[Entry]| -> Vec<Built> {
             spread(&mut engines, l, |e, b| {
                 remeasure(e, b)
                     .map_err(|x| {
@@ -331,13 +382,30 @@ fn main() {
             .flatten()
             .collect()
         };
-        let (old, mut new) = (measure(&old), measure(&new));
-        new.retain(|n| {
-            !old.iter()
-                .any(|o| same(o, n) && n.strength() < o.strength() + MIN_GAIN)
-        });
-        let builds = merge(old.clone(), new.clone());
-        let known: Vec<&Entry> = old.iter().chain(&new).collect();
+        let (mut old, mut new) = (measure(&old), measure(&new));
+        // Build không đạt điều kiện vào danh sách thì không được giành chỗ của bản dùng được.
+        let sound = |b: &Built| {
+            let flaw = b.entry.barred();
+            if let Some(x) = &flaw {
+                eprintln!("loại {} {}: {x}", b.entry.class, gem_name(&b.entry.gems[0]));
+            }
+            flaw.is_none()
+        };
+        let unpaid: Vec<Entry> = old
+            .iter()
+            .map(|b| &b.entry)
+            .filter(|b| b.plan.is_none() && b.starved().is_some())
+            .cloned()
+            .collect();
+        old.retain(sound);
+        new.retain(sound);
+        let builds = merge(&mut engines[0], &old, &new, &unpaid);
+        let known: Vec<&Entry> = old
+            .iter()
+            .chain(&new)
+            .map(|b| &b.entry)
+            .chain(&unpaid)
+            .collect();
         let builds = spread(&mut engines, &builds, |e, b| {
             let mut b = b.clone();
             // Mượn từ danh sách đánh boss: đóng góp của từng món phải chấm lại theo lối chơi mới.
@@ -420,6 +488,20 @@ fn main() {
                 *old = new;
             }
         }
+        std::fs::write(&a[3], Catalog::new(c.version, builds).to_json().unwrap()).unwrap();
+        return;
+    }
+    if a[2] == "numbers" {
+        let c: Catalog = Catalog::parse(&std::fs::read_to_string(&a[3]).unwrap()).unwrap();
+        let mut engines: Vec<Engine> = (0..env("WORKERS", 4))
+            .map(|_| Engine::spawn(&exe, std::path::Path::new(&a[1])).unwrap())
+            .collect();
+        let mut builds = spread(&mut engines, &c.builds, |e, b| {
+            let mut b = b.clone();
+            lab::renumber(e, &mut b).unwrap();
+            b
+        });
+        mark_all(&mut builds);
         std::fs::write(&a[3], Catalog::new(c.version, builds).to_json().unwrap()).unwrap();
         return;
     }
@@ -550,7 +632,7 @@ fn main() {
             for x in l {
                 eprintln!(
                     "  {} {:>9.0} {:>6.0} thiếu {:>3.0} {:?} {} {}",
-                    c.name, x.dps, x.ehp, x.shortage, x.style, x.weapon, x.skill
+                    c.name, x.dps, x.hit, x.shortage, x.style, x.weapon, x.skill
                 );
             }
         }
@@ -651,7 +733,7 @@ fn main() {
     let mut builds = Vec::new();
     for c in &all {
         let mut mine: Vec<Entry> = done.extract_if(.., |e| e.class == c.name).collect();
-        mark_odd(&mut mine);
+        mark_odd(mine.iter_mut().collect());
         builds.extend(mine);
     }
     let out = Catalog::new(runeglass_buildgen::data::graph().version.clone(), builds);

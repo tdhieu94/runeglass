@@ -100,6 +100,54 @@ fn waystone_danger_mods() {
 }
 
 #[test]
+fn every_default_waystone_phrase_matches_the_game() {
+    use runeglass_parser::mapwarn::{danger_indexes, default_patterns, repair_poe2};
+    // Chữ trong game bản 1.0.1 (https://poe2db.tw/us/Waystones). Dòng hồi chiêu không phải hồi máu.
+    let text = fixture("waystone.txt").replace(
+        "Monsters have 25% chance to Ignite",
+        "-10% maximum Player Resistances\nPlayers have 30% less Cooldown Recovery Rate",
+    );
+    let item = parse_item(&text, Game::Poe2).unwrap();
+    let list = default_patterns(Game::Poe2);
+    assert_eq!(danger_indexes(&item, &list), vec![1, 2]);
+    for p in &list {
+        assert_eq!(
+            danger_indexes(&item, std::slice::from_ref(p)).len(),
+            1,
+            "{p}"
+        );
+    }
+    // Cài đặt đã lưu từ bản cũ.
+    let v = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let mut old = v(&[
+        "less recovery rate",
+        "maximum resistances",
+        "cannot regenerate",
+    ]);
+    repair_poe2(&mut old);
+    assert_eq!(old, list);
+    let mut mine = v(&["penetrates", "maximum resistances"]);
+    repair_poe2(&mut mine);
+    assert_eq!(mine, v(&["penetrates", "maximum player resistances"]));
+}
+
+/// Cụm từ cảnh báo mặc định phải khớp một dòng Waystone đang ra được trong game.
+#[test]
+fn default_map_warnings_exist_in_the_game() {
+    let data: serde_json::Value =
+        serde_json::from_str(include_str!("../../buildgen/data/codex/map_mods.json")).unwrap();
+    let mods = data["items"].as_array().unwrap();
+    assert!(mods.len() > 80);
+    for p in runeglass_parser::mapwarn::default_patterns(Game::Poe2) {
+        assert!(
+            mods.iter()
+                .any(|m| m["text"].as_str().unwrap().to_lowercase().contains(&p)),
+            "không dòng Waystone nào có chữ {p}"
+        );
+    }
+}
+
+#[test]
 fn rare_ring_advanced_matches_plain() {
     use runeglass_parser::AffixKind;
     let adv = parse_item(&fixture("rare_ring_advanced.txt"), Game::Poe2).unwrap();

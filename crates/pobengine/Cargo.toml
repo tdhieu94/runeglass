@@ -6,6 +6,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+runeglass-buildscore = { path = "../buildscore" }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
@@ -27,5 +28,4 @@ windows-sys = { version = "0.101", features = [
 
 [dev-dependencies]
 tokio = { version = "1", features = ["time", "rt-multi-thread", "macros"] }
-runeglass-buildscore = { path = "../buildscore" }
 runeglass-pob = { path = "../pob" }

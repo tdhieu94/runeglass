@@ -19,13 +19,26 @@ pub fn default_patterns(game: Game) -> Vec<String> {
             "cannot leech",
             "maximum resistances",
         ],
-        Game::Poe2 => &[
-            "less recovery rate",
-            "maximum resistances",
-            "cannot regenerate",
-        ],
+        // Chữ trong game, bản 1.0.1 (https://poe2db.tw/us/Waystones):
+        // "Players have #% less Recovery Rate of Life and Energy Shield", "-#% maximum Player Resistances".
+        Game::Poe2 => &["less recovery rate", "maximum player resistances"],
     };
     list.iter().map(|s| s.to_string()).collect()
+}
+
+/// Danh sách đã lưu từ bản cũ có cụm từ PoE2 không khớp mod nào. Chưa sửa gì thì dùng mặc định mới;
+/// đã sửa thì chỉ đổi cụm từ sai, giữ nguyên phần còn lại.
+pub fn repair_poe2(saved: &mut Vec<String>) {
+    const WRONG: &str = "maximum resistances";
+    if saved.as_slice() == ["less recovery rate", WRONG, "cannot regenerate"] {
+        *saved = default_patterns(Game::Poe2);
+    }
+    for p in saved
+        .iter_mut()
+        .filter(|p| p.trim().eq_ignore_ascii_case(WRONG))
+    {
+        *p = "maximum player resistances".into();
+    }
 }
 
 /// Vị trí (trong `item.mods`) các mod khớp một trong các cụm từ.

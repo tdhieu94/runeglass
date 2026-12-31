@@ -3,6 +3,33 @@
 //! cargo run --release -p runeglass-pobengine --example codex -- <thư mục engine> <thư mục ghi ra>
 use std::io::Write;
 
+/// Lua không báo lỗi khi gọi một `SkillType` không tồn tại: luật dùng nó cứ thế không bao giờ chạy.
+/// PoB đổi tên loại skill thì dừng ở đây, trước khi bản mới vào từ điển.
+fn check_skill_types(engine: &std::path::Path) {
+    let global = std::fs::read_to_string(engine.join("src/Data/Global.lua")).unwrap();
+    let known = global.split("\nSkillType = {").nth(1).unwrap();
+    let known = &known[..known.find("\n}").unwrap()];
+    let known: Vec<&str> = known
+        .lines()
+        .filter_map(|l| Some(l.split_once('=')?.0.trim()))
+        .collect();
+    for (file, lua) in [
+        ("runeglass_pob.lua", runeglass_pobengine::worker::SCRIPT),
+        ("cycles.lua", runeglass_pobengine::worker::CYCLES),
+    ] {
+        for rest in lua.split("SkillType.").skip(1) {
+            let end = rest
+                .find(|c: char| !c.is_ascii_alphanumeric())
+                .unwrap_or(rest.len());
+            let name = &rest[..end];
+            assert!(
+                known.contains(&name),
+                "{file}: PoB không có SkillType.{name}"
+            );
+        }
+    }
+}
+
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     if a.get(1).map(String::as_str) == Some(runeglass_pobengine::worker::FLAG) {
@@ -12,6 +39,7 @@ fn main() {
     }
     let exe = std::env::current_exe().unwrap();
     let out = std::path::Path::new(&a[2]);
+    check_skill_types(std::path::Path::new(&a[1]));
     let mut e = runeglass_pobengine::Engine::spawn(&exe, std::path::Path::new(&a[1])).unwrap();
     let files = runeglass_buildgen::codex::build(&e.codex().unwrap()).unwrap();
     for (name, list) in &files {

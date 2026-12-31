@@ -92,6 +92,8 @@ export interface BuildAim {
   damage: string;
   style: string;
   fight: "both" | "clear" | "boss";
+  /** `id` trong bosses.json; rỗng là chưa chọn. */
+  boss: string;
 }
 
 export interface Settings {
@@ -386,7 +388,7 @@ export interface GenBuild {
   keywords: string[];
   /** Aura/buff giữ Spirit đi kèm (chỉ build từ phòng thử). */
   auras?: GemPick[];
-  extras?: { gem: GemPick; role: string; gives: string[]; supports: GemPick[] }[];
+  extras?: { gem: GemPick; role: string; gives: string[]; supports: GemPick[]; pace?: Pace }[];
   gear?: GearPiece[];
   weapon?: string;
   /** Phần của skill dùng để tính DPS, ví dụ "Explosion". */
@@ -435,6 +437,10 @@ export interface GearPiece {
   place?: string | null;
   /** Tên, nếu là unique. */
   name?: string;
+  /** Ba kết quả trước và sau khi thay (chỉ cố vấn). */
+  results?: Results | null;
+  /** Chỉ có với món cố vấn đề nghị. */
+  reason?: Reason | null;
 }
 
 /** Giá một món tra trên trade; `price` theo đơn vị chính (`primary`). */
@@ -463,6 +469,11 @@ export interface GearPlan {
   left: number;
 }
 
+export interface Paid {
+  bare: number;
+  drink: number;
+}
+
 /** Build phòng thử đã dựng sẵn, trong danh sách của một class. */
 /** Lối chơi mà build được dựng cho (`Play` trong buildgen). */
 export type LabPlay = "boss" | "clear" | "tank" | "cheap";
@@ -487,11 +498,19 @@ export interface LabCard {
   energy_shield: number;
   shortage: number;
   mana_uptime: number;
+  /** Phần thời gian (0 đến 1) đủ Mana, trả nổi Life: không uống flask, và uống đều. Không có khi lúc nào cũng đủ. */
+  mana?: Paid | null;
+  life_cost?: Paid | null;
+  fuel?: Fuel | null;
+  /** Skill chính không dùng được lên boss đứng một mình: `dps` là 0. */
+  alone?: Alone | null;
   doubtful: boolean;
   /** Không có là đánh boss. */
   play?: LabPlay;
   /** Ước lượng số bầy quái dọn được mỗi phút. */
   packs?: number;
+  /** Đòn lớn nhất chịu được của hệ thấp nhất; không có khi build lưu từ bản app cũ. */
+  hit?: number;
   part?: string;
   /** Có khi build thuộc danh mục build soạn sẵn. */
   plan?: { id: string; vi: string; en: string; difficulty: number; note?: { vi: string; en: string } };
@@ -526,10 +545,14 @@ export interface PobStats {
   ascendancy: string | null;
   /** Ước lượng số bầy quái dọn được mỗi phút (chỉ build tự tạo). */
   packs?: number | null;
+  /** Đòn lớn nhất chịu được của hệ thấp nhất (chỉ build tự tạo). */
+  hit?: number | null;
   /** Chỉ với build app dựng: khi có, `dps` là của cả vòng đánh. */
   cycle?: SkillCycle | null;
   /** Đòn Ambush mở đầu, chỉ với build app dựng. */
   ambush?: AmbushHit | null;
+  /** Chỉ với build app dựng. */
+  assumes?: Assumes | null;
 }
 
 export interface GemPick {
@@ -731,12 +754,24 @@ export interface FilterAutoBuilt {
   version: string | null;
 }
 
+/** Mana hoặc Life khi đánh liên tục (`MANA`, `LIFE` trong runeglass_pob.lua): tốn, hồi, và phần từ flask đang đeo mỗi giây (mỗi lần hồi `each`, uống `uses` lần trong trận `fight` giây); `bare`, `uptime`: phần thời gian trả nổi
+ * khi không uống flask và khi uống đều, 0 đến 1. */
+export interface Upkeep {
+  cost: number;
+  supply: number;
+  flask: number;
+  each: number;
+  uses: number;
+  fight: number;
+  bare: number;
+  uptime: number;
+}
+
 /** Chỗ yếu của build (crates/buildscore). */
 export type Finding =
   | { kind: "resist"; element: "fire" | "cold" | "lightning"; value: number; missing: number }
-  | { kind: "chaos"; value: number; target: number }
-  | { kind: "weak_hit"; damage: string; value: number; average: number }
-  | { kind: "mana"; cost: number; supply: number }
+  | ({ kind: "mana" } & Upkeep)
+  | ({ kind: "life" } & Upkeep)
   | { kind: "spirit"; over: number }
   | { kind: "attribute"; attr: "str" | "dex" | "int"; have: number; need: number }
   | { kind: "recovery" }
@@ -753,11 +788,13 @@ export interface FitSlot {
   /** Notable gần ổ jewel nhất. */
   place: string | null;
   equipped: string | null;
-  /** Cùng thang với `GearPiece.gain` của cố vấn. */
+  /** Cùng thang với `GearPiece.gain` của cố vấn, chỉ để xếp thứ tự. */
   gain: number;
-  off_aim: boolean;
+  /** Điều kiện cứng bị phạm (`JUDGE.broken` trong runeglass_pob.lua). */
+  broken: ("resist" | "attribute" | "spirit" | "mana" | "life" | "mana_dry" | "aim" | "charm" | "spare" | "area" | "usage")[];
   after: AdviceStats;
-  verdict: "upgrade" | "same" | "worse";
+  /** `trade`: có kết quả tăng rõ nhưng mất mặt khác. */
+  verdict: "upgrade" | "trade" | "same" | "worse";
   warnings: FitWarning[];
   /** So với món cố vấn đang tìm cho ô này. */
   want: { lines: { text: string; ok: boolean }[]; hits: number; wanted: boolean } | null;
@@ -765,10 +802,12 @@ export interface FitSlot {
   rule: FlaskRule | null;
 }
 
-/** Nên thêm dòng nào vào món đồ (`Craft` trong crates/pobengine/src/advise.rs); `gain` so với chính món đó. */
+/** Nên thêm dòng nào vào món đồ (`Craft` trong crates/pobengine/src/advise.rs); `gain` so với chính món đó, chỉ để xếp thứ tự. */
 export interface Craft {
   known: boolean;
   magic: boolean;
+  /** Đã đủ dòng Crafted, nên không gợi ý essence. */
+  crafted: boolean;
   prefix: number;
   suffix: number;
   lines: { kind: "Prefix" | "Suffix"; text: string; gain: number }[];
@@ -785,36 +824,156 @@ export interface ItemFit {
   best: number | null;
   /** Notable của dây chuyền đang đeo, đã tính như gắn lại lên dây mới. */
   instilled: string[];
-  lines: { text: string; gain: number }[];
+  assumes: Assumes;
+  /** `must`: thiếu dòng này thì phạm một điều kiện cứng. */
+  lines: { text: string; gain: number; must: boolean }[];
   craft: Craft | null;
+  /** Kết luận ở ô `best` dựa vào đâu. */
+  reason: Reason | null;
+  tested: Tested[];
   /** Cố vấn đã xem build này theo hướng đang chọn. */
   advised: boolean;
 }
 
 // Cố vấn cho build đã import (crates/pobengine/src/advise.rs).
-/** `hit`: mức chịu đòn, chỉ để so với nhau. `uptime`: phần thời gian đủ mana, 0 đến 1.
+/** `hit`: mức chịu đòn, chỉ để so với nhau. `uptime`, `uptime_bare`: phần thời gian đủ mana khi uống flask đều và khi không uống, 0 đến 1.
  * `shares`: phần của từng hệ trong DPS. `clear`: ước lượng tốc độ dọn quái, chỉ để so với nhau. */
 /** Đòn Ambush app tính thêm (`AMBUSH` trong runeglass_pob.lua); `dps` là DPS lên boss khi tính cả đòn đó. */
 export interface AmbushHit {
   skill: string;
   cooldown: number;
+  /** Đánh boss thì mấy giây một đòn (hồi chiêu và thời gian trong Stealth); 0 khi số đo lưu từ bản cũ. */
+  every: number;
   resets: boolean;
   hit: number;
   normal: number;
   darkness: number;
+  /** `darkness` là mức đầy, cao hơn phần chắc chắn có (`Assumes.darkness`). */
+  full: boolean;
   shades: number;
   dps: number;
+  /** Lúc bật Eclipse (`Eclipse` trong crates/pobengine/src/advise.rs). Không nằm trong `dps`. */
+  eclipse?: { skill: string; seconds: number; hit: number; dps: number; glory: number; again?: number | null } | null;
 }
 
-export type AdviceStats = Omit<PobStats, "cycle" | "ambush"> & {
-  hit: number;
+/** Kháng của boss đang tính. `resist`: mức chung; `pob_resist`: mức mặc định của Path of Building; `standard`: Path of Building đang đặt là boss thường. */
+export interface BossResist {
+  resist: number;
+  dps: number;
+  pob: number;
+  pob_resist: number;
+  standard: boolean;
+  /** Hệ người chơi tự nhập trong Path of Building. */
+  typed: string[];
+  /** Boss người chơi chọn. `resist` null: chưa có đủ số. */
+  chosen: { name: string; resist: Record<"fire" | "cold" | "lightning" | "chaos", number> | null } | null;
+}
+
+/** Giả định trong số đo vì chưa đo được trong game (`Assumes` trong crates/pobengine/src/advise.rs). `without`: DPS khi không có Purple Flame nào. */
+export interface Assumes {
+  mana?: Upkeep | null;
+  /** Skill tốn Life khi đánh. */
+  life?: Upkeep | null;
+  /** Đòn lớn nhất chịu được khi Mana đầy lúc ăn đòn (số đang hiện) và khi Mana cạn. `short`: uống flask đều vẫn thiếu Mana. `later`: của build sau khi làm hết lời khuyên. */
+  mana_full?: { hit: number; dry: number; short: boolean; later: boolean } | null;
+  boss?: BossResist | null;
+  /** Mức phạt kháng theo khu, khu coi như cùng level nhân vật. `unsure`: mức nếu tính theo Act. */
+  penalty?: { level: number; value: number; next_level: number; next: number; unsure?: number | null } | null;
+  /** Đòn Ambush coi như có `full` Darkness; chắc chắn có `sure`. */
+  darkness?: { by: string; full: number; sure: number; hit: number; sure_hit: number; dps: number; sure_dps: number } | null;
+  flames: { skill: string; count: number; dps: number; without: number; kept?: number | null } | null;
+  shades: { counted: number; limit: number; blocked?: string | null } | null;
+  stealth?: { skill: string } | null;
+  /** Dòng "if Empowered" khi chỉ `share` (0 đến 1) số đòn là Empowered. 0: chưa tính được tỉ lệ, không cộng. */
+  empowered?: { names: string[]; share: number } | null;
+  /** Inexorable Critical: bao lâu mới chí mạng một lần (null: không bao giờ), % tăng tỉ lệ chí mạng trung bình trên mức tối đa `most`. */
+  crit_ramp?: { support: string; seconds?: number | null; inc: number; most: number; less: number } | null;
+  /** Support thêm điều kiện dùng vào skill chính. `counted`: số coi như lúc nào cũng đủ điều kiện; không thì số là khi không gắn chúng. */
+  usage?: { names: string[]; counted: boolean } | null;
+  /** Trạng thái chỉ có `share` (0 đến 1) thời gian; các số là trung bình theo phần đó. Chỉ có với build app dựng. */
+  states?: { var: string; share: number }[];
+  openers?: (Pace & { skill: string })[];
+  fuel?: Fuel | null;
+  alone?: Alone | null;
+  killed?: boolean;
+  /** Skill tiêu charge flask: mỗi lần dùng tiêu `eaten`, trận `fight` giây đủ cho `uses` lần, tức `share` số lần dùng. `needed`: hết charge thì không dùng được skill. */
+  fed?: { names: string[]; share: number; uses: number; eaten: number; fight: number; needed: boolean } | null;
+  /** Support chưa biết nhóm (Category), coi như gắn chung được với viên khác. */
+  category?: string[];
+}
+
+/** Nhịp bấm một skill phụ (`Pace` trong crates/buildgen/src/lab.rs). Không có `every`: đánh boss thì không nên bấm. */
+export interface Pace {
+  every?: number;
+  /** Phần thời gian đánh mất vì bấm nó, 0 đến 1. */
+  busy?: number;
+  /** Vì sao không dùng được lên boss đứng một mình: "cull", "corpse". */
+  alone?: string;
+  /** Nhịp lúc chạy map, khi khác lúc đánh boss. */
+  map?: number;
+}
+/** Charge, Infusion mà skill chính tiêu (`Fuel` trong crates/buildgen/src/lab.rs). */
+export interface Fuel {
+  kinds: {
+    kind: string;
+    /** Phần thời gian có cái để tiêu, 0 đến 1: đánh boss, và chạy map. */
+    share: number;
+    hunt?: number;
+    ticked?: boolean;
+    sources?: { skill: string; every: number; gain: number; busy?: number; timed?: boolean }[];
+    blocked?: { skill: string; why: string }[];
+  }[];
+  required?: boolean;
+  none?: string;
+  without?: number;
+  barrage?: number;
+  mark?: number;
+  /** "Barrage", "Mark": DPS đang hiện cộng skill này cho mọi đòn. */
+  once?: string[];
+  /** Build của người chơi: DPS theo ô đã tích trong PoB. */
+  counted?: boolean;
+}
+export interface Alone {
+  skill: string;
+  why: string;
+  counted?: boolean;
+}
+
+/** Ba kết quả của build (`RESULT` trong runeglass_pob.lua), và né, chặn, EHP để riêng. */
+export interface Outcome {
+  /** DPS lên boss khi đánh lâu, đã trừ lúc thiếu Mana hoặc không trả nổi Life: uống flask đều, và không uống. */
+  boss: number;
+  boss_bare: number;
+  /** DPS là của một đệ. */
+  each_minion: boolean;
+  /** Đòn lớn nhất chịu được của từng hệ; null là miễn nhiễm. */
+  hits: Record<string, number | null>;
+  hit: number | null;
+  /** `hit` khi Mana đã cạn; chỉ có khi Mana đỡ đòn mà đánh liên tục thiếu Mana. */
+  hit_dry?: number | null;
+  /** Các hệ có số thấp nhất đó. */
+  lowest: string[];
+  /** Số bầy mỗi phút, ước lượng. */
+  packs: number;
+  evade: number;
+  block: number;
+  ehp: number;
+}
+export interface Results {
+  before: Outcome;
+  after: Outcome;
+}
+export type AdviceStats = Omit<PobStats, "cycle" | "ambush" | "assumes"> & {
+  result: Outcome;
   uptime: number;
+  uptime_bare: number;
+  /** Life tốn khi đánh liên tục; null khi skill không tốn Life. */
+  life_use?: Upkeep | null;
   attribute_lack: number;
   shares: Record<string, number>;
   dot: number;
   crit: number;
   crit_effect: number;
-  clear: number;
   targets: number;
   /** Vùng ảnh hưởng của skill, 0 khi không có. */
   area: number;
@@ -824,7 +983,30 @@ export type AdviceStats = Omit<PobStats, "cycle" | "ambush"> & {
   ambush: number;
   move: number;
 };
-export type AdviceStep = { after: AdviceStats } & (
+/** Vì sao khuyên và tin tới đâu (crates/pobengine/src/reason.rs). `lines`: phần tạo ra thay đổi, `gain` là log và bằng 0 khi không đo riêng.
+ * `missing`, `lost`: dòng số đo chưa tính của thứ mới và của thứ bị thay. `flips`: mức của giả định làm câu khuyên không còn đúng, `other` là
+ * support app chọn ở mức đó. `rests`: giả định không có khoảng để thử. */
+export interface Reason {
+  trust: "measured" | "assumed" | "unsure";
+  basis: "measured" | "rule" | "guide";
+  lines: { text: string; on: BuildAxis | null; gain: number; need: string | null }[];
+  missing: string[];
+  lost: string[];
+  /** Mặt trái và giới hạn khi dùng của thứ mới mà số đo chưa tính. */
+  drawbacks: string[];
+  rests: string[];
+  flips: { id: string; value: number; other: string | null; limits: string[] }[];
+  /** Trạng thái của quái đang tích sẵn trong Path of Building mà build không chắc tự gây ra được. */
+  ticked: string[];
+}
+/** Khoảng đã thử của một giả định. */
+export interface Tested {
+  id: string;
+  low: number;
+  high: number;
+  chosen: number;
+}
+export type AdviceStep = { after: AdviceStats; reason: Reason | null } & (
   | { kind: "gem_level" | "gem_quality"; gem: string; from: number; to: number }
   | { kind: "support"; from: string; to: string }
   | { kind: "support_add"; to: string; socket: number }
@@ -861,11 +1043,12 @@ export interface GearWants {
   flasks: FlaskPick[];
 }
 
-/** Một lần uống flask: hồi trong giây đầu, tổng, và số lần uống ước lượng mỗi trận. */
+/** Một lần uống flask: hồi trong giây đầu, tổng, và số lần uống ước lượng trong một trận boss (`uses`), trong chừng đó giây chạy map (`map`). */
 export interface Heal {
   total: number;
   first: number;
   uses: number;
+  map?: number | null;
 }
 
 /** Vì sao flask hoặc charm được chấm như vậy (`Why` trong crates/pobengine/src/advise.rs). */
@@ -874,6 +1057,8 @@ export interface FlaskRule {
   value: number | null;
   now?: Heal | null;
   new: Heal | null;
+  /** Chỉ có với charm: chạy được mấy lần. */
+  times?: { uses: number; map: number } | null;
 }
 export type FlaskPick = GearPiece & FlaskRule;
 export interface Flasks {
@@ -885,7 +1070,8 @@ export interface Flasks {
 /** Build còn cách "Build đang theo" những gì (crates/pobengine/src/advise.rs). */
 export interface Toward {
   same_skill: boolean;
-  later: string[];
+  /** Support chưa gắn được. `with`: viên cùng Category đang chiếm chỗ. */
+  later: { name: string; why: "level" | "category" | "full"; with?: string | null }[];
   nodes_left: number;
   skills: string[];
   ascendancy: string[];
@@ -895,7 +1081,7 @@ export interface Toward {
 /** Chỗ nên xem lại mà Path of Building không báo (`Notice` trong crates/pobengine/src/advise.rs). */
 export type BuildNotice =
   | { kind: "idle"; name: string; need: string; spirit: number }
-  | { kind: "rage"; name: string; slot: string; place: string | null; line: string };
+  | { kind: "rage"; from: string; name: string; slot: string; place: string | null; line: string };
 
 /** Rune nên gắn vào một món; `now` và `runes` theo từng ô, "None" là ô trống. */
 export interface AdviceRunes {
@@ -907,14 +1093,14 @@ export interface AdviceRunes {
   runes: string[];
   lines: string[];
   gain: number;
-  dps_gain: number;
-  hit_gain: number;
+  results: Results;
   others: { name: string; gain: number }[];
+  reason: Reason | null;
 }
 
 /** Ba mặt của build: DPS, dọn quái, chịu đòn. */
 export type BuildAxis = "dps" | "clear" | "hit";
-type PartKind = "support" | "skill" | "keystone" | "notable" | "unique" | "pair" | "item";
+type PartKind = "support" | "skill" | "keystone" | "notable" | "unique" | "pair" | "item" | "rare" | "anoint";
 /** Thứ làm mặt `axis` mạnh lên nhưng có thể làm mặt khác yếu đi (`Trade` trong crates/pobengine/src/advise.rs). */
 export interface Trade {
   kind: PartKind;
@@ -934,14 +1120,19 @@ export interface Trade {
   lines: string[];
   unmeasured: string[];
   variants: boolean;
+  /** Số ngay trước khi thử, khi thứ này đo ở bước khác với `Trades.base` (món rare, anoint). */
+  before: AdviceStats | null;
   after: AdviceStats;
+  /** Điều kiện cứng bị phạm (`JUDGE.broken` trong runeglass_pob.lua), của món rare và của support thêm điều kiện dùng. */
+  broken: FitSlot["broken"];
+  reason: Reason | null;
 }
 /** `keys`: thứ build đang dựa vào, bỏ đi thì mặt `axis` mất `loss`. */
 export interface Trades {
   picks: Trade[];
-  keys: { kind: PartKind; name: string; axis: BuildAxis; loss: number; slot: string | null; place: string | null }[];
+  keys: { kind: PartKind; name: string; axis: BuildAxis; without: Outcome; slot: string | null; place: string | null }[];
   /** Support nên thay ở skill phụ, đo bằng sát thương của chính skill đó. */
-  skills: { skill: string; from: string; to: string; lines: string[]; before: AdviceStats; after: AdviceStats }[];
+  skills: { skill: string; from: string; to: string; lines: string[]; before: AdviceStats; after: AdviceStats; reason: Reason | null }[];
   base: AdviceStats;
   close_base: AdviceStats | null;
 }
@@ -953,6 +1144,9 @@ export interface BuildAdvice {
   /** Thay đổi PoB thấy lợi nhưng khác build đang theo, tính từ `off_from`. */
   off_dest: AdviceStep[];
   off_from: AdviceStats | null;
+  /** Bước chưa thử hết vì chạm mức trần thời gian; trống là đã tìm hết. */
+  cut: ("support" | "passive" | "aura" | "skill")[];
+  tested: Tested[];
   skill: string;
   direction: BuildDirection;
   level: number;
@@ -971,7 +1165,7 @@ export interface BuildAdvice {
     item: string;
     replaces: string | null;
     base: AdviceStats;
-    picks: { name: string; lines: string[]; unmeasured: string[]; emotions: string[]; gain: number; after: AdviceStats }[];
+    picks: { name: string; lines: string[]; unmeasured: string[]; emotions: string[]; gain: number; after: AdviceStats; reason: Reason | null }[];
   } | null;
   /** Spirit còn trống mà Path of Building không đo được skill nào có ích, và các skill dùng được. */
   spare: { free: number; options: { name: string; spirit: number; text: string }[] } | null;
@@ -980,10 +1174,11 @@ export interface BuildAdvice {
   gem_next: { dps_gain: number; cost_from: number; cost_to: number; lack: number } | null;
   /** Đòn Ambush mở đầu, khi skill chính là đòn đánh và build có skill vào Stealth. */
   ambush: AmbushHit | null;
+  assumes: Assumes;
   /** Vòng đánh của skill chính trong build gốc. */
   cycle: SkillCycle | null;
   /** Dòng của skill chính và Ascendancy mà số đo chưa tính tới. */
-  uncounted: { name: string; kind: "skill" | "ascendancy"; lines: string[] }[];
+  uncounted: { name: string; kind: "skill" | "ascendancy"; lines: string[]; off: boolean }[];
   /** Notable có dòng PoB không đọc được, nên không đề nghị bỏ. */
   kept_nodes: string[];
   /** Rune PoB không hiểu nên giữ nguyên. */
@@ -993,7 +1188,8 @@ export interface BuildAdvice {
   uniques: (GearPiece & { name: string; unmeasured: string[]; variants: boolean })[];
   /** Giá rune và liquid emotion được nhắc tới. */
   prices: Record<string, PriceRef>;
-  slots: { slot: string; place: string | null; item: string | null; rarity: string | null; gain: number }[];
+  /** `better`: có món rare tầm trung đạt luật nhận thay đổi (`JUDGE`) khi thay món này. */
+  slots: { slot: string; place: string | null; item: string | null; rarity: string | null; better: boolean }[];
   gear: GearPiece[];
   unmeasured: string[];
   impale: boolean;
@@ -1039,6 +1235,7 @@ export interface CharacterCalc {
   skills: { group: number; name: string | null; dps: number; speed: number; crit: number; crit_multi: number; hit: number }[];
   /** Node không có trên bản đồ cây (thưởng quest). */
   nodes: { id: number; name: string; stats: string[] }[];
+  assumes: Assumes;
 }
 
 export interface TreeMapNode {

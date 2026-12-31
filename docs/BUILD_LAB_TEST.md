@@ -2,17 +2,23 @@
 
 Mở tab **Tạo build**. Mục 1 đến 5 không cần cài Path of Building.
 
-1. Chọn từng class: phía trên ô tìm skill hiện các build của danh mục cùng 5 đến 10 build app tự tìm, ít trùng skill giữa các class, có Ascendancy, cách đánh, hệ sát thương, vũ khí, DPS và EHP.
+1. Chọn từng class: phía trên ô tìm skill hiện các build của danh mục cùng 5 đến 10 build app tự tìm, ít trùng skill giữa các class, có Ascendancy, cách đánh, hệ sát thương, vũ khí, DPS và đòn lớn nhất chịu được.
 2. Bấm **Xem build**: khung bên dưới hiện skill, support, vũ khí, aura, cây passive và node Ascendancy của đúng build đó.
 3. Bấm gửi sang Build Planner rồi mở trong game: cây passive liền mạch, node Ascendancy đúng, aura nằm trong danh sách skill.
 4. Bấm **Theo build này**: khung leveling và cây passive trên game đi theo build.
 5. Build có dòng "DPS cao bất thường" hoặc "Cần thêm ... thuộc tính": ghi lại nếu chơi thử thấy khác nhiều.
-6. Đã cài PoB: bấm tính chỉ số, DPS và EHP gần bằng số trên thẻ (lệch dưới 5% khi PoB cùng phiên bản). Skill có nhiều phần thì ô đầu ghi "DPS cả vòng đánh", dưới các ô có tỉ lệ từng phần.
+6. Đã cài PoB: bấm tính chỉ số, DPS và đòn lớn nhất gần bằng số trên thẻ (lệch dưới 5% khi PoB cùng phiên bản). Skill có nhiều phần thì ô đầu ghi "DPS cả vòng đánh", dưới các ô có tỉ lệ từng phần.
 7. Chép mã PoB và dán vào Path of Building: build mở được, có đồ rare giả định và các điều kiện đã bật. DPS trong Path of Building là của phần ghi ở dòng "chỉ là phần ...".
 8. Trong **Xem build**, mục "Skill phụ" ghi vai trò từng skill (curse, mark, buff, mở đường, di chuyển). Thử trong game: skill phụ dùng được với vũ khí của build.
 9. Mục "Trang bị cần tìm" có đủ vũ khí, mũ, áo, găng, giày, dây chuyền, 2 nhẫn, đai. Mở build trong Build Planner của game: mỗi ô có tên base và các dòng cần tìm.
    Dưới danh sách đó có rune cho từng món, notable nên anoint, flask và charm. Jewel nằm chung danh sách đồ, ghi ổ gần notable nào.
    Chép mã PoB: các jewel, rune, anoint, flask và charm này đều có trong build. File cho Build Planner ghi rune và anoint trong ô đồ.
+9a. Thẻ có nhãn "Cần uống flask Mana": mở ra thấy ghi quên uống thì đánh được bao nhiêu phần thời gian. Thẻ có nhãn "Thiếu Mana" hoặc "Thiếu Life": mở ra thấy uống đều vẫn chỉ đủ bao nhiêu. Thẻ không có nhãn nào là không uống cũng đủ. Đổi sang tiếng Anh: nhãn đổi theo.
+9b. Đã cài PoB, mở build có Shock hoặc chí mạng không đều: dưới các ô có dòng ghi từng trạng thái có bao nhiêu phần thời gian. Build Plasma Blast của Ranger có dòng Ambrosia II chỉ đủ charge cho mấy lần dùng.
+9c. Build có skill vai trò "mở đường" (ví dụ Lightning Arrow của Ranger có Electrocuting Arrow): dưới các ô có dòng ghi cứ mấy giây bấm một lần và mất bao nhiêu thời gian đánh, hoặc dòng nói không nên bấm nó khi đánh boss. Build có Guts and Glory: có dòng nói thứ chỉ mạnh sau khi giết quái không tính cho DPS lên boss.
+9d. Build có skill chính tiêu Charge hoặc Infusion (ví dụ Rain of Arrows của Ranger với Sniper's Mark): dưới các ô có dòng ghi nguồn nào, mấy giây một lần, phủ bao nhiêu phần thời gian đánh, và DPS khi không có. Build Eviscerate: DPS ghi "–" trong danh sách, mở ra có dòng nói cần Frenzy Charge mà không có nguồn khi đánh boss. Build Lightning Warp, Devour, Profane Ritual: có dòng nói không dùng được lên boss đứng một mình.
+9e. Mục "Skill phụ" của skill mở đường ghi "Đánh boss: dùng khoảng mỗi ... giây" hoặc "không nên bấm", cả khi chưa cài Path of Building. Barrage và Sniper's Mark cũng có dòng đó.
+9f. Ở flask và charm: ghi hai số lần dùng, trận boss và chạy map.
 10. So "Unique đáng thử" với hiểu biết của bạn: ghi lại món nào vô lý với build.
 
 ## Lọc danh mục
@@ -27,6 +33,7 @@ Mở tab **Tạo build**. Mục 1 đến 5 không cần cài Path of Building.
 12. Build vừa dựng nằm trong "Build bạn đã dựng"; tắt mở lại app vẫn còn; nút **Bỏ** xoá được.
 13. Thử level 40: số điểm passive và Ascendancy đúng với level đó, đồ không đòi level cao hơn.
 14. Skill không gây sát thương (ví dụ Despair): thẻ ghi rõ Path of Building không tính được sát thương.
+14a. Build vừa dựng cũng có nhãn "Cần uống flask Mana", "Thiếu Mana", "Thiếu Life" như build có sẵn.
 
 ## Giá trang bị (cần mạng, chưa thử được với trang trade thật)
 

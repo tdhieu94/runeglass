@@ -12,8 +12,26 @@ on:
     paths:
       - .github/workflows/codex.yml
       - tools/datapack/codex_summary.py
+      - tools/knowledge/links.py
       - crates/buildgen/src/codex.rs
+      - crates/pobengine/examples/boss.rs
       - crates/pobengine/examples/codex.rs
+      - crates/pobengine/examples/complete.rs
+      - crates/pobengine/examples/craft.rs
+      - crates/pobengine/examples/crit.rs
+      - crates/pobengine/examples/penalty.rs
+      - crates/pobengine/examples/results.rs
+      - crates/pobengine/examples/judge.rs
+      - crates/pobengine/examples/trust.rs
+      - crates/pobengine/examples/usage.rs
+      - crates/pobengine/examples/share.rs
+      - crates/pobengine/examples/fuel.rs
+      - crates/pobengine/examples/darkness.rs
+      - crates/pobengine/examples/shade.rs
+      - crates/pobengine/examples/mana.rs
+      - crates/pobengine/examples/life.rs
+      - crates/pobengine/examples/empowered.rs
+      - crates/pobengine/examples/supports.rs
       - crates/pobengine/lua/**
 
 permissions:
@@ -58,15 +76,54 @@ jobs:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release -p runeglass-pobengine --example install --example codex
+      - run: cargo build --release -p runeglass-pobengine --example install --example codex --example supports --example shade --example boss --example darkness --example mana --example life --example flask --example empowered --example penalty --example craft --example crit --example complete --example results --example judge --example trust --example usage --example share --example fuel
       - name: Install Path of Building
         run: target/release/examples/install.exe "$RUNNER_TEMP/engine"
+      - name: Advice never puts two supports of one category together
+        run: target/release/examples/supports.exe "$RUNNER_TEMP/engine"
+      - name: Shades, ways into Stealth and usage conditions
+        run: target/release/examples/shade.exe "$RUNNER_TEMP/engine"
+      - name: Darkness sources, Ambush timing and Rage warnings
+        run: target/release/examples/darkness.exe "$RUNNER_TEMP/engine"
+      - name: Boss resistances
+        run: target/release/examples/boss.exe "$RUNNER_TEMP/engine"
+      - name: Resistance penalty by area level
+        run: target/release/examples/penalty.exe "$RUNNER_TEMP/engine"
+      - name: Crafted modifiers and open affixes
+        run: target/release/examples/craft.exe "$RUNNER_TEMP/engine"
+      - name: Lines that need an Empowered attack
+        run: target/release/examples/empowered.exe "$RUNNER_TEMP/engine"
+      - name: Inexorable Critical from the build's own hit rate
+        run: target/release/examples/crit.exe "$RUNNER_TEMP/engine"
+      - name: Advice searches to the end, on a busy machine too
+        run: target/release/examples/complete.exe "$RUNNER_TEMP/engine"
+      - name: One mana calculation everywhere, Mana and Life leech included
+        run: target/release/examples/mana.exe "$RUNNER_TEMP/engine"
+      - name: Mana and Life per second from the worn flasks
+        run: target/release/examples/flask.exe "$RUNNER_TEMP/engine"
+      - name: Life spent per second counts, and advice needing a Life flask says so
+        run: target/release/examples/life.exe "$RUNNER_TEMP/engine"
+      - name: The three results are Path of Building's own numbers
+        run: target/release/examples/results.exe "$RUNNER_TEMP/engine"
+      - name: Every advised change clearly raises a result and lowers none
+        run: target/release/examples/judge.exe "$RUNNER_TEMP/engine"
+      - name: Advice says which assumption would change it
+        run: target/release/examples/trust.exe "$RUNNER_TEMP/engine"
+      - name: Stored builds follow the same three results and rule
+        run: target/release/examples/usage.exe "$RUNNER_TEMP/engine"
+      - name: States and flask charges count only for the time they last
+        run: target/release/examples/share.exe "$RUNNER_TEMP/engine"
+      - name: Charges and Infusions count only as often as the build creates them
+        run: target/release/examples/fuel.exe "$RUNNER_TEMP/engine"
       - name: Build the codex
-        run: target/release/examples/codex.exe "$RUNNER_TEMP/engine" crates/buildgen/data/codex
+        run: |
+          target/release/examples/codex.exe "$RUNNER_TEMP/engine" crates/buildgen/data/codex
+          python -I -X utf8 tools/knowledge/links.py
       - name: Summary
         run: |
           mkdir -p out
           python -I -X utf8 tools/datapack/codex_summary.py > out/summary.md
+          python -I -X utf8 tools/knowledge/check.py --stale >> out/summary.md
           cat out/summary.md >> "$GITHUB_STEP_SUMMARY"
           cp -r crates/buildgen/data/codex out/codex
       - name: Test with the new data

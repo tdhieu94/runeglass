@@ -8,9 +8,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { gearSlot } from "./buildAim";
 import { t } from "./i18n";
-import type { GearPiece, GearPlan, GearPrice, GearTrade } from "./types";
+import ResultDelta from "./ResultDelta.vue";
+import WhyNote from "./WhyNote.vue";
+import type { GearPiece, GearPlan, GearPrice, GearTrade, Tested } from "./types";
 
-const props = defineProps<{ gear: GearPiece[]; level: number; storeKey: string | null; notes?: Record<string, string>; simple?: boolean }>();
+const props = defineProps<{ gear: GearPiece[]; level: number; storeKey: string | null; notes?: Record<string, string>; tested?: Tested[]; simple?: boolean }>();
 const slotOf = (s: string) => gearSlot(s, props.gear.find((g) => g.slot === s)?.place);
 const fmtN = (n: number) => Math.round(n).toLocaleString();
 
@@ -45,8 +47,9 @@ function gearMoney(v: number) {
 const gainText = (v: number) => `${v < 0 ? "" : "+"}${(v * 100).toFixed(0)}%`;
 function gearWhy(g: GearPiece) {
   const out: string[] = [];
-  if (Math.abs(g.dps_gain) >= 0.01) out.push(t.gpDps(gainText(g.dps_gain)));
-  if (Math.abs(g.hit_gain) >= 0.01) out.push(t.gpHit(gainText(g.hit_gain)));
+  // Cố vấn gửi đủ ba kết quả trước và sau, hiện bằng `ResultDelta`.
+  if (!g.results && Math.abs(g.dps_gain) >= 0.01) out.push(t.gpDps(gainText(g.dps_gain)));
+  if (!g.results && Math.abs(g.hit_gain) >= 0.01) out.push(t.gpHit(gainText(g.hit_gain)));
   // Phần điểm không đến từ DPS và chịu đòn là phần bù chỗ thiếu.
   if (g.gain - 0.6 * Math.log(1 + Math.max(0, g.dps_gain)) - 0.4 * Math.log(1 + Math.max(0, g.hit_gain)) > 0.15) out.push(t.gpNeeds);
   return out.join(", ");
@@ -147,6 +150,8 @@ watch([gearPrices, gearOwned, gearBudget, gearUnit], async () => {
       <div v-for="m in g.mods" :key="m">{{ m.replaceAll("\n", " · ") }}</div>
       <p v-if="notes?.[g.slot]" class="quiet">{{ notes[g.slot] }}</p>
       <p v-if="(!simple || g.name) && gearWhy(g)" class="quiet">{{ t.gpNow }}: {{ gearWhy(g) }}</p>
+      <ResultDelta v-if="g.results" :a="g.results.before" :b="g.results.after" />
+      <WhyNote :reason="g.reason" :tested="tested" />
       <p v-if="gearTrades[g.slot]?.lines" class="quiet">{{ t.gpOpened(gearTrades[g.slot].need, gearTrades[g.slot].lines, gearTrades[g.slot].total) }}</p>
       <p v-if="gearErrors[g.slot]" class="error">{{ gearErrors[g.slot] }}</p>
     </div>

@@ -1,4 +1,4 @@
-"""Tóm tắt kho build (poe2_lab.json) đã đổi gì so với một commit, viết bằng Markdown cho nội dung PR.
+"""Tóm tắt kho build (poe2_lab.json) đã đổi gì (DPS và đòn lớn nhất chịu được) so với một commit, viết bằng Markdown cho nội dung PR.
 
 Không in gì khi không có build nào đổi đáng kể: khi đó không cần mở PR.
 
@@ -30,7 +30,7 @@ def index(catalog: dict) -> dict:
 
 def totals(e: dict) -> tuple:
     k = e.get("kit") or e
-    return k["dps"], k["ehp"]
+    return k["dps"], k.get("hit", 0)
 
 
 def changed(a: dict, b: dict) -> bool:
@@ -64,26 +64,26 @@ def main() -> None:
     if not (better or fresh or gone):
         return
 
-    print("Kho build tự dựng lại theo lịch: mỗi skill giữ bản mạnh hơn giữa bản đang có và bản vừa dựng.")
+    print("Kho build tự dựng lại theo lịch: mỗi skill giữ một trong bản đang có và bản vừa dựng, theo ba kết quả và luật của Cố vấn.")
     print("Gộp PR này thì app đã cài tự tải danh sách mới ở lần mở kế tiếp, và lượt dựng sau học từ danh sách đó.")
     print("\nSố đo là của Path of Building, chưa thử trong game. Đã chạy kiểm thử với dữ liệu mới.")
     print(f"\n- **{len(better)}** build đổi, **{len(fresh)}** build mới, **{len(gone)}** build bị thay chỗ, trên tổng {len(after)} build.")
     if better:
-        dps, ehp = (
+        dps, hit = (
             statistics.median(totals(after[k])[i] / max(totals(before[k])[i], 1) for k in better) for i in (0, 1)
         )
-        print(f"- Trong các build đổi, mức giữa: DPS {percent(1, dps)}, EHP {percent(1, ehp)}.")
+        print(f"- Trong các build đổi, mức giữa: DPS {percent(1, dps)}, đòn lớn nhất {percent(1, hit)}.")
 
     for title in ["Danh mục build soạn sẵn", *PLAYS.values()]:
         lines = []
         for k in better:
             if group(k) == title:
                 (d0, h0), (d1, h1) = totals(before[k]), totals(after[k])
-                lines.append(f"{name(after[k])}: DPS {d0:,.0f} → {d1:,.0f} ({percent(d0, d1)}), EHP {h0:,.0f} → {h1:,.0f} ({percent(h0, h1)})")
+                lines.append(f"{name(after[k])}: DPS {d0:,.0f} → {d1:,.0f} ({percent(d0, d1)}), đòn lớn nhất {h0:,.0f} → {h1:,.0f} ({percent(h0, h1)})")
         for k in fresh:
             if group(k) == title:
                 d, h = totals(after[k])
-                lines.append(f"**Mới:** {name(after[k])}: DPS {d:,.0f}, EHP {h:,.0f}")
+                lines.append(f"**Mới:** {name(after[k])}: DPS {d:,.0f}, đòn lớn nhất {h:,.0f}")
         lines += [f"**Bỏ:** {name(before[k])}" for k in gone if group(k) == title]
         if lines:
             print(f"\n### {title} ({len(lines)})")

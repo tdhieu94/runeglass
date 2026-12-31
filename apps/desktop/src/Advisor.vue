@@ -8,11 +8,14 @@ import FollowPick from "./FollowPick.vue";
 import GearList from "./GearList.vue";
 import { cleanLine } from "./guideItem";
 import Hint from "./Hint.vue";
+import AssumeNote from "./AssumeNote.vue";
 import CycleNote from "./CycleNote.vue";
 import Icon from "./Icon.vue";
+import ResultDelta from "./ResultDelta.vue";
+import WhyNote from "./WhyNote.vue";
 import { fmtPrice } from "./money";
 import { currentStage } from "./guideBook";
-import { DAMAGE, FIGHTS, GOALS, STYLE, emotionText, flaskNotes, flaskWhy, gearSlot, itemDelta, keptText, purposeNames, statDelta } from "./buildAim";
+import { BOSSES, DAMAGE, FIGHTS, GOALS, STYLE, bossNames, emotionText, flaskNotes, flaskText, flaskWhy, gearSlot, hitText, itemDelta, keptText, packsText, purposeNames, resultRows, sameStats, sharePct, statDelta } from "./buildAim";
 import type { AdviceRunes, AdviceStats, AdviceStep, BuildAdvice, BuildAim, BuildAxis, Finding, FlaskPick, GearWants, GuideState, PobBuild, Trade } from "./types";
 
 const props = defineProps<{ build: PobBuild; engReady: boolean; guide: GuideState | null; save: () => Promise<void> }>();
@@ -23,6 +26,7 @@ const FIELDS: { key: keyof BuildAim; values: string[]; label: () => string; name
   { key: "damage", values: DAMAGE, label: () => t.adDamage, names: () => t.adTypes },
   { key: "style", values: STYLE, label: () => t.adStyle, names: () => t.adStyles },
   { key: "fight", values: FIGHTS, label: () => t.adFight, names: () => t.adFights },
+  { key: "boss", values: BOSSES, label: () => t.adBoss, names: bossNames },
 ];
 const advice = ref<BuildAdvice | null>(null);
 // Lời khuyên chia bốn phần: đổi ngay không tốn tiền, đồ cần tìm, đánh đổi để tự chọn, và vì sao.
@@ -112,12 +116,10 @@ function findingText(x: Finding): string {
   switch (x.kind) {
     case "resist":
       return t.scResist(t.scEl[x.element], Math.round(x.value), Math.round(x.missing));
-    case "chaos":
-      return t.scChaos(Math.round(x.value), Math.round(x.target));
-    case "weak_hit":
-      return t.scWeakHit(t.scEl[x.damage] ?? x.damage, fmtN(x.value), fmtN(x.average));
     case "mana":
-      return t.scMana(x.cost.toFixed(0), x.supply.toFixed(0));
+      return `${t.scMana(x.cost.toFixed(0), x.supply.toFixed(0), sharePct(x.bare), sharePct(x.uptime))} ${flaskText("Mana", x)}`;
+    case "life":
+      return `${t.scLife(x.cost.toFixed(0), x.supply.toFixed(0), sharePct(x.bare), sharePct(x.uptime))} ${flaskText("Life", x)}`;
     case "spirit":
       return t.scSpirit(Math.round(x.over));
     case "attribute":
@@ -137,6 +139,13 @@ const findings = computed(() => {
   const g = a.gem_next;
   if (g) out.push(t.adGemCap(a.skill, a.gem_level_max, gainPct(g.dps_gain), Math.round(g.cost_from), Math.round(g.cost_to), Math.round(g.lack)));
   return out;
+});
+
+/** Hai số chưa có mốc nào có nguồn để gọi là yếu hay đủ: chỉ nêu, không xếp vào chỗ yếu. */
+const numbers = computed(() => {
+  const s = advice.value?.before;
+  if (!s) return [];
+  return [t.scLowHit(hitText(s.result)), t.scChaos(s.result.hits.Chaos === null ? t.rsImmune : `${Math.round(s.chaos)}%`)];
 });
 
 const pct = (n: number) => `${Math.round(100 * n)}%`;
@@ -166,18 +175,21 @@ const archetypes = computed(() => {
     .map((group) => ({ group, items: list.filter((a) => a.info!.group === group).map((a) => ({ ...a.info![lang.value], id: a.id, nodes: a.nodes, pob: a.info!.pob })) }))
     .filter((g) => g.items.length);
 });
-const clearText = (s: AdviceStats) => {
-  const b = advice.value!.before.clear;
-  const p = b > 0 ? Math.round((100 * (s.clear - b)) / b) : 0;
-  return p === 0 ? "=" : `${p > 0 ? "+" : ""}${p}%`;
-};
+/** Đòn lớn nhất chịu được của năm hệ, cùng thứ tự với đầu cột `rsHits`. */
+const hitsText = (s: AdviceStats) => ["Physical", "Fire", "Cold", "Lightning", "Chaos"].map((e) => {
+  const v = s.result.hits[e];
+  return v === null ? t.rsImmune : fmtN(v ?? 0);
+}).join(" / ");
 
 const GROUPS: { id: string; kinds: AdviceStep["kind"][] }[] = [
   { id: "gem", kinds: ["gem_level", "gem_quality", "support", "support_add"] },
   { id: "passive", kinds: ["passive"] },
   { id: "skill", kinds: ["aura", "skill"] },
 ];
-const rowsOf = (steps: AdviceStep[], from: AdviceStats) => steps.map((step, i) => ({ step, delta: statDelta(i ? steps[i - 1].after : from, step.after) }));
+const rowsOf = (steps: AdviceStep[], from: AdviceStats) => steps.map((step, i) => {
+  const was = i ? steps[i - 1].after : from;
+  return { step, a: was.result, b: step.after.result, delta: statDelta(was, step.after), same: sameStats(was, step.after) };
+});
 const groups = computed(() => {
   const a = advice.value;
   if (!a) return [];
@@ -218,7 +230,7 @@ const left = computed(() => {
   if (!x) return [];
   const out: string[] = [];
   if (!x.same_skill) out.push(t.twdSkill(advice.value!.skill));
-  if (x.later.length) out.push(t.twdLater(x.later.join(", ")));
+  if (x.later.length) out.push(t.twdLater(x.later.map((l) => `${l.name} (${t.twdWhy[l.why](l.with ?? "")})`).join(", ")));
   if (x.nodes_left) out.push(t.twdNodes(x.nodes_left));
   if (x.skills.length) out.push(t.twdMissing(x.skills.join(", ")));
   if (x.ascendancy.length) out.push(t.twdAsc(x.ascendancy.join(", ")));
@@ -250,7 +262,6 @@ const runeView = (list: AdviceRunes[]) => list.map((r) => ({
     const name = to + namedPrice(to);
     return [from === "None" ? name : t.adRuneSwap(from, name)];
   }),
-  deltas: ([["DPS", r.dps_gain], [t.adHit, r.hit_gain]] as [string, number][]).filter(([, v]) => Math.abs(v) >= 0.005).map(([label, v]) => ({ label, text: gainPct(v), good: v > 0 })),
   other: r.others.map((o) => o.name + namedPrice(o.name)).join(", "),
 }));
 const runeRows = computed(() => runeView(advice.value?.runes ?? []));
@@ -261,10 +272,12 @@ const instil = computed(() => {
   return (i?.picks ?? []).map((p) => ({
     ...p,
     need: emotionText(p.emotions, namedPrice),
+    a: i!.base.result,
+    b: p.after.result,
     delta: itemDelta(i!.base, p.after),
   }));
 });
-const notices = computed(() => (advice.value?.notices ?? []).map((n) => n.kind === "idle" ? t.adIdle(n.name, n.need, Math.round(n.spirit)) : t.adRage(`${gearSlot(n.slot, n.place)}: ${n.name}`, n.line)));
+const notices = computed(() => (advice.value?.notices ?? []).map((n) => n.kind === "idle" ? t.adIdle(n.name, n.need, Math.round(n.spirit)) : t.adRage(n.from === "item" ? `${gearSlot(n.slot, n.place)}: ${n.name}` : (t.adRageFrom[n.from] ?? ((name: string) => name))(n.name, n.slot), n.line)));
 
 const uniqueNotes = computed(() => Object.fromEntries(
   (advice.value?.uniques ?? []).map((u) => [u.slot, [u.variants && t.adUniqueVariants, u.unmeasured.length && t.adUniqueUnknown(u.unmeasured.join("; "))].filter(Boolean).join(" ")]),
@@ -278,7 +291,8 @@ const AXES: BuildAxis[] = ["dps", "clear", "hit"];
 function tradeText(x: Trade): string {
   if (x.kind === "support") return t.trSupport(x.from!, x.name);
   if (x.kind === "pair") return `${gearSlot(x.slot!, x.place)}: ${x.name} + ${t.trNode(t.trKinds.keystone, x.with!, x.points, names(x.remove))}`;
-  if (x.kind === "unique") return `${gearSlot(x.slot!, x.place)}: ${x.name}${x.from ? ` (${t.trReplaces(x.from)})` : ""}`;
+  if (x.kind === "unique" || x.kind === "rare") return `${gearSlot(x.slot!, x.place)}: ${x.name}${x.from ? ` (${t.trReplaces(x.from)})` : ""}`;
+  if (x.kind === "anoint") return t.trAnoint(x.name);
   return t.trNode(t.trKinds[x.kind], x.name, x.points, names(x.remove));
 }
 const trades = computed(() => {
@@ -289,24 +303,34 @@ const trades = computed(() => {
   return AXES.map((axis) => ({
     axis,
     rows: picks.filter((x) => x.axis === axis && !listed.has(x.name)).map((x) => ({
-      name: `${x.kind}${x.name}${x.with ?? ""}`,
+      a: (x.before ?? (x.kind === "support" ? close_base ?? base : base)).result,
+      b: x.after.result,
+      // Hai ô nhẫn có thể cùng loại nhẫn: thiếu ô thì trùng khoá.
+      key: `${x.kind}|${x.slot ?? ""}|${x.name}|${x.with ?? ""}`,
+      // Món đồ đo sau khi đã theo các lời khuyên khác, nên ghi thêm số của build đang mang.
+      now: x.slot ? t.trNow(resultRows(a.before.result, a.before.result).map((r) => `${r.label} ${r.to}`).join(", ")) : "",
       text: tradeText(x),
+      reason: x.reason,
       lines: [...x.lines, ...x.with_lines].join("; "),
       swap: [x.gets.length && t.trGets(purposeNames(x.gets)), x.gives.length && t.trGives(purposeNames(x.gives))].filter(Boolean).join(" "),
-      note: [x.variants && t.adUniqueVariants, x.unmeasured.length && t.adUniqueUnknown(x.unmeasured.join("; "))].filter(Boolean).join(" "),
-      delta: x.kind === "support" ? statDelta(close_base ?? base, x.after) : itemDelta(base, x.after),
+      note: [x.variants && t.adUniqueVariants, x.unmeasured.length && t.adUniqueUnknown(x.unmeasured.join("; ")), ...x.broken.map((b) => t.fitBroken[b])].filter(Boolean).join(" "),
+      how: x.kind === "support" && close_base ? t.trClose : "",
+      delta: x.kind === "support" ? statDelta(close_base ?? base, x.after) : itemDelta(x.before ?? base, x.after),
     })),
   })).filter((g) => g.rows.length);
 });
 const skillFixes = computed(() => (advice.value?.trades?.skills ?? []).map((s) => ({
   ...s,
   text: `${s.skill}: ${t.trSupport(s.from, s.to)}`,
+  a: s.before.result,
+  b: s.after.result,
+  how: t.trOwn(s.skill),
   delta: statDelta(s.before, s.after),
 })));
 const keyRows = computed(() => (advice.value?.trades?.keys ?? []).map((k) => ({
   ...k,
   label: k.slot ? gearSlot(k.slot, k.place) : t.trKinds[k.kind],
-  text: t.trLoss(t.trAxisShort[k.axis], pct(k.loss)),
+  text: t.trLoss(t.trAxisShort[k.axis]),
 })));
 
 // Vì sao một ô được giữ nguyên.
@@ -314,9 +338,10 @@ const kept = computed(() => {
   const a = advice.value;
   if (!a) return [];
   const change = new Set(a.gear.map((g) => g.slot));
+  const mixed = new Set(a.trades?.picks.filter((x) => x.kind === "rare").map((x) => x.slot));
   return a.slots
     .filter((s) => !change.has(s.slot) && s.item)
-    .map((s) => ({ ...s, note: s.rarity === "UNIQUE" ? (s.gain > 0.1 ? t.adUniqueWeak : t.adUnique) : t.adFine }));
+    .map((s) => ({ ...s, note: s.rarity === "UNIQUE" ? (s.better ? t.adUniqueWeak : t.adUnique) : mixed.has(s.slot) ? t.adFineTrade : t.adFine }));
 });
 const summary = computed(() => {
   const a = advice.value;
@@ -341,19 +366,32 @@ const summary = computed(() => {
     <p v-if="msg" class="small up"><Icon name="check" /> {{ msg }}</p>
     <p v-if="stale" class="small warn">{{ t.scStale(stale.built, stale.now) }}</p>
     <template v-if="advice">
+      <p v-if="advice.cut.length" class="small warn">{{ t.adCut(advice.cut.map((c) => t.adCutStage[c]).join(", ")) }}</p>
       <table class="ad-sum small">
-        <thead><tr><th>{{ advice.skill }}</th><th>DPS</th><th v-if="advice.before.cycle">{{ t.stCycle }}</th><th>{{ t.adClearCol }}<Hint :text="t.adClearHint" /></th><th>{{ t.adCritCol }}</th><th>EHP</th><th>{{ t.stLife }}</th><th>{{ t.stEs }}</th><th>{{ t.stRes }}</th></tr></thead>
+        <thead><tr><th>{{ advice.skill }}<Hint :text="t.rsHint" /></th><th>{{ advice.before.result.each_minion ? t.rsBossEach : t.rsBoss }}</th><th>{{ t.rsHit }}</th><th>{{ t.rsPacks }}</th><th>{{ t.rsEvade }}</th><th>{{ t.rsBlock }}</th><th>EHP</th></tr></thead>
         <tbody>
           <tr v-for="r in summary" :key="r.label">
-            <td>{{ r.label }}</td><td class="accent">{{ fmtN(r.s.dps) }}</td><td v-if="advice.before.cycle" class="accent">{{ fmtN(r.s.cycle) }}</td><td>{{ clearText(r.s) }}</td><td>{{ Math.round(r.s.crit) }}%</td><td>{{ fmtN(r.s.ehp) }}</td><td>{{ fmtN(r.s.life) }}</td><td>{{ fmtN(r.s.energy_shield) }}</td>
-            <td>{{ r.s.fire }} / {{ r.s.cold }} / {{ r.s.lightning }} / {{ r.s.chaos }}</td>
+            <td>{{ r.label }}</td>
+            <td><span class="accent">{{ fmtN(r.s.result.boss) }}</span><div v-if="fmtN(r.s.result.boss_bare) !== fmtN(r.s.result.boss)" class="quiet">{{ t.rsBare(fmtN(r.s.result.boss_bare)) }}</div></td>
+            <td class="accent">{{ hitText(r.s.result) }}</td><td class="accent">{{ packsText(r.s.result) }}</td>
+            <td>{{ Math.round(r.s.result.evade) }}%</td><td>{{ Math.round(r.s.result.block) }}%</td><td>{{ fmtN(r.s.result.ehp) }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <table class="ad-sum small">
+        <thead><tr><th>Path of Building</th><th>DPS</th><th v-if="advice.before.cycle">{{ t.stCycle }}</th><th>{{ t.adCritCol }}</th><th>{{ t.stLife }}</th><th>{{ t.stEs }}</th><th>{{ t.stRes }}</th><th>{{ t.rsHits }}</th></tr></thead>
+        <tbody>
+          <tr v-for="r in summary" :key="r.label">
+            <td>{{ r.label }}</td><td>{{ fmtN(r.s.dps) }}</td><td v-if="advice.before.cycle">{{ fmtN(r.s.cycle) }}</td><td>{{ Math.round(r.s.crit) }}%</td><td>{{ fmtN(r.s.life) }}</td><td>{{ fmtN(r.s.energy_shield) }}</td>
+            <td>{{ r.s.fire }} / {{ r.s.cold }} / {{ r.s.lightning }} / {{ r.s.chaos }}</td><td>{{ hitsText(r.s) }}</td>
           </tr>
         </tbody>
       </table>
       <CycleNote :cycle="advice.cycle" :ambush="advice.ambush" />
+      <AssumeNote :assumes="advice.assumes" />
       <details v-if="advice.uncounted.length" class="small">
         <summary>{{ t.adUncounted(advice.uncounted.length) }}<Hint :text="t.adUncountedHint" /></summary>
-        <ul class="ad-list small"><li v-for="u in advice.uncounted" :key="u.kind + u.name">{{ u.name }}: <span class="quiet">{{ u.lines.join("; ") }}</span></li></ul>
+        <ul class="ad-list small"><li v-for="u in advice.uncounted" :key="u.kind + u.name + u.off">{{ u.name }}: <span class="quiet">{{ u.lines.join("; ") }}</span><template v-if="u.off"> {{ t.adSwitchedOff }}</template></li></ul>
       </details>
       <div class="views" role="tablist">
         <button role="tab" :aria-selected="part === 'free'" :class="{ on: part === 'free' }" @click="part = 'free'">{{ t.adChange }}</button>
@@ -372,19 +410,24 @@ const summary = computed(() => {
               <div>{{ gearSlot(r.slot) }}: {{ r.picks.join(", ") }}</div>
               <div class="quiet small">{{ t.adRuneLines }}: {{ r.lines.join("; ") }}</div>
               <div v-if="r.other" class="quiet small">{{ t.adRuneOther }}: {{ r.other }}</div>
+              <WhyNote :reason="r.reason" :tested="advice.tested" />
             </div>
-            <span class="deltas"><span v-for="d in r.deltas" :key="d.label" :class="d.good ? 'up' : 'down'">{{ d.label }} {{ d.text }}</span></span>
+            <ResultDelta :a="r.results.before" :b="r.results.after" />
           </li>
         </ol>
       </template>
-      <p v-if="!advice.steps.length && !advice.toward" class="quiet small">{{ t.adNoChange }}</p>
+      <p v-if="!advice.steps.length && !advice.toward && !advice.cut.length" class="quiet small">{{ t.adNoChange }}</p>
       <p v-else-if="!advice.steps.length && advice.toward?.same_skill && !advice.toward.nodes_left" class="quiet small">{{ t.twdDone }}</p>
       <template v-for="g in groups" :key="g.id">
         <h4 v-if="!advice.toward">{{ t.adGroups[g.id] }}</h4>
         <ol class="steps">
           <li v-for="(r, i) in g.rows" :key="i">
-            <span>{{ stepText(r.step) }}</span>
-            <span class="deltas"><span v-for="d in r.delta" :key="d.label" :class="d.good ? 'up' : 'down'">{{ d.label }} {{ d.text }}</span><span v-if="advice.toward && !r.delta.length" class="quiet">{{ t.twdNoDelta }}</span></span>
+            <div>
+              <div>{{ stepText(r.step) }}</div>
+              <WhyNote :reason="r.step.reason" :tested="advice.tested" :held="r.step.kind === 'support' ? 'right' : 'gain'" />
+            </div>
+            <span v-if="advice.toward && r.same" class="quiet small">{{ t.twdNoDelta }}</span>
+            <ResultDelta v-else :a="r.a" :b="r.b" :chips="r.delta" />
           </li>
         </ol>
       </template>
@@ -407,8 +450,11 @@ const summary = computed(() => {
         <h4>{{ t.twdOff }}<Hint :text="t.twdOffHint" /></h4>
         <ol class="steps">
           <li v-for="(r, i) in offRows" :key="i">
-            <span>{{ stepText(r.step) }}</span>
-            <span class="deltas"><span v-for="d in r.delta" :key="d.label" :class="d.good ? 'up' : 'down'">{{ d.label }} {{ d.text }}</span></span>
+            <div>
+              <div>{{ stepText(r.step) }}</div>
+              <WhyNote :reason="r.step.reason" :tested="advice.tested" :held="r.step.kind === 'support' ? 'right' : 'gain'" />
+            </div>
+            <ResultDelta :a="r.a" :b="r.b" :chips="r.delta" />
           </li>
         </ol>
       </template>
@@ -421,11 +467,11 @@ const summary = computed(() => {
         <p v-if="advice.gear.length" class="quiet small">{{ t.adGearHint }}</p>
       <p v-if="!advice.gear.length" class="quiet small">{{ t.adNoGear }}</p>
       <template v-else>
-        <GearList :gear="advice.gear" :level="advice.level" :store-key="null" :notes="goalNotes" />
+        <GearList :gear="advice.gear" :level="advice.level" :store-key="null" :notes="goalNotes" :tested="advice.tested" />
       </template>
       <template v-if="advice.uniques.length">
         <h4>{{ t.labUniques }}<Hint :text="t.adUniquesHint" /></h4>
-        <GearList :gear="advice.uniques" :level="advice.level" :store-key="null" :notes="uniqueNotes" simple />
+        <GearList :gear="advice.uniques" :level="advice.level" :store-key="null" :notes="uniqueNotes" :tested="advice.tested" simple />
       </template>
       <template v-if="instil.length">
         <h4>{{ t.adInstil }}<Hint :text="t.adInstilHint" /></h4>
@@ -436,8 +482,9 @@ const summary = computed(() => {
               <div>{{ p.name }}: {{ p.lines.join("; ") }}</div>
               <div class="quiet small">{{ t.adInstilNeed }}: {{ p.need }}</div>
               <div v-if="p.unmeasured.length" class="quiet small">{{ t.adUniqueUnknown(p.unmeasured.join("; ")) }}</div>
+              <WhyNote :reason="p.reason" :tested="advice.tested" />
             </div>
-            <span class="deltas"><span v-for="d in p.delta" :key="d.label" :class="d.good ? 'up' : 'down'">{{ d.label }} {{ d.text }}</span></span>
+            <ResultDelta :a="p.a" :b="p.b" :chips="p.delta" />
           </li>
         </ol>
       </template>
@@ -451,8 +498,9 @@ const summary = computed(() => {
               <div class="small">{{ t.adRuneLines }}: {{ r.lines.join("; ") }}</div>
               <div v-if="r.add_sockets" class="quiet small">{{ r.new_item ? t.adRuneNew(r.runes.length) : t.adRuneAdd(r.add_sockets) }}</div>
               <div v-if="r.other" class="quiet small">{{ t.adRuneOther }}: {{ r.other }}</div>
+              <WhyNote :reason="r.reason" :tested="advice.tested" />
             </div>
-            <span class="deltas"><span v-for="d in r.deltas" :key="d.label" :class="d.good ? 'up' : 'down'">{{ d.label }} {{ d.text }}</span></span>
+            <ResultDelta :a="r.results.before" :b="r.results.after" />
           </li>
         </ol>
       </template>
@@ -473,21 +521,28 @@ const summary = computed(() => {
       <div v-show="part === 'trade'">
         <template v-if="keyRows.length">
           <h4>{{ t.trKeys }}<Hint :text="t.trKeysHint" /></h4>
-          <ul class="ad-list small"><li v-for="k in keyRows" :key="k.kind + k.name + k.slot">{{ k.label }}: <strong>{{ k.name }}</strong>. <span class="quiet">{{ k.text }}</span></li></ul>
+          <ol class="steps">
+            <li v-for="k in keyRows" :key="k.kind + k.name + k.slot">
+              <div class="small">{{ k.label }}: <strong>{{ k.name }}</strong>. <span class="quiet">{{ k.text }}</span></div>
+              <ResultDelta :a="advice.trades!.base.result" :b="k.without" />
+            </li>
+          </ol>
         </template>
         <p class="small">{{ t.trIntro }}<Hint :text="t.trHint" /></p>
         <p v-if="!trades.length" class="quiet small">{{ t.trNone }}</p>
         <template v-for="g in trades" :key="g.axis">
           <h4>{{ t.trAxis[g.axis] }}</h4>
           <ol class="steps">
-            <li v-for="r in g.rows" :key="r.name">
+            <li v-for="r in g.rows" :key="r.key">
               <div>
                 <div>{{ r.text }}</div>
                 <div v-if="r.swap" class="small">{{ r.swap }}</div>
                 <div class="quiet small">{{ r.lines }}</div>
                 <div v-if="r.note" class="small warn">{{ r.note }}</div>
+                <div v-if="r.now" class="quiet small">{{ r.now }}</div>
+                <WhyNote :reason="r.reason" :tested="advice.tested" />
               </div>
-              <span class="deltas"><span v-for="d in r.delta" :key="d.label" :class="d.good ? 'up' : 'down'">{{ d.label }} {{ d.text }}</span></span>
+              <ResultDelta :a="r.a" :b="r.b" :chips="r.delta" :how="r.how" />
             </li>
           </ol>
         </template>
@@ -498,8 +553,9 @@ const summary = computed(() => {
               <div>
                 <div>{{ s.text }}</div>
                 <div class="quiet small">{{ s.lines.join("; ") }}</div>
+                <WhyNote :reason="s.reason" :tested="advice.tested" />
               </div>
-              <span class="deltas"><span v-for="d in s.delta" :key="d.label" :class="d.good ? 'up' : 'down'">{{ d.label }} {{ d.text }}</span></span>
+              <ResultDelta :a="s.a" :b="s.b" :chips="s.delta" :how="s.how" />
             </li>
           </ol>
         </template>
@@ -507,6 +563,8 @@ const summary = computed(() => {
       <div v-show="part === 'why'">
       <ul v-if="findings.length" class="ad-list"><li v-for="f in findings" :key="f">{{ f }}</li></ul>
       <p v-else class="quiet small">{{ t.adNoWeak }}</p>
+      <p class="quiet small">{{ t.adNumbers }}<Hint :text="t.adNumbersHint" /></p>
+      <ul class="ad-list small"><li v-for="n in numbers" :key="n">{{ n }}</li></ul>
       <p v-if="advice.impale" class="small warn">{{ t.adImpale }}</p>
       <template v-if="direction">
         <p class="small">{{ direction.now }} {{ direction.kept }}</p>
@@ -548,7 +606,6 @@ const summary = computed(() => {
 .ad-sum tbody tr:last-child td { font-weight: 500; }
 .ad-list, .steps { list-style: none; margin: 4px 0 8px; padding: 0; }
 .ad-list li { padding: 4px 0; }
-.ad-list strong { font-weight: 500; }
+.ad-list strong, .steps strong { font-weight: 500; }
 .steps li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 24px; padding: 8px 0; border-bottom: 1px solid var(--line); }
-.deltas { max-width: 320px; display: flex; flex-wrap: wrap; align-content: flex-start; justify-content: flex-end; gap: 0 12px; font-size: 12px; font-variant-numeric: tabular-nums; }
 </style>

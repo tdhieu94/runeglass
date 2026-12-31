@@ -35,10 +35,6 @@ const FILES: &[(&str, &str)] = &[
     ),
     ("poe2_tree.json", "crates/pob/data/poe2_tree.json"),
     ("poe2_acts.json", "apps/desktop/src/data/poe2_acts.json"),
-    (
-        "buildscore_bench.json",
-        "crates/buildscore/data/benchmarks.json",
-    ),
     ("poe1_exchange.json", "crates/trade/data/poe1_exchange.json"),
     ("poe2_exchange.json", "crates/trade/data/poe2_exchange.json"),
     ("poe2_loot.json", "crates/trade/data/poe2_loot.json"),
@@ -216,7 +212,6 @@ pub fn apply(dir: &Path) -> Vec<String> {
             "codex_version.json" => runeglass_buildgen::codex::set_version_override(json),
             "poe2_item_art.json" => runeglass_buildgen::art::set_item_art_override(json),
             "poe2_tree.json" => runeglass_pob::planner::set_tree_override(json),
-            "buildscore_bench.json" => runeglass_buildscore::set_benchmarks_override(json),
             "poe1_exchange.json" => {
                 exchange.insert(Game::Poe1, json);
             }

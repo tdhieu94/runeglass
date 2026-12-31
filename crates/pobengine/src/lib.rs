@@ -15,6 +15,7 @@ mod job;
 pub mod lab;
 pub mod lua;
 pub mod manifest;
+pub mod reason;
 pub mod worker;
 
 use serde::{Deserialize, Serialize};
@@ -76,15 +77,29 @@ pub struct Stats {
     /// Đòn Ambush mở đầu (chỉ với build tự tạo); không nằm trong `dps`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ambush: Option<advise::Ambush>,
+    /// Giả định trong các số trên (chỉ với build tự tạo).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assumes: Option<advise::Assumes>,
     /// Ước lượng số bầy quái dọn được mỗi phút (chỉ với build tự tạo), chỉ để so các build với nhau.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub packs: Option<f64>,
+    /// Đòn lớn nhất chịu được của hệ thấp nhất (chỉ với build tự tạo); không có khi miễn nhiễm mọi hệ.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hit: Option<f64>,
+    /// Các số của luật chung (`JUDGE.mark`), để so các bản dựng bằng `lab::pick`. Không gửi cho giao diện.
+    #[serde(default, skip_serializing)]
+    pub mark: serde_json::Value,
 }
 
 impl Stats {
     /// DPS lên boss, tính cả đòn Ambush nếu build mở đầu bằng nó.
     pub fn boss_dps(&self) -> f64 {
         self.ambush.as_ref().map_or(self.dps, |a| a.dps)
+    }
+
+    /// Sức tấn công theo lối chơi. DPS lên boss trừ lúc hết mana (`uptime`); bầy mỗi phút thì không, vì chạy giữa hai bầy vẫn hồi mana (`RESULT.packs`).
+    pub fn offence(&self, play: runeglass_buildgen::lab::Play, uptime: f64) -> f64 {
+        play.offence(self.boss_dps() * uptime, self.packs.unwrap_or(0.0))
     }
 }
 
@@ -97,19 +112,24 @@ pub struct LabStats {
     pub spirit_free: f64,
     /// Tổng Str/Dex/Int còn thiếu để dùng gem và đồ.
     pub attribute_shortage: f64,
-    /// Phần thời gian đủ mana để dùng skill chính (0..1), đã tính một bình mana tầm trung.
+    /// Phần thời gian đủ Mana và trả nổi Life để dùng skill chính (0..1), khi uống flask đều (`LIFE.sustain`).
     pub mana_uptime: f64,
 }
 
 impl LabStats {
-    /// Sức tấn công theo lối chơi, đã trừ lúc hết mana.
+    /// Xem `Stats::offence`.
     pub fn offence(&self, play: runeglass_buildgen::lab::Play) -> f64 {
-        let s = &self.stats;
-        play.offence(
-            s.boss_dps() * self.mana_uptime,
-            s.packs.unwrap_or(0.0) * self.mana_uptime,
-        )
+        self.stats.offence(play, self.mana_uptime)
     }
+}
+
+/// Kết quả của `Engine::lab_pick`.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct LabPick {
+    /// Vị trí các bản còn lại, theo thứ tự đã gửi.
+    pub keep: Vec<usize>,
+    /// Hơn nhau từ mức này (log) mới gọi là rõ (`JUDGE.UP.swap`).
+    pub least: f64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -255,6 +275,9 @@ pub struct CharacterCalc {
     pub skills: Vec<SkillDps>,
     #[serde(default)]
     pub nodes: Vec<NamedNode>,
+    /// Phần kháng của boss, phạt kháng và Inexorable Critical, tính cho skill chính.
+    #[serde(default)]
+    pub assumes: advise::Assumes,
 }
 
 /// Thư mục engine đã cài đủ để chạy chưa.
@@ -371,8 +394,15 @@ impl Engine {
 
 impl Engine {
     /// DPS từng kỹ năng, chỉ số và tên các node `nodes` cho trang nhân vật.
-    pub fn character(&mut self, xml: &str, nodes: &[u32]) -> Result<CharacterCalc, EngineError> {
-        let arg = serde_json::json!({ "xml": xml, "nodes": nodes }).to_string();
+    /// `aim` cho biết đang đánh boss nào, để DPS ở đây bằng DPS ở Cố vấn.
+    pub fn character(
+        &mut self,
+        xml: &str,
+        nodes: &[u32],
+        aim: &advise::Aim,
+    ) -> Result<CharacterCalc, EngineError> {
+        let arg =
+            serde_json::json!({ "xml": xml, "nodes": nodes, "boss": aim.enemy() }).to_string();
         let out = self.call("character", &arg)?;
         serde_json::from_str(&out).map_err(|e| EngineError::Io(format!("kết quả PoB lạ: {e}")))
     }
@@ -428,6 +458,12 @@ impl Engine {
     /// Đóng góp của từng món trong build phòng thử: JSON `{…PobRequest có items, weight}`.
     pub fn lab_gains(&mut self, req_json: &str) -> Result<Vec<LabGain>, EngineError> {
         self.call("lab_gains", req_json).and_then(|s| parse(&s))
+    }
+
+    /// Các bản dựng cho cùng một chỗ, theo luật nhận thay đổi của Cố vấn (`JUDGE.pick`): bản nào còn lại. `marks` là `Stats::mark`.
+    pub fn lab_pick(&mut self, marks: &[serde_json::Value]) -> Result<LabPick, EngineError> {
+        let marks = serde_json::json!(marks).to_string();
+        self.call("lab_pick", &marks).and_then(|s| parse(&s))
     }
 
     /// Hoàn thiện build phòng thử: jewel, rune, anoint, flask, charm. JSON `{…PobRequest có items, weight}`.

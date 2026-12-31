@@ -11,6 +11,7 @@ import sys
 DIR = "crates/buildgen/data/codex/"
 LISTS = [
     ("Skill", "skills"),
+    ("Số theo level của skill", "skill_levels"),
     ("Support", "supports"),
     ("Node cây passive", "passives"),
     ("Loại đồ", "bases"),
@@ -21,14 +22,19 @@ LISTS = [
     ("Liquid emotion", "emotions"),
     ("Affinity, charm", "bonuses"),
     ("Đệ, spectre", "minions"),
+    ("Skill của đệ", "minion_skills"),
+    ("Runeforge", "runeforge"),
+    ("Passive của Timeless Jewel", "timeless"),
+    ("Từ khoá", "keywords"),
 ]
-KEY = ("id", "name", "pool", "base", "on", "kind", "class", "from", "level", "mod")
+KEY = ("id", "name", "pool", "base", "on", "kind", "class", "from", "level", "mod", "bonded")
 SHOWN = 20
 BODY_LIMIT = 60000
 
 
 def index(items: list) -> dict:
-    return {json.dumps([i.get(k) for k in KEY]): i for i in items}
+    # `also` là chữ trong skill_levels.json (tên skill đi kèm), là danh sách trong skills.json.
+    return {json.dumps([i.get(k) for k in KEY] + ([i["also"]] if isinstance(i.get("also"), str) else [])): i for i in items}
 
 
 def bullets(title: str, lines: list) -> None:
