@@ -1042,7 +1042,7 @@ do
 	same("Bị mark thì tích nhanh hơn", select(2, on(2, 5, 1, 1.35)) < gap and 1 or 0, 1)
 	same("Đặt mark thưa thì buff ít hơn", (on(2, 5, 40)) < share and 1 or 0, 1)
 	same("Không kịp dính lần nào trong một trận", (on(0.05, 5, 1)), 0)
-	-- Mỗi giây 10%: 10 giây khó gấp 6 được 16,67%, còn 68,33% nữa mới tới 85%.
+	-- Mỗi giây 10%: 10 giây khó gấp 6 được 16,67%, còn 68,33% nữa mới tới 85%. mức app chọn: số ví dụ để kiểm công thức
 	local due = FUEL.due(mark, { hit = 2, rate = 5 }, 85)
 	same("Bao lâu thì thanh gần đầy", due, 14 + (85 - 100 / 6) / 10)
 	same("Đánh rất mạnh thì đầy trong lúc còn khó", FUEL.due(mark, { hit = 60, rate = 5 }, 85), 4 + 85 / 50)
@@ -1055,7 +1055,7 @@ do
 	same("Số Hit mỗi giây của mọi skill thật sự được bấm", all.rate, 4.5)
 	same("Tổng thanh tích mỗi giây", all.rate * all.hit, 18)
 	same("Skill phụ không bấm thì không tính", FUEL.hits(mark, { math.huge }, 1).rate, 5)
-	-- Quái thường dễ dính gấp 50 lần: một Hit là đủ, bầy sống 2 giây.
+	-- Quái thường dễ dính gấp 50 lần: một Hit là đủ, bầy sống 2 giây. mức app chọn: số ví dụ để kiểm công thức
 	mark.more = 1
 	same("Chạy map: kịp dính trước khi bầy chết", FUEL.activated_map(mark, { hit = 2, rate = 5 }, 20, 2, 5), 0.5)
 	same("Chạy map: bầy chết trước khi dính", FUEL.activated_map(mark, { hit = 0.1, rate = 1 }, 20, 2, 5), 0)
