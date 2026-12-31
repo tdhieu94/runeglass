@@ -226,6 +226,10 @@ export function fuelText(f: Fuel): string[] {
   if (f.counted) return [...out, ...(f.once ?? []).map((k) => t.asFuelOnce[k] ?? k)];
   if (f.barrage) out.push(t.asFuelBarrage(f.barrage.toFixed(1)));
   if (f.mark) out.push(t.asFuelMark(f.mark.toFixed(1)));
+  for (const m of f.marks ?? []) {
+    const on = m.every && m.gap ? t.asFuelBuff(m.skill, m.state, m.every.toFixed(1), m.gap.toFixed(1), Math.max(1, sharePct(m.share))) : (m.never ? t.asFuelBuffNever : t.asFuelBuffOff)(m.skill, m.state);
+    out.push([on, !m.never && (m.hunt ?? 0) >= 0.01 && t.asFuelBuffHunt(sharePct(m.hunt!)), !m.never && t.asFuelBuffNote].filter(Boolean).join(" "));
+  }
   if (typeof f.without === "number" && f.without >= 1 && f.kinds.some((k) => k.sources?.length)) out.push(t.asFuelWithout(Math.round(f.without).toLocaleString()));
   const infusion = f.kinds.some((k) => !k.kind.match(/Frenzy|Power/) && k.sources?.length);
   if (f.barrage || f.mark || f.kinds.some((k) => k.share > 0 || (k.hunt ?? 0) > 0)) out.push(infusion ? t.asFuelNoteRemnant : t.asFuelNote);

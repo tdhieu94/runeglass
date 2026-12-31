@@ -17,8 +17,9 @@ Mở tab **Tạo build**. Mục 1 đến 5 không cần cài Path of Building.
 9b. Đã cài PoB, mở build có Shock hoặc chí mạng không đều: dưới các ô có dòng ghi từng trạng thái có bao nhiêu phần thời gian. Build Plasma Blast của Ranger có dòng Ambrosia II chỉ đủ charge cho mấy lần dùng.
 9c. Build có skill vai trò "mở đường" (ví dụ Lightning Arrow của Ranger có Electrocuting Arrow): dưới các ô có dòng ghi cứ mấy giây bấm một lần và mất bao nhiêu thời gian đánh, hoặc dòng nói không nên bấm nó khi đánh boss. Build có Guts and Glory: có dòng nói thứ chỉ mạnh sau khi giết quái không tính cho DPS lên boss.
 9d. Build có skill chính tiêu Charge hoặc Infusion (ví dụ Rain of Arrows của Ranger với Sniper's Mark): dưới các ô có dòng ghi nguồn nào, mấy giây một lần, phủ bao nhiêu phần thời gian đánh, và DPS khi không có. Build Eviscerate: DPS ghi "–" trong danh sách, mở ra có dòng nói cần Frenzy Charge mà không có nguồn khi đánh boss. Build Lightning Warp, Devour, Profane Ritual: có dòng nói không dùng được lên boss đứng một mình.
-9e. Mục "Skill phụ" của skill mở đường ghi "Đánh boss: dùng khoảng mỗi ... giây" hoặc "không nên bấm", cả khi chưa cài Path of Building. Barrage và Sniper's Mark cũng có dòng đó.
+9e. Mục "Skill phụ" của skill mở đường ghi "Đánh boss: dùng khoảng mỗi ... giây" hoặc "không nên bấm", cả khi chưa cài Path of Building. Barrage và các mark cũng có dòng đó.
 9f. Ở flask và charm: ghi hai số lần dùng, trận boss và chạy map.
+9g. Build có Freezing Mark hoặc Voltaic Mark: dưới các ô có dòng ghi buff có bao nhiêu phần thời gian và mấy giây đặt mark một lần, hoặc vì sao mark đó không giúp gì khi đánh boss.
 10. So "Unique đáng thử" với hiểu biết của bạn: ghi lại món nào vô lý với build.
 
 ## Lọc danh mục

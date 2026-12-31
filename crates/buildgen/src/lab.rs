@@ -412,7 +412,10 @@ pub struct Fuel {
     /// Build có Sniper's Mark và nên bấm: bao lâu một lần. Mỗi lần chỉ một đòn chí mạng được thêm.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mark: Option<f64>,
-    /// "Barrage", "Mark": skill chỉ làm mạnh một đòn mỗi lần bấm mà DPS đang hiện (số của PoB) cộng cho mọi đòn (build của người chơi).
+    /// Freezing Mark, Voltaic Mark trong build app dựng: buff của nó có bao nhiêu phần thời gian.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub marks: Vec<MarkBuff>,
+    /// Các loại trong `FUEL.KINDS`: skill chỉ có tác dụng một phần mà DPS đang hiện (số của PoB) cộng cho mọi đòn (build của người chơi).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub once: Vec<String>,
     /// DPS đang hiện là số của PoB theo ô người chơi tích, chưa tính phần có đủ (build của người chơi).
@@ -453,6 +456,28 @@ pub struct FuelSource {
     pub timed: bool,
 }
 
+/// Mark để lại buff khi boss bị Freeze hoặc Electrocute (`FUEL.activated` trong runeglass_pob.lua).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MarkBuff {
+    pub skill: String,
+    /// "Freeze" hoặc "Electrocute".
+    pub state: String,
+    /// Phần thời gian có buff (0 đến 1) khi đánh boss, và lúc chạy map.
+    pub share: f64,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub hunt: f64,
+    /// Đặt mark bao lâu một lần khi đánh boss; trống là không đáng đặt.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub every: Option<f64>,
+    /// Trung bình bao lâu buff được kích hoạt một lần.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gap: Option<f64>,
+    /// Không skill nào trong build tích được Freeze hay Electrocute.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub never: bool,
+}
+
 /// Skill có trong build nhưng không tạo được Charge, Infusion khi đánh boss: mã lý do trong `FUEL_SOURCES`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -469,6 +494,11 @@ impl Fuel {
         f.without = f.without.map(f64::round);
         f.barrage = f.barrage.map(|v| round(v, 10.0));
         f.mark = f.mark.map(|v| round(v, 10.0));
+        for m in &mut f.marks {
+            (m.share, m.hunt) = (round(m.share, 1000.0), round(m.hunt, 1000.0));
+            m.every = m.every.map(|v| round(v, 10.0));
+            m.gap = m.gap.map(|v| round(v, 10.0));
+        }
         for k in &mut f.kinds {
             (k.share, k.hunt) = (round(k.share, 1000.0), round(k.hunt, 1000.0));
             for s in &mut k.sources {

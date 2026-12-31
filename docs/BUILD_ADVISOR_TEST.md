@@ -192,7 +192,7 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 103. Mục Đánh đổi: cạnh số của support ghi đo khi đứng sát boss; cạnh số của skill phụ ghi là DPS của riêng skill đó.
 104. Build tốn Life khi đánh: đổi hoặc tháo flask Life trong Path of Building rồi nhập lại, Life mỗi giây từ flask và phần thời gian trả nổi đổi theo. Tháo ra thì ghi không có flask Life.
 
-## Barrage và Sniper's Mark
+## Barrage và các mark
 
-105. Build cung hoặc giáo không có Barrage: Cố vấn không khuyên thêm Barrage hay Sniper's Mark.
-106. Build đang gắn Barrage hoặc Sniper's Mark: dưới các số có dòng ghi DPS này là số của Path of Building và cao hơn thật.
+105. Build cung hoặc giáo không có Barrage: Cố vấn không khuyên thêm Barrage, Sniper's Mark, Freezing Mark hay Voltaic Mark.
+106. Build đang gắn Barrage hoặc một trong ba mark đó: dưới các số có dòng ghi DPS này là số của Path of Building và cao hơn thật.

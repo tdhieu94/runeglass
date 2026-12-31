@@ -104,7 +104,7 @@ app đang làm khác luật được ghi ở cột cuối.
 | Elemental Infusion | Nhặt Remnant mới có, giữ 20 giây, tối đa 3 mỗi loại. Skill lặp lại thì mỗi lần tiêu một cái | Phần cần Infusion được nêu là có điều kiện, không cộng |
 | Archon | 10 giây, sau đó 20 giây không nhận Archon nào. Tức là nhiều nhất khoảng một phần ba thời gian nếu không có dòng kéo dài hay rút ngắn | Chưa tính |
 | Corrupted Blood | Mất máu do sát thương thì mất gấp đôi, tới khi trừ hết Corrupted Blood. Tối đa nửa máu của mục tiêu. Đòn vừa gây ra nó thì không trừ nó | Chưa tính |
-| Freeze, Electrocute | Phải tích đầy thanh. Freeze giữ quái 4 giây, Electrocute 5 giây. Chỉ một số skill tích được Electrocute, sát thương Lightning thường thì không | Không biết bao lâu đóng băng được boss |
+| Freeze, Electrocute | Phải tích đầy thanh. Freeze giữ quái 4 giây, Electrocute 5 giây. Chỉ một số skill tích được Electrocute, sát thương Lightning thường thì không | Phòng thử build tính bao lâu Freeze, Electrocute được boss, chỉ cho Freezing Mark và Voltaic Mark (`FUEL.activated`) |
 | Shock | Quái chịu thêm 20% sát thương trong 8 giây. Cứ 4% Ailment Threshold cho 1% tỉ lệ gây Shock | PoB tính |
 | Chill | Làm chậm 30 đến 50%, 8 giây. Dưới 30% thì bị bỏ qua, nên đòn nhỏ có khi không làm chậm | PoB tính |
 | Heavy Stun | Sát thương Physical và đòn cận chiến của người chơi, mỗi thứ tích nhanh hơn 50%. Vừa bị choáng xong thì khó choáng lại. Daze làm quái tích thêm 50% trong 8 giây | Phần cần Primed được nêu là có điều kiện |
@@ -384,9 +384,25 @@ Skill chính không dùng được lên boss đứng một mình thì DPS lên b
 
 **Barrage** chỉ làm mạnh một đòn mỗi lần bấm, rồi nguội 2 giây cộng 410% thời gian đánh. Path of Building cộng nó cho mọi đòn. Phòng thử build tính đúng phần đòn được làm mạnh. Khi skill chính không được lợi gì từ Frenzy Charge thì Barrage tiêu số Charge đó. Build không nên bấm nó thì DPS đúng bằng khi tháo nó ra.
 
-**Sniper's Mark** cũng vậy (`FUEL.ONCE`): gem nói "Next Critical Hit", đòn đó tiêu mất mark, nên mỗi lần đặt chỉ một đòn chí mạng được thêm (`FUEL.marked`), trong khi Path of Building cộng cho mọi đòn chí mạng. Freezing Mark và Voltaic Mark cũng mất khi kích hoạt nhưng để lại buff 10 giây; app vẫn tính như buff lúc nào cũng có, chưa tính bao lâu mới Freeze hay Electrocute được boss.
+**Sniper's Mark** cũng vậy (`FUEL.ONCE`): gem nói "Next Critical Hit", đòn đó tiêu mất mark, nên mỗi lần đặt chỉ một đòn chí mạng được thêm (`FUEL.marked`), trong khi Path of Building cộng cho mọi đòn chí mạng.
 
-Cố vấn chấm bằng số của Path of Building nên không khuyên thêm Barrage hay Sniper's Mark. Build của người chơi đang gắn chúng thì app giữ số của Path of Building và ghi là cao hơn thật.
+**Freezing Mark và Voltaic Mark** cho buff 30% sát thương thành Cold hoặc Lightning, nhưng chỉ khi mục tiêu đang bị mark dính Freeze (hoặc Electrocute); lúc đó mark mất và buff kéo dài 10 giây. Path of Building cộng buff suốt trận. Phòng thử build tính phần thời gian thật có (`FUEL.activated`, giả định `mark_buff`):
+
+1. Mỗi Hit tích bao nhiêu phần trăm thanh lấy từ Path of Building, đo lúc buff đang tắt. Tính Hit của skill chính, của skill mở đường theo nhịp được bấm, và của skill tự chạy. Curse và skill di chuyển không bấm đều nên không tính.
+2. Bị mark thì mỗi Hit tích nhiều hơn (35% ở gem level 20, 34% ở level 18 mà kho dùng), và thanh đã qua 70% thì Hit kế tiếp là dính luôn.
+3. Boss dính thì 4 giây (Freeze) hoặc 5 giây (Electrocute) không tích được. Sau đó thanh khó tích hơn gấp 6 trong 14 hoặc 15 giây kể từ lúc dính, nhiều lần thì cộng dồn. Đây là hằng số game trong Path of Building (`GameConstants.dat`: `FreezeThresholdModifier` 500, `FreezeModifierDuration` 14; Electrocute 500 và 15).
+4. Phần thời gian có buff = thời gian buff chia khoảng cách giữa hai lần kích hoạt, tối đa 1. Không dính được lần nào trong một trận 120 giây thì là 0.
+5. Nhịp đặt mark chọn bằng `PACE`, trừ 0,5 giây mỗi lần đặt, thử cả lúc thanh gần đầy (`FUEL.due`) và không đặt. Không đáng đặt thì DPS đúng bằng khi tháo mark.
+
+Ví dụ tính tay: mỗi giây 5 Hit, mỗi Hit 2%, luôn bị mark, chưa tính phần tích nhanh hơn. Sau khi dính: 4 giây không tích, 10 giây tích chậm được 16,7%, rồi 27 Hit tới 70% và một Hit để dính. Khoảng cách là 14 + 27 / 5 = 19,4 giây, buff có 10 / 19,4 = 52% thời gian.
+
+Lúc chạy map thì mỗi bầy là quái mới: tích lại từ đầu, quái thường không có mức nhân ngưỡng của boss, và phải dính trước khi bầy chết (`FUEL.activated_map`).
+
+Support Elemental Focus cấm gây Ailment hệ nguyên tố, nên build gắn nó không bao giờ Freeze hay Electrocute được.
+
+Lúc dò tìm support, cây, đồ, jewel và rune, phòng thử tắt hẳn Barrage và cả ba mark (`FUEL.hush`), để không chọn thứ hợp với số quá cao của Path of Building. Build vẫn phải đủ thuộc tính cho chúng.
+
+Cố vấn chấm bằng số của Path of Building nên không khuyên thêm Barrage hay ba mark trên. Build của người chơi đang gắn chúng thì app giữ số của Path of Building và ghi là cao hơn thật.
 
 **Mưa tên và bão lửa** (Rain of Arrows, Firestorm): Path of Building tính như lúc nào cũng có một cái. Với Hourglass (nguội 10 giây) thì chỉ có trong phần thời gian nó kéo dài (`UpShare` trong `FUEL.install`, áp cho mọi số của Path of Building trong app).
 
