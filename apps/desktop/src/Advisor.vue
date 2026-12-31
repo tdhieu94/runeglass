@@ -368,7 +368,7 @@ const summary = computed(() => {
     <template v-if="advice">
       <p v-if="advice.cut.length" class="small warn">{{ t.adCut(advice.cut.map((c) => t.adCutStage[c]).join(", ")) }}</p>
       <table class="ad-sum small">
-        <thead><tr><th>{{ advice.skill }}<Hint :text="t.rsHint" /></th><th>{{ advice.before.result.each_minion ? t.rsBossEach : t.rsBoss }}</th><th>{{ t.rsHit }}</th><th>{{ t.rsPacks }}</th><th>{{ t.rsEvade }}</th><th>{{ t.rsBlock }}</th><th>EHP</th></tr></thead>
+        <thead><tr><th>{{ advice.skill }}<Hint :text="t.rsHint" /></th><th>{{ t.rsBoss }}</th><th>{{ t.rsHit }}</th><th>{{ t.rsPacks }}</th><th>{{ t.rsEvade }}</th><th>{{ t.rsBlock }}</th><th>EHP</th></tr></thead>
         <tbody>
           <tr v-for="r in summary" :key="r.label">
             <td>{{ r.label }}</td>

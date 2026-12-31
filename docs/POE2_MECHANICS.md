@@ -63,7 +63,7 @@ Danh sách do người dùng đặt ra ngày 23/12/2026. "Có" nghĩa là Cố v
 ## Aura, herald và Spirit
 
 - 164 kỹ năng là loại bền (aura, herald, buff, minion thường trực). 73 kỹ năng giữ Spirit cố định, phần lớn 30, một số 60 hoặc 100;
-  minion giữ theo từng con.
+  phần lớn minion giữ theo từng con, còn một bầy (Wolf Pack...) thì giữ một lần cho cả bầy.
 - Spirit là ngân sách chung. Thêm aura là bỏ aura khác, hoặc phải lấy Spirit từ đồ và passive.
 - Nhiều buff lấy chỉ số khác làm gốc. Archmage cho 4% sát thương thành Lightning **với mỗi 100 mana tối đa**, chỉ cho spell không channel,
   và làm spell tốn thêm mana. Vì vậy giá trị của Archmage nằm ở lượng mana trên cây và đồ, không nằm ở bản thân gem.
@@ -282,7 +282,7 @@ cargo run -p runeglass-buildmind --example explore -- knowledge.json "Spark" syn
 Phần app tự tìm chỉ dùng dữ liệu game và phép tính của Path of Building. Build người dùng gửi và guide trên mạng không được dùng làm mẫu.
 
 1. **Mặt bằng chung.** Mọi build được đo ở level 90 với cùng một kiểu đồ rare tầm trung: base thường, affix bậc cao nhất ra được ở item level bằng 2/3 level nhân vật, giá trị giữa khoảng roll, kèm thưởng quest không phải chọn (Spirit, máu, kháng). Đồ trắng không so được skill đánh thường với phép và đệ.
-2. **Đo mọi skill.** Skill hợp class và tự gánh được build (không phải skill kết liễu, đi lại, nổ xác, aura). Skill dùng được nhiều loại vũ khí thì thử từng loại. Đệ giữ Spirit được nhân với số con nuôi được.
+2. **Đo mọi skill.** Skill hợp class và tự gánh được build (không phải skill kết liễu, đi lại, nổ xác, aura). Skill dùng được nhiều loại vũ khí thì thử từng loại. Đệ được nhân với số con đang có và phần thời gian chúng còn sống (xem "Số đệ và thời gian chúng còn sống").
 3. **Chọn build khác kiểu nhau** (`buildgen::lab::choose`). Điểm là log(DPS), log(đòn lớn nhất chịu được của hệ thấp nhất) và mức hợp class, trừ điểm khi giống build đã chọn về cách đánh, hệ sát thương, vũ khí hay Ascendancy. Các class lần lượt chọn từng build (`choose_all`) và trừ điểm skill mà class khác đã lấy, nên cả danh sách phủ nhiều skill hơn.
 4. **Tối ưu cả bộ** (`runeglass_lab_build`, cũng dùng cho skill người chơi tự chọn trong app): Ascendancy, trang bị, support, aura trong phần Spirit còn trống, skill phụ, cây passive, rồi trang bị và support lần nữa vì cây đã đổi. Điều kiện build tạo được thì bật. Mục tiêu trừ điểm khi thiếu mana, thiếu Str/Dex/Int hoặc kháng nguyên tố dưới 75%.
    - **Điểm xuất phát** (`starts` trong `crates/pobengine/src/lab.rs`): cải thiện từng bước thì nơi bắt đầu quyết định nơi dừng, nên mỗi build được dựng từ kiểu phòng thủ của class, từ Evasion và từ Energy Shield, rồi giữ một bản theo luật ở mục "So các bản dựng" dưới đây. Đo 8 build mẫu với cả sáu kiểu, kiểu tốt nhất gần như luôn nằm trong ba kiểu này.
@@ -352,6 +352,34 @@ Ví dụ tính tay: trạng thái tăng 50% DPS, kéo dài 4 giây, bấm mất 
 Số bầy mỗi phút cũng trừ phần thời gian bấm. Khi lúc chạy map khác lúc đánh boss (có skill cần giết quái, cần xác hoặc cần quái sắp chết) thì nhịp bấm cho map được chọn riêng. Chưa tính: Mana của skill mở đường, lúc chạy lại gần và lúc chuyển skill; thời gian bấm curse, skill di chuyển, và mark không tạo Charge cho skill chính.
 
 Kho ghi nhịp của từng skill phụ (`Extra.pace`), nên thẻ build nói được "dùng khoảng mỗi mấy giây" hay "đánh boss không nên bấm" cả khi chưa cài Path of Building.
+
+### Số đệ và thời gian chúng còn sống
+
+Path of Building cho DPS của một đệ. `MINION` trong `runeglass_pob.lua` đếm số đệ ở mỗi lần Path of Building tính, dùng chung cho phòng thử build, Cố vấn, "Hợp build?" và trang nhân vật:
+
+- **Đệ giữ Spirit theo từng con** (Skeletal Sniper, Reaver, Frost Mage, Storm Mage, Spectre...): số đệ = Spirit còn lại sau aura và skill khác, chia cho Spirit mỗi con giữ, làm tròn xuống. Giá mỗi con là giá sau support: Sniper gốc 30, gắn support thành 37. Các đệ này không có giới hạn số lượng, chỉ có Spirit.
+- **Bầy** (Wolf Pack, Werewolf Pack, Cackling Companions): giữ Spirit một lần cho cả bầy, số con ghi trên gem theo level.
+- **Một con** (Infernal Hound, Companion, Djinn): luôn là một.
+- **Raging Spirits**: số con có mặt = số con tạo mỗi giây x thời gian tồn tại, không quá giới hạn 10. Chỉ phép Fire tạo ra chúng: phép có vùng thì mỗi 1,5 mét bán kính một con, đạn thì trúng được một con, tối đa 2 con mỗi lần dùng. App coi như bấm liên tục phép tạo nhanh nhất (`spark_cast`). Build không có phép Fire thì số đệ là 0 và DPS là 0.
+- **Đệ tạm thời khác** (Raise Zombie, Ravenous Swarm...): chưa có dữ liệu về nhịp tạo, app tính một con và nói ra.
+
+Build người chơi nhập: ô Count của gem trong Path of Building lớn hơn 1 thì app dùng số đó, và thêm đủ Spirit cho một con thì cộng thêm một. Ô đó là 1 hoặc trống thì không biết họ gọi mấy con: app lấp hết Spirit còn lại (`minion_fill`) và ghi rõ đang tính mấy con, vì sao.
+
+**Đệ chết rồi hồi sinh.** Luật của game (`codex/keywords.json`, Reviving): con chết đầu tiên chờ 8 giây, mỗi con chết thêm trong lúc chờ cộng 8 chia cho số con đang chết vào giờ chờ chung, hết giờ thì tất cả hồi sinh. Companion chờ 15 giây. Tốc độ hồi sinh lấy từ `MinionRevivalSpeed` của Path of Building; số đó tính từ mốc 7,5 giây nên app đổi về mốc 8 giây.
+
+Mỗi đệ sống được bao lâu khi đánh boss thì không có nguồn. App giả định trung bình 30 giây (`minion_lives`, thử lại ở 10 và 120 giây), lấy trung bình quanh mức đó (15 tới 45 giây) để số không nhảy bậc. Màn hình hiện DPS khi cả đội còn sống, DPS theo giả định, Life và đòn lớn nhất một đệ chịu được. Djinn và đệ tạm thời thì không tính chết.
+
+| Build trong kho | Số đệ | Cả đội còn sống | Có mặt | DPS app dùng |
+| --- | --- | --- | --- | --- |
+| Skeletal Sniper (Witch) | 210 / 37 = 5 (dư 25 Spirit) | 5 x 20.753 = 103.765 | 88,1% (hồi sinh 5,6 giây) | 91.431 |
+| Wolf Pack (Warrior) | bầy 7 con | 7 x 19.682 = 137.774 | 72,3% (hồi sinh 9,7 giây) | 99.596 |
+| Raging Spirits (Witch) | 0, build không có phép Fire | 0 | | 0 |
+
+**Skill Command** của đệ không được tính, màn hình kể tên. Path of Building chọn sẵn một skill Command (Ruzhan) thì build app dựng đổi sang đòn đệ tự đánh.
+
+Bầy mỗi phút: cả đội cùng ra đòn, mỗi con một nhóm quái (`minion_spread`), và phần thời gian có mặt lấy như khi đánh boss.
+
+Chưa tính: lợi ích của Life và kháng của đệ (chưa có nguồn cho việc đệ sống lâu hơn bao nhiêu), đệ phải chạy tới mục tiêu, nhiều loại đệ cùng lúc (chỉ đệ của skill chính được lấp Spirit). Chưa đo trong game.
 
 ### Skill cần xác hoặc quái sắp chết
 
@@ -612,7 +640,7 @@ Chưa có: Cố vấn chưa gợi ý cộng thêm ổ jewel nào trên cây đan
 
 Cố vấn và "Hợp build?" hiện ba số, trước và sau từng thay đổi, đều lấy từ `RESULT` trong `runeglass_pob.lua`:
 
-- **DPS lên boss**: DPS của Path of Building lên boss đang chọn, tính cả vòng đánh và đòn Ambush theo nhịp, nhân phần thời gian trả nổi cả Mana lẫn Life khi uống flask đều (`LIFE.sustain`, tính từ flask đang đeo cho trận 120 giây). Bảng đầu ghi thêm mức khi không uống flask. Không cộng Eclipse. Build minion: Path of Building chỉ cho số của một đệ, nên nhãn ghi "một đệ".
+- **DPS lên boss**: DPS của Path of Building lên boss đang chọn, tính cả vòng đánh và đòn Ambush theo nhịp, nhân phần thời gian trả nổi cả Mana lẫn Life khi uống flask đều (`LIFE.sustain`, tính từ flask đang đeo cho trận 120 giây). Bảng đầu ghi thêm mức khi không uống flask. Không cộng Eclipse. Build minion: DPS là của cả đội, theo số đệ và phần thời gian chúng còn sống (xem "Số đệ và thời gian chúng còn sống").
 - **Đòn lớn nhất**: số `MaximumHitTaken` của Path of Building cho từng hệ, nêu hệ thấp nhất. Đây là đòn mạnh nhất còn sống được nếu bị trúng.
 - **Bầy mỗi phút**: ước lượng của app (`AIM.clear`, xem Hướng build). Không trừ lúc thiếu Mana, vì chạy giữa hai bầy vẫn hồi Mana; điểm để xếp thứ tự và phòng thử build cũng tính như vậy. Máu quái lấy theo level nhân vật, tối đa level 82.
 - **Né, chặn và EHP** để riêng bên cạnh, tính cho loại đòn đang chọn trong Path of Building. Deflect chỉ có trong EHP.

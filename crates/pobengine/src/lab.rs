@@ -6,7 +6,7 @@ use runeglass_buildgen::{
     ascendancy_points, data, generate,
     lab::{
         catalog, extra_pool, open, style, Entry, Extra, Fuel, GearPiece, Pace, Paid, Plan, Play,
-        UniqueTip,
+        Team, UniqueTip,
     },
     pob_request,
     recall::recall,
@@ -144,7 +144,7 @@ pub fn write_upkeep(entry: &mut Entry, s: &Stats) {
     entry.life_cost = paid(s.assumes.as_ref().and_then(|a| a.life));
 }
 
-/// Ghi nhịp bấm từng skill phụ, Charge và Infusion của skill chính, để thẻ nói được mà không cần PoB.
+/// Ghi nhịp bấm từng skill phụ, Charge, Infusion và đội đệ của skill chính, để thẻ nói được mà không cần PoB.
 fn write_rhythm(entry: &mut Entry, s: &Stats) {
     let a = s.assumes.as_ref();
     let round = |v: f64, n: f64| (v * n).round() / n;
@@ -159,6 +159,10 @@ fn write_rhythm(entry: &mut Entry, s: &Stats) {
     }
     entry.fuel = a.and_then(|a| a.fuel.as_ref()).map(Fuel::stored);
     entry.alone = a.and_then(|a| a.alone.clone());
+    entry.team = a.and_then(|a| a.minions.as_ref()).map(Team::stored);
+    if let Some(m) = &entry.team {
+        entry.minions = m.count.round() as u32;
+    }
 }
 
 /// Đo lại mọi số của một build đã lưu bằng cách tính hiện tại, giữ nguyên gem, cây, đồ và phần hoàn thiện.
@@ -460,6 +464,7 @@ fn finish(
         hit: 0.0,
         fuel: None,
         alone: None,
+        team: None,
     };
     complete(engine, &mut entry)?;
     Ok(entry)

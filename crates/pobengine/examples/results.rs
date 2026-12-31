@@ -239,8 +239,8 @@ fn main() {
             ),
         );
         check(
-            first.each_minion == (what == "minion"),
-            format!("{what}: DPS của một đệ"),
+            first.minions.is_some() == (what == "minion"),
+            format!("{what}: DPS của cả đội đệ, có số đệ"),
         );
         if what == "phép Cold" {
             check(

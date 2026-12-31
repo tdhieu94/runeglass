@@ -525,6 +525,73 @@ pub struct Alone {
     pub counted: bool,
 }
 
+/// Đội đệ của skill chính (`ASSUME.minions` trong runeglass_pob.lua): đang tính mấy con, vì sao, và chúng có mặt bao nhiêu phần thời gian.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Team {
+    /// Đệ tạm thời thì là số con có mặt trung bình.
+    pub count: f64,
+    /// "spirit": lấp hết Spirit còn lại; "typed": người chơi ghi trong PoB; "pack": số con trong bầy; "one": skill chỉ gọi một con; "fire": phép
+    /// Fire tạo ra; "unknown": chưa có dữ liệu nên tính một con.
+    pub how: String,
+    /// Mỗi con giữ bao nhiêu Spirit, và build có tất cả bao nhiêu.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cost: Option<f64>,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub spirit: f64,
+    /// Phép tạo ra đệ tạm thời, mỗi giây mấy con, mỗi con tồn tại mấy giây, nhiều nhất mấy con.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rate: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lasts: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit: Option<f64>,
+    /// Phần thời gian đệ có mặt (0 đến 1). `lives`: giả định mỗi con sống mấy giây; `revive`: con chết đầu tiên chờ mấy giây. Không có khi đệ
+    /// không chết.
+    pub up: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lives: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub revive: Option<f64>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub undying: bool,
+    /// DPS khi cả đội luôn sống, DPS theo giả định, và DPS của một con.
+    pub full: f64,
+    pub dps: f64,
+    pub each: f64,
+    /// Máu và đòn lớn nhất một con chịu được.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub life: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hit: Option<f64>,
+    /// Skill của đệ đang được tính; `commanded`: phải ra lệnh nó mới dùng.
+    pub skill: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub commanded: bool,
+    /// Skill Command không được tính.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub commands: Vec<String>,
+}
+
+impl Team {
+    /// Bản ghi vào kho: làm tròn, đủ để hiện trên thẻ.
+    pub fn stored(&self) -> Team {
+        let round = |v: f64, n: f64| (v * n).round() / n;
+        let mut m = self.clone();
+        (m.count, m.up) = (round(m.count, 10.0), round(m.up, 1000.0));
+        (m.full, m.dps, m.each) = (m.full.round(), m.dps.round(), m.each.round());
+        for v in [&mut m.life, &mut m.hit] {
+            *v = v.map(f64::round);
+        }
+        for v in [&mut m.rate, &mut m.lasts, &mut m.revive] {
+            *v = v.map(|v| round(v, 10.0));
+        }
+        m
+    }
+}
+
 /// Skill phụ người chơi có thể cắt từ Uncut Skill Gem và tự bấm.
 /// Đệ và skill giữ Spirit đã được xét ở bước aura.
 pub fn extra_pool(level: u32) -> Vec<String> {
@@ -773,7 +840,7 @@ pub struct Entry {
     pub level: u32,
     pub style: Style,
     pub weapon: String,
-    /// Số đệ giữ bằng Spirit (1 với skill thường).
+    /// Số đệ đang tính, làm tròn (1 với skill thường). Chi tiết ở `team`.
     pub minions: u32,
     pub nodes: Vec<u32>,
     /// Gem chính rồi các support.
@@ -826,6 +893,9 @@ pub struct Entry {
     /// Có khi skill chính không làm gì được boss đứng một mình: `dps` là 0.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alone: Option<Alone>,
+    /// Có khi skill chính gọi đệ; không có khi file từ bản app cũ.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub team: Option<Team>,
 }
 
 fn is_zero(v: &f64) -> bool {
@@ -848,10 +918,12 @@ impl Entry {
         }
     }
 
-    /// Skill chính không dùng được lên boss đứng một mình: cần xác, cần quái sắp chết, hoặc cần Charge mà build không tạo được khi đánh boss.
+    /// Skill chính không dùng được lên boss đứng một mình: cần xác, cần quái sắp chết, cần Charge mà build không tạo được khi đánh boss, hoặc
+    /// build không tạo được đệ nào.
     /// DPS lên boss lúc đó là 0.
     pub fn helpless(&self) -> bool {
         self.alone.is_some()
+            || self.team.as_ref().is_some_and(|m| m.count <= 0.0)
             || self
                 .fuel
                 .as_ref()
@@ -1407,6 +1479,41 @@ mod tests {
             let dps = e.kit.as_ref().map_or(e.dps, |k| k.dps);
             assert_eq!(dps < 1.0, e.helpless(), "{} {}", e.class, e.gems[0]);
         }
+    }
+
+    #[test]
+    fn every_minion_build_says_how_many_minions_it_counts() {
+        let skills: Vec<serde_json::Value> =
+            serde_json::from_str(include_str!("../data/codex/skills.json")).unwrap();
+        let mut seen = 0;
+        for e in &catalog().builds {
+            let s = skills.iter().find(|s| s["id"] == e.gems[0].as_str());
+            let s = s.unwrap_or_else(|| panic!("{}: không có trong từ điển", e.gems[0]));
+            if !s["types"].as_array().unwrap().contains(&"Minion".into()) {
+                assert!(e.team.is_none(), "{}", e.gems[0]);
+                continue;
+            }
+            let m = e
+                .team
+                .as_ref()
+                .unwrap_or_else(|| panic!("{}: thiếu số đệ", e.gems[0]));
+            assert_eq!(e.minions, m.count.round() as u32, "{}", e.gems[0]);
+            let k = e.kit.as_ref().unwrap();
+            assert!(
+                (m.dps - k.dps).abs() <= 1.0,
+                "{}: {} {}",
+                e.gems[0],
+                m.dps,
+                k.dps
+            );
+            assert!(
+                (m.full * m.up - m.dps).abs() <= 0.002 * m.full,
+                "{}",
+                e.gems[0]
+            );
+            seen += 1;
+        }
+        assert!(seen > 10, "{seen}");
     }
 
     #[test]

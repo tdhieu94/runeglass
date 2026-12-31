@@ -20,6 +20,7 @@ Mở tab **Tạo build**. Mục 1 đến 5 không cần cài Path of Building.
 9e. Mục "Skill phụ" của skill mở đường ghi "Đánh boss: dùng khoảng mỗi ... giây" hoặc "không nên bấm", cả khi chưa cài Path of Building. Barrage và các mark cũng có dòng đó.
 9f. Ở flask và charm: ghi hai số lần dùng, trận boss và chạy map.
 9g. Build có Freezing Mark hoặc Voltaic Mark: dưới các ô có dòng ghi buff có bao nhiêu phần thời gian và mấy giây đặt mark một lần, hoặc vì sao mark đó không giúp gì khi đánh boss.
+9h. Build minion: dưới các ô ghi đang tính mấy đệ, vì sao, và DPS khi cả đội còn sống, cả khi chưa cài Path of Building. Mở build đó bằng Cố vấn thì ra cùng số đệ và cùng DPS. Build Raging Spirits ghi rõ vì sao DPS là 0.
 10. So "Unique đáng thử" với hiểu biết của bạn: ghi lại món nào vô lý với build.
 
 ## Lọc danh mục

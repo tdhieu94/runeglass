@@ -158,7 +158,8 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 84. Đổi mục tiêu hoặc hướng build rồi bấm xem lại: dòng "Hiện tại" của bảng này không đổi, chỉ lời khuyên đổi. Đổi boss thì DPS lên boss đổi.
 85. Mỗi bước, món đồ, rune, anoint, dòng Đánh đổi và "Build đang dựa vào" đều có ba số trước và sau. Số nào không đổi chỉ ghi một lần. Số "sau" của một bước là số "trước" của bước kế.
 86. Ctrl+D vào một món: "Hợp build?" hiện cùng ba số, và chữ vừa trong khung nhỏ.
-87. Build minion: nhãn ghi "DPS lên boss, một đệ".
+87. Build minion: DPS là của cả đội. Dưới bảng số ghi đang tính mấy đệ và vì sao, DPS khi cả đội còn sống và DPS theo giả định, Life và đòn lớn nhất một đệ chịu được, skill Command nào chưa tính.
+87a. Ghi số khác vào ô Count của gem đệ trong Path of Building rồi nhập lại: app dùng đúng số đó. Ctrl+D vào món có thêm đủ Spirit cho một đệ: có dòng "Số đệ" tăng một.
 88a. Lấy bất kỳ bước, món đồ, rune hay anoint nào được khuyên: ít nhất một số tăng, không số nào giảm quá 1%.
 88. **Cần thử trong game:** đánh một boss ít nhất một phút, uống flask mana đều, rồi so thời gian giết với DPS lên boss. Dọn một map quen, đếm số bầy trong một phút ở đoạn liền nhau rồi so với bầy mỗi phút.
 

@@ -3,7 +3,7 @@
 import { items as bosses } from "../../../crates/buildgen/data/codex/bosses.json";
 import { purposes } from "../../../crates/buildgen/data/codex/purposes.json";
 import { FIGHT, lang, t } from "./i18n";
-import type { AdviceStats, Alone, BossResist, BuildAim, BuildDirection, FlaskPick, FlaskRule, Fuel, Heal, Outcome, Pace, Paid, Reason, SkillCycle, Tested, Upkeep } from "./types";
+import type { AdviceStats, Alone, BossResist, BuildAim, BuildDirection, FlaskPick, FlaskRule, Fuel, Heal, Outcome, Pace, Paid, Reason, SkillCycle, Team, Tested, Upkeep } from "./types";
 
 /** Tên công dụng của một dòng chỉ số hay support, lấy từ từ điển game. */
 export const purposeNames = (ids: string[]) => ids.map((id) => purposes.find((p) => p.id === id)?.[lang.value] ?? id).join(", ");
@@ -116,13 +116,16 @@ const resultRow = (label: string, x: number | null, y: number | null, from: stri
 };
 const dryHit = (o: Outcome) => o.hit_dry ?? o.hit;
 const dryText = (o: Outcome) => (dryHit(o) === null ? t.rsImmune : whole(dryHit(o)!));
-/** Ba kết quả trước và sau một thay đổi, luôn đủ ba dòng. */
+/** Số đệ: đệ tạm thời thì là số trung bình nên có khi lẻ. */
+const some = (n: number) => n.toFixed(1).replace(/\.0$/, "");
+/** Ba kết quả trước và sau một thay đổi, luôn đủ ba dòng; thêm số đệ khi nó đổi. */
 export const resultRows = (a: Outcome, b: Outcome): ResultRow[] => [
-  resultRow(b.each_minion ? t.rsBossEach : t.rsBoss, a.boss, b.boss, whole(a.boss), whole(b.boss)),
+  resultRow(t.rsBoss, a.boss, b.boss, whole(a.boss), whole(b.boss)),
   resultRow(t.rsHit, a.hit, b.hit, hitText(a), hitText(b)),
   // Số trên là khi Mana còn đầy. Đánh liên tục thiếu Mana thì thêm số khi Mana đã cạn.
   ...(typeof a.hit_dry === "number" || typeof b.hit_dry === "number" ? [resultRow(t.rsHitDry, dryHit(a), dryHit(b), dryText(a), dryText(b))] : []),
   resultRow(t.rsPacks, a.packs, b.packs, packsText(a), packsText(b)),
+  ...(typeof a.minions === "number" && typeof b.minions === "number" && a.minions !== b.minions ? [resultRow(t.rsMinions, a.minions, b.minions, some(a.minions), some(b.minions))] : []),
 ];
 /** Đòn chịu được của từng hệ, khi nó đổi khác hẳn hệ thấp nhất: dòng trên không nói thay được. Luật nhận thay đổi xét cả năm hệ. */
 const otherHits = (a: Outcome, b: Outcome): ResultRow[] => {
@@ -234,6 +237,25 @@ export function fuelText(f: Fuel): string[] {
   const infusion = f.kinds.some((k) => !k.kind.match(/Frenzy|Power/) && k.sources?.length);
   if (f.barrage || f.mark || f.kinds.some((k) => k.share > 0 || (k.hunt ?? 0) > 0)) out.push(infusion ? t.asFuelNoteRemnant : t.asFuelNote);
   return out;
+}
+
+/** Đang tính mấy đệ, vì sao, chúng có mặt bao lâu, và thứ chưa tính. */
+export function teamText(m: Team): string[] {
+  const n = some(m.count);
+  const count = m.how === "spirit" ? t.asTeamSpirit(n, whole(m.spirit ?? 0), whole(m.cost ?? 0))
+    : m.how === "pack" ? t.asTeamPack(n)
+    : m.how === "typed" ? t.asTeamTyped(n)
+    : m.how === "one" ? t.asTeamOne
+    : m.how === "fire" ? (m.count > 0 ? t.asTeamFire(n, m.source ?? "", (m.rate ?? 0).toFixed(1), some(m.lasts ?? 0), whole(m.limit ?? 0)) : t.asTeamFireNone)
+    : t.asTeamUnknown;
+  if (m.count <= 0) return [count];
+  return [
+    count,
+    m.lives && m.revive ? t.asTeamAlive(whole(m.full), whole(m.dps), sharePct(m.up), m.lives, some(m.revive)) : m.undying ? t.asTeamUndying : "",
+    t.asTeamEach(whole(m.each), m.life ? whole(m.life) : "", m.hit ? whole(m.hit) : ""),
+    m.commanded ? t.asTeamCommanded(m.skill) : "",
+    m.commands?.length ? t.asTeamCommands(m.commands.join(", ")) : "",
+  ].filter(Boolean);
 }
 
 export const aloneText = (a: Alone) => (a.counted ? t.asAloneCounted : t.asAloneZero)(a.skill, t.asAlone[a.why] ?? a.why);

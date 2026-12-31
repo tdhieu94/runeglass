@@ -401,6 +401,8 @@ export interface LabCard {
   fuel?: Fuel | null;
   /** Skill chính không dùng được lên boss đứng một mình: `dps` là 0. */
   alone?: Alone | null;
+  /** Không có trong kho từ bản app cũ. */
+  team?: Team | null;
   doubtful: boolean;
   /** Không có là đánh boss. */
   play?: LabPlay;
@@ -792,6 +794,7 @@ export interface Assumes {
   openers?: (Pace & { skill: string })[];
   fuel?: Fuel | null;
   alone?: Alone | null;
+  minions?: Team | null;
   killed?: boolean;
   /** Skill tiêu charge flask: mỗi lần dùng tiêu `eaten`, trận `fight` giây đủ cho `uses` lần, tức `share` số lần dùng. `needed`: hết charge thì không dùng được skill. */
   fed?: { names: string[]; share: number; uses: number; eaten: number; fight: number; needed: boolean } | null;
@@ -832,6 +835,32 @@ export interface Fuel {
   /** Build của người chơi: DPS theo ô đã tích trong PoB. */
   counted?: boolean;
 }
+/** Đội đệ của skill chính (`ASSUME.minions` trong runeglass_pob.lua). */
+export interface Team {
+  /** Đệ tạm thời thì là số con có mặt trung bình. */
+  count: number;
+  /** Đếm bằng cách nào: "spirit", "typed", "pack", "one", "fire", "unknown". */
+  how: string;
+  cost?: number;
+  spirit?: number;
+  source?: string;
+  rate?: number;
+  lasts?: number;
+  limit?: number;
+  /** Phần thời gian đệ có mặt (0 đến 1). */
+  up: number;
+  lives?: number;
+  revive?: number;
+  undying?: boolean;
+  full: number;
+  dps: number;
+  each: number;
+  life?: number;
+  hit?: number;
+  skill: string;
+  commanded?: boolean;
+  commands?: string[];
+}
 export interface Alone {
   skill: string;
   why: string;
@@ -843,8 +872,8 @@ export interface Outcome {
   /** DPS lên boss khi đánh lâu, đã trừ lúc thiếu Mana hoặc không trả nổi Life: uống flask đều, và không uống. */
   boss: number;
   boss_bare: number;
-  /** DPS là của một đệ. */
-  each_minion: boolean;
+  /** Số đệ đang tính, chỉ có khi skill chính gọi đệ. */
+  minions?: number | null;
   /** Đòn lớn nhất chịu được của từng hệ; null là miễn nhiễm. */
   hits: Record<string, number | null>;
   hit: number | null;
