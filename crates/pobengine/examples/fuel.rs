@@ -1,10 +1,11 @@
 //! Kiểm bằng Path of Building thật cách tính Charge và Infusion mà skill chính tiêu (`FUEL` trong runeglass_pob.lua): có nguồn thì DPS tăng theo phần
 //! thời gian đánh được phủ, tháo nguồn thì về đúng số không có, tạo thừa thì không tăng thêm; Eviscerate không có Charge thì không đánh được boss; skill
 //! cần xác hay quái sắp chết không đánh được boss đứng một mình; Barrage, Sniper's Mark chỉ làm mạnh một đòn mỗi lần bấm, không bấm thì như tháo ra, và
-//! Cố vấn không khuyên thêm chúng bằng số của PoB; ô người chơi tự tích trong PoB thì giữ nguyên.
+//! Cố vấn không khuyên thêm chúng bằng số của PoB; Freezing Mark, Voltaic Mark chỉ cho buff trong phần thời gian sau khi boss dính Freeze, Electrocute,
+//! không gây được thì DPS như khi tháo ra; ô người chơi tự tích trong PoB thì giữ nguyên.
 //! Workflow Codex chạy file này.
 //! cargo run --release -p runeglass-pobengine --example fuel -- <thư mục engine>
-use runeglass_buildgen::lab::Fuel;
+use runeglass_buildgen::lab::{Fuel, MarkBuff};
 use runeglass_pobengine::{
     advise::{advise, item_fit, Aim},
     Engine, Stats,
@@ -16,6 +17,9 @@ use std::sync::{
 };
 
 const MARK: &str = "Metadata/Items/Gems/SkillGemSnipersMark";
+const FREEZING: &str = "Metadata/Items/Gem/SkillGemFreezingMark";
+const VOLTAIC: &str = "Metadata/Items/Gem/SkillGemVoltaicMark";
+const ELECTROCUTE: &str = "Metadata/Items/Gems/SupportGemElectrocute";
 const BARRAGE: &str = "Metadata/Items/Gems/SkillGemBarrage";
 const EVISCERATE: &str = "Metadata/Items/Gems/SkillGemEviscerate";
 const DASH: &str = "Metadata/Items/Gems/SkillGemRendingDash";
@@ -420,7 +424,84 @@ fn once(e: &mut Engine) -> Lines {
     out
 }
 
-/// Cố vấn chấm bằng số của PoB, mà số đó cộng Barrage và Sniper's Mark cho mọi đòn: không khuyên thêm, và build đang gắn thì nói ra.
+/// Freezing Mark, Voltaic Mark chỉ cho buff 10 giây sau khi boss đang bị mark dính Freeze, Electrocute.
+fn buffs(e: &mut Engine) -> Lines {
+    let mut out = Vec::new();
+    let mut check = |ok: bool, what: String| out.push((ok, what));
+    let mark = |s: &Stats| -> MarkBuff { fuel(s).marks.first().cloned().unwrap_or_default() };
+    let bow = |gems: &'static [&'static str], lines: &'static [&'static str]| Case {
+        class: "Ranger",
+        weapon: "Bow",
+        base: "Guardian Bow",
+        gems,
+        source: "",
+        kind: "",
+        none: "",
+        lines,
+    };
+    const PHYSICAL: &[&str] = &["Adds 20 to 40 Physical Damage to Attacks"];
+    const COLD: &[&str] = &["Adds 40000 to 60000 Cold Damage to Attacks"];
+    const LIGHTNING: &[&str] = &["Adds 40000 to 60000 Lightning Damage to Attacks"];
+    const ARROW: &str = "Metadata/Items/Gems/SkillGemLightningArrow";
+    // Không có sát thương Cold; Lightning thường không tích Electrocute; có Cold nhưng yếu.
+    for (what, c, gem, never) in [
+        ("không có Cold", bow(&[ARROW], PHYSICAL), FREEZING, true),
+        ("Lightning thường", bow(&[ARROW], LIGHTNING), VOLTAIC, true),
+        (
+            "Cold quá ít",
+            bow(&[ARROW], &["Adds 1 to 2 Cold Damage to Attacks"]),
+            FREEZING,
+            false,
+        ),
+    ] {
+        let (with, gone) = (measure(e, &c, &[gem], &[]), measure(e, &c, &[], &[]));
+        let m = mark(&with);
+        check(
+            m.share == 0.0
+                && m.every.is_none()
+                && m.never == never
+                && !m.skill.is_empty()
+                && (with.dps / gone.dps - 1.0).abs() < 1e-6,
+            format!(
+                "{what}: DPS với mark {:.2}, tháo ra {:.2}: {m:?}",
+                with.dps, gone.dps
+            ),
+        );
+    }
+    // Buff có một phần thời gian: số khi luôn có buff đo riêng bằng một dòng trên đồ, không qua gem mark.
+    for (what, c, gem, line) in [
+        (
+            "Freezing Mark",
+            bow(&[ARROW], COLD),
+            FREEZING,
+            "Gain 30% of Damage as Extra Cold Damage",
+        ),
+        (
+            "Voltaic Mark với support Electrocute",
+            bow(&[ARROW, ELECTROCUTE], LIGHTNING),
+            VOLTAIC,
+            "Gain 30% of Damage as Extra Lightning Damage",
+        ),
+    ] {
+        let with = measure(e, &c, &[gem], &[]);
+        let (off, on) = (measure(e, &c, &[], &[]), measure(e, &c, &[], &[line]));
+        let m = mark(&with);
+        // mức app chọn: 0,5 giây mỗi lần đặt. nguồn: codex/skills.json (cast)
+        let free = 1.0 - m.every.map_or(0.0, |v| 0.5 / v);
+        let want = free * (off.dps + m.share * (on.dps - off.dps));
+        check(
+            m.share > 0.05
+                && m.share < 0.95
+                && with.dps > off.dps
+                && with.dps < on.dps
+                && (with.dps / want - 1.0).abs() < 0.01,
+            format!("{what}: không buff {:.0}, luôn có buff {:.0}, app ra {:.0}, tính tay {want:.0}: {m:?}", off.dps, on.dps, with.dps),
+        );
+    }
+    out
+}
+
+/// Cố vấn chấm bằng số của PoB, mà số đó cộng Barrage và các mark cho mọi đòn: không khuyên thêm, và build đang gắn thì nói ra.
 fn advisor(e: &mut Engine) -> Lines {
     let mut out = Vec::new();
     let mut check = |ok: bool, what: String| out.push((ok, what));
@@ -433,8 +514,10 @@ fn advisor(e: &mut Engine) -> Lines {
         kind: "",
         none: "",
         lines: &[
-            "Adds 20 to 40 Physical Damage to Attacks",
+            "Adds 20 to 40 Lightning Damage to Attacks",
             "+20% to Critical Hit Chance",
+            // Đủ thuộc tính cho skill ngoài class, để còn skill khác được khuyên.
+            "+200 to all Attributes",
         ],
     };
     let xml = measure(e, &c, &[], &[]).xml.unwrap();
@@ -445,8 +528,11 @@ fn advisor(e: &mut Engine) -> Lines {
     let steps = steps.as_array().unwrap();
     let skills: Vec<&str> = steps.iter().filter_map(|s| s["kind"].as_str()).collect();
     check(
-        skills.contains(&"skill") && !text.contains("Barrage\"") && !text.contains("Sniper's Mark"),
-        format!("Cố vấn cho build cung không có Barrage: các bước {skills:?}, không bước nào thêm Barrage hay Sniper's Mark"),
+        skills.contains(&"skill") && !text.contains("Barrage\"")
+            && !["Sniper's Mark", "Freezing Mark", "Voltaic Mark"]
+                .iter()
+                .any(|m| text.contains(m)),
+        format!("Cố vấn cho build cung không có Barrage: các bước {skills:?}, không bước nào thêm Barrage hay một mark"),
     );
     let worn = measure(e, &c, &[BARRAGE, MARK], &[]).xml.unwrap();
     let ring = "Rarity: MAGIC\nIron Ring\nItem Level: 80\nImplicits: 0\n+50 to maximum Life\n";
@@ -462,6 +548,21 @@ fn advisor(e: &mut Engine) -> Lines {
             told.once
         ),
     );
+    for (gem, state) in [(FREEZING, "Freeze"), (VOLTAIC, "Electrocute")] {
+        let worn = measure(e, &c, &[gem], &[]).xml.unwrap();
+        let told = item_fit(e, &worn, ring, &Aim::default())
+            .unwrap()
+            .assumes
+            .fuel
+            .unwrap_or_default();
+        check(
+            told.counted && told.once == [state],
+            format!(
+                "build đang gắn mark gây {state} thì app nói DPS cao hơn thật: {:?}",
+                told.once
+            ),
+        );
+    }
     out
 }
 
@@ -488,6 +589,7 @@ fn main() {
                             0 => advisor(&mut e),
                             1 => the_rest(&mut e),
                             2 => once(&mut e),
+                            3 => buffs(&mut e),
                             _ => break,
                         },
                     };
@@ -498,7 +600,7 @@ fn main() {
     });
     let mut done = done.into_inner().unwrap();
     done.sort_by_key(|x| x.0);
-    let mut wrong = done.len() != CASES.len() + 3;
+    let mut wrong = done.len() != CASES.len() + 4;
     for (ok, what) in done.into_iter().flat_map(|x| x.1) {
         println!("{} {what}", if ok { "đạt" } else { "SAI" });
         wrong |= !ok;

@@ -825,7 +825,9 @@ export interface Fuel {
   without?: number;
   barrage?: number;
   mark?: number;
-  /** "Barrage", "Mark": DPS đang hiện cộng skill này cho mọi đòn. */
+  /** Freezing Mark, Voltaic Mark: buff có bao nhiêu phần thời gian (`MarkBuff` trong crates/buildgen/src/lab.rs). */
+  marks?: { skill: string; state: string; share: number; hunt?: number; every?: number; gap?: number; never?: boolean }[];
+  /** "Barrage", "Mark", "Freeze", "Electrocute": DPS đang hiện cộng skill này cho mọi đòn. */
   once?: string[];
   /** Build của người chơi: DPS theo ô đã tích trong PoB. */
   counted?: boolean;

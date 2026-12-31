@@ -161,7 +161,7 @@ ES chịu sát thương thay cho Life. Hai luật riêng (từ khóa `EnergyShie
   - Lớp của Hit hiện tại được đặt **trước** khi xét Hit đó có Ignite hay không. Vậy cơ hội của một Hit là tổng mọi lớp còn trên mục tiêu, kể cả lớp của chính nó.
   - Ví dụ: Hit 20.000 Fire lên ngưỡng 71.303 (quái level 82) cho 5,61%. Đánh Hit thứ tư khi ba lớp trước còn hiệu lực thì cơ hội là 4 × 5,61% = 22,44%.
   - Thứ gây Ignite mà không đánh trúng (như Ignited Ground) không quay số: chỉ Ignite khi tổng Flammability tới 50%.
-- **Freeze:** tích thanh, đầy thì đóng băng 4 giây (người chơi 2 giây).
+- **Freeze:** tích thanh, đầy thì đóng băng 4 giây (người chơi 2 giây). Sau mỗi lần dính, trong 14 giây thanh cần thêm 500% (Electrocute: 15 giây, 500%), nhiều lần thì cộng dồn. Nguồn: `FreezeThresholdModifier`, `FreezeModifierDuration`, `ElectrocuteThresholdModifier`, `ElectrocuteModifierDuration` trong `Data/Misc.lua` của Path of Building 0.28.1 (chép từ GameConstants.dat); cách cộng dồn theo `calcFreezeRate` của Path of Building, chưa đo trong game.
 - DPS theo thời gian bị chặn ở 35.791.394.
 
 ## Stun và các thanh tích

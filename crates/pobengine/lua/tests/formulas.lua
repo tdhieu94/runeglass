@@ -39,7 +39,7 @@ for _, name in ipairs({ "AMBUSH.hit", "TRUST.list", "TRUST.note", "TRUST.start",
 	"TRUST.follow", "TRUST.take", "TRUST.mana_full", "TRUST.probe", "TRUST.effects", "JUDGE.spend", "JUDGE.raise", "JUDGE.anchor", "AMBUSH.refill", "AMBUSH.eclipse_seconds", "AMBUSH.added_condition", "AMBUSH.echoes", "AMBUSH.better", "ASSUME.flames_held", "ASSUME.enemy_resist", "ASSUME.typed",
 	"ASSUME.penalty_at", "ASSUME.player_penalty", "ASSUME.penalty", "CRAFT.each_rule", "CRAFT.limits", "CRAFT.crafted_limit",
 	"INEXORABLE.cycle", "ASSUME.against", "LIMIT.new", "RESULT.boss", "RESULT.hits", "DRINK.fight", "DRINK.low", "DRINK.read", "DRINK.uses", "DRINK.taken", "DRINK.measure", "DRINK.tell", "MANA.supply", "MANA.uptime", "MANA.read", "MANA.lost", "MANA.shield", "EMPOWER.blend", "AMBUSH.every", "AMBUSH.effect_ways", "CHECK.gives_rage",
-	"JUDGE.change", "JUDGE.broken", "JUDGE.call", "JUDGE.accept", "JUDGE.helps", "JUDGE.useful", "JUDGE.pick", "JUDGE.sift", "JUDGE.needs_flask", "FUEL.cover", "FUEL.more", "FUEL.marked", "FUEL.source", "FUEL.every", "FUEL.shares", "FUEL.held", "FUEL.states_of", "FUEL.starved", "FUEL.spec", "PACE.tries", "PACE.free", "PACE.best", "UPTIME.held", "UPTIME.inflicts", "UPTIME.plan", "UPTIME.mode", "UPTIME.blend", "UPTIME.share", "UPTIME.combos", "UPTIME.mean", "DRINK.kills", "DRINK.fed", "FLASK.uses", "TRADE.note", "USAGE.kind", "USAGE.of", "USAGE.added", "TRUST.runes", "MANA.install", "MANA.ticks", "LIFE.cost", "LIFE.supply", "LIFE.uptime", "LIFE.read", "LIFE.lost", "LIFE.sustain",
+	"JUDGE.change", "JUDGE.broken", "JUDGE.call", "JUDGE.accept", "JUDGE.helps", "JUDGE.useful", "JUDGE.pick", "JUDGE.sift", "JUDGE.needs_flask", "FUEL.cover", "FUEL.more", "FUEL.marked", "FUEL.activated", "FUEL.activated_map", "FUEL.hits", "FUEL.due", "FUEL.source", "FUEL.every", "FUEL.shares", "FUEL.held", "FUEL.states_of", "FUEL.starved", "FUEL.spec", "PACE.tries", "PACE.free", "PACE.best", "UPTIME.held", "UPTIME.inflicts", "UPTIME.plan", "UPTIME.mode", "UPTIME.blend", "UPTIME.share", "UPTIME.combos", "UPTIME.mean", "DRINK.kills", "DRINK.fed", "FLASK.uses", "TRADE.note", "USAGE.kind", "USAGE.of", "USAGE.added", "TRUST.runes", "MANA.install", "MANA.ticks", "LIFE.cost", "LIFE.supply", "LIFE.uptime", "LIFE.read", "LIFE.lost", "LIFE.sustain",
 	"JUDGE.weigh", "JUDGE.dried", "JUDGE.needs_mana", "JUDGE.reasons", "JUDGE.gains", "TRUST.mana_dry", "TRUST.ticked", "TRADE.costs_life" }) do
 	local code = source:match("\n(function " .. name:gsub("%.", "%%.") .. "%(.-\nend)\n")
 	-- `effect_ways` nhớ kết quả trong một biến ở ngoài hàm.
@@ -1024,6 +1024,41 @@ do
 	both = FUEL.shares({ 6, 6 }, 1)
 	same("Skill chính cần Charge thì Barrage không lấy", both.Barrage[2], 0)
 	same("Skill chính dùng cả 3 Charge", both.Frenzy[1], 0.5)
+
+	-- Freezing Mark, Voltaic Mark: buff chỉ có sau khi boss đang bị mark dính Freeze. mức app chọn: số ví dụ
+	local mark = { more = 1, duration = 8, buff = 10, hold = 4, harder = 5, lasts = 14, boss = 50 }
+	local function on(hit, rate, every, more)
+		mark.more = more or 1
+		return FUEL.activated(mark, { hit = hit, rate = rate }, every)
+	end
+	same("Không tích được Freeze thì không có buff", (on(0, 5, 1)), 0)
+	same("Không đặt mark thì không có buff", (on(2, 5, math.huge)), 0)
+	-- Mỗi Hit 2%, 5 Hit mỗi giây. Sau khi dính: 4 giây không tích, 10 giây khó gấp 6 được 16,67%, rồi 27 Hit nữa tới 70% và một Hit để dính.
+	local share, gap = on(2, 5, 1)
+	same("Bao lâu dính một lần", gap, 14 + 27 / 5)
+	same("Phần thời gian có buff", share, 10 / (14 + 27 / 5))
+	same("Đòn nào cũng dính: chỉ chờ boss hết bị giữ, buff luôn có", (on(10000, 1, 2)), 1)
+	same("Dính mỗi 4 giây", select(2, on(10000, 1, 2)), 4)
+	same("Bị mark thì tích nhanh hơn", select(2, on(2, 5, 1, 1.35)) < gap and 1 or 0, 1)
+	same("Đặt mark thưa thì buff ít hơn", (on(2, 5, 40)) < share and 1 or 0, 1)
+	same("Không kịp dính lần nào trong một trận", (on(0.05, 5, 1)), 0)
+	-- Mỗi giây 10%: 10 giây khó gấp 6 được 16,67%, còn 68,33% nữa mới tới 85%.
+	local due = FUEL.due(mark, { hit = 2, rate = 5 }, 85)
+	same("Bao lâu thì thanh gần đầy", due, 14 + (85 - 100 / 6) / 10)
+	same("Đánh rất mạnh thì đầy trong lúc còn khó", FUEL.due(mark, { hit = 60, rate = 5 }, 85), 4 + 85 / 50)
+	same("Không tích được", FUEL.due(mark, { hit = 0, rate = 5 }, 85) == math.huge and 1 or 0, 1)
+	-- Đặt đúng lúc đó thì lần nào cũng được buff, đổi lại chỉ đặt một lần mỗi vòng.
+	same("Đặt mark đúng lúc thì buff có đều", (on(2, 5, due)) > 0.95 * 10 / due and 1 or 0, 1)
+	-- Skill chính 5 Hit mỗi giây, đánh 80% thời gian; skill phụ cứ 2 giây một Hit nặng gấp mười.
+	mark.from = { { main = true, hit = 2, rate = 5 }, { opener = 1, hit = 20, hits = 1 } }
+	local all = FUEL.hits(mark, { 2 }, 0.8)
+	same("Số Hit mỗi giây của mọi skill thật sự được bấm", all.rate, 4.5)
+	same("Tổng thanh tích mỗi giây", all.rate * all.hit, 18)
+	same("Skill phụ không bấm thì không tính", FUEL.hits(mark, { math.huge }, 1).rate, 5)
+	-- Quái thường dễ dính gấp 50 lần: một Hit là đủ, bầy sống 2 giây.
+	mark.more = 1
+	same("Chạy map: kịp dính trước khi bầy chết", FUEL.activated_map(mark, { hit = 2, rate = 5 }, 20, 2, 5), 0.5)
+	same("Chạy map: bầy chết trước khi dính", FUEL.activated_map(mark, { hit = 0.1, rate = 1 }, 20, 2, 5), 0)
 
 	-- Skill không dùng được khi không có Charge.
 	FUEL.now.uses.required, FUEL.on = true, {}
