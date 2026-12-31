@@ -1,6 +1,6 @@
 {
- "version": "1.0.1 Hotfix 5",
- "checked": "2026-12-26",
+ "version": "1.0.1 Hotfix 8",
+ "checked": "2026-12-31",
  "hourlyFrom": {
   "name": "Farm of Exile",
   "url": "https://farmofexile.com/poe2/news/what-to-farm-in-path-of-exile-2",
@@ -289,8 +289,8 @@
      "kind": "tablet",
      "basis": "guide",
      "text": {
-      "vi": "Loại nào cũng được, miễn có dòng “1 additional Essences”. Nếu được, dùng một Overseer Tablet, vì Overlord’s Domain chỉ thêm Essence khi map có Powerful Map Boss.",
-      "en": "Any type with the line “1 additional Essences”. If you can, make one an Overseer Tablet, because Overlord’s Domain only adds Essences in maps with a Powerful Map Boss."
+      "vi": "Loại nào cũng được, miễn có dòng “Map contains an additional Essence”. Nếu được, dùng một Overseer Tablet, vì Overlord’s Domain chỉ thêm Essence khi map có Powerful Map Boss.",
+      "en": "Any type with the line “Map contains an additional Essence”. If you can, make one an Overseer Tablet, because Overlord’s Domain only adds Essences in maps with a Powerful Map Boss."
      },
      "sources": [
       {
@@ -433,8 +433,8 @@
      "kind": "tablet",
      "basis": "guess",
      "text": {
-      "vi": "Dòng “1 additional Strongboxes”. Overseer Tablet có bản tốt hơn, thêm 1 đến 2 rương.",
-      "en": "The line “1 additional Strongboxes”. Overseer Tablets have a better version with 1 to 2 boxes."
+      "vi": "Dòng “Map contains an additional Strongbox”. Overseer Tablet có bản tốt hơn, thêm 1 đến 2 rương.",
+      "en": "The line “Map contains an additional Strongbox”. Overseer Tablets have a better version with 1 to 2 boxes."
      }
     },
     {
@@ -571,8 +571,8 @@
      "kind": "tablet",
      "basis": "guide",
      "text": {
-      "vi": "Ba Tablet khác loại, cái nào cũng có dòng “1 additional Rogue Exiles”. Khác loại thì Ancient Inscriptions cộng nhiều hơn.",
-      "en": "Three Tablets of different types, each with “1 additional Rogue Exiles”. Different types make Ancient Inscriptions stronger."
+      "vi": "Ba Tablet khác loại, cái nào cũng có dòng “Map is inhabited by 1 additional Rogue Exile”. Khác loại thì Ancient Inscriptions cộng nhiều hơn.",
+      "en": "Three Tablets of different types, each with “Map is inhabited by 1 additional Rogue Exile”. Different types make Ancient Inscriptions stronger."
      },
      "sources": [
       {
@@ -756,8 +756,8 @@
      "kind": "tablet",
      "basis": "guess",
      "text": {
-      "vi": "Dòng “1 additional Azmeri Spirits”. Overseer Tablet có bản thêm 1 đến 2 Spirit.",
-      "en": "The line “1 additional Azmeri Spirits”. Overseer Tablets have a version with 1 to 2 Spirits."
+      "vi": "Dòng “Map contains 1 additional Azmeri Spirit”. Overseer Tablet có bản thêm 1 đến 2 Spirit.",
+      "en": "The line “Map contains 1 additional Azmeri Spirit”. Overseer Tablets have a version with 1 to 2 Spirits."
      }
     },
     {
@@ -886,8 +886,8 @@
      "kind": "tablet",
      "basis": "guess",
      "text": {
-      "vi": "Dòng “1 additional Shrines” hoặc “1 additional Summoning Circles”. Có Irregular Stones thì thêm Overseer Tablet.",
-      "en": "The line “1 additional Shrines” or “1 additional Summoning Circles”. With Irregular Stones, add an Overseer Tablet."
+      "vi": "Dòng “Map contains an additional Shrine” hoặc “Map contains an additional Summoning Circle”. Có Irregular Stones thì thêm Overseer Tablet.",
+      "en": "The line “Map contains an additional Shrine” or “Map contains an additional Summoning Circle”. With Irregular Stones, add an Overseer Tablet."
      }
     },
     {
@@ -1050,7 +1050,7 @@
    "cost": [
     {
      "name": "Abyss Tablet",
-     "seen": 0.2,
+     "seen": 0.23,
      "uses": 10
     }
    ],
@@ -1230,8 +1230,8 @@
      "kind": "tablet",
      "basis": "guide",
      "text": {
-      "vi": "Abyss trên mặt đất, tìm các dòng: “additional Rare Monsters are spawned from Abysses”, “1 additional Abysses”, “chance to contain four additional Abysses”.",
-      "en": "For Abysses on the surface, look for: “additional Rare Monsters are spawned from Abysses”, “1 additional Abysses”, “chance to contain four additional Abysses”."
+      "vi": "Abyss trên mặt đất, tìm các dòng: “additional Rare Monsters are spawned from Abysses”, “Map contains an additional Abyss”, “chance to contain four additional Abysses”.",
+      "en": "For Abysses on the surface, look for: “additional Rare Monsters are spawned from Abysses”, “Map contains an additional Abyss”, “chance to contain four additional Abysses”."
      },
      "sources": [
       {
@@ -1471,8 +1471,8 @@
      "kind": "tablet",
      "basis": "guide",
      "text": {
-      "vi": "Bản đầu tư lớn: ba Irradiated Tablet, một cái có “1 additional random Modifiers”, còn lại là Monster Effectiveness, quái Rare, Item Rarity. Cần node Eons of Contamination.",
-      "en": "Big-budget version: three Irradiated Tablets, one with “1 additional random Modifiers”, the rest with Monster Effectiveness, Rare monsters and Item Rarity. Needs Eons of Contamination."
+      "vi": "Bản đầu tư lớn: ba Irradiated Tablet, một cái có “Map has 1 additional random Modifier”, còn lại là Monster Effectiveness, quái Rare, Item Rarity. Cần node Eons of Contamination.",
+      "en": "Big-budget version: three Irradiated Tablets, one with “Map has 1 additional random Modifier”, the rest with Monster Effectiveness, Rare monsters and Item Rarity. Needs Eons of Contamination."
      },
      "sources": [
       {
@@ -1540,7 +1540,7 @@
    "cost": [
     {
      "name": "Overseer Tablet",
-     "seen": 0.04,
+     "seen": 0.03,
      "uses": 10
     }
    ],
@@ -1663,7 +1663,7 @@
    "cost": [
     {
      "name": "Ritual Tablet",
-     "seen": 0.2,
+     "seen": 0.14,
      "uses": 10
     }
    ],
@@ -1890,7 +1890,7 @@
    "cost": [
     {
      "name": "Breach Tablet",
-     "seen": 0.08,
+     "seen": 0.07,
      "uses": 10
     }
    ],
@@ -2145,12 +2145,12 @@
     },
     {
      "name": "Grand Spectrum",
-     "seen": 5.0,
+     "seen": 7.0,
      "rare": true
     },
     {
      "name": "Temporalis",
-     "seen": 2700.0,
+     "seen": 4800.0,
      "rare": true
     }
    ],
@@ -2216,7 +2216,7 @@
    "cost": [
     {
      "name": "Delirium Tablet",
-     "seen": 0.16,
+     "seen": 0.13,
      "uses": 10
     }
    ],
@@ -2393,7 +2393,7 @@
    "cost": [
     {
      "name": "Temple Tablet",
-     "seen": 0.04,
+     "seen": 0.02,
      "uses": 10
     }
    ],
@@ -2582,8 +2582,8 @@
     }
    ],
    "tip": {
-    "vi": "Eldra cho Signet thứ nhất, Rithva thứ hai, Laukoto thứ ba. Không phải lần nào cũng rơi.",
-    "en": "Eldra gives the first Signet, Rithva the second, Laukoto the third. They do not drop every time."
+    "vi": "Eldra cho Signet thứ nhất, Rithva thứ hai, Laukoto thứ ba. Không phải lần nào cũng rơi. Hotfix 8 đã chỉnh sát thương trận Eldra, nhưng GGG không ghi tăng hay giảm. Sau lần hạ đầu tiên, Sevira cao thêm một cấp.",
+    "en": "Eldra gives the first Signet, Rithva the second, Laukoto the third. They do not drop every time. Hotfix 8 adjusted the damage of the Eldra fight, but GGG did not say up or down. Sevira is one level higher after the first kill."
    },
    "costNote": {
     "vi": "Gold để tuyển lính và Supplies để xây nhà, đều nhặt trong map.",
@@ -2904,11 +2904,11 @@
    "drops": [
     {
      "name": "Pale Sovereign's Demand",
-     "seen": 27.0
+     "seen": 39.0
     },
     {
      "name": "Cradle of Blood",
-     "seen": 2.0
+     "seen": 1.5
     }
    ]
   },
@@ -2968,7 +2968,7 @@
    "drops": [
     {
      "name": "The Master's Reach",
-     "seen": 43.0,
+     "seen": 40.0,
      "rare": true
     }
    ],
@@ -3028,7 +3028,7 @@
    "drops": [
     {
      "name": "Twisted Empyrean",
-     "seen": 3.0
+     "seen": 6.0
     }
    ],
    "hourly": [
@@ -3077,7 +3077,7 @@
    "drops": [
     {
      "name": "Against the Darkness",
-     "seen": 3.6
+     "seen": 4.0
     }
    ]
   }
@@ -3405,7 +3405,7 @@
      "vi": "Build mạnh mới dùng",
      "en": "Strong builds only"
     },
-    "line": "1 additional random Modifiers"
+    "line": "Map has 1 additional random Modifier"
    }
   ],
   "uniqueTablets": [

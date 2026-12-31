@@ -37,6 +37,7 @@ bước nữa; mức tin của cả chuỗi là mức thấp nhất trong chuỗ
 | Currency dùng thế nào, craft theo thứ tự nào | `currencies.json`, `crafting.json`, [game/CRAFT.md](game/CRAFT.md) |
 | Đệ và spectre | `minions.json`, `minion_skills.json` |
 | Waystone, Tablet, dòng của quái, boss | `map_mods.json`, `tablet_mods.json`, `monster_mods.json`, `bosses.json` |
+| Content endgame: cách chơi, Atlas skill, Atlas Master, setup | `crates/trade/data/poe2_content.json`, cách sửa: `docs/CONTENT_GUIDE.md` |
 | Khu nào nối khu nào, có boss gì | `areas.json` |
 
 ## Từng file có gì

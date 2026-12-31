@@ -50,7 +50,7 @@
   "crates/pob/data/poe2_tree.json": {"level": "game", "source": "cây passive GGG xuất ra", "update": "datapack.yml"},
   "crates/trade/data/line_worth.json": {"level": "inferred", "source": "mốc dòng đáng tiền chọn tay, test đối chiếu với affixes.json", "update": "tay", "by_hand": true, "checked": null},
   "crates/trade/data/poe1_exchange.json": {"level": "game", "source": "file game của GGG qua RePoE", "update": "datapack.yml"},
-  "crates/trade/data/poe2_content.json": {"level": "community", "source": "PR 113: content kiếm tiền; ghi lại nguồn và `checked` khi gộp", "update": "tay", "by_hand": true, "checked": null, "pending": true},
+  "crates/trade/data/poe2_content.json": {"level": "community", "source": "node Atlas, Atlas Master, patch note: poe2db; dòng Tablet: tablet_mods.json, other_mods.json; cách chơi và setup: trang hướng dẫn, link ở từng dòng `sources`; dòng `basis` là `guess`, độ khó, lộ trình: suy luận, app ghi rõ; giá `seen`: poe.ninja", "update": "tay", "by_hand": true, "checked": "1.0.1"},
   "crates/trade/data/poe2_exchange.json": {"level": "game", "source": "file game của GGG qua RePoE", "update": "datapack.yml"},
   "crates/trade/data/poe2_loot.json": {"level": "game", "source": "file game của GGG qua RePoE", "update": "datapack.yml"},
   "docs/POE2_MECHANICS.md": {"level": "pob", "source": "chữ trong game (keywords.json, currencies.json, map_mods.json) và mã Path of Building; số đo build trong trang ghi ngày và bản PoB ở từng chỗ", "update": "tay", "by_hand": true, "checked": "1.0.1"},

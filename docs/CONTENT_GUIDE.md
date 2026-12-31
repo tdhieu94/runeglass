@@ -25,10 +25,10 @@ Tab **Map → Kiếm tiền** ở cửa sổ chính và tab **Kiếm tiền** c�
 Tài liệu "PoE2: các content và cách kiếm tiền" của chủ dự án và file JSON phải nói cùng một điều. Sửa tài liệu thì sửa JSON trong cùng đợt:
 
 1. Sửa nội dung cả `vi` lẫn `en`. Tên món viết đúng như trong `poe2_exchange.json` (dấu `'` thẳng).
-2. Cập nhật `version` (bản vá mới nhất đã xem), `checked` (ngày xem) và mọi giá `seen`. App chỉ dùng bản tải về khi `checked` không cũ hơn bản đóng gói.
+2. Cập nhật `version` (bản vá mới nhất đã xem), `checked` (ngày xem) và mọi giá `seen` (poe.ninja; Tablet lấy bản Magic, unique nhiều loại lấy loại rẻ nhất). Sửa `checked` của file này trong `tools/knowledge/sources.json` nếu bản game đổi. App chỉ dùng bản tải về khi `checked` không cũ hơn bản đóng gói.
 3. `hourlyFrom` và các dòng `hourly`: chỉ sửa khi trang nguồn có bảng mới.
 4. Không đổi kiểu của trường có sẵn: app đã cài không đọc được thì sẽ quay về bản đóng gói.
-5. Dò lại phần chuẩn bị: tên node trên poe2db `Atlas_passive_skill`, tên lựa chọn trên `Masters_of_the_Atlas`, dòng Tablet trên trang từng loại Tablet. Có hướng dẫn mới xác nhận một dòng `guess` thì đổi thành `guide` và thêm link.
+5. Dò lại phần chuẩn bị: tên node trên poe2db `Atlas_passive_skill`, tên lựa chọn trên `Masters_of_the_Atlas`, dòng Tablet viết đúng chữ trong `codex/tablet_mods.json`, unique Tablet trong `codex/other_mods.json`. Có hướng dẫn mới xác nhận một dòng `guess` thì đổi thành `guide` và thêm link.
 6. Chạy `cargo test -p runeglass-trade content`: bắt tên món sai, id lộ trình sai, thứ tự độ khó sai, node không có trong bảng, dòng `guide` thiếu link.
 
 Bản vá đổi tên một món thì PR của workflow Data pack có mục "Phải sửa trang Kiếm tiền".
