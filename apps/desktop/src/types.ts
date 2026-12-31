@@ -830,7 +830,9 @@ export interface Fuel {
   mark?: number;
   /** Freezing Mark, Voltaic Mark: buff có bao nhiêu phần thời gian (`MarkBuff` trong crates/buildgen/src/lab.rs). */
   marks?: { skill: string; state: string; share: number; hunt?: number; every?: number; gap?: number; never?: boolean }[];
-  /** "Barrage", "Mark", "Freeze", "Electrocute": DPS đang hiện cộng skill này cho mọi đòn. */
+  /** Mana Tempest (`Storm` trong crates/buildgen/src/lab.rs). Build của người chơi chỉ có `base`, `grow`, `dry`, `attacks`. */
+  storm?: { skill: string; share?: number; hunt?: number; every?: number; hold?: number; drain?: number; never?: boolean; base?: number; grow?: number; dry?: number; attacks?: boolean };
+  /** "Barrage", "Mark", "Freeze", "Electrocute", "Storm": DPS đang hiện cộng skill này cho mọi đòn. */
   once?: string[];
   /** Build của người chơi: DPS theo ô đã tích trong PoB. */
   counted?: boolean;

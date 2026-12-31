@@ -415,6 +415,9 @@ pub struct Fuel {
     /// Freezing Mark, Voltaic Mark trong build app dựng: buff của nó có bao nhiêu phần thời gian.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub marks: Vec<MarkBuff>,
+    /// Mana Tempest: đứng trong bão bao lâu, bão hút bao nhiêu Mana.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub storm: Option<Storm>,
     /// Các loại trong `FUEL.KINDS`: skill chỉ có tác dụng một phần mà DPS đang hiện (số của PoB) cộng cho mọi đòn (build của người chơi).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub once: Vec<String>,
@@ -478,6 +481,39 @@ pub struct MarkBuff {
     pub never: bool,
 }
 
+/// Mana Tempest (`FUEL.storm` trong runeglass_pob.lua).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Storm {
+    pub skill: String,
+    /// Phần thời gian đánh được bão làm mạnh (0 đến 1) khi đánh boss, và lúc chạy map.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub share: f64,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub hunt: f64,
+    /// Gọi bão bao lâu một lần khi đánh boss, mỗi lần đứng trong bão mấy giây; trống là không đáng gọi.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub every: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hold: Option<f64>,
+    /// Mana mỗi giây bão hút, tính trung bình cả trận.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub drain: Option<f64>,
+    /// Skill chính không phải spell tốn Mana nên không nhận gì.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub never: bool,
+    /// Build của người chơi: bão hút `base` Mana mỗi giây, cứ mỗi giây đứng đánh lại thêm `grow`; đứng mãi thì `dry` giây là cạn Mana.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub base: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grow: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dry: Option<f64>,
+    /// Đồ có dòng cho Attack cũng nhận, mà Path of Building chưa tính.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub attacks: bool,
+}
+
 /// Skill có trong build nhưng không tạo được Charge, Infusion khi đánh boss: mã lý do trong `FUEL_SOURCES`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -498,6 +534,12 @@ impl Fuel {
             (m.share, m.hunt) = (round(m.share, 1000.0), round(m.hunt, 1000.0));
             m.every = m.every.map(|v| round(v, 10.0));
             m.gap = m.gap.map(|v| round(v, 10.0));
+        }
+        if let Some(s) = &mut f.storm {
+            (s.share, s.hunt) = (round(s.share, 1000.0), round(s.hunt, 1000.0));
+            for v in [&mut s.every, &mut s.hold, &mut s.drain] {
+                *v = v.map(|v| round(v, 10.0));
+            }
         }
         for k in &mut f.kinds {
             (k.share, k.hunt) = (round(k.share, 1000.0), round(k.hunt, 1000.0));
@@ -946,8 +988,16 @@ impl Entry {
         if k.flasks.len() < 2 || k.runes.is_empty() {
             return Some("thiếu flask hoặc rune".into());
         }
-        // Phần hoàn thiện không được làm build yếu đi.
-        (k.dps < self.dps || k.ehp < self.ehp * 0.9).then(|| "phần hoàn thiện làm yếu đi".into())
+        // Phần hoàn thiện không được làm build yếu đi. Build đang gọi Mana Tempest thì DPS theo Mana từ flask, mà lúc chưa có phần hoàn thiện PoB tính
+        // một flask Mana mặc định, có khi hơn flask build đeo thật. mức app chọn: riêng build đó được thấp hơn tới 1%.
+        let storm = self.fuel.as_ref().and_then(|f| f.storm.as_ref());
+        let least = if storm.is_some_and(|s| s.every.is_some()) {
+            0.99
+        } else {
+            1.0
+        };
+        (k.dps < self.dps * least || k.ehp < self.ehp * 0.9)
+            .then(|| "phần hoàn thiện làm yếu đi".into())
     }
 
     /// Uống flask đều mà đánh liên tục vẫn không trả nổi: thiếu Mana hay Life, đủ được bao nhiêu phần thời gian.
@@ -1595,6 +1645,51 @@ mod tests {
         assert!(e.flaw().is_some());
         e.shortage = 0.0;
         e.kit = None;
+        assert!(e.flaw().is_some());
+    }
+
+    /// Chỉ gọi Mana Tempest bằng phần Mana còn thừa, nên build đang gọi nó không thể thiếu Mana vì nó.
+    #[test]
+    fn no_stored_build_runs_out_of_mana_because_of_mana_tempest() {
+        let storms = |e: &&Entry| {
+            let storm = e.fuel.as_ref().and_then(|f| f.storm.as_ref());
+            storm.is_some_and(|s| s.every.is_some())
+        };
+        let all: Vec<&Entry> = catalog().builds.iter().filter(storms).collect();
+        assert!(!all.is_empty());
+        for e in all {
+            assert!(
+                e.mana.is_none_or(|m| m.drink >= 1.0),
+                "{} {}",
+                e.class,
+                e.gems[0]
+            );
+        }
+    }
+
+    #[test]
+    fn only_a_build_paying_for_mana_tempest_may_lose_a_little_with_its_own_flask() {
+        let mut e = catalog()
+            .builds
+            .iter()
+            .find(|e| e.dps > 0.0)
+            .unwrap()
+            .clone();
+        e.fuel = None;
+        let kit = e.kit.as_mut().unwrap();
+        kit.dps = e.dps * 0.995;
+        assert!(e.flaw().is_some());
+        e.fuel = Some(Fuel {
+            storm: Some(Storm::default()),
+            ..Fuel::default()
+        });
+        assert!(
+            e.flaw().is_some(),
+            "bão không đáng gọi thì DPS không theo flask"
+        );
+        e.fuel.as_mut().unwrap().storm.as_mut().unwrap().every = Some(5.0);
+        assert_eq!(e.flaw(), None);
+        e.kit.as_mut().unwrap().dps = e.dps * 0.98;
         assert!(e.flaw().is_some());
     }
 

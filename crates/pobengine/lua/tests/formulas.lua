@@ -39,8 +39,8 @@ function sorted_keys(t) local out = {} for k in pairs(t) do out[#out + 1] = k en
 for _, name in ipairs({ "AMBUSH.hit", "TRUST.list", "TRUST.note", "TRUST.start", "TRUST.stop", "TRUST.tested", "TRUST.at", "TRUST.output", "TRUST.anchor", "TRUST.fine", "TRUST.only_packs",
 	"TRUST.follow", "TRUST.take", "TRUST.mana_full", "TRUST.probe", "TRUST.effects", "JUDGE.spend", "JUDGE.raise", "JUDGE.anchor", "AMBUSH.refill", "AMBUSH.eclipse_seconds", "AMBUSH.added_condition", "AMBUSH.echoes", "AMBUSH.better", "ASSUME.flames_held", "ASSUME.enemy_resist", "ASSUME.typed",
 	"ASSUME.penalty_at", "ASSUME.player_penalty", "ASSUME.penalty", "CRAFT.each_rule", "CRAFT.limits", "CRAFT.crafted_limit",
-	"INEXORABLE.cycle", "ASSUME.against", "LIMIT.new", "RESULT.boss", "RESULT.hits", "DRINK.fight", "DRINK.low", "DRINK.read", "DRINK.uses", "DRINK.taken", "DRINK.measure", "DRINK.tell", "MANA.supply", "MANA.uptime", "MANA.read", "MANA.lost", "MANA.shield", "EMPOWER.blend", "AMBUSH.every", "AMBUSH.effect_ways", "CHECK.gives_rage",
-	"JUDGE.change", "JUDGE.broken", "JUDGE.call", "JUDGE.accept", "JUDGE.helps", "JUDGE.useful", "JUDGE.pick", "JUDGE.sift", "JUDGE.needs_flask", "FUEL.cover", "FUEL.more", "FUEL.marked", "FUEL.activated", "FUEL.activated_map", "FUEL.hits", "FUEL.due", "FUEL.source", "FUEL.every", "FUEL.shares", "FUEL.held", "FUEL.states_of", "FUEL.starved", "FUEL.spec", "PACE.tries", "PACE.free", "PACE.best", "UPTIME.held", "UPTIME.inflicts", "UPTIME.plan", "UPTIME.mode", "UPTIME.blend", "UPTIME.share", "UPTIME.combos", "UPTIME.mean", "DRINK.kills", "DRINK.fed", "FLASK.uses", "TRADE.note", "USAGE.kind", "USAGE.of", "USAGE.added", "TRUST.runes", "MANA.install", "MANA.ticks", "LIFE.cost", "LIFE.supply", "LIFE.uptime", "LIFE.read", "LIFE.lost", "LIFE.sustain",
+	"INEXORABLE.cycle", "ASSUME.against", "LIMIT.new", "RESULT.boss", "RESULT.hits", "DRINK.fight", "DRINK.low", "DRINK.read", "DRINK.uses", "DRINK.taken", "DRINK.measure", "DRINK.tell", "MANA.supply", "MANA.cost", "MANA.uptime", "MANA.read", "MANA.lost", "MANA.shield", "EMPOWER.blend", "AMBUSH.every", "AMBUSH.effect_ways", "CHECK.gives_rage",
+	"JUDGE.change", "JUDGE.broken", "JUDGE.call", "JUDGE.accept", "JUDGE.helps", "JUDGE.useful", "JUDGE.pick", "JUDGE.sift", "JUDGE.needs_flask", "FUEL.cover", "FUEL.more", "FUEL.marked", "FUEL.activated", "FUEL.activated_map", "FUEL.storm_loss", "FUEL.storm_hold", "FUEL.storm", "FUEL.storm_turns", "FUEL.storm_free", "FUEL.storm_map", "FUEL.storm_dry", "FUEL.storm_roam", "FUEL.storm_helps", "FUEL.spending", "FUEL.roams", "FUEL.hits", "FUEL.due", "FUEL.source", "FUEL.every", "FUEL.shares", "FUEL.held", "FUEL.states_of", "FUEL.starved", "FUEL.spec", "PACE.tries", "PACE.free", "PACE.best", "UPTIME.held", "UPTIME.inflicts", "UPTIME.plan", "UPTIME.mode", "UPTIME.blend", "UPTIME.share", "UPTIME.combos", "UPTIME.mean", "DRINK.kills", "DRINK.fed", "FLASK.uses", "TRADE.note", "USAGE.kind", "USAGE.of", "USAGE.added", "TRUST.runes", "MANA.install", "MANA.ticks", "LIFE.cost", "LIFE.supply", "LIFE.uptime", "LIFE.read", "LIFE.lost", "LIFE.sustain",
 	"MINION.fit", "MINION.share", "MINION.alive", "MINION.present", "MINION.sparks", "MINION.many",
 	"JUDGE.weigh", "JUDGE.dried", "JUDGE.needs_mana", "JUDGE.reasons", "JUDGE.gains", "TRUST.mana_dry", "TRUST.ticked", "TRADE.costs_life" }) do
 	local code = source:match("\n(function " .. name:gsub("%.", "%%.") .. "%(.-\nend)\n")
@@ -316,7 +316,7 @@ same("Đang thiếu sẵn cả hai mức", lost(mana(133, 45, 0), mana(150, 45, 
 same("Vẫn đủ nhờ flask", lost(mana(60, 45, 0), mana(70, 45, 0)), 0)
 same("Leech bù phần hồi mất đi", lost(mana(40, 45, 0), mana(40, 20, 25)), 0)
 -- Không nơi nào ngoài `MANA` tự tính lại: tên trường của PoB chỉ được đọc trong hàm của nó (`JUDGE.KEEP` chỉ chép tên).
-for field, times in pairs({ ManaPerSecondCost = 2, ManaRegenRecovery = 1, ManaLeechGainRate = 1 }) do
+for field, times in pairs({ ManaPerSecondCost = 1, ManaRegenRecovery = 1, ManaLeechGainRate = 1 }) do
 	local _, seen = source:gsub("o%." .. field .. "%f[%W]", "")
 	same("số nơi đọc " .. field, seen, times)
 end
@@ -1061,6 +1061,85 @@ do
 	mark.more = 1
 	same("Chạy map: kịp dính trước khi bầy chết", FUEL.activated_map(mark, { hit = 2, rate = 5 }, 20, 2, 5), 0.5)
 	same("Chạy map: bầy chết trước khi dính", FUEL.activated_map(mark, { hit = 0.1, rate = 1 }, 20, 2, 5), 0)
+
+	-- Mana Tempest. mức app chọn: mọi số ở phần này là ví dụ để kiểm công thức. 1000 Mana, tiêu 100 mỗi giây; bão hút 1% mỗi giây và 30% của phần đã tiêu.
+	local storm = { cast = 0.6, leave = 0.5, linger = 2, cooldown = 1, base = 10, more = 0.3, pool = 1500, supply = 100, mana = 100, life = 0 }
+	-- Hồi vừa bằng tiêu, 1500 Mana là đủ đánh 15 giây khi không hồi: bão hút 10t + 30 x t x t / 2 = 1500, t = 9,672.
+	same("Bão đầu tiên tan sau bao lâu", FUEL.storm_dry(storm, 100, 0), (math.sqrt(100 + 2 * 30 * 1500) - 10) / 30)
+	storm.base = 15
+	-- Đúng ví dụ của người soát: 1% của 1500. 0,15t + 0,15 x t x t = 15 nên t = 9,512.
+	same("Bão đầu tiên với 1% của 1500 Mana", FUEL.storm_dry(storm, 100, 0), (math.sqrt(1 + 4 * 100) - 1) / 2)
+	storm.supply = 60
+	same("Hồi ít hơn thì tan sớm hơn", FUEL.storm_dry(storm, 100, 0) < 9 and 1 or 0, 1)
+	same("Tiêu Life cũng làm bão hút nhanh hơn", FUEL.storm_dry(storm, 100, 50) < FUEL.storm_dry(storm, 100, 0) and 1 or 0, 1)
+	-- Đứng 4 giây rồi bước ra 0,5 giây: 15 x 4,5 + 30 x (4 x 4 / 2 + 4 x 0,5) = 367,5.
+	same("Bão hút bao nhiêu trong một lần đứng", FUEL.storm_loss(storm, 4, 100, 0.5), 367.5)
+	-- Hồi 120, tiêu 100, mỗi vòng 1,1 giây bấm và bước ra không tiêu. Vòng 12,875 giây: 120 x 12,875 - 100 x 11,775 = 367,5 nên đứng được đúng 4 giây;
+	-- phần có bão là 4 + 2 giây trên 11,775.
+	storm.supply = 120
+	local on, hold, drain = FUEL.storm(storm, 12.875, 100, 0)
+	same("Đứng trong bão bao lâu", hold, 4)
+	same("Phần thời gian đánh có bão", on, 6 / 11.775)
+	same("Bão hút trung bình đúng bằng phần Mana thừa", drain, 120 - 100 * 11.775 / 12.875)
+	same("Vòng ngắn hơn bấm, bước ra, hồi chiêu thì không gọi kịp", (FUEL.storm(storm, 4, 100, 0)), 0)
+	storm.supply = 90
+	same("Không thừa Mana thì không gọi được bão", (FUEL.storm(storm, 20, 100, 0)), 0)
+	storm.supply = 5000
+	storm.pool = 100
+	same("Mana hồi rất nhiều thì chỉ còn hồi chiêu giới hạn", (FUEL.storm(storm, 20, 100, 0)), (20 - 1.1 - 1) / (20 - 1.1))
+	storm.supply, storm.pool = 130, 60
+	-- Bình 60: 15 x (t + 0,5) + 30 x (t x t / 2 + t x 0,5) + 100t - 130 x (t + 0,5) = 60, tức 15t x t = 117,5.
+	same("Một cơn bão không được làm cạn bình Mana", select(2, FUEL.storm(storm, 60, 100, 0)), math.sqrt(117.5 / 15))
+	-- Thêm Mana hồi thì phần thời gian có bão ở nhịp tốt nhất không giảm, và không nhảy.
+	storm.pool = 1500
+	FUEL.now = { storm = storm, openers = {}, kinds = {}, sources = {}, fight = 3, walk = 2 }
+	local tries, step = {}, 4.1
+	while step < DRINK.FIGHT do step = step * FUEL.STORM_STEP tries[#tries + 1] = step end
+	storm.steps = tries
+	-- Hai chỗ gãy phải thử đúng: Mana vừa đủ cho cơn bão ngắn nhất, và Mana vừa đủ để đứng tới hết vòng.
+	storm.supply = 95
+	same("Hồi thiếu 5: bước ra ngay tốn 7,5, bấm và bước ra dành được 110, nên vòng dài nhất trả nổi là 20,5 giây", FUEL.storm_turns(storm)[1], 20.5)
+	storm.supply = 120
+	-- Đứng t giây, vòng t + 4,1: 15 x (t + 0,5) + 15t x t + 15t = 20 x (t + 4,1) + 110, tức 15t x t + 10t - 184,5 = 0.
+	same("Hồi thừa 20: nhịp dài nhất mà bão đứng được tới hết vòng", FUEL.storm_turns(storm)[1], (math.sqrt(100 + 60 * 184.5) - 10) / 30 + 4.1)
+	local gem = { least = 4.1, busy = 1.1, span = 0, extra = tries }
+	for _, more in ipairs({ 1.005, 1.1, 1.3, 1.78 }) do
+		local was, best = 0, 0
+		for supply = 100, 400, 5 do
+			storm.supply = supply
+			gem.extra = FUEL.storm_turns(storm)
+			for _, v in ipairs(tries) do gem.extra[#gem.extra + 1] = v end
+			local every, _, dps = PACE.best({ gem }, function(e) return 100 * (1 + (more - 1) * (FUEL.storm(storm, e[1], 100, 0))) end)
+			local now = (FUEL.storm(storm, every[1], 100, 0))
+			-- Mana dư nhiều thì vài nhịp cho DPS gần như bằng nhau, nên phần thời gian được lệch ít; DPS thì không được giảm.
+			same("Thêm Mana hồi thì bão không ít đi, hồi " .. supply, now >= was - 0.03 and 1 or 0, 1)
+			same("Thêm Mana hồi thì DPS không giảm, hồi " .. supply, dps >= best - 1e-9 and 1 or 0, 1)
+			was, best = math.max(was, now), dps
+		end
+		same("Bão chỉ thêm 0,5% sát thương thì không đáng gọi, thêm từ 10% thì đáng", was > 0 and 1 or 0, more >= 1.1 and 1 or 0)
+	end
+	-- Skill phụ bấm mỗi 2 giây, mỗi lần 30 Mana và 10 Life, cũng là Mana, Life đã tiêu. mức app chọn: số ví dụ.
+	storm.opener, FUEL.now.openers = 1, { gem, { mana = 30, life = 10 } }
+	local mana, life = FUEL.spending({ 10, 2 })
+	same("Mana tiêu gồm cả skill phụ", mana, 115)
+	same("Life tiêu gồm cả skill phụ", life, 5)
+	-- Chạy map: đánh 3 giây rồi chạy 2 giây, bầy nào cũng gọi lại.
+	storm.supply = 5000
+	same("Chạy map: đủ Mana thì cả bầy có bão", FUEL.storm_map(storm, 5, 100, 0, 3, 5), 1)
+	same("Chạy map: gọi cách một bầy", FUEL.storm_map(storm, 10, 100, 0, 3, 5), 0.5)
+	same("Chạy map: bấm 0,6 giây trong 3 giây đánh", FUEL.storm_roam(gem).busy / 5, 0.6 / 3)
+	-- Thừa 1 Mana mỗi giây của cả bầy thì không nuôi nổi.
+	storm.supply = 61
+	same("Chạy map: hồi vừa đủ thì gần như không có bão", FUEL.storm_map(storm, 5, 100, 0, 3, 5) < 0.1 and 1 or 0, 1)
+	same("Chạy map: bầy đánh lâu thì như đánh boss", FUEL.storm_map(storm, 20, 100, 0, 80, 82), (FUEL.storm(storm, 20, 100, 0)))
+	SkillType = SkillType or {}
+	SkillType.Spell = SkillType.Spell or "Spell"
+	same("Spell tốn Mana thì nhận", FUEL.storm_helps({ skillTypes = { [SkillType.Spell] = true } }, { ManaCost = 20 }) and 1 or 0, 1)
+	same("Spell không tốn Mana thì không", FUEL.storm_helps({ skillTypes = { [SkillType.Spell] = true } }, { ManaCost = 0 }) and 1 or 0, 0)
+	same("Attack thì không", FUEL.storm_helps({ skillTypes = {} }, { ManaCost = 20 }) and 1 or 0, 0)
+	same("Chạy map không gọi bão", FUEL.roams({ every = { math.huge } }) and 1 or 0, 0)
+	-- Số sau dấu phẩy là các ô còn lại mà `starved` đọc ở dưới.
+	FUEL.now = { uses = {}, kinds = { "Frenzy" } }
 
 	-- Skill không dùng được khi không có Charge.
 	FUEL.now.uses.required, FUEL.on = true, {}

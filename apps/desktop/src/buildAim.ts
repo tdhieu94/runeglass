@@ -226,12 +226,22 @@ export function fuelText(f: Fuel): string[] {
     out.push(line.filter(Boolean).join(" "));
   }
   if (f.none && t.asFuelUseless[f.none]) out.push(t.asFuelUseless[f.none]);
-  if (f.counted) return [...out, ...(f.once ?? []).map((k) => t.asFuelOnce[k] ?? k)];
+  const s = f.storm;
+  if (f.counted) {
+    out.push(...(f.once ?? []).map((k) => t.asFuelOnce[k] ?? k));
+    if (s?.attacks) out.push(t.asStormAttacks);
+    else if (s) out.push(t.asStormNeeds((s.base ?? 0).toFixed(1), (s.grow ?? 0).toFixed(1)) + (s.dry ? ` ${t.asStormDry(s.dry.toFixed(1))}` : ""));
+    return out;
+  }
   if (f.barrage) out.push(t.asFuelBarrage(f.barrage.toFixed(1)));
   if (f.mark) out.push(t.asFuelMark(f.mark.toFixed(1)));
   for (const m of f.marks ?? []) {
     const on = m.every && m.gap ? t.asFuelBuff(m.skill, m.state, m.every.toFixed(1), m.gap.toFixed(1), Math.max(1, sharePct(m.share))) : (m.never ? t.asFuelBuffNever : t.asFuelBuffOff)(m.skill, m.state);
     out.push([on, !m.never && (m.hunt ?? 0) >= 0.01 && t.asFuelBuffHunt(sharePct(m.hunt!)), !m.never && t.asFuelBuffNote].filter(Boolean).join(" "));
+  }
+  if (s) {
+    const on = s.never ? t.asStormNever : s.every ? t.asStorm(s.every.toFixed(1), (s.hold ?? 0).toFixed(1), Math.max(1, sharePct(s.share ?? 0)), (s.drain ?? 0).toFixed(1)) : t.asStormOff;
+    out.push([on, !s.never && (s.hunt ?? 0) >= 0.01 && t.asStormHunt(sharePct(s.hunt!)), !s.never && t.asStormNote].filter(Boolean).join(" "));
   }
   if (typeof f.without === "number" && f.without >= 1 && f.kinds.some((k) => k.sources?.length)) out.push(t.asFuelWithout(Math.round(f.without).toLocaleString()));
   const infusion = f.kinds.some((k) => !k.kind.match(/Frenzy|Power/) && k.sources?.length);
