@@ -369,6 +369,130 @@ pub struct Extra {
     pub role: Role,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gives: Vec<String>,
+    /// Nhịp bấm lúc đo; không có với skill app không trừ thời gian bấm.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pace: Option<Pace>,
+}
+
+/// Skill phụ dùng bao lâu một lần để DPS lên boss cao nhất (`PACE` trong runeglass_pob.lua).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Pace {
+    /// Giây; không có là đánh boss thì không nên bấm.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub every: Option<f64>,
+    /// Phần thời gian đánh mất vì bấm nó (0 đến 1).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub busy: f64,
+    /// Vì sao không dùng được lên boss đứng một mình: "cull", "corpse".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub alone: Option<String>,
+    /// Nhịp lúc chạy map, chỉ có khi nó khác lúc đánh boss.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub map: Option<f64>,
+}
+
+/// Charge, Infusion mà skill chính tiêu (`FUEL` trong runeglass_pob.lua).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Fuel {
+    pub kinds: Vec<FuelKind>,
+    /// Không có Charge thì không dùng được skill.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub required: bool,
+    /// Có Charge, Infusion cũng không thêm DPS lên một boss: mã lý do trong `FUEL_USES`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub none: Option<String>,
+    /// DPS lên boss cao nhất khi không có cái nào.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub without: Option<f64>,
+    /// Build có Barrage và nên bấm: bao lâu một lần.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub barrage: Option<f64>,
+    /// Build có Sniper's Mark và nên bấm: bao lâu một lần. Mỗi lần chỉ một đòn chí mạng được thêm.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mark: Option<f64>,
+    /// "Barrage", "Mark": skill chỉ làm mạnh một đòn mỗi lần bấm mà DPS đang hiện (số của PoB) cộng cho mọi đòn (build của người chơi).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub once: Vec<String>,
+    /// DPS đang hiện là số của PoB theo ô người chơi tích, chưa tính phần có đủ (build của người chơi).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub counted: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FuelKind {
+    /// "Frenzy", "Power", "Fire", "Cold", "Lightning".
+    pub kind: String,
+    /// Phần thời gian đánh boss có cái để tiêu (0 đến 1), và lúc chạy map.
+    pub share: f64,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub hunt: f64,
+    /// Người chơi tự tích ô này trong PoB: số là khi lúc nào cũng có.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub ticked: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sources: Vec<FuelSource>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub blocked: Vec<FuelBlocked>,
+}
+
+/// Một skill trong build tạo ra Charge, Infusion khi đánh boss.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FuelSource {
+    pub skill: String,
+    /// Bao lâu một lần (giây), mỗi lần được mấy cái, mất bao nhiêu phần thời gian đánh.
+    pub every: f64,
+    pub gain: f64,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub busy: f64,
+    /// Phải canh đúng lúc mới có.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub timed: bool,
+}
+
+/// Skill có trong build nhưng không tạo được Charge, Infusion khi đánh boss: mã lý do trong `FUEL_SOURCES`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FuelBlocked {
+    pub skill: String,
+    pub why: String,
+}
+
+impl Fuel {
+    /// Bản ghi vào kho: làm tròn, đủ để hiện trên thẻ.
+    pub fn stored(&self) -> Fuel {
+        let round = |v: f64, n: f64| (v * n).round() / n;
+        let mut f = self.clone();
+        f.without = f.without.map(f64::round);
+        f.barrage = f.barrage.map(|v| round(v, 10.0));
+        f.mark = f.mark.map(|v| round(v, 10.0));
+        for k in &mut f.kinds {
+            (k.share, k.hunt) = (round(k.share, 1000.0), round(k.hunt, 1000.0));
+            for s in &mut k.sources {
+                (s.every, s.gain, s.busy) = (
+                    round(s.every, 10.0),
+                    round(s.gain, 100.0),
+                    round(s.busy, 1000.0),
+                );
+            }
+        }
+        f
+    }
+}
+
+/// Skill chính không làm gì được boss đứng một mình (`ASSUME.alone` trong runeglass_pob.lua).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Alone {
+    pub skill: String,
+    /// "cull": cần quái sắp chết; "corpse": cần xác.
+    pub why: String,
+    /// DPS đang hiện vẫn là số của PoB, như thể lúc nào cũng đủ điều kiện (build của người chơi).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub counted: bool,
 }
 
 /// Skill phụ người chơi có thể cắt từ Uncut Skill Gem và tự bấm.
@@ -666,6 +790,12 @@ pub struct Entry {
     /// Đòn lớn nhất chịu được của hệ thấp nhất; 0 khi file từ bản app cũ chưa đo.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub hit: f64,
+    /// Charge, Infusion mà skill chính tiêu; không có với skill không tiêu gì, hoặc khi file từ bản app cũ.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fuel: Option<Fuel>,
+    /// Có khi skill chính không làm gì được boss đứng một mình: `dps` là 0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alone: Option<Alone>,
 }
 
 fn is_zero(v: &f64) -> bool {
@@ -686,6 +816,16 @@ impl Entry {
         } else {
             self.dps
         }
+    }
+
+    /// Skill chính không dùng được lên boss đứng một mình: cần xác, cần quái sắp chết, hoặc cần Charge mà build không tạo được khi đánh boss.
+    /// DPS lên boss lúc đó là 0.
+    pub fn helpless(&self) -> bool {
+        self.alone.is_some()
+            || self
+                .fuel
+                .as_ref()
+                .is_some_and(|f| f.required && f.kinds.iter().all(|k| k.share <= 0.0))
     }
 
     /// Vì sao build này không được vào danh sách: người chơi không mặc được đồ, quá mỏng, hoặc phần hoàn thiện thiếu.
@@ -950,6 +1090,7 @@ pub fn open(e: &Entry) -> Result<Generated, GenError> {
             gem: gem_pick(&x.id),
             role: x.role,
             gives: x.gives.clone(),
+            pace: x.pace.clone(),
             supports: data::gems()
                 .get(&x.id)
                 .map(|g| supports(g, e.level))
@@ -1226,8 +1367,55 @@ mod tests {
             if let Some(w) = &p.weapon {
                 assert_eq!(&e.weapon, w, "{id}");
             }
-            assert!(e.dps > 0.0, "{id}: DPS 0");
+            assert!(e.dps > 0.0 || e.helpless(), "{id}: DPS 0");
         }
+    }
+
+    #[test]
+    fn a_build_without_boss_dps_says_why() {
+        for e in &catalog().builds {
+            let dps = e.kit.as_ref().map_or(e.dps, |k| k.dps);
+            assert_eq!(dps < 1.0, e.helpless(), "{} {}", e.class, e.gems[0]);
+        }
+    }
+
+    #[test]
+    fn every_opener_in_the_store_says_how_often_to_use_it() {
+        for e in &catalog().builds {
+            // Skill chỉ để vào Stealth đi theo nhịp đòn Ambush (`AMBUSH` trong runeglass_pob.lua), không có nhịp riêng.
+            let own = |x: &&Extra| x.role == Role::Opener && x.gives != ["Stealth"];
+            for x in e.extras.iter().filter(own) {
+                let p = x.pace.as_ref();
+                let p = p.unwrap_or_else(|| panic!("{} {}: thiếu nhịp bấm", e.gems[0], x.id));
+                assert!(p.alone.is_none() || p.every.is_none(), "{}", x.id);
+            }
+        }
+    }
+
+    #[test]
+    fn fuel_is_rounded_for_the_store_and_optional_in_old_files() {
+        let f = Fuel {
+            kinds: vec![FuelKind {
+                kind: "Fire".into(),
+                share: 0.123456,
+                sources: vec![FuelSource {
+                    skill: "Living Bomb".into(),
+                    every: 1.23456,
+                    gain: 1.0,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            without: Some(1234.56),
+            ..Default::default()
+        }
+        .stored();
+        assert_eq!((f.kinds[0].share, f.without), (0.123, Some(1235.0)));
+        assert_eq!(f.kinds[0].sources[0].every, 1.2);
+        let json = serde_json::to_string(&f).unwrap();
+        assert_eq!(serde_json::from_str::<Fuel>(&json).unwrap(), f);
+        let old: Extra = serde_json::from_str(r#"{"id":"x","role":"opener"}"#).unwrap();
+        assert_eq!(old.pace, None);
     }
 
     #[test]
@@ -1297,7 +1485,9 @@ mod tests {
     fn an_unpaid_build_stays_only_until_enough_others_replace_it() {
         let paid = |drink| Some(Paid { bare: 0.0, drink });
         let entry = |skill: &str, dps: f64, drink| {
-            let mut e = catalog().builds[0].clone();
+            // Build mẫu phải đánh được boss, vì build có DPS lên boss là 0 thì `flaw` loại vì lý do khác.
+            let able = catalog().builds.iter().find(|b| !b.helpless());
+            let mut e = able.unwrap().clone();
             (e.plan, e.play, e.gems[0]) = (None, Play::Cheap, skill.into());
             (e.dps, e.packs, e.hit, e.mana) = (dps, 10.0, 3000.0, paid(drink));
             e

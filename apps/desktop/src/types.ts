@@ -285,7 +285,7 @@ export interface GenBuild {
   keywords: string[];
   /** Aura/buff giữ Spirit đi kèm (chỉ build từ phòng thử). */
   auras?: GemPick[];
-  extras?: { gem: GemPick; role: string; gives: string[]; supports: GemPick[] }[];
+  extras?: { gem: GemPick; role: string; gives: string[]; supports: GemPick[]; pace?: Pace }[];
   gear?: GearPiece[];
   weapon?: string;
   /** Phần của skill dùng để tính DPS, ví dụ "Explosion". */
@@ -398,6 +398,9 @@ export interface LabCard {
   /** Phần thời gian (0 đến 1) đủ Mana, trả nổi Life: không uống flask, và uống đều. Không có khi lúc nào cũng đủ. */
   mana?: Paid | null;
   life_cost?: Paid | null;
+  fuel?: Fuel | null;
+  /** Skill chính không dùng được lên boss đứng một mình: `dps` là 0. */
+  alone?: Alone | null;
   doubtful: boolean;
   /** Không có là đánh boss. */
   play?: LabPlay;
@@ -786,12 +789,51 @@ export interface Assumes {
   usage?: { names: string[]; counted: boolean } | null;
   /** Trạng thái chỉ có `share` (0 đến 1) thời gian; các số là trung bình theo phần đó. Chỉ có với build app dựng. */
   states?: { var: string; share: number }[];
-  openers?: { skill: string; every?: number; busy: number }[];
+  openers?: (Pace & { skill: string })[];
+  fuel?: Fuel | null;
+  alone?: Alone | null;
   killed?: boolean;
   /** Skill tiêu charge flask: mỗi lần dùng tiêu `eaten`, trận `fight` giây đủ cho `uses` lần, tức `share` số lần dùng. `needed`: hết charge thì không dùng được skill. */
   fed?: { names: string[]; share: number; uses: number; eaten: number; fight: number; needed: boolean } | null;
   /** Support chưa biết nhóm (Category), coi như gắn chung được với viên khác. */
   category?: string[];
+}
+
+/** Nhịp bấm một skill phụ (`Pace` trong crates/buildgen/src/lab.rs). Không có `every`: đánh boss thì không nên bấm. */
+export interface Pace {
+  every?: number;
+  /** Phần thời gian đánh mất vì bấm nó, 0 đến 1. */
+  busy?: number;
+  /** Vì sao không dùng được lên boss đứng một mình: "cull", "corpse". */
+  alone?: string;
+  /** Nhịp lúc chạy map, khi khác lúc đánh boss. */
+  map?: number;
+}
+/** Charge, Infusion mà skill chính tiêu (`Fuel` trong crates/buildgen/src/lab.rs). */
+export interface Fuel {
+  kinds: {
+    kind: string;
+    /** Phần thời gian có cái để tiêu, 0 đến 1: đánh boss, và chạy map. */
+    share: number;
+    hunt?: number;
+    ticked?: boolean;
+    sources?: { skill: string; every: number; gain: number; busy?: number; timed?: boolean }[];
+    blocked?: { skill: string; why: string }[];
+  }[];
+  required?: boolean;
+  none?: string;
+  without?: number;
+  barrage?: number;
+  mark?: number;
+  /** "Barrage", "Mark": DPS đang hiện cộng skill này cho mọi đòn. */
+  once?: string[];
+  /** Build của người chơi: DPS theo ô đã tích trong PoB. */
+  counted?: boolean;
+}
+export interface Alone {
+  skill: string;
+  why: string;
+  counted?: boolean;
 }
 
 /** Ba kết quả của build (`RESULT` trong runeglass_pob.lua), và né, chặn, EHP để riêng. */

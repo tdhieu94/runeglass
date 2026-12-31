@@ -68,6 +68,10 @@ CYCLES = {
 	CometPlayer = { seq = { { "Comet", 1 } }, needs = { ["Fire-Infused"] = "infusion" } },
 	SparkPlayer = { seq = { { "Base", 1 } }, needs = { ["Cold-Infused"] = "infusion" } },
 	IceNovaPlayer = { seq = { { "Ice Nova", 1 } }, needs = { ["Cold-Infused"] = "infusion" } },
+	-- Quả cầu và vụ nổ là một: chữ trên gem chỉ có một dòng sát thương.
+	FireballPlayer = { seq = { { "Explosion", 1 } }, needs = { Firebolts = "infusion" } },
+	EmberFusilladePlayer = { seq = { { "Explosion", 1 } }, needs = { Beam = "infusion" } },
+	OilBarragePlayer = { seq = { { "Base", 1 } }, needs = { Empowered = "power" } },
 	EarthshatterPlayer = { seq = { { "Slam", 1 } }, needs = { Explosion = "warcry" } },
 	BladeOfNightPlayer = { seq = { { "Normal Strikes", 1 } }, needs = { Ambushing = "stealth", ["Grasp of Darkness"] = "engulfed" } },
 	-- Xoay hai vòng, mỗi vòng một nhát; cầm hai vũ khí thêm một nhát tay chính.
@@ -76,4 +80,95 @@ CYCLES = {
 		-- Boss chịu được 3 lần Consume mỗi lần bị Engulfed (2 lần thêm với quái Unique), nên cứ 3 lần đánh thì một nhịp để gây lại.
 		fed = { also = { { "Backstab" } }, wait = 1 / 3, uses = "engulf", needs = {} } },
 	WolfCrossSlashPlayer = { seq = { { "Cross Slash", 1 } }, needs = { Shockwave = "marked" } },
+}
+
+-- ===== Charge và Infusion =====
+-- Dùng ở `FUEL` trong runeglass_pob.lua. Nguồn của cả hai bảng: chữ và dòng chỉ số trên gem (crates/buildgen/data/codex/skills.json), bảng "Charge: ai
+-- tạo, ai tiêu" và "Infusion và Archon" trong docs/game/CO_CHE_CLASS.md. Skill không có ở đây thì app không tính Charge hay Infusion cho nó.
+--
+-- Skill chính tiêu gì, và được thêm gì ở lần dùng có tiêu:
+--   kinds     loại nó tiêu
+--   all       một lần dùng tiêu hết số đang có; không ghi là mỗi lần một cái
+--   required  không có thì không dùng được
+--   blocks    "You cannot gain ... Charges while using this Skill": nguồn cần chính đòn của skill này (mark, Freeze) thì không cho gì
+--   seconds   cứ bấy nhiêu giây tiêu một cái (skill giữ nút)
+--   casts     bấy nhiêu lần niệm mới tiêu một cái
+--   packs     phần được thêm chỉ trúng quái khác quanh mục tiêu, hoặc chỉ rộng hơn: tính vào dọn quái, không tính vào DPS lên boss
+--   none      phần được thêm chưa tính được, `why` là mã lý do
+--   strikes   tên mod của PoB cho số nhát thêm theo Charge; `first` là số nhát khi không có
+--   config    ô của PoB bật phần được thêm
+--   with      {[loại] = các mục thay cho vòng đánh trong `CYCLES`; add = phần kéo dài cộng thêm vào `lasting`}
+FUEL_USES = {
+	LightningSpearPlayer = { kinds = { "Frenzy" }, packs = true, with = { Frenzy = { others = { { "Lightning Bolts", hits = 3 } } } } },
+	-- PoB tự cộng số mũi tên. Mưa không dày hơn mà rơi lâu hơn (`FUEL.lasts`).
+	RainOfArrowsPlayer = { kinds = { "Frenzy" } },
+	-- Mảnh băng của mũi giáo đầu tiên nổ sau 1 giây. Bao nhiêu mảnh trúng thì chưa rõ: tính một. giả định: fuel_one_hit
+	GlacialLancePlayer = { kinds = { "Frenzy" }, with = { Frenzy = { also = { { "Explosion", delay = 1 } } } } },
+	-- Giáo cắm 1,5 giây, 0,2 giây một tia, hết giờ thì tự Detonate; coi như thay giáo cắm thường. giả định: fuel_one_hit
+	StormLancePlayer = { kinds = { "Frenzy" }, with = { Frenzy = { also = { { "Frenzy-Charged", hits = 7, delay = 1.5 }, { "Detonation", delay = 1.5 } }, lasting = {} } } },
+	-- Thêm một tầng cho cơn lốc, mà lốc chỉ gây sát thương khi có người bước vào.
+	WhirlwindLancePlayer = { kinds = { "Frenzy" }, none = true, why = "collapse" },
+	ChannelledBloodiedBladePlayer = { kinds = { "Frenzy" }, with = { Frenzy = { also = { { "Explosion" } } } } },
+	EvisceratePlayer = { kinds = { "Frenzy" }, all = true, required = true, blocks = true, strikes = "EviscerateStrikes", first = 0 },
+	-- Bắn 3 Projectile mỗi Charge, xuyên mọi mục tiêu: tính một phát trúng. giả định: fuel_one_hit
+	FallingThunderPlayer = { kinds = { "Power" }, all = true, with = { Power = { also = { { "Projectile" } } } } },
+	FlickerStrikePlayer = { kinds = { "Power" }, all = true, blocks = true, strikes = "AdditionalFlickersPerPowerCharge", first = 1 },
+	-- Power Charge chỉ làm vụ nổ rộng hơn.
+	BonestormPlayer = { kinds = { "Power" }, all = true, none = true, why = "area" },
+	OilBarragePlayer = { kinds = { "Power" }, blocks = true, seconds = 1.5, with = { Power = { seq = { { "Empowered", 1 } } } } },
+	ArcPlayer = { kinds = { "Lightning" }, config = "arcLightningInfused" },
+	-- Một Infusion cho cả loạt, một loạt tối đa 10 Ember. giả định: fuel_fusillade
+	EmberFusilladePlayer = { kinds = { "Lightning" }, casts = 10, with = { Lightning = { also = { { "Beam" } } } } },
+	CometPlayer = { kinds = { "Fire" }, with = { Fire = { seq = { { "Fire-Infused", 1 } } } } },
+	FireballPlayer = { kinds = { "Fire" }, packs = true, with = { Fire = { others = { { "Firebolts" } } } } },
+	SparkPlayer = { kinds = { "Cold" }, with = { Cold = { seq = { { "Cold-Infused", 1 } } } } },
+	-- Vụ nổ của vùng Chilled Ground có bán kính riêng, khác vòng Nova: cộng thêm chứ không thay. giả định: fuel_one_hit
+	IceNovaPlayer = { kinds = { "Cold" }, with = { Cold = { also = { { "Cold-Infused" } } } } },
+	-- Fire: 100% more sát thương, rơi nhanh gấp đôi nhưng mỗi mục tiêu chỉ trúng cách nhau 0,15 giây (thường là 0,2 giây một quả).
+	FirestormPlayer = { kinds = { "Fire", "Cold", "Lightning" }, with = {
+		Fire = { seq = { { "Firestorm", 1, hits = 2 * 0.2 / 0.15 } } }, Cold = { add = { { "Ice Bolts" } } }, Lightning = { add = { { "Lightning Bolts" } } },
+	} },
+}
+
+-- Skill tạo ra gì:
+--   kind    loại, `gain` số cái mỗi lần (mặc định 1)
+--   wait    phải chờ gì mới có, xem `FUEL.source`: "crit" (mark được chí mạng), "buildup" (Freeze, Electrocute, Pin), "orb" (bắn hết 6 tia hoặc hết giờ),
+--           "bomb" (gây đủ sát thương cho mầm nổ), "fuse" (nổ sau `seconds` giây), "shock" (quái đang bị Shock)
+--   least   nhanh nhất bao nhiêu giây một lần, ngoài thời gian hồi của skill
+--   own     chỉ có nhờ đòn của skill chính
+--   timed   người chơi phải canh lúc dùng
+--   kill    chỉ có khi giết được quái, hoặc khi quái đã xuống dưới ngưỡng Cull: đánh boss một mình thì không có
+--   never   build app dựng không tạo ra được điều kiện của nó: mã lý do
+FUEL_SOURCES = {
+	-- Boss là Unique nên cho 3.
+	SnipersMarkPlayer = { kind = "Frenzy", gain = 3, wait = "crit", own = true, timed = true },
+	CombatFrenzyPlayer = { kind = "Frenzy", wait = "buildup", least = 6.1, own = true },
+	OrbOfStormsPlayer = { kind = "Lightning", wait = "orb", bolts = 6, pulse = 4 },
+	LivingBombPlayer = { kind = "Fire", wait = "bomb", threshold = 2 },
+	FrostBombPlayer = { kind = "Cold", wait = "fuse", seconds = 4 },
+	SiphoningStrikePlayer = { kind = "Power", wait = "shock", timed = true },
+	LightningWarpPlayer = { kind = "Lightning", kill = true },
+	RendingDashPlayer = { kind = "Frenzy", kill = true },
+	KillingPalmPlayer = { kind = "Power", kill = true },
+	PowerSiphonPlayer = { kind = "Power", kill = true },
+	SummonMistRavenPlayer = { kind = "Frenzy", kill = true },
+	CullTheWeakPlayer = { kind = "Frenzy", kill = true },
+	WyvernDevourPlayer = { kind = "Power", kill = true },
+	ProfaneRitualPlayer = { kind = "Power", kill = true },
+	EngagePlayer = { kind = "Frenzy", never = "parried" },
+	DisengagePlayer = { kind = "Frenzy", never = "parried" },
+	WingBlastPlayer = { kind = "Power", never = "primed" },
+	BloodRagePlayer = { kind = "Frenzy", never = "rage" },
+	-- Chữ trên gem không nói để lại Infusion loại nào.
+	SnapPlayer = { never = "type" },
+	-- Remnant phải nhặt và chỉ có 5% cơ hội mỗi lần gây được Shock, Ignite lên quái chưa bị: không đáng kể khi đánh một boss. giả định: fuel_pickup
+	SiphonElementsPlayer = { never = "pickup" },
+}
+
+-- Skill không làm gì được một boss đánh một mình, theo chữ trên gem: "cull" là chỉ nổ trên quái đã xuống dưới ngưỡng Cull, "corpse" là cần xác.
+-- Unearth, Raise Zombie dùng được cả khi không có xác nên không nằm ở đây. nguồn: codex/skills.json
+FUEL_ALONE = {
+	LightningWarpPlayer = "cull", VileDisruptionPlayer = "cull", PowerSiphonPlayer = "cull", DetonateLivingPlayer = "cull",
+	WyvernDevourPlayer = "corpse", ProfaneRitualPlayer = "corpse", DetonateDeadPlayer = "corpse", VolatileDeadPlayer = "corpse",
+	CorpseCloudPlayer = "corpse", CorpsewadeCorpseCloudPlayer = "corpse", BitterDeadPlayer = "corpse",
 }

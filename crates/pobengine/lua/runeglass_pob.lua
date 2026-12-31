@@ -8,6 +8,7 @@ function runeglass_init()
 	INEXORABLE.install()
 	EMPOWER.install()
 	DRINK.install()
+	FUEL.install()
 	AMBUSH.install()
 	ASSUME.install()
 	-- Sau cùng: cần chi phí Mana cuối cùng của skill.
@@ -811,8 +812,9 @@ CYCLE = {
 function CYCLE.part_dps(o)
 	local dps = num(o.CombinedDPS) + (o.Minion and num(o.Minion.CombinedDPS) * minionCount or 0)
 	if dps <= 0 then dps = num(o.TotalDPS) end
-	-- Hết charge flask thì không dùng được nữa (`DRINK.install`).
-	return dps / slowdown * (o.FedShare or 1)
+	-- Hết charge flask thì không dùng được nữa (`DRINK.install`); mưa tên, bão lửa không phải lúc nào cũng có (`FUEL.install`); không có Charge thì
+	-- không dùng được (`FUEL.starved`).
+	return FUEL.starved() and 0 or dps / slowdown * (o.FedShare or 1) * (o.UpShare or 1)
 end
 
 local function out_dps(o)
@@ -1324,6 +1326,8 @@ end
 -- Một lần đánh trúng khoảng bao nhiêu quái trong một bầy 10 con. PoB không có số này: ước lượng từ số đạn,
 -- nảy, tách, xuyên và bán kính, chỉ dùng để so các phương án của cùng một skill.
 function AIM.targets(o)
+	-- Trung bình của các tổ hợp tính bằng phần skill khác nhau (`UPTIME.blend`).
+	if o.PackTargets then return o.PackTargets end
 	local m = AIM.source(o)
 	local n = 1
 	if num(m.ProjectileCount) > 0 then
@@ -1339,10 +1343,17 @@ end
 function AIM.clear(o)
 	-- Phòng thử build đo riêng lúc chạy map (`UPTIME.measure`).
 	if o.Packs then return o.Packs end
+	local fight, walk = AIM.fight(o)
+	return 60 / (fight + walk)
+end
+
+-- Mấy giây để đánh hết một bầy, và mấy giây chạy sang bầy kế. Không gây được sát thương thì không bao giờ hết.
+function AIM.fight(o)
 	local m = AIM.source(o)
 	local pack = o.PackShare or 1
 	local dps = out_dps(o) * pack
-	if dps <= 0 then return 0 end
+	local walk = AIM.WALK / math.max(0.3, num(o.MovementSpeedMod))
+	if dps <= 0 then return math.huge, walk end
 	-- giả định: pack_level
 	local level = math.min(82, math.max(1, build.characterLevel or 1))
 	local life = num(data.monsterLifeTable[level]) * num((data.mapLevelLifeMult or {})[level] or 1)
@@ -1351,7 +1362,7 @@ function AIM.clear(o)
 	if CYCLE.on then dps, speed = dps * CYCLE.on.clear, speed * CYCLE.on.pace end
 	-- Đánh dư sát thương thì thời gian do tốc độ đánh quyết định, thiếu thì do DPS.
 	local swing = 1 / speed + life / dps
-	local fight, walk = 10 / AIM.targets(o) * swing, AIM.WALK / math.max(0.3, num(o.MovementSpeedMod))
+	local fight = 10 / AIM.targets(o) * swing
 	local on, hit = AMBUSH.on, AMBUSH.hit(o) * pack
 	if on and hit > 0 then
 		-- Mở đầu bầy bằng Ambush: nhóm quái đầu tiên chỉ còn phần máu đòn đó chưa đánh hết. Vào Stealth tính vào lúc chạy.
@@ -1359,7 +1370,7 @@ function AIM.clear(o)
 		local share = on.resets and 1 or math.min(1, (fight + walk) / AMBUSH.every(on.cooldown, num(o.Speed)))
 		fight = fight + share * (opened - fight)
 	end
-	return 60 / (fight + walk)
+	return fight, walk
 end
 
 -- Hướng mà build đang theo: hệ chiếm từ nửa DPS, và chí mạng hay sát thương theo thời gian nếu rõ.
@@ -2144,19 +2155,24 @@ end
 function CYCLE.measure(group, inst, keep)
 	CYCLE.on = nil
 	if not inst.gemData then return nil end
-	local spec
+	FUEL.rebase(group, inst)
+	local spec, id
 	local parts, seen, hurting = {}, {}, 0
 	local before = { skill = group.mainActiveSkill or 1, set = copyTable(inst.statSet or {}) }
 	for _, p in ipairs(skill_parts(group)) do
 		if not CYCLE.FOREIGN[p.label] and not seen[p.label] then
 			seen[p.label] = p
 			-- Skill của nỏ: gem là đạn, sát thương nằm ở skill đi kèm.
-			spec = spec or CYCLES[p.id]
+			if not spec and CYCLES[p.id] then spec, id = CYCLES[p.id], p.id end
 			parts[#parts + 1] = p
 		end
 	end
 	if #parts < 2 then return nil end
 	if spec and spec.fed and AMBUSH.engulfs() then spec = setmetatable(spec.fed, { __index = spec }) end
+	-- Lần dùng có Charge, Infusion để tiêu thì vòng đánh khác, nên không giữ phần đang chọn.
+	local fueled
+	spec, fueled = FUEL.spec(id, spec)
+	keep = keep and not fueled
 	local function restore(p)
 		inst.statSet, group.mainActiveSkill = p and inst.statSet or before.set, p and p.skill or before.skill
 		if p then inst.statSet[p.id] = p.set end
@@ -3284,20 +3300,27 @@ local RECENTLY = 4 -- giây, định nghĩa "Recently" của game
 
 -- ===== Thời gian bấm skill khác =====
 -- Lúc bấm một skill khác thì không đánh skill chính được. Dùng chung cho mọi skill phải bấm lại đều để giữ một thứ gì đó (trạng thái, và sau này
--- là Charge, Infusion). Skill nói "can be used while using other Skills" cũng tính: chữ trên gem ghi là nó ngắt skill kia. nguồn: codex/skills.json
+-- là Charge, Infusion). Skill nói "can be used while using other Skills to interrupt them" ngắt skill kia nên cũng tính. nguồn: codex/skills.json. Disengage và
+-- Frozen Locus chỉ nói "can be used while using other skills", không nói ngắt: vẫn tính. giả định: beside_time
 -- (Sand Scour, Shroud; loại CanCancelActions)
 PACE = {
 	-- mức app chọn: các nhịp dùng lại được thử, so với thời gian thứ cần giữ kéo dài. Cứ `span * k` giây dùng một lần.
 	TRIES = { 0.25, 0.35, 0.5, 0.7, 1, 1.4, 2 },
+	-- Phần thời gian phải bấm skill chính: dưới 1 khi nó có thời gian hồi hoặc mỗi lúc chỉ có một cái (`FUEL.load`).
+	load = 1,
 }
 
 -- Các nhịp thử cho một skill {least: nhanh nhất bao nhiêu giây một lần, span: thứ nó giữ kéo dài bao lâu, fixed: nhịp đã định, vì thứ khác cần nó}. math.huge là không dùng.
 function PACE.tries(s)
 	if s.fixed then return { s.fixed } end
+	-- Không dùng được lên boss một mình (`FUEL_ALONE`).
+	if s.never then return { math.huge } end
 	-- Không mất thời gian thì dùng nhanh nhất có thể.
 	if s.busy <= 0 then return { s.least } end
 	local list = { math.huge, s.least }
 	for _, k in ipairs(PACE.TRIES) do if s.span * k > s.least then list[#list + 1] = s.span * k end end
+	-- Nguồn Charge, Infusion: nhịp nhanh nhất có ích và nhịp vừa đủ cho skill chính (`FUEL.states`).
+	for _, v in ipairs(s.extra or {}) do if v > s.least then list[#list + 1] = v end end
 	return list
 end
 
@@ -3305,7 +3328,8 @@ end
 function PACE.free(skills, every)
 	local left = 1
 	for i, s in ipairs(skills) do left = left - s.busy / every[i] end
-	return math.max(0, left)
+	-- Skill chính không phải bấm liên tục thì tay rảnh sẵn một phần.
+	return math.max(0, math.min(1, left / PACE.load))
 end
 
 -- Nhịp cho sát thương cao nhất sau khi trừ thời gian bấm. `value(every)`: sát thương khi giữ các nhịp đó mà chưa trừ. Bằng nhau thì bấm ít hơn.
@@ -3508,9 +3532,12 @@ end
 -- Số của PoB lấy trung bình theo các tổ hợp. Số của app (bầy mỗi phút, đủ Mana bao lâu, đòn lớn nhất chịu được...) tính từ đó như từ một lần tính
 -- thường, riêng DPS cả vòng đánh thì lấy trung bình của từng tổ hợp.
 -- Thời gian bấm skill mở đường thì không đánh skill chính (`PACE`): trừ vào DPS ở đây.
-function UPTIME.blend(list)
-	local free = UPTIME.now and UPTIME.now.free or 1
-	if #list == 1 and free >= 1 then return list[1].out end
+-- `hunt`: lúc chạy map, nhịp bấm khác (`UPTIME.now.roam`), và skill chính chỉ dùng được với xác hay quái sắp chết thì vẫn đánh được.
+function UPTIME.blend(list, hunt)
+	local now = UPTIME.now or {}
+	local free = (hunt and now.roam or now).free or 1
+	if now.alone and not hunt then free = 0 end
+	if #list == 1 and free == 1 then return list[1].out end
 	local dry = false
 	for _, x in ipairs(list) do dry = dry or x.out.Dry ~= nil end
 	local rows, dps = {}, 0
@@ -3528,6 +3555,14 @@ function UPTIME.blend(list)
 	end
 	local out = UPTIME.mean(rows)
 	out.AveragedDPS, out.Free = dps * free, free
+	-- Tổ hợp có Charge, Infusion có khi tính bằng phần skill khác, nên lấy trung bình số quái trúng, không lấy trung bình bán kính. Phần đó thêm vào
+	-- vòng đánh thường nên số quái trúng không ít hơn lúc không có.
+	if FUEL.now then
+		local least, sum = 0, 0
+		for _, x in ipairs(list) do if not x.fed then least = math.max(least, AIM.targets(x.out)) end end
+		for _, x in ipairs(list) do sum = sum + x.weight * math.max(least, AIM.targets(x.out)) end
+		out.PackTargets = sum
+	end
 	return out
 end
 
@@ -3535,7 +3570,13 @@ end
 function UPTIME.set(c)
 	local input = build.configTab.input
 	for _, list in ipairs({ UPTIME.now.combos, UPTIME.now.kills }) do for _, x in ipairs(list) do for var in pairs(x.set) do input[var] = nil end end end
-	for var, v in pairs(c.set) do input[var] = v end
+	for var, v in pairs(c.set) do if not var:find("^fuel ") then input[var] = v end end
+	FUEL.set(c.set)
+	-- Tổ hợp có Charge, Infusion có khi tính bằng phần skill khác.
+	if c.pick and FUEL.now then
+		local group = build.skillsTab.socketGroupList[build.mainSocketGroup]
+		group.mainActiveSkill, group.gemList[1].statSet = c.pick.skill, copyTable(c.pick.set)
+	end
 	build.configTab:BuildModList()
 	rebuild()
 end
@@ -3556,9 +3597,9 @@ function UPTIME.output(see, combos)
 		local c = combos[i]
 		if combos ~= now.combos or #combos > 1 or now.kills then UPTIME.set(c) else build.configTab:BuildModList() rebuild() end
 		if see then see(build.calcsTab.mainOutput, i, c) else CYCLE.on = c.cycle end
-		list[i] = { weight = c.weight, out = build.calcsTab.mainOutput, dps = out_dps(build.calcsTab.mainOutput) }
+		list[i] = { weight = c.weight, out = build.calcsTab.mainOutput, dps = out_dps(build.calcsTab.mainOutput), fed = FUEL.fed(c.set) }
 	end
-	return UPTIME.blend(list), list
+	return UPTIME.blend(list, combos ~= now.combos), list
 end
 
 -- Trả build về số trung bình của lần đo chính, sau khi đã thử mức khác.
@@ -3603,7 +3644,9 @@ end
 
 -- Phần thời gian có trạng thái `c` khi skill mở đường thứ i được dùng cứ `every[i]` giây một lần, và skill chính chỉ đánh trong phần `free` thời
 -- gian. Nhiều skill cùng gây thì lấy bên giữ được lâu hơn.
-function UPTIME.held(c, every, free)
+-- Charge, Infusion thì theo số tạo và số tiêu (`FUEL.held`), `hunt`: lúc chạy map.
+function UPTIME.held(c, every, free, hunt)
+	if c.fuel then return FUEL.held(c, every, free, hunt) end
 	local most = 0
 	for _, s in ipairs(c.from) do
 		local share = s.share
@@ -3675,7 +3718,7 @@ local function detect_states(mode, only)
 				if UPTIME.openers[gem.gameId] and i ~= keep and not enters then
 					use = PACE.read(o, group.gemList[1], types)
 					opener = #openers + 1
-					openers[opener] = { name = name, least = use.least, busy = use.busy, span = 0 }
+					openers[opener] = { id = gem.gameId, name = name, least = use.least, busy = use.busy, span = 0, alone = FUEL_ALONE[gem.grantedEffect.id] }
 					-- Gây Engulfed cho đòn Ambush tiêu: mức app chọn: mỗi lần Ambush bấm một lần, vì đòn đó tiêu mất Engulfed.
 					for _, e in ipairs(AMBUSH.on and gem.additionalGrantedEffects or {}) do
 						if e.id:find("^EngulfedInDarkness") then openers[opener].fixed = math.max(use.least, AMBUSH.every(AMBUSH.on.cooldown, swing)) end
@@ -3739,10 +3782,13 @@ end
 
 -- Chọn nhịp dùng các skill mở đường (`PACE.best`). `value(set)`: DPS khi bật đúng các ô của tổ hợp đó. Trả về {free, uses: {{name, every, busy}}, idle:
 -- tên các skill không đáng bấm} và ghi `share` của từng trạng thái theo nhịp đã chọn.
-function UPTIME.plan(states, openers, value)
+-- `hunt`: chọn nhịp cho lúc chạy map, ghi vào `hunt` của từng trạng thái thay vì `share`. `every`: nhịp của từng skill trong `openers`; `without`: DPS
+-- tốt nhất khi không tính Charge, Infusion nào.
+function UPTIME.plan(states, openers, value, hunt)
 	local used, at = {}, {}
 	for i, s in ipairs(openers) do
-		if s.fixed then used[#used + 1], at[i] = s, #used + 1 end
+		s.never = s.alone and not hunt or nil
+		if s.fixed or s.source then used[#used + 1], at[i] = s, #used + 1 end
 		for _, c in ipairs(states) do
 			for _, x in ipairs(c.from) do if x.opener == i and not at[i] then used[#used + 1], at[i] = s, #used + 1 end end
 		end
@@ -3753,10 +3799,10 @@ function UPTIME.plan(states, openers, value)
 		return all, PACE.free(used, every)
 	end
 	local seen = {}
-	local every, free = PACE.best(used, function(every)
+	local function total(every)
 		local all, left = spread(every)
 		local now, sum = {}, 0
-		for i, c in ipairs(states) do now[i] = { var = c.var, value = c.value, event = c.event, share = UPTIME.held(c, all, left) } end
+		for i, c in ipairs(states) do now[i] = { var = c.var, value = c.value, event = c.event, share = UPTIME.held(c, all, left, hunt) } end
 		for _, x in ipairs(UPTIME.combos(now)) do
 			local key = {}
 			for var, v in pairs(x.set) do key[#key + 1] = var .. "=" .. tostring(v) end
@@ -3766,14 +3812,17 @@ function UPTIME.plan(states, openers, value)
 			sum = sum + x.weight * seen[key]
 		end
 		return sum
-	end)
-	local all = spread(every)
-	for _, c in ipairs(states) do c.share = UPTIME.held(c, all, free) end
-	local uses, idle = {}, {}
-	for i, s in ipairs(openers) do
-		if all[i] < math.huge then uses[#uses + 1] = { name = s.name, every = all[i], busy = s.busy } else idle[#idle + 1] = s.name end
 	end
-	return { free = free, uses = uses, idle = idle }
+	local every, free, dps = PACE.best(used, total)
+	local without
+	if FUEL.now and not hunt then
+		FUEL.now.off = true
+		without = select(3, PACE.best(used, total))
+		FUEL.now.off = nil
+	end
+	local all = spread(every)
+	for _, c in ipairs(states) do c[hunt and "hunt" or "share"] = UPTIME.held(c, all, free, hunt) end
+	return { openers = openers, free = free, every = all, dps = dps, without = without }
 end
 
 -- Lúc dò tìm chỉ có một lần đo cho cả boss lẫn bầy: lối chơi dọn quái mới coi như vừa giết quái, để build đánh boss không chọn node chỉ mạnh sau khi
@@ -3822,48 +3871,73 @@ end
 function UPTIME.measure(cycle, again)
 	local input = build.configTab.input
 	for _, var in ipairs(UPTIME.mine) do input[var] = nil end
-	UPTIME.mine, UPTIME.now = {}, nil
+	UPTIME.mine, UPTIME.now, FUEL.now, PACE.load = {}, nil, nil, 1
+	-- Trạng thái skill chính tự gây (Shock, chí mạng...) đọc ở đòn thường.
+	if not again then FUEL.quiet(true) end
 	build.configTab:BuildModList()
 	rebuild()
-	local states, plan, kills
-	if again then states, plan, kills = again.states, again.plan, again.kills
+	local states, plan, roam, kills
+	if again then states, plan, roam, kills, FUEL.now = again.states, again.plan, again.roam, again.kills, again.fuel
 	else
 		states = {}
 		-- Điều kiện đã đặt sẵn trong build thì giữ nguyên.
 		local all, openers = detect_states()
 		for _, c in ipairs(all) do if input[c.var] == nil then states[#states + 1] = c end end
-		states = UPTIME.matter(states, cycle)
-		plan = { free = 1, uses = {}, idle = {} }
-		if #openers > 0 then
+		plan = { free = 1, openers = {}, every = {} }
+		PACE.load = FUEL.load(build.calcsTab.mainOutput)
+		local fuel = FUEL.detect(openers)
+		if fuel then
+			UPTIME.now = { combos = UPTIME.combos({}) }
+			local extra, kept = FUEL.states(cycle), {}
+			-- Trạng thái nào cũng phải thử cả lúc có và lúc không có Charge, Infusion.
+			for _, set in ipairs({ {}, FUEL.top() }) do
+				FUEL.set(set)
+				for _, c in ipairs(UPTIME.matter(states, cycle)) do kept[c] = true end
+			end
+			FUEL.set({})
+			local list = {}
+			for _, c in ipairs(states) do if kept[c] then list[#list + 1] = c end end
+			for _, c in ipairs(extra) do list[#list + 1] = c end
+			states = list
+		else states = UPTIME.matter(states, cycle) end
+		if #openers > 0 or fuel then
 			UPTIME.now = { combos = UPTIME.combos(states) }
 			UPTIME.set(UPTIME.now.combos[1])
 			cycle(true)
-			plan = UPTIME.plan(states, openers, function(set)
+			local function value(set)
 				local c = { set = set }
 				UPTIME.now.combos[#UPTIME.now.combos + 1] = c
 				UPTIME.set(c)
 				cycle(false)
 				return RESULT.dps(build.calcsTab.mainOutput)
-			end)
+			end
+			plan = UPTIME.plan(states, openers, value)
+			-- Lúc chạy map thì quái chết và để lại xác: thứ cần giết quái cũng dùng được, nên nhịp bấm chọn lại.
+			local differs = #FUEL.states_of(states) > 0
+			for _, x in ipairs(openers) do differs = differs or x.alone ~= nil end
+			if differs then roam = UPTIME.plan(states, openers, value, true) end
 			UPTIME.set({ set = {} })
 		end
 	end
-	UPTIME.now = { combos = UPTIME.combos(states), states = states, free = plan.free, uses = plan.uses, idle = plan.idle }
+	local alone = FUEL_ALONE[(FUEL.main_id())]
+	UPTIME.now = { combos = UPTIME.combos(states), states = states, free = plan.free, plan = plan, roam = roam, alone = alone }
 	UPTIME.set(UPTIME.now.combos[1])
 	cycle(true)
 	-- Đo mọi tổ hợp của `combos`, trả số trung bình và vòng đánh trung bình.
 	local function average(combos)
 		local found = {}
+		local group = build.skillsTab.socketGroupList[build.mainSocketGroup]
 		local o, list = UPTIME.output(function(_, i, c)
 			cycle(false)
 			c.cycle, found[i] = CYCLE.on, CYCLE.found
+			if FUEL.now then c.pick = { skill = group.mainActiveSkill, set = copyTable(group.gemList[1].statSet or {}) } end
 		end, combos)
-		local function mean(of)
+		local function mean(of, how)
 			local rows = {}
 			for i, c in ipairs(combos) do if of(i, c) then rows[#rows + 1] = { weight = c.weight, out = of(i, c) } end end
-			return #rows == #list and UPTIME.mean(rows) or of(1, combos[1])
+			return #rows == #list and how(rows) or of(1, combos[1])
 		end
-		return o, mean(function(_, c) return c.cycle end), mean(function(i) return found[i] end)
+		return o, mean(function(_, c) return c.cycle end, UPTIME.mean), mean(function(i) return found[i] end, FUEL.now and FUEL.cycle or UPTIME.mean)
 	end
 	-- Lúc chạy map: cùng các tổ hợp đó, thêm "vừa giết quái". Build không có gì cần ô này thì số như cũ, khỏi đo lại.
 	local packs
@@ -3887,21 +3961,24 @@ function UPTIME.measure(cycle, again)
 			end
 		end
 	end
-	if kills then
-		UPTIME.now.kills = {}
-		for i, c in ipairs(UPTIME.now.combos) do
-			local set = { conditionKilledRecently = true }
-			for k, v in pairs(c.set) do set[k] = v end
-			UPTIME.now.kills[i] = { weight = c.weight, set = set }
+	if kills or roam or alone then
+		local map = states
+		if roam then
+			map = {}
+			for i, c in ipairs(states) do map[i] = { var = c.var, value = c.value, event = c.event, share = c.hunt } end
 		end
+		UPTIME.now.kills = UPTIME.combos(map)
+		if kills then for _, c in ipairs(UPTIME.now.kills) do c.set.conditionKilledRecently = true end end
 		local o, on = average(UPTIME.now.kills)
 		CYCLE.on = on
 		packs, UPTIME.now.hunt = RESULT.packs(o), on
+		o.Packs, UPTIME.now.hunted = packs, o
 	end
+	UPTIME.now.killed = kills
 	local o, on, found = average(UPTIME.now.combos)
 	CYCLE.on, CYCLE.found, o.Packs = on, found, packs
 	build.calcsTab.mainOutput, UPTIME.now.output, UPTIME.now.cycle = o, o, CYCLE.on
-	return { states = states, plan = plan, kills = kills }
+	return { states = states, plan = plan, roam = roam, kills = kills, fuel = FUEL.now }
 end
 
 -- Tổ hợp bật mọi trạng thái cùng lúc.
@@ -5224,6 +5301,12 @@ local function drop_uncastable(taken)
 	end
 end
 
+-- Phần hoàn thiện build phòng thử: jewel, rune, anoint, flask và charm. Hàm chấm dùng chung với cố vấn.
+-- mức app chọn: số node đi xa nhất và số ứng viên được thử kỹ, để dựng build không quá lâu (chuyển từ dưới lên, số không đổi).
+local KIT = { PATH = 5, TRY = 3 }
+-- Flask tốt nhất đã chọn cho từng level (`KIT.flasks`).
+KIT.planned = {}
+
 local MAX_OPENERS = 2
 
 -- Tìm skill phụ làm skill chính mạnh lên. PoB đo ba loại: curse, mark, buff/warcry đổi chỉ số trực tiếp;
@@ -5266,12 +5349,41 @@ local function add_combo(w, req, pool, deadline, partners)
 		end
 		return true
 	end
+	-- Nguồn Charge, Infusion cho skill chính, và Barrage: DPS lên boss khi gắn thêm so với chưa gắn, đã trừ thời gian bấm (`FUEL.trial`). PoB coi Charge
+	-- là có sẵn hoặc không có, và cộng Barrage, Sniper's Mark cho mọi đòn, nên không chấm bằng số của nó được.
+	local uses = FUEL_USES[(FUEL.main_id())]
+	local function fuels(gem)
+		if FUEL.ONCE[gem.grantedEffect.id] == "Mark" then return true end
+		if FUEL.ONCE[gem.grantedEffect.id] == "Barrage" then
+			local main = build.calcsTab.mainEnv.player.mainSkill
+			return main and main.skillTypes[SkillType.Barrageable] or false
+		end
+		local spec = FUEL_SOURCES[gem.grantedEffect.id]
+		if not spec or spec.kill or spec.never or not uses or uses.none then return false end
+		for _, kind in ipairs(uses.kinds) do if kind == spec.kind then return true end end
+		return false
+	end
+	local function measured()
+		local r = FUEL.trial(function() KIT.cycle(req) end)
+		rebuild()
+		return r and r.dps or uses and uses.required and 0 or RESULT.dps(build.calcsTab.mainOutput), r
+	end
+	local function fuel_gain(c, before)
+		groups[#groups + 1] = c.group
+		rebuild()
+		local after, plan = measured()
+		drop_group(c.group)
+		rebuild()
+		-- mức app chọn: từ 0 mà có thì tính như tăng e lần, để so được với thứ khác.
+		return after > 0 and w * math.log(after / math.max(before, after / math.exp(1))) or 0, plan and 1 - plan.free or 0
+	end
 	local direct, openers, moves = { curse = {}, mark = {}, buff = {} }, {}, {}
 	for _, id in ipairs(pool or {}) do
 		local gem = gem_of(id)
 		local e = gem and gem.grantedEffect
 		local t = e and e.skillTypes
-		if t and id ~= req.gems[1] and not has[id] and usable_with(gem, req.weapon) then
+		-- Cố vấn chấm bằng số của PoB, mà số đó cộng Barrage, Sniper's Mark cho mọi đòn: không khuyên thêm bằng số quá cao.
+		if t and id ~= req.gems[1] and not has[id] and not (JUDGE.ref and FUEL.ONCE[e.id]) and usable_with(gem, req.weapon) then
 			local c = { gem = gem, group = group_of(gem) }
 			if t[SkillType.Travel] then moves[#moves + 1] = c
 			elseif t[SkillType.Mark] then table.insert(direct.mark, c)
@@ -5291,6 +5403,7 @@ local function add_combo(w, req, pool, deadline, partners)
 			local ok, o = pcall(calcFunc, nil, false, nil, false)
 			table.remove(groups)
 			c.gain = ok and objective(o, w) - b or 0
+			if not JUDGE.ref and fuels(c.gem) then c.gain = (FUEL.ONCE[c.gem.grantedEffect.id] and 0 or c.gain) + fuel_gain(c, (measured())) end
 			local fine = c.gain > LEAST.ADD
 			if JUDGE.ref then fine = ok and JUDGE.ok(o, JUDGE.UP.add) end
 			if fine then list[#list + 1] = c end
@@ -5306,7 +5419,9 @@ local function add_combo(w, req, pool, deadline, partners)
 	local busy = 0
 	for _, c in ipairs(openers) do
 		if os.clock() >= deadline then break end
-		if LEARN.worth("extras", c.gem.gameId) then
+		-- Skill cần xác hay quái sắp chết không mở đường được khi đánh boss (`FUEL_ALONE`).
+		local lone = mode == "boss" and FUEL_ALONE[c.gem.grantedEffect.id]
+		if not lone and (LEARN.worth("extras", c.gem.gameId) or fuels(c.gem)) then
 			groups[#groups + 1] = c.group
 			UPTIME.openers = { [c.gem.gameId] = true }
 			local ok, found, uses = pcall(detect_states, mode, #groups)
@@ -5318,6 +5433,7 @@ local function add_combo(w, req, pool, deadline, partners)
 	end
 	rebuild()
 	for _ = 1, MAX_OPENERS do
+		local before
 		local b, dps = objective(build.calcsTab.mainOutput, w), RESULT.dps(build.calcsTab.mainOutput)
 		local seen, list = {}, {}
 		for _, c in ipairs(openers) do
@@ -5348,8 +5464,14 @@ local function add_combo(w, req, pool, deadline, partners)
 				c.share, c.busy, c.gives, c.fresh = held(every[1]), 1 - free, names, fresh
 				-- Skill mở đường thứ hai chỉ còn phần thời gian skill thứ nhất để lại.
 				c.gain = busy + c.busy < 1 and c.share * on.gain + w * math.log((1 - busy - c.busy) / (1 - busy)) or 0
-				if net * (1 - busy - c.busy) / ((1 - busy) * free) > dps and c.gain > LEAST.ADD then list[#list + 1] = c end
+				if net * (1 - busy - c.busy) / ((1 - busy) * free) <= dps then c.gain = 0 end
+			else c.share, c.busy, c.gives, c.fresh, c.gain = 0, 0, {}, {}, 0 end
+			if not JUDGE.ref and not c.taken and c.use and os.clock() < deadline and fuels(c.gem) then
+				before = before or (measured())
+				local gain, spent = fuel_gain(c, before)
+				if gain > LEAST.ADD then c.gain, c.busy = c.gain + gain, math.max(c.busy, spent) end
 			end
+			if c.gain > LEAST.ADD then list[#list + 1] = c end
 		end
 		build.configTab:BuildModList()
 		rebuild()
@@ -5410,17 +5532,13 @@ local function lab_stats()
 	return s
 end
 
--- Phần hoàn thiện build phòng thử: jewel, rune, anoint, flask và charm. Hàm chấm dùng chung với cố vấn.
-local KIT = { PATH = 5, TRY = 3 }
--- Flask tốt nhất đã chọn cho từng level (`KIT.flasks`).
-KIT.planned = {}
-
 -- Đo lại vòng đánh của build phòng thử (`CYCLE.found`) sau mỗi bước làm nó đổi.
 function KIT.cycle(req)
 	local group = build.skillsTab.socketGroupList[1]
 	AMBUSH.detect(group.gemList[1])
 	CYCLE.found = CYCLE.measure(group, group.gemList[1], req.fixed_part)
-	if CYCLE.on then req.part = CYCLE.on.label end
+	-- Phần của lần dùng có Charge, Infusion thì không phải phần người chơi chọn trong PoB.
+	if CYCLE.on and not next(FUEL.on) then req.part = CYCLE.on.label end
 	AMBUSH.tune(group, group.gemList[1])
 end
 
@@ -5470,6 +5588,7 @@ local function lab_load(req)
 	end
 	PACK.on = PACK.on or clear > 0
 	minionCount, planGear, slowdown, CYCLE.on = 1, true, attack_slowdown(req.gems[1]), nil
+	FUEL.now, FUEL.on, PACE.load = nil, {}, 1
 	loadedXml = nil
 	local fixed = req.weapon ~= nil
 	loadBuildFromXML(to_xml(req), "runeglass")
@@ -5541,6 +5660,7 @@ function runeglass_lab_run(json, body)
 	minionCount, planGear, slowdown, attributeSlack, CYCLE.on, CYCLE.found = 1, false, 1, 30, nil, nil
 	knownNodes, aim, AMBUSH.on, PACK.on, GEAR.now, LEARN.now, USAGE.held = nil, nil, nil, false, GEAR.mid, nil, nil
 	UPTIME.now, UPTIME.mine = nil, {}
+	FUEL.now, FUEL.on, PACE.load = nil, {}, 1
 	if not ok then error(r, 0) end
 	return dkjson.encode(r)
 end
@@ -5554,6 +5674,7 @@ function runeglass_lab_calc(json)
 		KIT.settle(req)
 		local s = lab_stats()
 		s.assumes = ASSUME.list(out_dps)
+		FUEL.release()
 		USAGE.release(build.skillsTab.socketGroupList[1])
 		s.xml = build:SaveDB("runeglass")
 		return s
@@ -5585,12 +5706,16 @@ function runeglass_lab_gains(json)
 					local calcFunc = build.calcsTab:GetMiscCalculator()
 					for i, p in ipairs(swap) do
 						local o = calcFunc({ repSlotName = p.slot, repItem = items[i] })
-						list[i][n] = { weight = c.weight, out = o, dps = out_dps(o) }
+						list[i][n] = { weight = c.weight, out = o, dps = out_dps(o), fed = FUEL.fed(c.set) }
 					end
 				end, combos)
 			end
 			-- Lối chơi dọn quái: số bầy đo lúc chạy map, như `UPTIME.measure`.
-			local hunting = UPTIME.now.kills and (tonumber(req.clear) or 0) > 0
+			-- Skill chính không dùng được lên boss đứng một mình thì vũ khí nào cũng ra DPS 0: chấm đồ bằng DPS lúc chạy map.
+			-- mức app chọn: 0 chỉ là phép so "không đánh được", không phải số của game.
+			local lone = UPTIME.now.kills and out_dps(base) <= 0
+			if lone then base = UPTIME.now.hunted end
+			local hunting = lone or UPTIME.now.kills and (tonumber(req.clear) or 0) > 0
 			if hunting then try(hunts, UPTIME.now.kills) end
 			try(rows)
 			UPTIME.back()
@@ -5598,7 +5723,9 @@ function runeglass_lab_gains(json)
 				local o = UPTIME.blend(rows[i])
 				if hunting then
 					CYCLE.on = UPTIME.now.hunt
-					o.Packs = RESULT.packs(UPTIME.blend(hunts[i]))
+					local roaming = UPTIME.blend(hunts[i], true)
+					roaming.Packs = RESULT.packs(roaming)
+					if lone then o = roaming else o.Packs = roaming.Packs end
 					CYCLE.on = UPTIME.now.cycle
 				end
 				out[i] = read(o)
@@ -6513,8 +6640,12 @@ end
 -- Skill mở đường: app tính người chơi dùng lại bao lâu một lần, và mất bao nhiêu phần thời gian đánh (`PACE`).
 function ASSUME.openers()
 	local out = setmetatable({}, { __jsontype = "array" })
-	for _, u in ipairs(UPTIME.now and UPTIME.now.uses or {}) do out[#out + 1] = { skill = u.name, every = u.every, busy = u.busy / u.every } end
-	for _, name in ipairs(UPTIME.now and UPTIME.now.idle or {}) do out[#out + 1] = { skill = name, busy = 0 } end
+	local plan, roam = UPTIME.now and UPTIME.now.plan, UPTIME.now and UPTIME.now.roam
+	local function finite(v) return v and v < math.huge and v or nil end
+	for i, s in ipairs(plan and plan.openers or {}) do
+		local every = finite(plan.every[i])
+		out[#out + 1] = { id = s.id, skill = s.name, every = every, busy = every and s.busy / every or 0, alone = s.alone, map = roam and finite(roam.every[i]) }
+	end
 	return #out > 0 and out or nil
 end
 
@@ -6523,8 +6654,626 @@ function ASSUME.fed()
 	return build.calcsTab.mainOutput.FedLines
 end
 
+-- ===== Charge và Infusion =====
+-- Skill chính tiêu Charge hoặc Infusion thì mạnh hơn, nhưng chỉ ở những lần dùng thật sự có để tiêu. Bảng ai tiêu, ai tạo: `FUEL_USES`, `FUEL_SOURCES`
+-- trong cycles.lua. App tính mỗi nguồn tạo được bao lâu một lần, skill chính tiêu bao nhiêu, rồi lấy trung bình DPS khi có và khi không theo phần thời
+-- gian đánh có chúng (`FUEL.cover`). PoB đo cả hai mức. Nguồn phải bấm tay thì là một skill nữa của `PACE`: tốn thời gian bấm, thử nhiều nhịp, kể cả
+-- không bấm. Đánh boss một mình thì không có quái nào chết nên nguồn cần giết quái chỉ tính cho số bầy.
+-- Mỗi loại là một "trạng thái" của `UPTIME`, tên ô bắt đầu bằng "fuel ". Chỉ dùng ở lần đo cuối của phòng thử build; build người chơi giữ nguyên số
+-- của PoB và ô người chơi tự tích (`ASSUME.fuel`).
+FUEL = {
+	-- Giữ được tối đa mấy cái, bao lâu thì mất. Charge đọc từ PoB; Infusion PoB không có. nguồn: codex/keywords.json (Charges, Infusion)
+	MOST = 3, INFUSION_LASTS = 20,
+	CHARGES = { Frenzy = true, Power = true },
+	-- Barrage: nguội 2 giây cộng 410% thời gian đánh, tối đa 30 giây. nguồn: codex/skills.json (Barrage)
+	BARRAGE = { slow = 4.1, most = 30 },
+	-- Skill phụ chỉ làm mạnh một đòn mỗi lần bấm mà PoB cộng cho mọi đòn: Barrage một đòn, Sniper's Mark đòn chí mạng kế tiếp rồi mất. nguồn:
+	-- codex/skills.json. Freezing Mark, Voltaic Mark cũng mất khi kích hoạt nhưng để lại buff 10 giây, không thuộc loại này.
+	ONCE = { BarragePlayer = "Barrage", SnipersMarkPlayer = "Mark" },
+	-- Mỗi mũi tên của Rain of Arrows rơi cách nhau (giây). nguồn: codex/skills.json (Rain of Arrows)
+	ARROW = 0.08,
+	-- Đang đo build có skill tiêu Charge, Infusion: xem `FUEL.detect`.
+	now = nil,
+	-- {[loại] = số cái}: tổ hợp đang đo.
+	on = {},
+}
+
+-- Phần thời gian đánh có Charge, Infusion (0 đến 1), và mỗi lần tiêu mấy cái.
+-- `gain` cái mỗi `every` giây; skill chính đánh trong phần `free` thời gian, mỗi lần dùng lâu `use` giây, giữ được tối đa `most` cái trong `lasts` giây.
+-- `keep`: tỉ lệ dùng mà không mất. `all`: một lần dùng tiêu hết.
+function FUEL.cover(s)
+	if s.gain <= 0 or s.every <= 0 or s.every == math.huge or s.free <= 0 then return 0, 0 end
+	-- Trung bình chưa tới một cái mỗi lần: coi như thưa hơn, mỗi lần đúng một cái.
+	local gain, gap = math.max(1, s.gain), s.every / math.min(1, s.gain) * s.free
+	local spare = 1 - math.min(0.99, s.keep or 0)
+	if s.all then return math.min(1, s.use / gap / spare), math.min(s.most, math.max(gain, gain * s.use / gap)) end
+	local uses = math.min(math.min(s.most, gain) / spare, math.max(1, s.lasts * s.free / s.use))
+	return math.min(1, uses * s.use / gap), 1
+end
+
+-- Skill nằm lại một lúc và chỉ có một cái (mưa tên, bão lửa): một lần dùng kéo dài mấy giây. nil với skill khác.
+function FUEL.lasts(id, o)
+	if id == "RainOfArrowsPlayer" then return num(o.ProjectileCount) * FUEL.ARROW / math.max(0.1, num(o.ProjectileSpeedMod)) end
+	return id == "FirestormPlayer" and num(o.Duration) or nil
+end
+
+-- PoB cho DPS của mưa tên, bão lửa như thể lúc nào cũng có một cái. Skill nguội 10 giây (Hourglass) mà bão chỉ kéo dài 6 giây thì chỉ có 60% thời
+-- gian (`UpShare`, đọc ở `CYCLE.part_dps`).
+function FUEL.install()
+	local calcs = require("Modules.CalcBase")
+	local offence = calcs.offence
+	calcs.offence = function(env, actor, skill)
+		offence(env, actor, skill)
+		if actor ~= env.player then return end
+		local o = actor.output
+		local lasts = FUEL.lasts(skill.activeEffect.grantedEffect.id, o)
+		if lasts and num(o.Speed) > 0 then o.UpShare = math.min(1, lasts * o.Speed) end
+	end
+end
+
+function FUEL.main_id()
+	local main = build.calcsTab.mainEnv.player.mainSkill
+	return main and main.activeEffect.grantedEffect.id, main
+end
+
+-- Một lần dùng skill chính mất mấy giây, ở số PoB đang tính.
+function FUEL.use(o)
+	local id, main = FUEL.main_id()
+	local uses, speed = FUEL_USES[id] or {}, num(o.Speed) / slowdown
+	if uses.seconds then return uses.seconds end
+	if speed <= 0 then return 1 end
+	local use = num(o.Repeats) > 1 and 1 / speed / o.Repeats or 1 / speed
+	if uses.strikes then use = use * math.max(1, uses.first + main.skillModList:Sum("BASE", main.skillCfg, uses.strikes)) end
+	return math.max(use * (uses.casts or 1), FUEL.lasts(id, o) or 0)
+end
+
+-- Skill chính chỉ dùng được mỗi `Cooldown` giây, hoặc mỗi lúc chỉ có một cái: tay rảnh trong phần còn lại. Trả phần thời gian phải bấm nó.
+function FUEL.load(o)
+	local id = FUEL.main_id()
+	local cast = 0
+	for _, h in ipairs({ o, o.MainHand or {}, o.OffHand or {} }) do if num(h.CastRate) > 0 then cast = math.max(cast, slowdown / h.CastRate) end end
+	if cast <= 0 or num(o.Speed) <= 0 or num(o.Cooldown) <= 0 and not FUEL.lasts(id, o) then return 1 end
+	return math.min(1, cast / math.max(slowdown / o.Speed, FUEL.lasts(id, o) or 0))
+end
+
+-- Dòng trên cây, đồ và chỉ số của support làm đổi cách tạo, cách tiêu.
+function FUEL.lines(main)
+	local r = { more = {}, full = {}, most = {}, swap = {}, keep = { charge = 0, infusion = 0 }, another = 0, longer = 0 }
+	local function add(t, k, v) t[k] = (t[k] or 0) + v end
+	each_line(function(l)
+		local n, kind = l:match("^(%d+)%% chance when you gain an? (%a+) Charge to gain an additional")
+		if n then add(r.more, kind, n / 100) end
+		n, kind = l:match("^(%d+)%% chance that if you would gain (%a+) Charges, you instead gain up to")
+		if n then add(r.full, kind, n / 100) end
+		n = l:match("^(%d+)%% chance when collecting an Elemental Infusion to gain an additional")
+		if n then add(r.more, "infusion", n / 100) end
+		n = l:match("^Skills have (%d+)%% chance to not remove Elemental Infusions")
+		if n then r.keep.infusion = r.keep.infusion + n / 100 end
+		n = l:match("^(%d+)%% increased Elemental Infusion duration")
+		if n then r.longer = r.longer + n / 100 end
+		n, kind = l:match("^([%+%-]%d+) to maximum ?(%a-) Infusions$")
+		if n then add(r.most, kind, tonumber(n)) end
+		n = l:match("^([%+%-]%d+) to maximum number of Elemental Infusions")
+		if n then add(r.most, "all", tonumber(n)) end
+		if l:find("^When collecting an Elemental Infusion, gain another different") then r.another = 1 end
+		local got, instead = l:match("^Gain (%a+) Charges instead of (%a+) Charges")
+		if not got then got, instead = l:match("^Create (%a+) Infusion Remnants instead of (%a+)") end
+		if got then r.swap[instead] = got end
+	end)
+	for _, e in ipairs(UPTIME.effects(main)) do
+		for _, set in ipairs(e.statSets or {}) do
+			for _, s in ipairs(set.constantStats or {}) do
+				if s[1]:find("charge_skip_consume_chance_%", 1, true) and not s[1]:find("^rage") then r.keep.charge = r.keep.charge + num(s[2]) / 100 end
+			end
+		end
+	end
+	return r
+end
+
+-- Skill phụ loại `ONCE` trong build: `kind` là "Barrage" hay "Mark".
+function FUEL.once(kind)
+	for i, g in ipairs(build.skillsTab.socketGroupList) do
+		local gem = g.gemList[1] and g.gemList[1].gemData
+		if gem and FUEL.ONCE[gem.grantedEffect.id] == kind and i ~= build.mainSocketGroup then return g, i end
+	end
+end
+
+-- Tắt (hoặc bật lại) các skill loại `ONCE`, để số của skill chính là số của đòn thường. Trả true khi có đổi.
+function FUEL.quiet(off)
+	local changed = false
+	for _, kind in pairs(FUEL.ONCE) do
+		local g = FUEL.once(kind)
+		if g and g.enabled == off then g.enabled, changed = not off, true end
+	end
+	return changed
+end
+
+-- Một nguồn trong build: {name, kind, least: nhanh nhất bao lâu một lần, busy: mất mấy giây bấm, gain(every): được mấy cái mỗi lần}. `m`: skill chính.
+function FUEL.source(spec, name, use, m)
+	local s = { name = name, kind = spec.kind, timed = spec.timed, kill = spec.kill, never = spec.never, least = math.max(use.least, spec.least or 0), busy = use.busy }
+	local gain = spec.gain or 1
+	s.each = gain
+	function s.gain() return gain end
+	-- Đang dùng skill này thì không nhận được Charge, mà nguồn này chỉ có nhờ đòn của chính nó.
+	if spec.own and m.blocks then s.never = "blocks" end
+	if s.kill or s.never then return s end
+	if spec.wait == "crit" then
+		-- Mark chờ đòn chí mạng kế tiếp, hết giờ hoặc bị thay thì không được gì.
+		function s.gain(every) return gain * (1 - (1 - math.min(1, m.crit)) ^ (math.min(use.duration, every) * m.strikes)) end
+	elseif spec.wait == "shock" then
+		-- Ăn mất Shock, nên lần sau phải chờ skill chính gây lại.
+		function s.gain(every) return gain * (1 - (1 - math.min(1, m.shock)) ^ (every * m.strikes)) end
+	elseif spec.wait == "buildup" then
+		-- giả định: fuel_buildup
+		local time = m.buildup > 0 and m.strikes > 0 and 100 / m.buildup / m.strikes or math.huge
+		s.least, s.busy, s.alone = math.max(spec.least, time), 0, true
+		if time == math.huge then s.never = "buildup" end
+	elseif spec.wait == "orb" then
+		s.least = math.max(s.busy, math.min(use.duration, spec.bolts / (1 / spec.pulse + (m.spell and m.casts or 0))))
+	elseif spec.wait == "bomb" then
+		local time = m.dps > 0 and spec.threshold * m.threshold / m.dps or math.huge
+		if time > use.duration then s.never = "bomb" end
+		s.least = math.max(s.busy, time)
+	elseif spec.wait == "fuse" then s.least = math.max(s.least, spec.seconds) end
+	return s
+end
+
+-- Trung bình nhận được mấy cái mỗi lần dùng nguồn, khi tính cả các dòng cho thêm. `n`: trung bình khi chưa có dòng nào, mỗi lần nhận `each` cái.
+-- `more`: tỉ lệ được thêm một cái mỗi lần nhận, `full`: tỉ lệ được đầy `most` cái. Nhận mấy cái cùng lúc là một lần nhận. Không lần nhận nào quá `most`
+-- cái, nên chặn trước rồi mới lấy trung bình. giả định: fuel_cover
+function FUEL.more(n, each, more, full, most)
+	full, more = math.min(1, full), math.min(1, more)
+	local got = (1 - more) * math.min(most, each) + more * math.min(most, each + 1)
+	return math.min(1, n / each) * ((1 - full) * got + full * most)
+end
+
+-- Phần số đòn chí mạng được mark làm mạnh: mỗi lần đặt chỉ một đòn, và chỉ khi có chí mạng trước lúc mark hết giờ hay bị đặt lại. `crit`: tỉ lệ
+-- mỗi đòn chí mạng, `strikes`: số đòn mỗi giây khi đang đánh, `free`: phần thời gian đánh.
+function FUEL.marked(mark, every, free)
+	local crits = mark.crit * mark.strikes * free
+	if every == math.huge or crits <= 0 then return 0 end
+	return math.min(1, (1 - (1 - math.min(1, mark.crit)) ^ (math.min(mark.duration, every) * mark.strikes)) / every / crits)
+end
+
+-- Skill chính, các nguồn và Barrage của build đang mở. `openers`: các skill mở đường đã nhận ra, nguồn phải bấm thì thêm vào đó; skill vừa gây trạng
+-- thái vừa tạo Infusion thì vẫn là một dòng, chỉ tính thời gian bấm một lần. nil khi không có gì để tính.
+function FUEL.detect(openers)
+	FUEL.now, FUEL.on = nil, {}
+	if FUEL.quiet(true) then rebuild() end
+	local tab, keep = build.skillsTab.socketGroupList, build.mainSocketGroup
+	local id, main = FUEL.main_id()
+	local uses, barrage = FUEL_USES[id], nil
+	if main and main.skillTypes[SkillType.Barrageable] then barrage = FUEL.once("Barrage") end
+	local mark = FUEL.once("Mark")
+	local function nothing()
+		if FUEL.quiet(false) then rebuild() end
+		return nil
+	end
+	if not uses and not barrage and not mark then return nothing() end
+	uses = uses or { kinds = {} }
+	local o = build.calcsTab.mainOutput
+	local lines = FUEL.lines(main)
+	local function best(key) return math.max(num(o[key]), o.MainHand and num(o.MainHand[key]) or 0, o.OffHand and num(o.OffHand[key]) or 0) end
+	local hit, crit = best("HitChance") / 100, best("CritChance") / 100
+	local now = {
+		id = id, uses = uses, base = { skill = tab[keep].mainActiveSkill or 1, set = copyTable(tab[keep].gemList[1].statSet or {}) },
+		openers = openers, kinds = {}, sources = {}, states = {}, time = {}, most = {}, lasts = {}, keep = {},
+	}
+	for _, kind in ipairs(uses.kinds) do
+		local charge = FUEL.CHARGES[kind]
+		if not main.skillModList:GetCondition(charge and "CannotConsumeCharges" or "CannotConsumeInfusion", main.skillCfg) then now.kinds[#now.kinds + 1] = kind end
+	end
+	for _, kind in ipairs({ "Frenzy", "Power", "Fire", "Cold", "Lightning" }) do
+		local charge = FUEL.CHARGES[kind]
+		now.most[kind] = charge and math.max(0, num(o[kind .. "ChargesMax"])) or math.max(0, FUEL.MOST + (lines.most.all or 0) + (lines.most[kind] or 0))
+		now.lasts[kind] = charge and num(o[kind .. "ChargesDuration"]) or FUEL.INFUSION_LASTS * (1 + lines.longer)
+		now.keep[kind] = charge and lines.keep.charge or lines.keep.infusion
+	end
+	local wanted = {}
+	for _, kind in ipairs(now.kinds) do wanted[kind] = true end
+	if barrage then wanted.Frenzy = true end
+	local m = {
+		blocks = uses.blocks, crit = hit * crit, dps = out_dps(o), threshold = num(o.EnemyAilmentThreshold), spell = main.skillTypes[SkillType.Spell],
+		strikes = (num(o.HitSpeed) > 0 and o.HitSpeed or num(o.Speed)) / slowdown, casts = num(o.Speed) / slowdown,
+		shock = hit * (best("ShockChanceOnHit") * (1 - crit) + best("ShockChanceOnCrit") * crit) / 100,
+		buildup = math.max(num(o.FreezeBuildupAvg), num(o.ElectrocuteBuildupAvg), num(o.PinBuildupAvg)),
+	}
+	if m.shock <= 0 then m.shock = hit * best("ShockChance") / 100 end
+	for i, g in ipairs(tab) do
+		local inst = g.gemList[1]
+		local gem = inst and inst.gemData
+		local spec = gem and (g.enabled or g == mark) and i ~= keep and FUEL_SOURCES[gem.grantedEffect.id]
+		if spec then
+			local on = g.enabled
+			build.mainSocketGroup, g.enabled = i, true
+			rebuild()
+			g.enabled = on
+			local so = build.calcsTab.mainOutput
+			local types = build.calcsTab.mainEnv.player.mainSkill.skillTypes
+			local use = PACE.read(so, inst, types)
+			use.duration = num(so.Duration)
+			local s = FUEL.source(spec, gem.name, use, m)
+			s.kind = lines.swap[s.kind] or s.kind
+			if g == mark then
+				openers[#openers + 1] = { id = gem.gameId, name = s.name, least = s.least, busy = s.busy, span = 0, source = true, extra = {} }
+				now.mark = { opener = #openers, crit = m.crit, strikes = m.strikes, duration = use.duration }
+			end
+			if wanted[s.kind] or not s.kind then
+				now.sources[#now.sources + 1] = s
+				if not s.kill and not s.never and not s.alone then
+					for n, x in ipairs(openers) do if x.name == s.name then s.opener = n end end
+					if not s.opener then
+						s.opener = #openers + 1
+						openers[s.opener] = { id = gem.gameId, name = s.name, least = math.min(s.least, math.max(use.least, s.busy)), busy = s.busy, span = 0 }
+					end
+					openers[s.opener].source = true
+				end
+			end
+			-- "gain another different Elemental Infusion": hai loại kia mỗi loại một nửa số lần.
+			if lines.another > 0 and s.kind and not FUEL.CHARGES[s.kind] then
+				for _, other in ipairs({ "Fire", "Cold", "Lightning" }) do
+					if other ~= s.kind and wanted[other] then
+						local copy = {}
+						for k, v in pairs(s) do copy[k] = v end
+						copy.kind, copy.gain = other, function(every) return s.gain(every) / 2 end
+						now.sources[#now.sources + 1] = copy
+					end
+				end
+			end
+		end
+	end
+	build.mainSocketGroup = keep
+	rebuild()
+	-- Dòng cho thêm Charge, Infusion mỗi lần nhận.
+	for _, s in ipairs(now.sources) do
+		if s.kind then
+			local gain, charge = s.gain, FUEL.CHARGES[s.kind]
+			local more, full, most = lines.more[charge and s.kind or "infusion"] or 0, lines.full[s.kind] or 0, now.most[s.kind]
+			s.gain = function(every) return FUEL.more(gain(every), s.each, more, full, most) end
+		end
+	end
+	if barrage then
+		build.mainSocketGroup, barrage.enabled = select(2, FUEL.once("Barrage")), true
+		rebuild()
+		barrage.enabled = false
+		local bo = build.calcsTab.mainOutput
+		local rate, cooldown = num(bo.CastRate), num(bo.Cooldown)
+		build.mainSocketGroup = keep
+		rebuild()
+		if rate > 0 and cooldown > 0 then
+			-- Dòng tăng tốc độ hồi chiêu áp cho cả phần cộng thêm.
+			local gem = barrage.gemList[1]
+			local level = gem.gemData.grantedEffect.levels[gem.level or 1]
+			local whole = math.min(FUEL.BARRAGE.most, num(level and level.cooldown) + FUEL.BARRAGE.slow / math.max(0.1, m.casts))
+			local least = whole * cooldown / math.max(0.1, num(level and level.cooldown))
+			openers[#openers + 1] = { id = gem.gemData.gameId, name = gem.gemData.name, least = math.max(least, 1 / rate), busy = 1 / rate, span = 0, source = true, extra = {} }
+			now.barrage = { opener = #openers }
+		else barrage = nil end
+	end
+	if #now.kinds == 0 and not now.barrage and not now.mark then return nothing() end
+	FUEL.now = now
+	return now
+end
+
+-- Trả về phần skill và số nhát như trước khi đo tổ hợp nào có Charge, Infusion.
+function FUEL.rebase(group, inst)
+	local base = FUEL.now and FUEL.now.base
+	if not base then return end
+	group.mainActiveSkill, inst.statSet = base.skill, copyTable(base.set)
+end
+
+-- Vòng đánh của skill `id` ở tổ hợp đang đo: `spec` là mục trong `CYCLES`. Trả thêm true khi tổ hợp này đã thay vòng đánh.
+function FUEL.spec(id, spec)
+	local uses = FUEL.now and FUEL_USES[id]
+	if not uses or not uses.with or not spec then return spec, false end
+	local out, changed, used = {}, false, {}
+	for k, v in pairs(spec) do out[k] = v end
+	for _, kind in ipairs(uses.kinds) do
+		local with = FUEL.on[kind] and uses.with[kind]
+		if with then
+			changed = true
+			for _, k in ipairs({ "seq", "also", "others", "lasting" }) do if with[k] then out[k] = with[k] end end
+			if with.add then
+				local list = {}
+				for _, x in ipairs(out.lasting or {}) do list[#list + 1] = x end
+				for _, x in ipairs(with.add) do list[#list + 1] = x end
+				out.lasting = list
+			end
+		end
+	end
+	if not changed then return spec, false end
+	for _, k in ipairs({ "seq", "also", "others", "lasting" }) do for _, x in ipairs(out[k] or {}) do used[x[1]] = true end end
+	out.needs = {}
+	for label, why in pairs(spec.needs or {}) do if not used[label] then out.needs[label] = why end end
+	return out, true
+end
+
+-- Skill không dùng được khi không có Charge mà tổ hợp đang đo không có cái nào.
+function FUEL.starved()
+	local now = FUEL.now
+	return now ~= nil and now.uses.required and #now.kinds > 0 and not FUEL.on[now.kinds[1]]
+end
+
+-- Tổ hợp này có Charge hay Infusion để tiêu.
+function FUEL.fed(set)
+	for var in pairs(set) do if var:find("^fuel ") then return true end end
+	return false
+end
+
+-- Đặt các ô của PoB theo tổ hợp: `set` là `UPTIME.combos(...).set`, chỉ đọc các ô "fuel ".
+function FUEL.set(set)
+	local now, input = FUEL.now, build.configTab.input
+	if not now then return end
+	FUEL.on = {}
+	for var, v in pairs(set) do
+		local kind = var:match("^fuel (%a+)$")
+		if kind then FUEL.on[kind] = v end
+	end
+	for _, kind in pairs(FUEL.ONCE) do
+		local g = FUEL.once(kind)
+		if g then g.enabled = FUEL.on[kind] ~= nil end
+	end
+	for kind in pairs(FUEL.CHARGES) do
+		local n = FUEL.on[kind]
+		-- Đòn của Barrage: mức 1 là không có Charge nào để tiêu, mỗi mức sau thêm một.
+		if kind == "Frenzy" and FUEL.on.Barrage then n = FUEL.on.Barrage - 1 end
+		input["use" .. kind .. "Charges"], input["override" .. kind .. "Charges"] = n and n > 0 or nil, n and n > 0 and n or nil
+	end
+	if now.uses.config then input[now.uses.config] = FUEL.on[now.kinds[1] or ""] and true or nil end
+end
+
+-- Xong việc: build trở lại như khi không có Charge, Infusion nào, để ghi ra file.
+function FUEL.release()
+	if not FUEL.now then return end
+	FUEL.set({})
+	local group = build.skillsTab.socketGroupList[1]
+	FUEL.quiet(false)
+	FUEL.rebase(group, group.gemList[1])
+	FUEL.now = nil
+	build.configTab:BuildModList()
+	rebuild()
+end
+
+-- Mức cao nhất của mọi loại, để biết trạng thái nào làm đổi số khi có Charge, Infusion.
+function FUEL.top()
+	local set = {}
+	for _, c in ipairs(FUEL.now and FUEL.now.states or {}) do if c.level and (set[c.var] or 0) < c.level then set[c.var] = c.level end end
+	return set
+end
+
+-- Các "trạng thái" cho `UPTIME`: mỗi loại một ô, skill tiêu hết một lần thì mỗi số Charge một mức. `cycle` đo lại vòng đánh.
+function FUEL.states(cycle)
+	local now, out = FUEL.now, {}
+	if not now then return out end
+	local function add(kind, levels)
+		for level = 1, levels do out[#out + 1] = { var = "fuel " .. kind, value = level, level = level, kind = kind, share = 0, hunt = 0, event = "fuel " .. kind, fuel = true, from = {} } end
+	end
+	local function has(kind)
+		for _, s in ipairs(now.sources) do if s.kind == kind and not s.never then return true end end
+		return false
+	end
+	for _, kind in ipairs(now.kinds) do if has(kind) and not now.uses.none then add(kind, now.uses.all and now.most[kind] or 1) end end
+	if now.barrage then add("Barrage", 1 + (has("Frenzy") and now.most.Frenzy or 0)) end
+	if now.mark then add("Mark", 1) end
+	now.states = out
+	-- Một lần dùng mất bao lâu ở từng mức.
+	local function time(set)
+		UPTIME.set({ set = set })
+		cycle(false)
+		return FUEL.use(build.calcsTab.mainOutput)
+	end
+	now.time.none = time({})
+	now.load = FUEL.load(build.calcsTab.mainOutput)
+	now.fight, now.walk = AIM.fight(build.calcsTab.mainOutput)
+	for _, c in ipairs(out) do now.time[c.var .. c.level] = time({ [c.var] = c.level }) end
+	if now.uses.required and #out > 0 then
+		-- Một bầy thường chỉ cho một Charge. giả định: fuel_kill
+		time({ [out[1].var] = 1 })
+		now.fight, now.walk = AIM.fight(build.calcsTab.mainOutput)
+	end
+	-- "If you have consumed an Elemental Infusion Recently": PoB có ô nhưng không biết build có tiêu hay không.
+	for _, kind in ipairs(now.kinds) do
+		if not FUEL.CHARGES[kind] and has(kind) and not now.uses.none then
+			out[#out + 1] = { var = "conditionInfusionConsumedRecently", value = true, recent = kind, share = 0, hunt = 0, event = "fuel " .. kind, fuel = true, from = {} }
+			break
+		end
+	end
+	-- Nhịp "vừa đủ": tạo đúng bằng số tiêu.
+	for _, s in ipairs(now.sources) do
+		if s.opener then
+			local x, use = now.openers[s.opener], now.time.none
+			-- Lâu hơn thì hết hạn trước khi tiêu kịp.
+			local need = use * (now.uses.all and 1 or math.min(s.gain(s.least), math.max(1, now.lasts[s.kind] / use))) + s.busy
+			x.extra = x.extra or {}
+			x.extra[#x.extra + 1] = s.least
+			if need > s.least then x.extra[#x.extra + 1] = need end
+		end
+	end
+	UPTIME.set({ set = {} })
+	return out
+end
+
+-- Nguồn này dùng cứ mấy giây một lần, ở các nhịp `every`.
+function FUEL.every(s, every)
+	return s.opener and math.max(every[s.opener] or math.huge, s.least) or s.alone and s.least or math.huge
+end
+
+function FUEL.states_of(states)
+	local out = {}
+	for _, c in ipairs(states) do if c.fuel then out[#out + 1] = c end end
+	return out
+end
+
+-- Vòng đánh trung bình của các tổ hợp dùng phần skill khác nhau: ghép theo tên phần. `rows`: {{weight, out = CYCLE.measure}}.
+function FUEL.cycle(rows)
+	local out, at = {}, {}
+	for k, v in pairs(rows[1].out) do out[k] = v end
+	if not out.parts then return out end
+	local parts, dps, time = setmetatable({}, { __jsontype = "array" }), 0, 0
+	for _, x in ipairs(rows) do
+		dps, time = dps + x.weight * num(x.out.dps), time + x.weight * num(x.out.time)
+		for _, p in ipairs(x.out.parts or {}) do
+			local one = at[p.label]
+			if not one then
+				one = { label = p.label, dps = 0, hits = p.hits, delay = p.delay }
+				at[p.label], parts[#parts + 1] = one, one
+			end
+			one.dps = one.dps + x.weight * num(p.dps)
+		end
+	end
+	out.dps, out.time, out.parts = dps, time, parts
+	return out
+end
+
+-- Phần thời gian đánh ở từng mức của mỗi loại, khi các skill được bấm theo nhịp `every`, skill chính chỉ đánh trong phần `free`. `hunt`: lúc chạy map.
+function FUEL.shares(every, free, hunt)
+	local now, out = FUEL.now, {}
+	for _, kind in ipairs(now.kinds) do out[kind] = {} end
+	local pack = now.fight + now.walk
+	-- Tổng số cái mỗi giây của một loại. `off`: đang tìm DPS khi không có cái nào.
+	local function rate(kind)
+		local sum = 0
+		for _, s in ipairs(now.off and {} or now.sources) do
+			if s.kind == kind and not s.never then
+				local e = FUEL.every(s, every)
+				-- Một bầy: mỗi skill giết quái cho một cái, vì chỉ tính nó kết liễu một con; mark lên quái thường cũng chỉ cho một. giả định: fuel_kill
+				if s.kill then sum = sum + (hunt and 1 / pack or 0)
+				elseif e < math.huge then sum = sum + (hunt and math.min(1, s.gain(e)) or s.gain(e)) / e end
+			end
+		end
+		return sum
+	end
+	local barrage = now.barrage and every[now.barrage.opener] or math.huge
+	for _, kind in ipairs(now.kinds) do
+		-- Skill chính không được lợi gì lên boss thì Charge để dành cho Barrage.
+		local mine = not (kind == "Frenzy" and barrage < math.huge and (now.uses.packs or now.uses.none))
+		if mine then
+			local levels = now.uses.all and now.most[kind] or 1
+			local function time(n) return now.time["fuel " .. kind .. math.max(1, math.min(levels, math.floor(n + 0.5)))] or now.time.none end
+			local function put(gain, e, active)
+				local s = { gain = gain, every = e, free = active, use = time(math.min(gain, levels)), all = now.uses.all, most = now.most[kind], lasts = now.lasts[kind], keep = now.keep[kind] }
+				local share, n = FUEL.cover(s)
+				for k = 1, levels do out[kind][k] = math.min(1, (out[kind][k] or 0) + share * (now.uses.all and math.max(0, math.min(1, n - k + 1)) or 1)) end
+			end
+			if hunt then
+				local g = rate(kind) * pack
+				if g > 0 then put(g, now.fight, 1) end
+			else
+				for _, s in ipairs(now.off and {} or now.sources) do
+					if s.kind == kind and not s.never and not s.kill then
+						local e = FUEL.every(s, every)
+						if e < math.huge then put(s.gain(e), e, free) end
+					end
+				end
+			end
+		end
+	end
+	if barrage < math.huge then
+		local share = math.min(1, now.time.none / barrage / (hunt and now.fight / pack or free))
+		local used = now.uses.packs or now.uses.none or not out.Frenzy
+		local n = used and math.min(now.most.Frenzy, rate("Frenzy") * barrage) or 0
+		out.Barrage = { share }
+		for k = 1, now.most.Frenzy do out.Barrage[1 + k] = share * math.max(0, math.min(1, n - k + 1)) end
+	end
+	if now.mark then out.Mark = { FUEL.marked(now.mark, every[now.mark.opener] or math.huge, hunt and now.fight / pack or free) } end
+	return out
+end
+
+-- Như `UPTIME.held`, cho trạng thái của `FUEL.states`.
+function FUEL.held(c, every, free, hunt)
+	local shares = FUEL.shares(every, free, hunt)
+	if c.recent then
+		local now, most = FUEL.now, 0
+		for _, kind in ipairs(now.kinds) do
+			local uses = shares[kind][1] or 0
+			most = math.max(most, UPTIME.share(uses, now.time.none / free, RECENTLY))
+		end
+		return most
+	end
+	return (shares[c.kind] or {})[c.level] or 0
+end
+
+-- Phòng thử build đang chọn skill phụ: DPS lên boss khi có các nguồn và Barrage đang gắn, và khi không tính chúng.
+function FUEL.trial(cycle)
+	local openers = {}
+	if not FUEL.detect(openers) then return nil end
+	UPTIME.now = { combos = {} }
+	local ok, r = pcall(function()
+		local states = FUEL.states(cycle)
+		PACE.load = FUEL.now.load
+		return UPTIME.plan(states, openers, function(set)
+			local c = { set = set }
+			UPTIME.now.combos[#UPTIME.now.combos + 1] = c
+			UPTIME.set(c)
+			cycle(false)
+			return RESULT.dps(build.calcsTab.mainOutput)
+		end)
+	end)
+	UPTIME.set({ set = {} })
+	FUEL.release()
+	UPTIME.now, PACE.load = nil, 1
+	if not ok then error(r, 0) end
+	return r
+end
+
+-- Gửi ra ngoài (`pobengine::advise::Fuel`).
+function ASSUME.fuel()
+	local list = setmetatable({}, { __jsontype = "array" })
+	local now = FUEL.now
+	if not now then
+		-- Build của người chơi: PoB chỉ tính Charge, Infusion khi người chơi tích, và tích rồi thì coi như lần dùng nào cũng có.
+		local uses, input = FUEL_USES[(FUEL.main_id())], build.configTab.input
+		local once = setmetatable({}, { __jsontype = "array" })
+		local main = build.calcsTab.mainEnv.player.mainSkill
+		for _, kind in ipairs({ "Barrage", "Mark" }) do
+			local g = FUEL.once(kind)
+			if g and g.enabled and main and (kind ~= "Barrage" or main.skillTypes[SkillType.Barrageable]) then once[#once + 1] = kind end
+		end
+		if not uses and #once == 0 then return nil end
+		uses = uses or { kinds = {} }
+		for _, kind in ipairs(uses.kinds) do
+			local ticked = FUEL.CHARGES[kind] and input["use" .. kind .. "Charges"] or uses.config and input[uses.config]
+			list[#list + 1] = { kind = kind, share = 0, ticked = ticked and true or nil }
+		end
+		return { counted = true, once = once, kinds = list, required = uses.required, none = uses.none and uses.why or uses.packs and "packs" or nil }
+	end
+	local plan, never = UPTIME.now.plan, {}
+	for _, s in ipairs(now.sources) do if not s.kind then never[#never + 1] = { skill = s.name, why = s.never } end end
+	for _, kind in ipairs(now.kinds) do
+		local k = { kind = kind, share = 0, hunt = 0, sources = setmetatable({}, { __jsontype = "array" }), blocked = setmetatable({ unpack(never) }, { __jsontype = "array" }) }
+		for _, c in ipairs(now.states) do if c.kind == kind and c.level == 1 then k.share, k.hunt = c.share, c.hunt end end
+		for _, s in ipairs(now.sources) do
+			if s.kind == kind then
+				local e = plan and FUEL.every(s, plan.every) or math.huge
+				if s.never or s.kill then k.blocked[#k.blocked + 1] = { skill = s.name, why = s.never or "kill" }
+				elseif e < math.huge then
+					local gain = s.gain(e)
+					-- mức app chọn: dưới 1% một cái mỗi lần thì coi như không cho gì.
+					if gain > 0.01 then k.sources[#k.sources + 1] = { skill = s.name, every = e, gain = gain, busy = s.busy / e, timed = s.timed } end
+				end
+			end
+		end
+		list[#list + 1] = k
+	end
+	local barrage = now.barrage and plan and plan.every[now.barrage.opener]
+	local mark = now.mark and plan and plan.every[now.mark.opener]
+	return {
+		kinds = list, required = now.uses.required, none = now.uses.none and now.uses.why or now.uses.packs and "packs" or nil,
+		without = plan and plan.without or nil, barrage = barrage and barrage < math.huge and barrage or nil,
+		mark = mark and mark < math.huge and mark or nil,
+	}
+end
+
+-- Skill chính không làm gì được boss đánh một mình (`FUEL_ALONE`). `counted`: DPS đang hiện vẫn là số của PoB, như thể lúc nào cũng có xác hay quái
+-- sắp chết (build của người chơi); phòng thử build thì tính DPS lên boss là 0.
+function ASSUME.alone()
+	local id, main = FUEL.main_id()
+	local why = FUEL_ALONE[id]
+	return why and { skill = main.activeEffect.grantedEffect.name, why = why, counted = UPTIME.now == nil } or nil
+end
+
 function ASSUME.list(read)
-	return { states = ASSUME.states(), openers = ASSUME.openers(), killed = UPTIME.now and UPTIME.now.kills and true or nil, fed = ASSUME.fed(), usage = ASSUME.usage(), crit_ramp = ASSUME.crit_ramp(), darkness = ASSUME.darkness(), empowered = ASSUME.empowered(), mana = ASSUME.mana(), life = ASSUME.life(), mana_full = ASSUME.mana_full(), boss = ASSUME.boss(read), penalty = ASSUME.penalty_now(), flames = ASSUME.flames(read), shades = ASSUME.shades(), stealth = ASSUME.stealth(), category = FAMILY.unsure() }
+	return { fuel = ASSUME.fuel(), alone = ASSUME.alone(), states = ASSUME.states(), openers = ASSUME.openers(), killed = UPTIME.now and UPTIME.now.killed and true or nil, fed = ASSUME.fed(), usage = ASSUME.usage(), crit_ramp = ASSUME.crit_ramp(), darkness = ASSUME.darkness(), empowered = ASSUME.empowered(), mana = ASSUME.mana(), life = ASSUME.life(), mana_full = ASSUME.mana_full(), boss = ASSUME.boss(read), penalty = ASSUME.penalty_now(), flames = ASSUME.flames(read), shades = ASSUME.shades(), stealth = ASSUME.stealth(), category = FAMILY.unsure() }
 end
 
 -- Dòng nói đòn đánh gây Impale (khác với dòng chỉ làm Impale mạnh thêm).

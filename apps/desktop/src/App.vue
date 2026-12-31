@@ -19,7 +19,7 @@ import QuestList from "./QuestList.vue";
 import CharacterView from "./CharacterView.vue";
 import FollowPick from "./FollowPick.vue";
 import Advisor from "./Advisor.vue";
-import { DEFAULT_AIM, emotionText, flaskNotes, gearSlot, stateName, upkeepNotes } from "./buildAim";
+import { DEFAULT_AIM, emotionText, flaskNotes, gearSlot, paceText, stateName, upkeepNotes } from "./buildAim";
 import GearList from "./GearList.vue";
 import type { EngineStatus, FilterStage, Game, GenBuild, GenClass, GenSkill, HistoryEntry, League, PerfStats, PlannerResult, PobBuild, PobStats, LabCard, LabPlay, RateBoard, Settings, UpdateInfo, WatchView, Whisper, GuideState, MapsView, MapRun, DataStatus, FilterAutoBuilt } from "./types";
 
@@ -1374,7 +1374,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
               <button :class="['gen-item', { on: labOpened === c }]" :aria-pressed="labOpened === c" @click="openLab(c)">
                 <img v-if="c.skill.icon" :src="c.skill.icon" alt="" /><span v-else />
                 <span class="gen-name">{{ c.skill.name }}<span class="quiet small">{{ c.ascendancy }} · {{ t.pobLevel(c.level) }}</span><span v-for="x in upkeepNotes(c)" :key="x.label" class="warn small">{{ x.label }}</span></span>
-                <span class="gen-nums"><span class="accent">{{ fmtN(c.dps) }}</span><span class="quiet small">{{ c.hit ? fmtN(c.hit) : "–" }}</span></span>
+                <span class="gen-nums"><span class="accent">{{ c.dps < 1 ? "–" : fmtN(c.dps) }}</span><span class="quiet small">{{ c.hit ? fmtN(c.hit) : "–" }}</span></span>
               </button>
               <button class="x" :title="t.labForget" :aria-label="t.labForget" @click="saveMine(myCards.filter((x) => x !== c))"><Icon name="close" /></button>
               </div>
@@ -1384,7 +1384,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
               <button :class="['gen-item', { on: labOpened === c }]" :aria-pressed="labOpened === c" @click="openLab(c)">
                 <img v-if="c.skill.icon" :src="c.skill.icon" alt="" /><span v-else />
                 <span class="gen-name">{{ c.plan?.[lang] ?? c.skill.name }}<span class="quiet small">{{ c.ascendancy }}<template v-if="c.plan"> · {{ t.labDifficulty[c.plan.difficulty] }}</template><template v-if="playOf(c) === 'clear' && c.packs"> · {{ t.labPacks(Math.round(c.packs)) }}</template></span><span v-for="x in upkeepNotes(c)" :key="x.label" class="warn small">{{ x.label }}</span></span>
-                <span class="gen-nums"><span class="accent">{{ fmtN(c.dps) }}</span><span class="quiet small">{{ c.hit ? fmtN(c.hit) : "–" }}</span></span>
+                <span class="gen-nums"><span class="accent">{{ c.dps < 1 ? "–" : fmtN(c.dps) }}</span><span class="quiet small">{{ c.hit ? fmtN(c.hit) : "–" }}</span></span>
               </button>
             </template>
           </div>
@@ -1427,7 +1427,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
               </div>
             </template>
             <CycleNote :cycle="genStats?.cycle" :ambush="genStats?.ambush" />
-            <AssumeNote :assumes="genStats?.assumes" />
+            <AssumeNote :assumes="genStats?.assumes ?? (labOpened && { fuel: labOpened.fuel, alone: labOpened.alone })" />
             <p v-if="genStatsError" class="error small">{{ genStatsError }}</p>
             <ul v-if="labOpened" class="notes small">
               <li v-if="labOpened.plan?.note">{{ labOpened.plan.note[lang] }}</li>
@@ -1435,7 +1435,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
               <li v-if="labOpened.shortage > 0">{{ t.labShortage(Math.ceil(labOpened.shortage)) }}</li>
               <li v-for="x in upkeepNotes(labOpened)" :key="x.label"><strong>{{ x.label }}.</strong> {{ x.text }}</li>
               <li v-if="labOpened.doubtful">{{ t.labDoubt }}</li>
-              <li v-if="labOpened.dps < 1">{{ t.labNoDps }}</li>
+              <li v-if="labOpened.dps < 1 && !labOpened.alone && !labOpened.fuel?.required">{{ t.labNoDps }}</li>
             </ul>
             <div class="views" role="tablist">
               <button v-for="x in genParts" :key="x.id" role="tab" :aria-selected="genPart === x.id" :class="{ on: genPart === x.id }" @click="genPart = x.id">{{ x.label }}</button>
@@ -1464,7 +1464,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
               <ul class="lab-extras">
                 <li v-for="x in genResult.extras" :key="x.gem.id">
                   <strong>{{ x.gem.name }}</strong> <span class="pill off">{{ t.labRole[x.role] ?? x.role }}</span>
-                  <div class="quiet small">{{ t.labRoleWhy[x.role] }}<template v-if="x.gives.includes('Stealth')"> {{ t.labStealth }}</template><template v-else-if="x.gives.length"> {{ t.labGives(x.gives.map(stateName).join(", ")) }}</template></div>
+                  <div class="quiet small">{{ x.pace ? paceText(x.pace) : t.labRoleWhy[x.role] }}<template v-if="x.gives.includes('Stealth')"> {{ t.labStealth }}</template><template v-else-if="x.gives.length"> {{ t.labGives(x.gives.map(stateName).join(", ")) }}</template></div>
                   <div v-if="x.supports.length" class="small">{{ t.labExtraSupports }}: {{ x.supports.map((s) => s.name).join(", ") }}</div>
                 </li>
               </ul>

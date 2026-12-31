@@ -25,6 +25,7 @@ SOCKET = {}
 FLASK = {}
 UPTIME = assert(loadstring("return " .. assert(source:match("\nUPTIME = (%b{})\n"), "không thấy UPTIME")))()
 PACE = assert(loadstring("return " .. assert(source:match("\nPACE = (%b{})\n"), "không thấy PACE")))()
+FUEL = assert(loadstring("return " .. assert(source:match("\nFUEL = (%b{})\n"), "không thấy FUEL")))()
 INEXORABLE = {}
 LIMIT = {}
 JUDGE = assert(loadstring("return " .. assert(source:match("\nJUDGE = (%b{})\n"), "không thấy JUDGE")))()
@@ -38,7 +39,7 @@ for _, name in ipairs({ "AMBUSH.hit", "TRUST.list", "TRUST.note", "TRUST.start",
 	"TRUST.follow", "TRUST.take", "TRUST.mana_full", "TRUST.probe", "TRUST.effects", "JUDGE.spend", "JUDGE.raise", "JUDGE.anchor", "AMBUSH.refill", "AMBUSH.eclipse_seconds", "AMBUSH.added_condition", "AMBUSH.echoes", "AMBUSH.better", "ASSUME.flames_held", "ASSUME.enemy_resist", "ASSUME.typed",
 	"ASSUME.penalty_at", "ASSUME.player_penalty", "ASSUME.penalty", "CRAFT.each_rule", "CRAFT.limits", "CRAFT.crafted_limit",
 	"INEXORABLE.cycle", "ASSUME.against", "LIMIT.new", "RESULT.boss", "RESULT.hits", "DRINK.fight", "DRINK.low", "DRINK.read", "DRINK.uses", "DRINK.taken", "DRINK.measure", "DRINK.tell", "MANA.supply", "MANA.uptime", "MANA.read", "MANA.lost", "MANA.shield", "EMPOWER.blend", "AMBUSH.every", "AMBUSH.effect_ways", "CHECK.gives_rage",
-	"JUDGE.change", "JUDGE.broken", "JUDGE.call", "JUDGE.accept", "JUDGE.helps", "JUDGE.useful", "JUDGE.pick", "JUDGE.sift", "JUDGE.needs_flask", "PACE.tries", "PACE.free", "PACE.best", "UPTIME.held", "UPTIME.inflicts", "UPTIME.plan", "UPTIME.mode", "UPTIME.blend", "UPTIME.share", "UPTIME.combos", "UPTIME.mean", "DRINK.kills", "DRINK.fed", "FLASK.uses", "TRADE.note", "USAGE.kind", "USAGE.of", "USAGE.added", "TRUST.runes", "MANA.install", "MANA.ticks", "LIFE.cost", "LIFE.supply", "LIFE.uptime", "LIFE.read", "LIFE.lost", "LIFE.sustain",
+	"JUDGE.change", "JUDGE.broken", "JUDGE.call", "JUDGE.accept", "JUDGE.helps", "JUDGE.useful", "JUDGE.pick", "JUDGE.sift", "JUDGE.needs_flask", "FUEL.cover", "FUEL.more", "FUEL.marked", "FUEL.source", "FUEL.every", "FUEL.shares", "FUEL.held", "FUEL.states_of", "FUEL.starved", "FUEL.spec", "PACE.tries", "PACE.free", "PACE.best", "UPTIME.held", "UPTIME.inflicts", "UPTIME.plan", "UPTIME.mode", "UPTIME.blend", "UPTIME.share", "UPTIME.combos", "UPTIME.mean", "DRINK.kills", "DRINK.fed", "FLASK.uses", "TRADE.note", "USAGE.kind", "USAGE.of", "USAGE.added", "TRUST.runes", "MANA.install", "MANA.ticks", "LIFE.cost", "LIFE.supply", "LIFE.uptime", "LIFE.read", "LIFE.lost", "LIFE.sustain",
 	"JUDGE.weigh", "JUDGE.dried", "JUDGE.needs_mana", "JUDGE.reasons", "JUDGE.gains", "TRUST.mana_dry", "TRUST.ticked", "TRADE.costs_life" }) do
 	local code = source:match("\n(function " .. name:gsub("%.", "%%.") .. "%(.-\nend)\n")
 	-- `effect_ways` nhớ kết quả trong một biến ở ngoài hàm.
@@ -869,7 +870,7 @@ do
 	same("Ambush, chỉ phần Darkness chắc chắn, không Shade nào", AMBUSH.hit(o), 80)
 	AMBUSH.try = {}
 	-- Hai nơi đọc đòn Ambush để chấm phải đi qua đây, không thì thử mức khác mà số không đổi.
-	for _, name in ipairs({ "AIM.clear", "AMBUSH.dps" }) do
+	for _, name in ipairs({ "AIM.fight", "AMBUSH.dps" }) do
 		local code = assert(source:match("\nfunction " .. name:gsub("%.", "%%.") .. "%(.-\nend\n"), name)
 		same(name .. " đọc đòn Ambush qua AMBUSH.hit", select(2, code:gsub("AmbushHit", "")) == 0 and code:find("AMBUSH.hit(o)", 1, true) and 1 or 0, 1)
 	end
@@ -913,12 +914,11 @@ do
 	same("Skill chính đánh thưa hơn thì gây ít hơn", UPTIME.held(shock, { math.huge }, 0.5), 0.1)
 	same("Lấy bên giữ lâu hơn", UPTIME.held(shock, { 8 }, 0.9), 0.5)
 	local plan = UPTIME.plan({ shock }, { { name = "Arc", least = 1, busy = 0.4, span = 4 } }, function(set) return set.s and 150 or 100 end)
-	same("Kế hoạch dùng: nhịp", plan.uses[1].every, 4)
+	same("Kế hoạch dùng: nhịp", plan.every[1], 4)
 	same("Kế hoạch dùng: phần thời gian còn lại", plan.free, 0.9)
 	same("Kế hoạch dùng: ghi lại phần thời gian có trạng thái", shock.share, 1)
 	plan = UPTIME.plan({ shock }, { { name = "Arc", least = 1, busy = 0.4, span = 4 } }, function() return 100 end)
-	same("Trạng thái không làm DPS tăng thì không bấm", #plan.uses, 0)
-	same("Skill không đáng bấm thì ghi tên ra", plan.idle[1] == "Arc" and 1 or 0, 1)
+	same("Trạng thái không làm DPS tăng thì không bấm", plan.every[1] == math.huge and 1 or 0, 1)
 	same("Không bấm thì trạng thái chỉ còn phần skill chính gây", shock.share, 0.19)
 
 	RESULT.HITS = RESULT.HITS or {}
@@ -927,11 +927,122 @@ do
 	local o = UPTIME.blend({ { weight = 0.5, dps = 100, out = { X = 1 } }, { weight = 0.5, dps = 200, out = { X = 3 } } })
 	same("DPS trung bình trừ thời gian bấm", o.AveragedDPS, 135)
 	same("Số khác không bị trừ", o.X, 2)
+	-- mức app chọn: số ví dụ. Lúc có Charge PoB tính bằng vụ nổ, trúng 2 con; đòn thường trúng 4 con và vẫn đánh ra.
+	local aim, fuel = AIM, FUEL.now
+	AIM = { targets = function(x) return x.PackTargets or x.T end }
+	FUEL.now = {}
+	local mixed = UPTIME.blend({ { weight = 0.75, dps = 100, out = { T = 4 } }, { weight = 0.25, dps = 200, out = { T = 2 }, fed = true } })
+	same("Có Charge không làm giảm số quái trúng", mixed.PackTargets, 4)
+	-- mức app chọn: số ví dụ, vụ nổ trúng 8 con.
+	mixed = UPTIME.blend({ { weight = 0.75, dps = 100, out = { T = 4 } }, { weight = 0.25, dps = 200, out = { T = 8 }, fed = true } })
+	same("Vụ nổ rộng hơn thì chỉ thêm ở phần thời gian có Charge", mixed.PackTargets, 5)
+	AIM, FUEL.now = aim, fuel
 	UPTIME.now = nil
 
 	-- mức app chọn: số ví dụ
 	same("Lối chơi đánh boss: không vừa giết quái", UPTIME.mode({ clear = 0 }) == "boss" and 1 or 0, 1)
 	same("Lối chơi dọn quái: vừa giết quái", UPTIME.mode({ clear = 0.5 }) == "map" and 1 or 0, 1)
+end
+
+-- Charge, Infusion: tạo bao nhiêu, tiêu bao nhiêu, phần thời gian đánh được phủ. mức app chọn: mọi số ở đây là ví dụ để kiểm công thức.
+do
+	local function cover(gain, every, use, free, more)
+		local s = { gain = gain, every = every, use = use, free = free or 1, most = 3, lasts = 20, keep = 0 }
+		for k, v in pairs(more or {}) do s[k] = v end
+		return FUEL.cover(s)
+	end
+	same("Tạo 1 mỗi 4 giây, tiêu 1 mỗi giây", (cover(1, 4, 1)), 0.25)
+	same("Skill chính chỉ đánh 80% thời gian thì tiêu cũng ít hơn", (cover(1, 4, 1, 0.8)), 1 / 3.2)
+	same("Tạo vừa đủ", (cover(1, 1, 1)), 1)
+	same("Tạo gấp đôi thì không hơn", (cover(2, 1, 1)), 1)
+	same("Không có nguồn", (cover(0, 4, 1)), 0)
+	same("Không bấm nguồn", (cover(1, math.huge, 1)), 0)
+	same("Mỗi lần được 5 cái nhưng chỉ giữ được 3", (cover(5, 10, 1)), 0.3)
+	same("Cái nào để quá 20 giây thì mất", (cover(3, 60, 10)), 2 * 10 / 60)
+	same("Nửa số lần dùng không mất Charge", (cover(1, 4, 1, 1, { keep = 0.5 })), 0.5)
+	same("Nửa số lần mới được một cái", (cover(0.5, 4, 1)), 0.125)
+	local share, n = cover(3, 6, 1.5, 1, { all = true })
+	same("Tiêu hết một lần: một lần dùng cho mỗi lần tạo", share, 0.25)
+	same("Tiêu hết một lần: cả 3 cái", n, 3)
+	-- mức app chọn: số ví dụ
+	share, n = cover(1, 1, 2, 1, { all = true })
+	same("Tiêu hết một lần: tạo nhanh hơn dùng thì lần nào cũng có", share, 1)
+	same("Tiêu hết một lần: dồn được 2 cái giữa hai lần dùng", n, 2)
+
+	-- mức app chọn: số ví dụ. Mark cho 3 cái ở 60% số lần: 1,8 cái, và 50% được thêm một cái chỉ ở những lần đó.
+	same("Đang giữ được 3 thì nhận 3 cái không thêm được cái nào", FUEL.more(1.8, 3, 0.5, 0, 3), 1.8)
+	-- mức app chọn: số ví dụ, giữ được 4 cái thì nửa số lần nhận được đủ 4.
+	same("Giữ được 4 thì được thêm một cái ở nửa số lần nhận", FUEL.more(1.8, 3, 0.5, 0, 4), 2.1)
+	-- mức app chọn: số ví dụ, giữ được 2 cái thì mỗi lần nhận chỉ được 2.
+	same("Giữ được ít hơn số nhận thì phần dư mất", FUEL.more(1.8, 3, 0, 0, 2), 1.2)
+	-- mức app chọn: số ví dụ. 2 đòn mỗi giây, nửa số đòn chí mạng: 4 giây có 4 đòn chí mạng, mark chỉ làm mạnh một.
+	local mark = { crit = 0.5, strikes = 2, duration = 8 }
+	same("Mark chỉ làm mạnh một đòn chí mạng mỗi lần đặt", FUEL.marked(mark, 4, 1), (1 - 0.5 ^ 8) / 4)
+	same("Không đặt mark thì không đòn nào được", FUEL.marked(mark, math.huge, 1), 0)
+	-- mức app chọn: số ví dụ, đánh một nửa thời gian thì có một nửa số đòn chí mạng.
+	same("Đánh ít đòn hơn thì phần được làm mạnh lớn hơn", FUEL.marked(mark, 4, 0.5), (1 - 0.5 ^ 8) / 2)
+	same("Một phần mười số lần nhận thì đầy", FUEL.more(0.5, 1, 0, 0.1, 3), 0.9 * 0.5 + 0.1 * 0.5 * 3)
+	same("Không nhận lần nào", FUEL.more(0, 1, 1, 1, 3), 0)
+
+	-- Nguồn: chỉ tính thứ xảy ra được khi đánh một boss. mức app chọn: số ví dụ
+	local use = { least = 0.5, busy = 0.5, duration = 8 }
+	local m = { crit = 0.5, strikes = 2, shock = 1, buildup = 0, dps = 100, threshold = 50, casts = 2, spell = true }
+	local mark = { kind = "Frenzy", gain = 3, wait = "crit", own = true }
+	same("Mark gần như chắc chắn có chí mạng trong 4 giây", FUEL.source(mark, "x", use, m).gain(4), 3 * (1 - 0.5 ^ 8))
+	same("Mark đặt lại sau 1 giây thì hay mất", FUEL.source(mark, "x", use, m).gain(1), 2.25)
+	m.blocks = true
+	same("Skill chính không cho nhận Charge", FUEL.source(mark, "x", use, m).never == "blocks" and 1 or 0, 1)
+	m.blocks = nil
+	same("Không gây được Freeze thì Combat Frenzy không cho gì", FUEL.source({ kind = "Frenzy", wait = "buildup", least = 6 }, "x", use, m).never == "buildup" and 1 or 0, 1)
+	same("Bom nổ khi đủ sát thương", FUEL.source({ kind = "Fire", wait = "bomb", threshold = 2 }, "x", use, m).least, 1)
+	m.dps = 10
+	same("Bom hết giờ trước khi nổ", FUEL.source({ kind = "Fire", wait = "bomb", threshold = 2 }, "x", use, m).never == "bomb" and 1 or 0, 1)
+	same("Orb: 6 tia, mỗi 4 giây một tia cộng mỗi lần dùng phép một tia", FUEL.source({ kind = "Lightning", wait = "orb", bolts = 6, pulse = 4 }, "x", use, m).least, 6 / 2.25)
+
+	-- Một build: skill chính 1 giây một lần, tiêu Fire Infusion. Nguồn thứ hai cần giết quái.
+	local function one(most) return function() return most end end
+	-- mức app chọn: số ví dụ
+	FUEL.now = {
+		uses = { kinds = { "Fire" } }, kinds = { "Fire" }, time = { none = 1, ["fuel Fire1"] = 1 }, most = { Fire = 3 }, lasts = { Fire = 20 }, keep = { Fire = 0 }, fight = 2, walk = 2,
+		sources = { { kind = "Fire", opener = 1, least = 1, busy = 0, gain = one(1) }, { kind = "Fire", kill = true } },
+	}
+	same("Đánh boss: chỉ tính nguồn không cần giết quái", FUEL.shares({ 4 }, 1).Fire[1], 0.25)
+	same("Không bấm nguồn nào", FUEL.shares({ math.huge }, 1).Fire[1] or 0, 0)
+	same("Chạy map: mỗi bầy một cái từ giết quái, một cái từ nguồn kia, đánh 2 giây một bầy", FUEL.shares({ 4 }, 1, true).Fire[1], 1)
+	same("Chạy map, chỉ có nguồn giết quái", FUEL.shares({ math.huge }, 1, true).Fire[1], 0.5)
+	-- Barrage lấy Charge khi skill chính không được lợi gì lên boss: không tính hai lần.
+	FUEL.now.uses = { kinds = { "Frenzy" }, packs = true }
+	FUEL.now.kinds, FUEL.now.most.Frenzy, FUEL.now.lasts.Frenzy, FUEL.now.keep.Frenzy = { "Frenzy" }, 3, 15, 0
+	FUEL.now.sources = { { kind = "Frenzy", opener = 1, least = 1, busy = 0, gain = one(3) } }
+	-- mức app chọn: số ví dụ, Barrage là skill mở đường thứ hai.
+	FUEL.now.barrage = { opener = 2 }
+	local both = FUEL.shares({ 6, 6 }, 1)
+	same("Barrage làm mạnh một đòn mỗi 6 giây", both.Barrage[1], 1 / 6)
+	same("Barrage được cả 3 Charge", both.Barrage[4], 1 / 6)
+	same("Skill chính không được lợi thì không lấy", both.Frenzy[1] or 0, 0)
+	FUEL.now.uses.packs = nil
+	both = FUEL.shares({ 6, 6 }, 1)
+	same("Skill chính cần Charge thì Barrage không lấy", both.Barrage[2], 0)
+	same("Skill chính dùng cả 3 Charge", both.Frenzy[1], 0.5)
+
+	-- Skill không dùng được khi không có Charge.
+	FUEL.now.uses.required, FUEL.on = true, {}
+	same("Không có Charge thì không đánh được", FUEL.starved() and 1 or 0, 1)
+	-- mức app chọn: số ví dụ, đang có một Charge.
+	FUEL.on = { Frenzy = 1 }
+	same("Có Charge thì đánh được", FUEL.starved() and 1 or 0, 0)
+	FUEL.now, FUEL.on = nil, {}
+	same("Build của người chơi thì không đổi số của PoB", FUEL.starved() and 1 or 0, 0)
+
+	-- Skill mở đường cần xác hay quái sắp chết: đánh boss thì không dùng, chạy map thì dùng.
+	local shock = { var = "s", value = true, event = "Shock", share = 1, from = { { opener = 1, chance = 1, seconds = 4 } } }
+	local warp = { name = "Lightning Warp", least = 1, busy = 0.4, span = 4, alone = "cull" }
+	local function value(set) return set.s and 150 or 100 end
+	same("Đánh boss: không dùng được", UPTIME.plan({ shock }, { warp }, value).every[1] == math.huge and 1 or 0, 1)
+	same("Đánh boss: không có trạng thái của nó", shock.share, 0)
+	same("Chạy map: dùng được", UPTIME.plan({ shock }, { warp }, value, true).every[1], 4)
+	same("Chạy map: có trạng thái của nó", shock.hunt, 1)
+	same("Đánh boss vẫn không có sau khi tính chạy map", shock.share, 0)
 end
 
 -- Blind, Maim: chỉ khi skill gây thật. nguồn: tên chỉ số trong codex/skills.json, codex/supports.json

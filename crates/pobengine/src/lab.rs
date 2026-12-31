@@ -4,7 +4,10 @@
 use crate::{Engine, EngineError, LabBuild, LabStats, Stats};
 use runeglass_buildgen::{
     ascendancy_points, data, generate,
-    lab::{catalog, extra_pool, open, style, Entry, Extra, GearPiece, Paid, Plan, Play, UniqueTip},
+    lab::{
+        catalog, extra_pool, open, style, Entry, Extra, Fuel, GearPiece, Pace, Paid, Plan, Play,
+        UniqueTip,
+    },
     pob_request,
     recall::recall,
     support_pool, Defence, Generated, Request,
@@ -141,6 +144,23 @@ pub fn write_upkeep(entry: &mut Entry, s: &Stats) {
     entry.life_cost = paid(s.assumes.as_ref().and_then(|a| a.life));
 }
 
+/// Ghi nhịp bấm từng skill phụ, Charge và Infusion của skill chính, để thẻ nói được mà không cần PoB.
+fn write_rhythm(entry: &mut Entry, s: &Stats) {
+    let a = s.assumes.as_ref();
+    let round = |v: f64, n: f64| (v * n).round() / n;
+    for x in &mut entry.extras {
+        let o = a.and_then(|a| a.openers.iter().find(|o| o.id == x.id));
+        x.pace = o.map(|o| Pace {
+            every: o.every.map(|v| round(v, 10.0)),
+            busy: round(o.busy, 1000.0),
+            alone: o.alone.clone(),
+            map: o.map.map(|v| round(v, 10.0)),
+        });
+    }
+    entry.fuel = a.and_then(|a| a.fuel.as_ref()).map(Fuel::stored);
+    entry.alone = a.and_then(|a| a.alone.clone());
+}
+
 /// Đo lại mọi số của một build đã lưu bằng cách tính hiện tại, giữ nguyên gem, cây, đồ và phần hoàn thiện.
 pub fn renumber(engine: &mut Engine, entry: &mut Entry) -> Result<(), EngineError> {
     measure(engine, entry)?;
@@ -159,6 +179,7 @@ fn measure_kit(engine: &mut Engine, entry: &mut Entry) -> Result<Stats, EngineEr
         k.hit = round_hit(s.hit);
     }
     write_upkeep(entry, &s);
+    write_rhythm(entry, &s);
     Ok(s)
 }
 
@@ -395,6 +416,7 @@ fn finish(
                     id: c.id.clone(),
                     role: serde_json::from_value(c.role.clone().into()).map_err(bad)?,
                     gives: c.gives.clone(),
+                    pace: None,
                 })
             })
             .collect::<Result<_, EngineError>>()?,
@@ -436,6 +458,8 @@ fn finish(
         play,
         packs: 0.0,
         hit: 0.0,
+        fuel: None,
+        alone: None,
     };
     complete(engine, &mut entry)?;
     Ok(entry)
