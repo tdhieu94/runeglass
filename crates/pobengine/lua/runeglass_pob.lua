@@ -1062,15 +1062,19 @@ MANA = {}
 function MANA.supply(o)
 	return num(o.ManaRegenRecovery) + num(o.ManaLeechGainRate)
 end
+-- Mana tốn mỗi giây khi đánh liên tục. Phòng thử build đã cộng phần Mana Tempest hút (`UPTIME.blend`).
+function MANA.cost(o)
+	return num(o.ManaPerSecondCost)
+end
 -- Phần thời gian đủ Mana để đánh liên tục (0 đến 1). `bare`: không uống flask.
 function MANA.uptime(o, bare)
-	local cost = num(o.ManaPerSecondCost)
+	local cost = MANA.cost(o)
 	if cost <= 0 then return 1 end
 	return math.max(0, math.min(1, (MANA.supply(o) + (bare and 0 or num(o.FlaskMana))) / cost))
 end
 function MANA.read(o)
 	return DRINK.tell(o, "mana", {
-		cost = num(o.ManaPerSecondCost), supply = MANA.supply(o), flask = num(o.FlaskMana),
+		cost = MANA.cost(o), supply = MANA.supply(o), flask = num(o.FlaskMana),
 		bare = MANA.uptime(o, true), uptime = MANA.uptime(o),
 	})
 end
@@ -3701,7 +3705,34 @@ function UPTIME.share(chance, every, seconds)
 end
 
 -- Mọi tổ hợp bật tắt của `states` ({var, value, share, event}), nhiều khả năng nhất đứng đầu: {{weight, set = {[var] = value}}}.
+-- Có trạng thái do Mana Tempest gây thêm (`within`, `without`: phần thời gian có nó lúc đánh trong bão và ngoài bão) thì hai lúc đó ghép riêng, vì
+-- Shock của bão có nhiều nhất đúng lúc bão đang làm mạnh.
 function UPTIME.combos(states)
+	local storm, split = nil, false
+	for _, c in ipairs(states) do
+		if c.var == "fuel Storm" then storm = c end
+		split = split or c.within ~= nil
+	end
+	if storm and split and storm.share >= UPTIME.LEAST then
+		local list, at = {}, {}
+		local on = storm.share > 1 - UPTIME.LEAST and 1 or storm.share
+		for _, side in ipairs({ { key = "within", weight = on }, { key = "without", weight = 1 - on } }) do
+			if side.weight > 0 then
+				local part = {}
+				for _, c in ipairs(states) do
+					if c ~= storm then part[#part + 1] = { var = c.var, value = c.value, event = c.event, share = c[side.key] or c.share } end
+				end
+				if side.key == "within" then part[#part + 1] = { var = storm.var, value = storm.value, event = storm.event, share = 1 } end
+				for _, x in ipairs(UPTIME.combos(part)) do
+					x.weight = x.weight * side.weight
+					list[#list + 1] = x
+				end
+			end
+		end
+		for i, c in ipairs(list) do at[c] = i end
+		table.sort(list, function(a, b) return a.weight > b.weight or (a.weight == b.weight and at[a] < at[b]) end)
+		return list
+	end
 	local events, order = {}, {}
 	for _, c in ipairs(states) do
 		if c.share >= UPTIME.LEAST then
@@ -3776,7 +3807,8 @@ function UPTIME.blend(list, hunt)
 	local now = UPTIME.now or {}
 	local free = (hunt and now.roam or now).free or 1
 	if now.alone and not hunt then free = 0 end
-	if #list == 1 and free == 1 then return list[1].out end
+	local drain = not hunt and now.drain or 0
+	if #list == 1 and free == 1 and drain == 0 then return list[1].out end
 	local dry = false
 	for _, x in ipairs(list) do dry = dry or x.out.Dry ~= nil end
 	local rows, dps = {}, 0
@@ -3794,9 +3826,15 @@ function UPTIME.blend(list, hunt)
 	end
 	local out = UPTIME.mean(rows)
 	out.AveragedDPS, out.Free = dps * free, free
+	-- Mana mà Mana Tempest hút, trung bình mỗi giây (`FUEL.storm`): cộng vào chi phí để `MANA` đọc như mọi chi phí khác.
+	-- Lúc bấm bão và bước ra thì không tiêu Mana cho skill chính.
+	if drain > 0 then out.ManaPerSecondCost = MANA.cost(out) * now.calling + drain end
 	-- Tổ hợp có Charge, Infusion có khi tính bằng phần skill khác, nên lấy trung bình số quái trúng, không lấy trung bình bán kính. Phần đó thêm vào
 	-- vòng đánh thường nên số quái trúng không ít hơn lúc không có.
-	if FUEL.now then
+	-- Chỉ có Mana Tempest mà không đáng gọi thì để nguyên như khi tháo gem.
+	local mixed = FUEL.now and not FUEL.now.stormy
+	for _, x in ipairs(list) do mixed = mixed or x.fed end
+	if mixed then
 		local least, sum = 0, 0
 		for _, x in ipairs(list) do if not x.fed then least = math.max(least, AIM.targets(x.out)) end end
 		for _, x in ipairs(list) do sum = sum + x.weight * math.max(least, AIM.targets(x.out)) end
@@ -3884,16 +3922,43 @@ end
 -- Phần thời gian có trạng thái `c` khi skill mở đường thứ i được dùng cứ `every[i]` giây một lần, và skill chính chỉ đánh trong phần `free` thời
 -- gian. Nhiều skill cùng gây thì lấy bên giữ được lâu hơn.
 -- Charge, Infusion thì theo số tạo và số tiêu (`FUEL.held`), `hunt`: lúc chạy map.
+-- Trạng thái Mana Tempest gây thêm (`c.stormy`) thì trả thêm phần thời gian có nó lúc đánh trong bão và ngoài bão.
 function UPTIME.held(c, every, free, hunt)
 	if c.fuel then return FUEL.held(c, every, free, hunt) end
-	local most = 0
-	for _, s in ipairs(c.from) do
-		local share = s.share
-		if s.opener then share = UPTIME.share(s.chance, every[s.opener], s.seconds)
-		elseif s.main then share = UPTIME.share(s.chance, s.every / free, s.seconds) end
-		most = math.max(most, share)
+	local function held(s)
+		if s.opener then return UPTIME.share(s.chance, every[s.opener], s.seconds) end
+		if s.main then return UPTIME.share(s.chance, s.every / free, s.seconds) end
+		return s.share
 	end
-	return most
+	local most = 0
+	for _, s in ipairs(c.from) do most = math.max(most, held(s)) end
+	local on = c.stormy and FUEL.calls(every, free, hunt)
+	if not on then return most end
+	local within, without = 0, 0
+	for _, s in ipairs(c.from) do
+		local a, b = held(s.storm or s), held(s)
+		-- Chạy map: bầy nào cũng là quái mới nên không có gì còn lại từ bầy trước.
+		if s.chance and not hunt then
+			local gap = s.opener and every[s.opener] or s.main and s.every / free or s.every
+			a, b = FUEL.storm_held(FUEL.now.storm, every[FUEL.now.storm.opener], on.hold, s, s.storm or s, gap, s.main)
+		end
+		within, without = math.max(within, a), math.max(without, b)
+	end
+	return on[1] * within + (1 - on[1]) * without, within, without
+end
+
+-- Dòng của `c` cho `UPTIME.combos` theo nhịp bấm `every`.
+function UPTIME.row(c, every, free, hunt)
+	local share, within, without = UPTIME.held(c, every, free, hunt)
+	return { var = c.var, value = c.value, event = c.event, share = share, within = within, without = without }
+end
+
+-- Ghi lại các phần thời gian theo nhịp đã chọn: `share` khi đánh boss, `hunt` lúc chạy map.
+function UPTIME.keep(states, every, free, hunt)
+	for _, c in ipairs(states) do
+		local x = UPTIME.row(c, every, free, hunt)
+		if hunt then c.hunt, c.roaming = x.share, x else c.share, c.within, c.without = x.share, x.within, x.without end
+	end
 end
 
 -- mode "map": đang dọn quái, nên cả "vừa giết quái" cũng đúng. Đánh boss thì không có quái nào chết.
@@ -3905,7 +3970,7 @@ end
 -- phụ khác (di chuyển, mark...) thì chỉ tính một lần dùng mỗi khi trạng thái nó gây hết hạn, vì người chơi đang đánh bằng skill chính.
 -- Hai skill cùng gây một trạng thái thì lấy bên giữ được lâu hơn. giả định: state_mix
 local function detect_states(mode, only)
-	local found, order, openers, swing = {}, {}, {}, 1
+	local found, order, openers, swing, at = {}, {}, {}, 1, nil
 	-- Build đệ, hay skill chính tự chạy: tay người chơi rảnh.
 	local idle = false
 	local function add(var, value, why, share, event, on, from)
@@ -3918,7 +3983,9 @@ local function detect_states(mode, only)
 			f = { var = var, value = value, share = 0, event = event, on = false, from = {} }
 			found[key] = f
 		end
-		f.from[#f.from + 1] = from or { share = share }
+		from = from or { share = share }
+		from.id = at
+		f.from[#f.from + 1] = from
 		if share > f.share then f.share, f.why = share, why end
 		if on and not f.on then f.on, f.why = true, why end
 	end
@@ -3927,7 +3994,7 @@ local function detect_states(mode, only)
 		local gem = group.gemList[1] and group.gemList[1].gemData
 		-- Đòn đánh thường có sẵn ở mọi nhân vật, không phải thứ người chơi dùng.
 		if gem and group.enabled and (not only or i == only) and not tostring(gem.gameId):find("PlayerDefault", 1, true) then
-			build.mainSocketGroup = i
+			build.mainSocketGroup, at = i, i
 			rebuild()
 			local o = build.calcsTab.mainOutput
 			local main = build.calcsTab.mainEnv.player.mainSkill
@@ -3957,7 +4024,7 @@ local function detect_states(mode, only)
 				if UPTIME.openers[gem.gameId] and i ~= keep and not enters then
 					use = PACE.read(o, group.gemList[1], types)
 					opener = #openers + 1
-					openers[opener] = { id = gem.gameId, name = name, least = use.least, busy = use.busy, span = 0, alone = FUEL_ALONE[gem.grantedEffect.id] }
+					openers[opener] = { id = gem.gameId, name = name, least = use.least, busy = use.busy, span = 0, alone = FUEL_ALONE[gem.grantedEffect.id], mana = num(o.ManaCost), life = num(o.LifeCost) }
 					-- Gây Engulfed cho đòn Ambush tiêu: mức app chọn: mỗi lần Ambush bấm một lần, vì đòn đó tiêu mất Engulfed.
 					for _, e in ipairs(AMBUSH.on and gem.additionalGrantedEffects or {}) do
 						if e.id:find("^EngulfedInDarkness") then openers[opener].fixed = math.max(use.least, AMBUSH.every(AMBUSH.on.cooldown, swing)) end
@@ -3976,7 +4043,8 @@ local function detect_states(mode, only)
 						return add(var, true, name, UPTIME.share(each, use.least, seconds), event, on, { opener = opener, chance = each, seconds = seconds })
 					end
 					local every = 1 / pace(rate, again or seconds)
-					add(var, true, name, UPTIME.share(chance, every, seconds), event, on, i == keep and { main = true, chance = chance, every = every, seconds = seconds } or nil)
+					local share = UPTIME.share(chance, every, seconds)
+					add(var, true, name, share, event, on, { main = i == keep or nil, share = share, chance = chance, every = every, seconds = seconds })
 				end
 				-- Blind, Maim: PoB có ô bật nhưng không tính tỉ lệ gây.
 				for name, chance in pairs(UPTIME.inflicts(UPTIME.effects(main))) do
@@ -4019,6 +4087,75 @@ local function detect_states(mode, only)
 	return list, openers
 end
 
+-- Như `detect_states`, đọc thêm một lần khi đang có Mana Tempest: bão thêm sát thương Lightning nên skill chính, skill mở đường có thể gây Shock (hay
+-- trạng thái khác) mà bình thường chúng không gây. Nguồn nào gây khác đi trong bão thì ghi mức đó ở `storm`, và trạng thái ghi `stormy`.
+-- Support cấm gây (Elemental Focus...) thì PoB cho 0 ở cả hai lần.
+function UPTIME.detect(only)
+	local storm = FUEL.once("Storm")
+	local was = storm and storm.enabled
+	if was then
+		storm.enabled = false
+		rebuild()
+	end
+	local list, openers = detect_states(nil, only)
+	if not storm or not FUEL.storm_helps(select(2, FUEL.main_id()), build.calcsTab.mainOutput) then
+		if was then
+			storm.enabled = true
+			rebuild()
+		end
+		return list, openers
+	end
+	storm.enabled = true
+	rebuild()
+	local more, pressed = detect_states(nil, only)
+	storm.enabled = was
+	rebuild()
+	UPTIME.storms(list, more)
+	-- Trạng thái chỉ skill mở đường gây được trong bão cũng là lý do để bấm nó.
+	for i, x in ipairs(pressed) do if openers[i] and openers[i].id == x.id then openers[i].span = math.max(openers[i].span, x.span) end end
+	return list, openers
+end
+
+-- Ghép trạng thái đọc lúc có bão (`more`) vào danh sách đọc lúc không có (`list`).
+function UPTIME.storms(list, more)
+	local function none(s)
+		local out = {}
+		for k, v in pairs(s) do out[k] = v end
+		out.share, out.chance = 0, s.chance and 0
+		return out
+	end
+	local function find(rows, of) for _, x in ipairs(rows) do if of(x) then return x end end end
+	local function pair(c, off, on)
+		for _, k in ipairs({ "share", "chance", "seconds" }) do
+			-- mức app chọn: 1e-6 là sai số làm tròn.
+			if math.abs(num(off[k]) - num(on[k])) > 1e-6 then off.storm, c.stormy = on, true end
+		end
+	end
+	for _, m in ipairs(more) do
+		local c = find(list, function(x) return x.var == m.var and x.value == m.value end)
+		if not c then
+			c = { var = m.var, value = m.value, why = m.why, share = 0, event = m.event, on = false, from = {} }
+			list[#list + 1] = c
+		end
+		c.share, c.seen = math.max(c.share, m.share), true
+		for _, on in ipairs(m.from) do
+			local off = find(c.from, function(x) return x.id == on.id end)
+			if not off then
+				off = none(on)
+				c.from[#c.from + 1] = off
+			end
+			pair(c, off, on)
+		end
+		for _, off in ipairs(c.from) do
+			if not find(m.from, function(x) return x.id == off.id end) then pair(c, off, none(off)) end
+		end
+	end
+	for _, c in ipairs(list) do
+		if not c.seen then for _, off in ipairs(c.from) do pair(c, off, none(off)) end end
+		c.seen = nil
+	end
+end
+
 -- Chọn nhịp dùng các skill mở đường (`PACE.best`). `value(set)`: DPS khi bật đúng các ô của tổ hợp đó. Trả về {free, uses: {{name, every, busy}}, idle:
 -- tên các skill không đáng bấm} và ghi `share` của từng trạng thái theo nhịp đã chọn.
 -- `hunt`: chọn nhịp cho lúc chạy map, ghi vào `hunt` của từng trạng thái thay vì `share`. `every`: nhịp của từng skill trong `openers`; `without`: DPS
@@ -4027,6 +4164,8 @@ function UPTIME.plan(states, openers, value, hunt)
 	local used, at = {}, {}
 	for i, s in ipairs(openers) do
 		s.never = s.alone and not hunt or nil
+		-- Mana Tempest lúc chạy map: chỉ bấm khi đang đứng đánh, nên thời gian bấm ăn vào phần đánh chứ không vào phần chạy.
+		if hunt and FUEL.now and FUEL.now.storm and FUEL.now.storm.opener == i then s = FUEL.storm_roam(s) end
 		if s.fixed or s.source then used[#used + 1], at[i] = s, #used + 1 end
 		for _, c in ipairs(states) do
 			for _, x in ipairs(c.from) do if x.opener == i and not at[i] then used[#used + 1], at[i] = s, #used + 1 end end
@@ -4041,7 +4180,7 @@ function UPTIME.plan(states, openers, value, hunt)
 	local function total(every)
 		local all, left = spread(every)
 		local now, sum = {}, 0
-		for i, c in ipairs(states) do now[i] = { var = c.var, value = c.value, event = c.event, share = UPTIME.held(c, all, left, hunt) } end
+		for i, c in ipairs(states) do now[i] = UPTIME.row(c, all, left, hunt) end
 		for _, x in ipairs(UPTIME.combos(now)) do
 			local key = {}
 			for var, v in pairs(x.set) do key[#key + 1] = var .. "=" .. tostring(v) end
@@ -4060,7 +4199,7 @@ function UPTIME.plan(states, openers, value, hunt)
 		FUEL.now.off = nil
 	end
 	local all = spread(every)
-	for _, c in ipairs(states) do c[hunt and "hunt" or "share"] = UPTIME.held(c, all, free, hunt) end
+	UPTIME.keep(states, all, free, hunt)
 	return { openers = openers, free = free, every = all, dps = dps, without = without }
 end
 
@@ -4120,7 +4259,7 @@ function UPTIME.measure(cycle, again)
 	else
 		states = {}
 		-- Điều kiện đã đặt sẵn trong build thì giữ nguyên.
-		local all, openers = detect_states()
+		local all, openers = UPTIME.detect()
 		for _, c in ipairs(all) do if input[c.var] == nil then states[#states + 1] = c end end
 		plan = { free = 1, openers = {}, every = {} }
 		PACE.load = FUEL.load(build.calcsTab.mainOutput)
@@ -4150,6 +4289,7 @@ function UPTIME.measure(cycle, again)
 				cycle(false)
 				return RESULT.dps(build.calcsTab.mainOutput)
 			end
+			FUEL.purse(states)
 			plan = UPTIME.plan(states, openers, value)
 			-- Lúc chạy map thì quái chết và để lại xác: thứ cần giết quái cũng dùng được, nên nhịp bấm chọn lại.
 			local differs = #FUEL.states_of(states) > 0
@@ -4159,7 +4299,7 @@ function UPTIME.measure(cycle, again)
 		end
 	end
 	local alone = FUEL_ALONE[(FUEL.main_id())]
-	UPTIME.now = { combos = UPTIME.combos(states), states = states, free = plan.free, plan = plan, roam = roam, alone = alone }
+	UPTIME.now = { combos = UPTIME.combos(states), states = states, free = plan.free, plan = plan, roam = roam, alone = alone, drain = FUEL.drain(plan), calling = FUEL.calling(plan) }
 	UPTIME.set(UPTIME.now.combos[1])
 	cycle(true)
 	-- Đo mọi tổ hợp của `combos`, trả số trung bình và vòng đánh trung bình.
@@ -4200,11 +4340,14 @@ function UPTIME.measure(cycle, again)
 			end
 		end
 	end
-	if kills or roam or alone then
+	-- `UPTIME.now.kills`, `hunt`, `hunted` và số bầy theo nhịp bấm đang chọn cho lúc chạy map.
+	local function hunting()
+		-- Tắt hết ô của lần trước, vì `UPTIME.set` chỉ tắt ô có trong các tổ hợp đang ghi ở `UPTIME.now`.
+		UPTIME.set({ set = {} })
 		local map = states
 		if roam then
 			map = {}
-			for i, c in ipairs(states) do map[i] = { var = c.var, value = c.value, event = c.event, share = c.hunt } end
+			for i, c in ipairs(states) do map[i] = c.roaming end
 		end
 		UPTIME.now.kills = UPTIME.combos(map)
 		if kills then for _, c in ipairs(UPTIME.now.kills) do c.set.conditionKilledRecently = true end end
@@ -4212,6 +4355,30 @@ function UPTIME.measure(cycle, again)
 		CYCLE.on = on
 		packs, UPTIME.now.hunt = RESULT.packs(o), on
 		o.Packs, UPTIME.now.hunted = packs, o
+	end
+	if kills or roam or alone then hunting() end
+	-- Nhịp cho lúc chạy map chọn theo DPS, mà bầy chết nhanh thì số bầy do tốc độ đánh quyết định: gọi Mana Tempest mà không dọn nhanh hơn thì thôi.
+	if FUEL.roams(roam) and not again then
+		local with = packs
+		FUEL.now.storm.idle = true
+		local other = UPTIME.plan(states, plan.openers, function(set)
+			local c = { set = set }
+			UPTIME.now.combos[#UPTIME.now.combos + 1] = c
+			UPTIME.set(c)
+			cycle(false)
+			return RESULT.dps(build.calcsTab.mainOutput)
+		end, true)
+		UPTIME.set({ set = {} })
+		UPTIME.now.combos = UPTIME.combos(states)
+		local was = roam
+		roam, UPTIME.now.roam = other, other
+		hunting()
+		if packs < with then
+			FUEL.now.storm.idle = nil
+			roam, UPTIME.now.roam = was, was
+			UPTIME.keep(states, was.every, was.free, true)
+			hunting()
+		end
 	end
 	UPTIME.now.killed = kills
 	local o, on, found = average(UPTIME.now.combos)
@@ -5684,7 +5851,7 @@ local function add_combo(w, req, pool, deadline, partners)
 				-- Trừ thời gian bấm: DPS phải vẫn tăng ở nhịp tốt nhất. Nhiều trạng thái thì lấy phần thời gian của cái có ít nhất.
 				local function held(every)
 					local least = 1
-					for _, x in ipairs(fresh) do least = math.min(least, UPTIME.held(x, { every }, 1)) end
+					for _, x in ipairs(fresh) do least = math.min(least, (UPTIME.held(x, { every }, 1))) end
 					return least
 				end
 				local on = seen[key]
@@ -6902,13 +7069,15 @@ FUEL = {
 	BARRAGE = { slow = 4.1, most = 30 },
 	-- Skill phụ chỉ làm mạnh một đòn mỗi lần bấm mà PoB cộng cho mọi đòn: Barrage một đòn, Sniper's Mark đòn chí mạng kế tiếp rồi mất. nguồn:
 	-- codex/skills.json. Freezing Mark, Voltaic Mark mất khi boss bị Freeze hay Electrocute và để lại buff 10 giây, PoB cộng buff đó suốt trận: tên
-	-- loại là tên trạng thái phải gây (`FUEL.activated`).
-	ONCE = { BarragePlayer = "Barrage", SnipersMarkPlayer = "Mark", FreezingMarkPlayer = "Freeze", VoltaicMarkPlayer = "Electrocute" },
+	-- loại là tên trạng thái phải gây (`FUEL.activated`). Mana Tempest: PoB cộng suốt trận và không trừ Mana cơn bão hút (`FUEL.storm`).
+	ONCE = { BarragePlayer = "Barrage", SnipersMarkPlayer = "Mark", FreezingMarkPlayer = "Freeze", VoltaicMarkPlayer = "Electrocute", ManaTempestPlayer = "Storm" },
 	-- Các loại trong `ONCE`, theo thứ tự xét.
-	KINDS = { "Barrage", "Mark", "Freeze", "Electrocute" },
+	KINDS = { "Barrage", "Mark", "Freeze", "Electrocute", "Storm" },
 	BUFFS = { "Freeze", "Electrocute" },
 	-- Đang bị mark mà thanh tích tới mức này thì trúng thêm một Hit là bị luôn: Unique, và quái thường. nguồn: codex/keywords.json (Primed for Freeze)
 	PRIMED = 70, PRIMED_NORMAL = 40,
+	-- Các nhịp thử cho Mana Tempest: mức app chọn: mỗi nhịp dài hơn nhịp trước 5%, tới hết một trận.
+	STORM_STEP = 1.05,
 	-- Phần dò tìm của phòng thử: các skill `ONCE` đang tắt (`FUEL.hush`), kèm thuộc tính chúng đòi.
 	hushed = nil,
 	-- Mỗi mũi tên của Rain of Arrows rơi cách nhau (giây). nguồn: codex/skills.json (Rain of Arrows)
@@ -7157,6 +7326,199 @@ function FUEL.due(mark, hits, level)
 	return early >= level and mark.hold + level / slow or math.max(mark.lasts, mark.hold) + (level - early) / speed
 end
 
+-- ===== Mana Tempest =====
+-- Đứng trong bão thì spell tốn Mana được thêm sát thương, còn bão hút Mana: `base` mỗi giây, cộng `more` phần của mọi Mana và Life đã tiêu từ lúc bão bắt
+-- đầu, nên càng đứng lâu càng tốn. nguồn: codex/skills.json (Mana Tempest). Mana bão hút không tự tính là "đã tiêu", vì chữ trên gem tách "drains" khỏi
+-- "spending"; bước ra rồi thì phần thêm còn lại chặn hồi chiêu, vì chữ trên gem nói buff còn thì không hồi. Đánh boss thì đứng yên được, trừ lúc
+-- tự bước ra. giả định: storm_mana, storm_linger, storm_still
+-- Bão đã đứng `t` giây rồi bước ra mất `leave` giây thì hút bao nhiêu Mana. `spend`: Mana và Life tiêu mỗi giây khi đang đánh; lúc bước ra không đánh.
+function FUEL.storm_loss(storm, t, spend, leave)
+	local grow = storm.more * spend
+	return storm.base * (t + leave) + grow * (t * t / 2 + t * leave)
+end
+
+-- Bão đứng được lâu nhất bao nhiêu giây, trong `most` giây, khi cứ `every` giây gọi một lần. Hai điều kiện: tính cả vòng thì Mana hút không quá phần Mana
+-- hồi còn thừa sau khi trả cho các skill (`mana` mỗi giây lúc đang đánh, `active`: phần thời gian đánh), và trong một cơn bão thì không cạn Mana.
+-- nil: không gọi được cơn nào.
+function FUEL.storm_hold(storm, every, mana, life, leave, most, active)
+	local spare = storm.supply - mana * (active or 1)
+	local function fits(t)
+		local loss = FUEL.storm_loss(storm, t, mana + life, leave)
+		return loss <= spare * every and loss + mana * t - storm.supply * (t + leave) <= storm.pool
+	end
+	if most < 0 or not fits(0) then return nil end
+	if fits(most) then return most end
+	local low, high = 0, most
+	-- mức app chọn: 40 lần chia đôi là quá đủ chính xác.
+	for _ = 1, 40 do
+		local mid = (low + high) / 2
+		if fits(mid) then low = mid else high = mid end
+	end
+	return low
+end
+
+-- Phần thời gian còn đánh skill chính khi cứ `every` giây bấm và bước ra một lần: lúc bấm và bước ra thì không tiêu Mana cho skill chính.
+function FUEL.storm_free(storm, every)
+	return PACE.free({ { busy = storm.cast + storm.leave } }, { every })
+end
+
+-- Đánh boss, cứ `every` giây gọi bão một lần: phần thời gian đánh được bão làm mạnh, đứng trong bão mấy giây, bão hút trung bình bao nhiêu Mana mỗi giây.
+-- Một vòng: bấm, đánh trong bão, bước ra, đánh tiếp lúc phần thêm còn lại, đánh thường ít nhất cho tới khi hồi chiêu xong.
+function FUEL.storm(storm, every, mana, life)
+	if every == math.huge then return 0, 0, 0 end
+	local lost = storm.cast + storm.leave
+	local hold = FUEL.storm_hold(storm, every, mana, life, storm.leave, every - lost - storm.linger - storm.cooldown + 1e-9, FUEL.storm_free(storm, every))
+	if not hold then return 0, 0, 0 end
+	return (hold + storm.linger) / (every - lost), hold, FUEL.storm_loss(storm, hold, mana + life, storm.leave) / every
+end
+
+-- Các nhịp phải thử đúng, không để rơi vào giữa hai nhịp của `STORM_STEP`: chỗ Mana vừa đủ cho một cơn bão ngắn nhất, và chỗ Mana vừa đủ để đứng tới hết
+-- vòng. `steps`: các nhịp thử sẵn, tăng dần.
+function FUEL.storm_turns(storm)
+	local rest, out = storm.cast + storm.leave + storm.linger + storm.cooldown, {}
+	local function hold(every)
+		return FUEL.storm_hold(storm, every, storm.mana, storm.life, storm.leave, every - rest + 1e-9, FUEL.storm_free(storm, every))
+	end
+	for _, ok in ipairs({ function(e) return hold(e) ~= nil end, function(e) return (hold(e) or -1) >= e - rest - 1e-6 end }) do
+		local last = rest
+		for _, step in ipairs(storm.steps) do
+			local low, high = last, step
+			if ok(low) ~= ok(high) then
+				-- mức app chọn: 40 lần chia đôi là quá đủ chính xác.
+				for _ = 1, 40 do
+					local mid = (low + high) / 2
+					if ok(mid) == ok(low) then low = mid else high = mid end
+				end
+				out[#out + 1] = ok(low) and low or high
+			end
+			last = step
+		end
+	end
+	return out
+end
+
+-- Lúc chạy map: đánh một bầy `fight` giây tại chỗ rồi chạy đi, nên bầy nào cũng phải gọi bão mới. Bầy đánh lâu hơn một vòng bão thì như đánh boss.
+function FUEL.storm_map(storm, every, mana, life, fight, pack)
+	if every == math.huge or fight == math.huge then return 0 end
+	if every < fight then return (FUEL.storm(storm, every, mana, life)) end
+	every = math.max(every, pack)
+	return (FUEL.storm_hold(storm, every, mana, life, 0, fight, fight / pack) or 0) / fight * pack / every
+end
+
+-- Dòng của Mana Tempest cho `UPTIME.plan` lúc chạy map: thời gian bấm so với cả bầy, và thêm nhịp đúng một lần mỗi bầy.
+function FUEL.storm_roam(s)
+	local storm, fight, pack = FUEL.now.storm, FUEL.now.fight, FUEL.now.fight + FUEL.now.walk
+	local out = { least = s.least, span = 0, source = true, extra = { pack }, busy = s.busy }
+	for _, v in ipairs(s.extra) do out.extra[#out.extra + 1] = v end
+	-- Bầy ngắn hơn một vòng bão: đánh xong là chạy đi, không mất thêm thời gian bước ra.
+	if fight < s.least then out.least, out.busy = math.max(pack, storm.cast), storm.cast end
+	if fight < math.huge then out.busy = out.busy * pack / fight end
+	return out
+end
+
+-- Gọi bão lúc Mana đầy rồi đứng mãi thì bao lâu bão tan vì cạn Mana. nil: không cạn.
+function FUEL.storm_dry(storm, mana, life)
+	local grow, net = storm.more * (mana + life), storm.base + mana - storm.supply
+	if grow <= 0 then return net > 0 and storm.pool / net or nil end
+	return (math.sqrt(net * net + 2 * grow * storm.pool) - net) / grow
+end
+
+-- Số của gem Mana Tempest trong build. `o`: số PoB của skill chính.
+function FUEL.storm_gem(group, o)
+	local inst = group.gemList[1]
+	local e = inst.gemData and inst.gemData.grantedEffect or inst.grantedEffect
+	local stat = {}
+	for _, s in ipairs(e.statSets[1].constantStats) do stat[s[1]] = num(s[2]) end
+	local level = e.levels[inst.level or 1] or e.levels[1]
+	return {
+		cast = e.castTime, cooldown = num(level.cooldown), linger = stat["mana_tempest_effects_linger_X_ms"] / 1000,
+		base = num(level.cost.ManaPercentPerMinute) / 60 / 100 * num(o.Mana), more = stat["mana_tempest_mana_cost_%_to_add_to_cost_per_second"] / 100,
+		-- Bão gọi ngay chỗ đứng: bước ra là đi hết bán kính. Tốc độ gốc lấy từ hằng số game trong PoB. giả định: storm_still
+		leave = stat["active_skill_base_area_of_effect_radius"] / data.characterConstants["base_speed"] / math.max(0.3, num(o.MovementSpeedMod)),
+		supply = MANA.supply(o) + num(o.FlaskMana), pool = num(o.ManaUnreserved), mana = MANA.cost(o), life = LIFE.cost(o),
+	}
+end
+
+-- Đồ có dòng cho phần thưởng của bão áp cho cả Attack. PoB chưa đọc dòng này. nguồn: codex/uniques.json (The Thaumic Draw)
+function FUEL.storm_attacks()
+	local found = nil
+	each_line(function(l) if l:find("^Benefits granted by Mana Tempest also apply to Attacks") then found = true end end)
+	return found
+end
+
+-- Mana mỗi giây bão hút theo nhịp đã chọn khi đánh boss.
+function FUEL.drain(plan)
+	local now = FUEL.now
+	return now and now.storm and now.storm.opener and FUEL.shares(plan.every, plan.free).Storm.drain or 0
+end
+
+-- Phần thời gian còn đánh skill chính theo nhịp gọi bão đã chọn.
+function FUEL.calling(plan)
+	local storm = FUEL.now and FUEL.now.storm
+	return storm and storm.opener and plan.every[storm.opener] < math.huge and FUEL.storm_free(storm, plan.every[storm.opener]) or 1
+end
+
+-- Nhịp cho lúc chạy map có gọi bão không.
+function FUEL.roams(roam)
+	local now = FUEL.now
+	return now ~= nil and roam ~= nil and now.storm ~= nil and now.storm.opener ~= nil and roam.every[now.storm.opener] < math.huge
+end
+
+-- Skill chính có nhận gì từ bão không: phải là spell và tốn Mana. nguồn: codex/skills.json (Mana Tempest)
+function FUEL.storm_helps(main, o)
+	return main ~= nil and main.skillTypes[SkillType.Spell] and num(o.ManaCost) >= 1 or false
+end
+
+-- Mana hồi và Mana tiêu để tính bão: trung bình theo phần thời gian có từng trạng thái (Arcane Surge, chí mạng...), như `MANA` đọc ở số cuối cùng. Bấm bão
+-- thì đánh ít hơn nên trạng thái cũng ít đi: tính từ lúc không bấm tới nhịp bấm dày nhất, rồi lấy mức còn thừa ít Mana nhất.
+function FUEL.purse(states)
+	local storm = FUEL.now and FUEL.now.storm
+	if not storm or not storm.opener then return end
+	local gem, seen, pick = FUEL.now.openers[storm.opener], {}, nil
+	local least = PACE.free({ gem }, { gem.least })
+	-- mức app chọn: năm mức cách đều nhau.
+	for i = 0, 4 do
+		local free = 1 - (1 - least) * i / 4
+		local list, row = {}, { supply = 0, mana = 0, life = 0, pool = math.huge }
+		for _, c in ipairs(states) do
+			if not c.fuel then list[#list + 1] = { var = c.var, value = c.value, event = c.event, share = (UPTIME.held(c, setmetatable({}, { __index = function() return math.huge end }), free)) } end
+		end
+		for _, x in ipairs(UPTIME.combos(list)) do
+			local key = {}
+			for var, v in pairs(x.set) do key[#key + 1] = var .. "=" .. tostring(v) end
+			table.sort(key)
+			key = table.concat(key, " ")
+			if not seen[key] then
+				UPTIME.set(x)
+				local o = build.calcsTab.mainOutput
+				seen[key] = { supply = MANA.supply(o) + num(o.FlaskMana), mana = MANA.cost(o), life = LIFE.cost(o), pool = num(o.ManaUnreserved) }
+			end
+			local now = seen[key]
+			for _, k in ipairs({ "supply", "mana", "life" }) do row[k] = row[k] + x.weight * now[k] end
+			row.pool = math.min(row.pool, now.pool)
+		end
+		if not pick or row.supply - row.mana < pick.supply - pick.mana then pick = row end
+	end
+	UPTIME.set({ set = {} })
+	for k, v in pairs(pick) do storm[k] = v end
+	-- mức app chọn: chừa một phần nghìn Mana hồi, để số lẻ ở giữa các mức trên không làm build thiếu Mana.
+	storm.supply = storm.supply * 0.999
+	local extra = FUEL.storm_turns(storm)
+	for _, v in ipairs(storm.steps) do extra[#extra + 1] = v end
+	gem.extra = extra
+end
+
+-- Mana và Life tiêu mỗi giây khi các skill được bấm theo nhịp `every`: skill chính, và skill phụ phải bấm lại đều.
+function FUEL.spending(every)
+	local now = FUEL.now
+	local mana, life = now.storm.mana, now.storm.life
+	for i, s in ipairs(now.openers) do
+		local e = every[i] or math.huge
+		if i ~= now.storm.opener and e < math.huge then mana, life = mana + num(s.mana) / e, life + num(s.life) / e end
+	end
+	return mana, life
+end
+
 -- Mọi Hit tích thanh `kind` lên boss khi các skill được bấm theo nhịp `every`, skill chính đánh trong phần `free` thời gian.
 function FUEL.hits(mark, every, free)
 	local rate, sum = 0, 0
@@ -7176,7 +7538,7 @@ function FUEL.detect(openers)
 	local id, main = FUEL.main_id()
 	local uses, barrage = FUEL_USES[id], nil
 	if main and main.skillTypes[SkillType.Barrageable] then barrage = FUEL.once("Barrage") end
-	local mark = FUEL.once("Mark")
+	local mark, tempest = FUEL.once("Mark"), FUEL.once("Storm")
 	local buffs = {}
 	for _, kind in ipairs(FUEL.BUFFS) do
 		local g, i = FUEL.once(kind)
@@ -7186,7 +7548,7 @@ function FUEL.detect(openers)
 		if FUEL.quiet(false) then rebuild() end
 		return nil
 	end
-	if not uses and not barrage and not mark and #buffs == 0 then return nothing() end
+	if not uses and not barrage and not mark and not tempest and #buffs == 0 then return nothing() end
 	uses = uses or { kinds = {} }
 	local o = build.calcsTab.mainOutput
 	local lines = FUEL.lines(main)
@@ -7232,7 +7594,7 @@ function FUEL.detect(openers)
 			local s = FUEL.source(spec, gem.name, use, m)
 			s.kind = lines.swap[s.kind] or s.kind
 			if g == mark then
-				openers[#openers + 1] = { id = gem.gameId, name = s.name, least = s.least, busy = s.busy, span = 0, source = true, extra = {} }
+				openers[#openers + 1] = { id = gem.gameId, name = s.name, least = s.least, busy = s.busy, span = 0, source = true, extra = {}, mana = num(so.ManaCost), life = num(so.LifeCost) }
 				now.mark = { opener = #openers, crit = m.crit, strikes = m.strikes, duration = use.duration }
 			end
 			if wanted[s.kind] or not s.kind then
@@ -7241,7 +7603,7 @@ function FUEL.detect(openers)
 					for n, x in ipairs(openers) do if x.name == s.name then s.opener = n end end
 					if not s.opener then
 						s.opener = #openers + 1
-						openers[s.opener] = { id = gem.gameId, name = s.name, least = math.min(s.least, math.max(use.least, s.busy)), busy = s.busy, span = 0 }
+						openers[s.opener] = { id = gem.gameId, name = s.name, least = math.min(s.least, math.max(use.least, s.busy)), busy = s.busy, span = 0, mana = num(so.ManaCost), life = num(so.LifeCost) }
 					end
 					openers[s.opener].source = true
 				end
@@ -7283,12 +7645,28 @@ function FUEL.detect(openers)
 			local level = gem.gemData.grantedEffect.levels[gem.level or 1]
 			local whole = math.min(FUEL.BARRAGE.most, num(level and level.cooldown) + FUEL.BARRAGE.slow / math.max(0.1, m.casts))
 			local least = whole * cooldown / math.max(0.1, num(level and level.cooldown))
-			openers[#openers + 1] = { id = gem.gemData.gameId, name = gem.gemData.name, least = math.max(least, 1 / rate), busy = 1 / rate, span = 0, source = true, extra = {} }
+			openers[#openers + 1] = { id = gem.gemData.gameId, name = gem.gemData.name, least = math.max(least, 1 / rate), busy = 1 / rate, span = 0, source = true, extra = {}, mana = num(bo.ManaCost), life = num(bo.LifeCost) }
 			now.barrage = { opener = #openers }
 		else barrage = nil end
 	end
 	if #buffs > 0 then FUEL.read_buffs(buffs, openers, keep) end
-	if #now.kinds == 0 and not now.barrage and not now.mark and #buffs == 0 then return nothing() end
+	if tempest then
+		local gem = tempest.gemList[1].gemData
+		o = build.calcsTab.mainOutput
+		now.storm = FUEL.storm_gem(tempest, o)
+		now.storm.name = gem.name
+		if FUEL.storm_helps(select(2, FUEL.main_id()), o) then
+			local lost = now.storm.cast + now.storm.leave
+			local least, extra = lost + now.storm.linger + now.storm.cooldown, {}
+			local e = least * FUEL.STORM_STEP
+			while e < DRINK.FIGHT do e, extra[#extra + 1] = e * FUEL.STORM_STEP, e end
+			openers[#openers + 1] = { id = gem.gameId, name = gem.name, least = least, busy = lost, span = 0, source = true, extra = extra }
+			now.storm.opener, now.storm.steps = #openers, extra
+		end
+	end
+	-- `stormy`: ngoài Mana Tempest thì không có thứ nào khác ở đây phải tính.
+	now.stormy = #now.kinds == 0 and not now.barrage and not now.mark and #buffs == 0
+	if now.stormy and not tempest then return nothing() end
 	FUEL.now = now
 	return now
 end
@@ -7345,7 +7723,7 @@ function FUEL.read_buffs(buffs, openers, keep)
 				local due = FUEL.due(b, FUEL.hits(b, {}, 1), level)
 				if due < DRINK.FIGHT then extra[#extra + 1] = due end
 			end
-			openers[#openers + 1] = { id = inst.gemData.gameId, name = b.name, least = use.least, busy = use.busy, span = b.duration, source = true, extra = extra }
+			openers[#openers + 1] = { id = inst.gemData.gameId, name = b.name, least = use.least, busy = use.busy, span = b.duration, source = true, extra = extra, mana = num(o.ManaCost), life = num(o.LifeCost) }
 			b.opener = #openers
 		end
 	end
@@ -7454,6 +7832,7 @@ function FUEL.states(cycle)
 	if now.barrage then add("Barrage", 1 + (has("Frenzy") and now.most.Frenzy or 0)) end
 	if now.mark then add("Mark", 1) end
 	for _, b in ipairs(now.buffs) do if b.opener then add(b.kind, 1) end end
+	if now.storm and now.storm.opener then add("Storm", 1) end
 	now.states = out
 	-- Một lần dùng mất bao lâu ở từng mức.
 	local function time(set)
@@ -7589,12 +7968,77 @@ function FUEL.shares(every, free, hunt)
 		end
 		out[b.kind] = { share, gap = gap }
 	end
+	if now.storm and now.storm.opener then
+		local e = every[now.storm.opener] or math.huge
+		local mana, life = FUEL.spending(every)
+		if hunt then out.Storm = { now.storm.idle and 0 or FUEL.storm_map(now.storm, e, mana, life, now.fight, pack) }
+		else
+			local share, hold, drain = FUEL.storm(now.storm, e, mana, life)
+			out.Storm = { share, hold = hold, drain = drain }
+		end
+	end
 	return out
+end
+
+-- `FUEL.shares` của một nhịp bấm: mọi trạng thái của nhịp đó (cùng bảng `every`) dùng chung một lần tính.
+function FUEL.shared(every, free, hunt)
+	local last = FUEL.now.last
+	if not last or last.every ~= every or last.free ~= free or last.hunt ~= hunt or last.off ~= FUEL.now.off then
+		last = { every = every, free = free, hunt = hunt, off = FUEL.now.off, shares = FUEL.shares(every, free, hunt) }
+		FUEL.now.last = last
+	end
+	return last.shares
+end
+
+-- Nhịp này có gọi Mana Tempest không: trả {phần thời gian đánh trong bão, hold}, không gọi thì nil.
+function FUEL.calls(every, free, hunt)
+	local storm = FUEL.now and FUEL.now.storm
+	if not storm or not storm.opener or (every[storm.opener] or math.huge) == math.huge then return nil end
+	local on = FUEL.shared(every, free, hunt).Storm
+	return on and on[1] > 0 and on or nil
+end
+
+-- Trạng thái một skill gây ra, tính theo vòng gọi bão: phần thời gian có nó lúc đánh trong bão, và lúc đánh ngoài bão. Vừa ra khỏi bão thì trạng thái gây
+-- trong bão còn lại cho hết thời gian kéo dài. `off`, `on`: {chance, seconds} của mỗi lần trúng khi không có và khi có bão, `gap`: trung bình mấy
+-- giây một lần trúng. Skill chính (`main`) chỉ trúng lúc đang đánh; skill mở đường, skill tự chạy coi như trúng đều cả vòng. giả định: storm_state
+function FUEL.storm_held(storm, every, hold, off, on, gap, main)
+	if gap == math.huge then return 0, 0 end
+	local leave, inside = storm.leave, hold + storm.linger
+	local live = every - storm.cast - leave
+	local ends = inside + leave
+	local rate = main and every / live / gap or 1 / gap
+	-- Từ đầu vòng (vừa gọi bão xong) tới giây `t`: có bao nhiêu giây đánh trong bão, bao nhiêu giây đánh ngoài bão. Tính được cả `t` âm.
+	local function spent(t)
+		local n = math.floor(t / every)
+		local x = t - n * every
+		if not main then return n * ends + math.min(x, ends), n * (every - ends) + math.max(0, x - ends) end
+		return n * inside + math.min(x, hold) + math.max(0, math.min(x - hold - leave, storm.linger)), n * (live - inside) + math.max(0, math.min(x - ends, live - inside))
+	end
+	-- Không lần trúng nào gây được, `n` lần trúng (có thể lẻ). Như `UPTIME.share`.
+	local function miss(chance, n)
+		chance = math.min(1, chance)
+		local whole = math.floor(n + 1e-9)
+		return (1 - chance) ^ whole * (1 - math.max(0, n - whole) * chance)
+	end
+	local function has(t)
+		local a, b = spent(t)
+		local a0, b0 = (spent(t - on.seconds)), select(2, spent(t - off.seconds))
+		return 1 - miss(on.chance, (a - a0) * rate) * miss(off.chance, (b - b0) * rate)
+	end
+	-- mức app chọn: lấy trung bình ở 24 điểm cách đều.
+	local within, without, points = 0, 0, 24
+	for i = 1, points do
+		local x = (i - 0.5) / points
+		local t = x * inside
+		within = within + has(t <= hold and t or t + leave) / points
+		without = without + has(ends + x * (live - inside)) / points
+	end
+	return within, without
 end
 
 -- Như `UPTIME.held`, cho trạng thái của `FUEL.states`.
 function FUEL.held(c, every, free, hunt)
-	local shares = FUEL.shares(every, free, hunt)
+	local shares = FUEL.shared(every, free, hunt)
 	if c.recent then
 		local now, most = FUEL.now, 0
 		for _, kind in ipairs(now.kinds) do
@@ -7614,6 +8058,13 @@ function FUEL.trial(cycle)
 	local ok, r = pcall(function()
 		local states = FUEL.states(cycle)
 		PACE.load = FUEL.now.load
+		-- Trạng thái chỉ có nhờ bão (Shock của skill chính): không tính thì phòng thử chấm Mana Tempest thấp hơn thật.
+		if FUEL.now.storm and FUEL.now.storm.opener then
+			for _, c in ipairs((UPTIME.detect(build.mainSocketGroup))) do
+				if c.stormy and build.configTab.input[c.var] == nil then states[#states + 1] = c end
+			end
+		end
+		FUEL.purse(states)
 		return UPTIME.plan(states, openers, function(set)
 			local c = { set = set }
 			UPTIME.now.combos[#UPTIME.now.combos + 1] = c
@@ -7644,11 +8095,22 @@ function ASSUME.fuel()
 		end
 		if not uses and #once == 0 then return nil end
 		uses = uses or { kinds = {} }
+		-- PoB không trừ Mana bão hút: nói ra bão cần thêm bao nhiêu, và đứng mãi thì bao lâu cạn. Skill chính không nhận gì từ bão thì số của PoB đúng sẵn.
+		local storm
+		if FUEL.once("Storm") and once[#once] == "Storm" then
+			local o = build.calcsTab.mainOutput
+			local s = FUEL.storm_gem(FUEL.once("Storm"), o)
+			local helps = FUEL.storm_helps(main, o)
+			if not helps then once[#once] = nil end
+			local attacks = not helps and main.skillTypes[SkillType.Attack] and FUEL.storm_attacks() or nil
+			if helps or attacks then storm = { skill = "Mana Tempest", base = s.base, grow = s.more * (s.mana + s.life), dry = FUEL.storm_dry(s, s.mana, s.life), attacks = attacks } end
+			if not storm and #once == 0 and #uses.kinds == 0 then return nil end
+		end
 		for _, kind in ipairs(uses.kinds) do
 			local ticked = FUEL.CHARGES[kind] and input["use" .. kind .. "Charges"] or uses.config and input[uses.config]
 			list[#list + 1] = { kind = kind, share = 0, ticked = ticked and true or nil }
 		end
-		return { counted = true, once = once, kinds = list, required = uses.required, none = uses.none and uses.why or uses.packs and "packs" or nil }
+		return { counted = true, once = once, storm = storm, kinds = list, required = uses.required, none = uses.none and uses.why or uses.packs and "packs" or nil }
 	end
 	local plan, never = UPTIME.now.plan, {}
 	for _, s in ipairs(now.sources) do if not s.kind then never[#never + 1] = { skill = s.name, why = s.never } end end
@@ -7679,8 +8141,20 @@ function ASSUME.fuel()
 		-- `never`: không skill nào trong build tích được thanh đó.
 		marks[#marks + 1] = { skill = b.name, state = b.kind, share = on[1], hunt = hunt, every = e < math.huge and e or nil, gap = on.gap, never = #b.from == 0 or nil }
 	end
+	local storm
+	if now.storm then
+		local e = plan and now.storm.opener and plan.every[now.storm.opener] or math.huge
+		local on = e < math.huge and FUEL.shares(plan.every, plan.free).Storm or { 0 }
+		local hunt = 0
+		for _, c in ipairs(now.states) do if c.kind == "Storm" then hunt = c.hunt or 0 end end
+		-- `never`: skill chính không phải spell tốn Mana.
+		storm = {
+			skill = now.storm.name, share = on[1], hunt = hunt, every = e < math.huge and e or nil, hold = on.hold, drain = on.drain,
+			never = not now.storm.opener or nil,
+		}
+	end
 	return {
-		marks = marks, kinds = list, required = now.uses.required, none = now.uses.none and now.uses.why or now.uses.packs and "packs" or nil,
+		storm = storm, marks = marks, kinds = list, required = now.uses.required, none = now.uses.none and now.uses.why or now.uses.packs and "packs" or nil,
 		without = plan and plan.without or nil, barrage = barrage and barrage < math.huge and barrage or nil,
 		mark = mark and mark < math.huge and mark or nil,
 	}

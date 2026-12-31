@@ -28,7 +28,7 @@ const fmt = (n: number) => Math.round(n).toLocaleString();
   <p v-if="pressed.length" class="small">{{ t.asOpeners(pressed.map((o) => t.asOpener(o.skill, o.every!.toFixed(1), sharePct(o.busy ?? 0))).join(", ")) }}</p>
   <p v-if="skipped.length" class="small">{{ t.asOpenersOff(skipped.map((o) => o.skill).join(", ")) }}</p>
   <p v-for="o in alone" :key="o.skill" class="small">{{ o.skill }}: {{ t.asPaceAlone[o.alone!] ?? o.alone }}</p>
-  <template v-if="assumes?.fuel"><p v-for="x in fuelText(assumes.fuel)" :key="x" class="small">{{ x }}</p></template>
+  <template v-if="assumes?.fuel"><p v-for="x in fuelText(assumes.fuel, !!assumes.alone && !assumes.alone.counted)" :key="x" class="small">{{ x }}</p></template>
   <p v-if="assumes?.alone" class="small">{{ aloneText(assumes.alone) }}</p>
   <p v-if="assumes?.killed" class="small">{{ t.asKilled }}</p>
   <p v-if="assumes?.fed" class="small">{{ t.asFed(assumes.fed.names.join(", "), assumes.fed.eaten, Math.round(assumes.fed.uses), assumes.fed.fight, sharePct(assumes.fed.share), assumes.fed.needed) }}</p>

@@ -195,5 +195,6 @@ Tab **Build**, build PoE2, đã cài Path of Building. Nhập mã PoB của nhâ
 
 ## Barrage và các mark
 
-105. Build cung hoặc giáo không có Barrage: Cố vấn không khuyên thêm Barrage, Sniper's Mark, Freezing Mark hay Voltaic Mark.
+105. Build cung hoặc giáo không có Barrage: Cố vấn không khuyên thêm Barrage, Sniper's Mark, Freezing Mark hay Voltaic Mark. Build spell không có Mana Tempest: Cố vấn cũng không khuyên thêm nó.
 106. Build đang gắn Barrage hoặc một trong ba mark đó: dưới các số có dòng ghi DPS này là số của Path of Building và cao hơn thật.
+107. Build spell đang gắn Mana Tempest: dưới các số có dòng ghi DPS là số của Path of Building coi như bão luôn có, dòng ghi bão hút thêm bao nhiêu Mana mỗi giây, và đứng mãi thì khoảng bao lâu cạn Mana. Build Attack đeo The Thaumic Draw: có dòng nói phần bão cho Attack chưa được tính.

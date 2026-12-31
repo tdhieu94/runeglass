@@ -424,6 +424,21 @@ Skill chính không dùng được lên boss đứng một mình thì DPS lên b
 
 Ví dụ tính tay: mỗi giây 5 Hit, mỗi Hit 2%, luôn bị mark, chưa tính phần tích nhanh hơn. Sau khi dính: 4 giây không tích, 10 giây tích chậm được 16,7%, rồi 27 Hit tới 70% và một Hit để dính. Khoảng cách là 14 + 27 / 5 = 19,4 giây, buff có 10 / 19,4 = 52% thời gian.
 
+**Mana Tempest** cho spell tốn Mana thêm sát thương Lightning (70% ở gem level 16, 78% ở level 20) khi đứng trong bão. Bão hút 1% Mana tối đa mỗi giây, cộng 30% của mọi Mana và Life đã tiêu từ lúc nó bắt đầu, nên đứng càng lâu càng tốn. Path of Building cộng bão suốt trận và không trừ Mana. App tính lại (`FUEL.storm`, giả định `storm_mana`, `storm_linger`, `storm_still`, `storm_state`):
+
+1. Một vòng: bấm 0,6 giây, đánh trong bão, bước ra hết bán kính 26 (tốc độ gốc 37 nhân tốc độ chạy của build), 2 giây phần thêm còn lại, rồi chờ hồi chiêu 1 giây.
+2. Mana bão hút trong `t` giây đứng và `r` giây bước ra = 1% Mana tối đa x (t + r) + 30% x (Mana và Life tiêu mỗi giây) x (t x t / 2 + t x r).
+3. Trung bình cả vòng, phần đó không được quá Mana hồi (kể cả flask đang đeo) trừ Mana các skill tiêu; lúc bấm bão và bước ra thì không tiêu. Mana hồi và tiêu lấy trung bình theo phần thời gian có từng trạng thái (`FUEL.purse`). Một cơn bão cũng không được làm cạn Mana. Vì thế gọi bão không bao giờ làm build thiếu Mana.
+4. Phần thời gian có bão = (t + 2) / (vòng - 0,6 - r). Nhịp gọi chọn bằng `PACE`, trừ thời gian bấm và bước ra, thử từ vòng ngắn nhất tới hết trận, đúng nhịp mà Mana vừa đủ (`FUEL.storm_turns`), và cả không gọi.
+5. Mana bão hút trung bình cộng vào Mana tiêu của build (`MANA.cost`), nên phần đủ hay thiếu Mana và nhãn cần flask đọc đúng số đó.
+6. Không đáng gọi thì DPS, Mana và số bầy đúng bằng khi tháo gem.
+7. Chạy map: mỗi bầy phải gọi lại. Gọi mà không dọn nhanh hơn thì không gọi.
+8. Sát thương Lightning của bão làm skill vốn không gây Shock (như Bone Cage) gây được Shock. App đọc trạng thái cả lúc tắt và lúc bật bão (`UPTIME.detect`). Nguồn nào gây khác đi trong bão thì tính riêng phần thời gian có trạng thái lúc đánh trong bão và ngoài bão; vừa bước ra thì trạng thái gây trong bão còn lại cho hết thời gian của nó (`FUEL.storm_held`), và hai lúc đó ghép riêng (`UPTIME.combos`). Skill có Elemental Focus vẫn không gây được Shock.
+
+Không tính: Mana đầy có sẵn lúc vào trận (số thật có thể nhỉnh hơn một chút), dòng "Benefits granted by Mana Tempest also apply to Attacks" của The Thaumic Draw (app chỉ nói ra), và dòng tự gọi bão khi dùng flask Mana mà Path of Building có nhưng từ điển chưa thấy món đồ nào mang. Build người chơi nhập vào giữ số của Path of Building, kèm dòng nói số đó coi như bão luôn có, bão cần thêm bao nhiêu Mana và đứng mãi thì bao lâu cạn (`FUEL.storm_dry`).
+
+Ví dụ tính tay: Mana tối đa 1.000, tiêu 50 mỗi giây, hồi 65 mỗi giây, bước ra 0,5 giây. Đứng 4 giây thì bão hút 10 x 4,5 + 15 x (8 + 2) = 195, và vòng ngắn nhất là 0,6 + 4 + 0,5 + 2 + 1 = 8,1 giây. Vòng đó hồi 65 x 8,1 = 527, skill tiêu 50 x (8,1 - 1,1) = 350, còn 177, chưa đủ 195; đứng 3,7 giây (vòng 7,8 giây, hút 172, còn 172) thì vừa đủ. Bão làm mạnh 5,7 / (7,8 - 1,1) = 85% thời gian đánh.
+
 Lúc chạy map thì mỗi bầy là quái mới: tích lại từ đầu, quái thường không có mức nhân ngưỡng của boss, và phải dính trước khi bầy chết (`FUEL.activated_map`).
 
 Support Elemental Focus cấm gây Ailment hệ nguyên tố, nên build gắn nó không bao giờ Freeze hay Electrocute được.

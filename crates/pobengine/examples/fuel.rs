@@ -3,9 +3,10 @@
 //! cần xác hay quái sắp chết không đánh được boss đứng một mình; Barrage, Sniper's Mark chỉ làm mạnh một đòn mỗi lần bấm, không bấm thì như tháo ra, và
 //! Cố vấn không khuyên thêm chúng bằng số của PoB; Freezing Mark, Voltaic Mark chỉ cho buff trong phần thời gian sau khi boss dính Freeze, Electrocute,
 //! không gây được thì DPS như khi tháo ra; ô người chơi tự tích trong PoB thì giữ nguyên.
+//! Mana Tempest hút Mana ngày càng nhiều nên chỉ có trong phần thời gian build nuôi nổi, không nuôi nổi thì DPS, Mana và số bầy như khi tháo ra.
 //! Workflow Codex chạy file này.
 //! cargo run --release -p runeglass-pobengine --example fuel -- <thư mục engine>
-use runeglass_buildgen::lab::{Fuel, MarkBuff};
+use runeglass_buildgen::lab::{Fuel, MarkBuff, Storm};
 use runeglass_pobengine::{
     advise::{advise, item_fit, Aim},
     Engine, Stats,
@@ -31,6 +32,8 @@ const LIGHTNING_SPEAR: &str = "Metadata/Items/Gems/SkillGemLightningSpear";
 const HOURGLASS: &str = "Metadata/Items/Gems/SupportGemHourglass";
 const NO_INFUSION: &str = "-3 to maximum number of Elemental Infusions";
 const ARC: &str = "Metadata/Items/Gems/SkillGemArc";
+const TEMPEST: &str = "Metadata/Items/Gems/SkillGemManaTempest";
+const LIFETAP: &str = "Metadata/Items/Gems/SupportGemLifetap";
 const ORB: &str = "Metadata/Items/Gems/SkillGemOrbOfStorms";
 
 /// Một build tự đặt. mức app chọn: đồ chỉ để skill đánh được và có chí mạng, không phải build nên chơi.
@@ -501,6 +504,230 @@ fn buffs(e: &mut Engine) -> Lines {
     out
 }
 
+/// Mana Tempest: đứng càng lâu càng tốn Mana, nên phần thời gian có bão do Mana hồi còn thừa quyết định.
+fn storm(e: &mut Engine) -> Lines {
+    let mut out = Vec::new();
+    let mut check = |ok: bool, what: String| out.push((ok, what));
+    let caster = |gems: &'static [&'static str], lines: &'static [&'static str]| Case {
+        class: "Sorceress",
+        weapon: "Wand",
+        base: "Dueling Wand",
+        gems,
+        source: "",
+        kind: "",
+        none: "",
+        lines,
+    };
+    const INT: &str = "+300 to Intelligence";
+    let of = |s: &Stats| -> Storm { fuel(s).storm.unwrap_or_default() };
+    let mana = |s: &Stats| s.assumes.as_ref().unwrap().mana.unwrap();
+    let same = |a: f64, b: f64| (a - b).abs() <= 1e-6 * b.abs().max(1.0);
+
+    // Mana hồi tăng dần: bão đứng được lâu hơn. Số khi luôn có bão đo riêng bằng một dòng trên đồ (gem level 16 cho 70%), không qua gem.
+    // nguồn: codex/skill_levels.json (Mana Tempest)
+    let c = caster(&[ARC], &[INT]);
+    let mut last = Storm::default();
+    for regen in [
+        "Regenerate 60 Mana per second",
+        "Regenerate 90 Mana per second",
+        "Regenerate 150 Mana per second",
+    ] {
+        let (with, off) = (
+            measure(e, &c, &[TEMPEST], &[regen]),
+            measure(e, &c, &[], &[regen]),
+        );
+        let on = measure(
+            e,
+            &c,
+            &[],
+            &[regen, "Gain 70% of Damage as Extra Lightning Damage"],
+        );
+        let (s, m, plain) = (of(&with), mana(&with), mana(&off));
+        let (every, hold) = (s.every.unwrap_or(f64::INFINITY), s.hold.unwrap_or(0.0));
+        // Bấm 0,6 giây, đi hết bán kính 26 ở tốc độ gốc 37, còn lại 2 giây, hồi chiêu 1 giây, 1% Mana tối đa và 30% của phần đã tiêu.
+        // nguồn: codex/skills.json (Mana Tempest); hằng số `base_speed` trong Data/Misc.lua của Path of Building
+        let leave = 26.0 / 37.0;
+        let free = 1.0 - (0.6 + leave) / every;
+        let share = (hold + 2.0) / (every - 0.6 - leave);
+        let want = free * (off.dps + share * (on.dps - off.dps));
+        let drained = 0.01 * with.mana * (hold + leave)
+            + 0.3 * plain.cost * (hold * hold / 2.0 + hold * leave);
+        // Lúc bấm bão và bước ra thì không tiêu Mana cho skill chính.
+        let cost = plain.cost * free + drained / every;
+        check(
+            with.dps > off.dps
+                && with.dps < on.dps
+                && (with.dps / want - 1.0).abs() < 0.01
+                && (m.cost / cost - 1.0).abs() < 0.01
+                && m.uptime >= 1.0
+                && s.share >= last.share - 0.02,
+            format!(
+                "Mana Tempest, {regen}: tháo ra {:.0}, luôn có bão {:.0}, app ra {:.0}, tính tay {want:.0}; Mana tiêu {:.1} thành {:.1}, tính tay {:.1}: {s:?}",
+                off.dps, on.dps, with.dps, plain.cost, m.cost, cost
+            ),
+        );
+        last = s;
+    }
+    // Bone Cage là spell Physical: chỉ gây Shock được nhờ sát thương Lightning của bão. Số khi luôn có bão đo bằng dòng trên đồ như ở trên, nên Shock của
+    // nó cũng có suốt. Phần đánh trong bão phải bằng đúng số đó, và Shock còn lại một lúc sau khi bước ra. Elemental Focus thì không gây được.
+    const CAGE: &str = "Metadata/Items/Gem/SkillGemBoneCage";
+    const FOCUS: &str = "Metadata/Items/Gems/SupportGemElementalFocus";
+    let shock = |s: &Stats| {
+        s.assumes
+            .iter()
+            .flat_map(|a| &a.states)
+            .find(|x| x.var == "conditionEnemyShocked")
+            .map_or(0.0, |x| x.share)
+    };
+    for (gems, focus) in [(&[CAGE][..], false), (&[CAGE, FOCUS][..], true)] {
+        let c = Case {
+            gems,
+            ..caster(
+                &[],
+                &[
+                    INT,
+                    "40000% increased chance to Shock",
+                    "Regenerate 90 Mana per second",
+                ],
+            )
+        };
+        let (with, off) = (measure(e, &c, &[TEMPEST], &[]), measure(e, &c, &[], &[]));
+        let on = measure(
+            e,
+            &c,
+            &[],
+            &["Gain 70% of Damage as Extra Lightning Damage"],
+        );
+        let s = of(&with);
+        let every = s.every.unwrap_or(f64::INFINITY);
+        let free = 1.0 - (0.6 + 26.0 / 37.0) / every;
+        let (inside, plain) = (free * s.share * on.dps, free * (1.0 - s.share) * off.dps);
+        let (a, b, c) = (shock(&with), shock(&off), shock(&on));
+        let ok = if focus {
+            a == 0.0 && c == 0.0
+        } else {
+            b == 0.0 && c > 0.8 && a > s.share * c * 0.99 && a < c
+        };
+        check(
+            ok && s.share > 0.0
+                && with.dps > (inside + plain) * 0.99
+                && with.dps < free * on.dps * 1.01,
+            format!(
+                "Mana Tempest, Bone Cage{}: Shock {a:.3} (tháo bão {b:.3}, luôn có bão {c:.3}); DPS {:.0}, riêng phần trong bão {inside:.0}, thêm phần ngoài bão không Shock {:.0}, luôn có bão {:.0}: {s:?}",
+                if focus { " có Elemental Focus" } else { "" }, with.dps, inside + plain, on.dps
+            ),
+        );
+    }
+    // Không còn Mana thừa, attack, spell trả bằng Life: như khi tháo gem ra.
+    let bow = Case {
+        class: "Ranger",
+        weapon: "Bow",
+        base: "Guardian Bow",
+        gems: &["Metadata/Items/Gems/SkillGemLightningArrow"],
+        source: "",
+        kind: "",
+        none: "",
+        lines: &["Adds 20 to 40 Lightning Damage to Attacks", INT],
+    };
+    const PLENTY: &str = "Regenerate 150 Mana per second";
+    for (what, c, more, never) in [
+        (
+            "thiếu Mana",
+            &c,
+            "100% reduced Mana Regeneration Rate\n100% reduced Mana Recovery from Flasks",
+            false,
+        ),
+        ("attack", &bow, PLENTY, true),
+        (
+            "spell trả bằng Life",
+            &caster(&[ARC, LIFETAP], &[INT]),
+            PLENTY,
+            true,
+        ),
+    ] {
+        let (with, off) = (
+            measure(e, c, &[TEMPEST], &[more]),
+            measure(e, c, &[], &[more]),
+        );
+        let s = of(&with);
+        let cost = |s: &Stats| s.assumes.as_ref().unwrap().mana.map_or(0.0, |m| m.cost);
+        check(
+            s.every.is_none()
+                && s.never == never
+                && !s.skill.is_empty()
+                && same(with.dps, off.dps)
+                && same(cost(&with), cost(&off))
+                && same(with.packs.unwrap(), off.packs.unwrap()),
+            format!(
+                "Mana Tempest, {what}: DPS {:.2} và {:.2}, Mana tiêu {:.2} và {:.2}, bầy {:?} và {:?}: {s:?}",
+                with.dps, off.dps, cost(&with), cost(&off), with.packs, off.packs
+            ),
+        );
+    }
+    // Build của người chơi: giữ số của PoB, nói bão cần thêm bao nhiêu Mana và bao lâu thì cạn.
+    let ring = "Rarity: MAGIC\nIron Ring\nItem Level: 80\nImplicits: 0\n+50 to maximum Life\n";
+    let worn = measure(e, &c, &[TEMPEST], &[]);
+    let xml = worn.xml.clone().unwrap();
+    let told = item_fit(e, &xml, ring, &Aim::default()).unwrap().assumes;
+    let (m, told) = (told.mana.unwrap(), told.fuel.unwrap_or_default());
+    let s = told.storm.clone().unwrap_or_default();
+    let (base, grow, dry) = (
+        s.base.unwrap_or(0.0),
+        s.grow.unwrap_or(0.0),
+        s.dry.unwrap_or(0.0),
+    );
+    // Mana đầy bằng đúng phần đã hút và đã tiêu trừ phần hồi, tới lúc cạn.
+    let spent = (base + m.cost - m.supply - m.flask) * dry + grow * dry * dry / 2.0;
+    check(
+        told.counted
+            && told.once == ["Storm"]
+            && same(base, 0.01 * worn.mana)
+            && same(grow, 0.3 * m.cost)
+            && (spent / worn.mana - 1.0).abs() < 0.01,
+        format!("build đang gắn Mana Tempest: {:?} {s:?}, tới lúc cạn đã dùng {spent:.0} trên {:.0} Mana", told.once, worn.mana),
+    );
+    // Cố vấn không khuyên thêm bằng số của PoB, dù số đó tăng nhiều.
+    let bare = measure(e, &c, &[], &[]).xml.unwrap();
+    let r = advise(e, &bare, 80, &Aim::default(), None, 120).unwrap();
+    let steps = serde_json::to_value(&r.steps).unwrap();
+    check(
+        !steps.as_array().unwrap().is_empty()
+            && !serde_json::to_string(&r).unwrap().contains("Mana Tempest"),
+        format!(
+            "Cố vấn cho build spell chưa có Mana Tempest: {} bước, không bước nào thêm nó",
+            steps.as_array().unwrap().len()
+        ),
+    );
+    // The Thaumic Draw: PoB không đọc dòng cho Attack, app nói ra chứ không cộng.
+    let xml = measure(e, &bow, &[], &[]).xml.unwrap();
+    let quiver = "Rarity: UNIQUE\nThe Thaumic Draw\nVolant Quiver\nItem Level: 80\nImplicits: 0\nGrants Skill: Level 20 Mana Tempest\nBenefits granted by Mana Tempest also apply to Attacks\n";
+    let fit = item_fit(e, &xml, quiver, &Aim::default()).unwrap();
+    check(
+        fit.assumes.fuel.unwrap_or_default().storm.is_none(),
+        "Attack không có The Thaumic Draw: không ghi gì về bão".into(),
+    );
+    let at = xml.find("<Items").unwrap();
+    let start = at + xml[at..].find('>').unwrap() + 1;
+    // PoB ghi sẵn ô Weapon 2 trống: thay chính ô đó.
+    let name = xml.find("name=\"Weapon 2\"").unwrap();
+    let slot = xml[..name].rfind("<Slot").unwrap();
+    let end = slot + xml[slot..].find("/>").unwrap() + 2;
+    let mut with = xml.clone();
+    with.replace_range(slot..end, "<Slot name=\"Weapon 2\" itemId=\"990\"/>");
+    with.insert_str(start, &format!("\n<Item id=\"990\">\n{quiver}</Item>\n"));
+    let s = item_fit(e, &with, ring, &Aim::default())
+        .unwrap()
+        .assumes
+        .fuel
+        .and_then(|f| f.storm)
+        .unwrap_or_default();
+    check(
+        s.attacks,
+        format!("Attack có The Thaumic Draw: app nói phần đó chưa được tính: {s:?}"),
+    );
+    out
+}
+
 /// Cố vấn chấm bằng số của PoB, mà số đó cộng Barrage và các mark cho mọi đòn: không khuyên thêm, và build đang gắn thì nói ra.
 fn advisor(e: &mut Engine) -> Lines {
     let mut out = Vec::new();
@@ -590,6 +817,7 @@ fn main() {
                             1 => the_rest(&mut e),
                             2 => once(&mut e),
                             3 => buffs(&mut e),
+                            4 => storm(&mut e),
                             _ => break,
                         },
                     };
@@ -600,7 +828,7 @@ fn main() {
     });
     let mut done = done.into_inner().unwrap();
     done.sort_by_key(|x| x.0);
-    let mut wrong = done.len() != CASES.len() + 4;
+    let mut wrong = done.len() != CASES.len() + 5;
     for (ok, what) in done.into_iter().flat_map(|x| x.1) {
         println!("{} {what}", if ok { "đạt" } else { "SAI" });
         wrong |= !ok;

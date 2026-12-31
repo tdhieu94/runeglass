@@ -21,6 +21,7 @@ Mở tab **Tạo build**. Mục 1 đến 5 không cần cài Path of Building.
 9f. Ở flask và charm: ghi hai số lần dùng, trận boss và chạy map.
 9g. Build có Freezing Mark hoặc Voltaic Mark: dưới các ô có dòng ghi buff có bao nhiêu phần thời gian và mấy giây đặt mark một lần, hoặc vì sao mark đó không giúp gì khi đánh boss.
 9h. Build minion: dưới các ô ghi đang tính mấy đệ, vì sao, và DPS khi cả đội còn sống, cả khi chưa cài Path of Building. Mở build đó bằng Cố vấn thì ra cùng số đệ và cùng DPS. Build Raging Spirits ghi rõ vì sao DPS là 0.
+9i. Build có Mana Tempest: dưới các ô có dòng ghi mấy giây gọi bão một lần, đánh trong bão mấy giây, bão làm mạnh bao nhiêu phần thời gian và hút bao nhiêu Mana mỗi giây, hoặc nói không đáng gọi. Có kèm dòng giả định. Mana tiêu mỗi giây trên màn hình đã gồm phần bão hút. Build Bone Cage có Mana Tempest: dòng trạng thái có Shock kèm phần thời gian. Build Lightning Warp (DPS lên boss là 0): dòng về bão nói không có ích khi đánh boss, không ghi nhịp gọi bão cho boss.
 10. So "Unique đáng thử" với hiểu biết của bạn: ghi lại món nào vô lý với build.
 
 ## Lọc danh mục

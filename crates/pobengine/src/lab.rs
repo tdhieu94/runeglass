@@ -5,8 +5,8 @@ use crate::{Engine, EngineError, LabBuild, LabStats, Stats};
 use runeglass_buildgen::{
     ascendancy_points, data, generate,
     lab::{
-        catalog, extra_pool, open, style, Entry, Extra, Fuel, GearPiece, Pace, Paid, Plan, Play,
-        Team, UniqueTip,
+        catalog, extra_pool, open, style, Entry, Extra, Fuel, GearPiece, Kit, Pace, Paid, Plan,
+        Play, Team, UniqueTip,
     },
     pob_request,
     recall::recall,
@@ -63,10 +63,21 @@ pub fn request(
     Ok(r.to_string())
 }
 
-/// Yêu cầu tính lại một build đã lưu, chưa có phần hoàn thiện.
+/// Yêu cầu tính lại một build đã lưu, chưa có phần hoàn thiện. Chỉ giữ hai flask của nó: DPS của Mana Tempest theo Mana từ flask, nên số trước và sau
+/// phần hoàn thiện phải đo với cùng một flask. Charm, jewel, rune, anoint thì bỏ.
 fn bare(entry: &Entry) -> Result<serde_json::Value, EngineError> {
     let mut b = open(entry).map_err(bad)?;
-    b.kit = None;
+    b.kit = b.kit.and_then(|k| {
+        let flasks: Vec<_> = k
+            .flasks
+            .into_iter()
+            .filter(|f| f.piece.slot.starts_with("Flask"))
+            .collect();
+        (!flasks.is_empty()).then(|| Kit {
+            flasks,
+            ..Kit::default()
+        })
+    });
     let mut r = serde_json::to_value(pob_request(&b)).map_err(bad)?;
     aim(&mut r, entry.play);
     Ok(r)
@@ -79,9 +90,8 @@ pub fn complete(engine: &mut Engine, entry: &mut Entry) -> Result<(), EngineErro
     r["known_nodes"] = serde_json::json!(known);
     let out = engine.lab_kit(&r.to_string())?;
     entry.nodes = out.nodes;
-    entry.kit = None;
-    measure(engine, entry)?;
     entry.kit = Some(out.kit);
+    measure(engine, entry)?;
     measure_kit(engine, entry)?;
     if let Some(k) = &mut entry.kit {
         for j in &mut k.jewels {
