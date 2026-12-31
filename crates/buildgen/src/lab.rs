@@ -988,16 +988,8 @@ impl Entry {
         if k.flasks.len() < 2 || k.runes.is_empty() {
             return Some("thiếu flask hoặc rune".into());
         }
-        // Phần hoàn thiện không được làm build yếu đi. Build đang gọi Mana Tempest thì DPS theo Mana từ flask, mà lúc chưa có phần hoàn thiện PoB tính
-        // một flask Mana mặc định, có khi hơn flask build đeo thật. mức app chọn: riêng build đó được thấp hơn tới 1%.
-        let storm = self.fuel.as_ref().and_then(|f| f.storm.as_ref());
-        let least = if storm.is_some_and(|s| s.every.is_some()) {
-            0.99
-        } else {
-            1.0
-        };
-        (k.dps < self.dps * least || k.ehp < self.ehp * 0.9)
-            .then(|| "phần hoàn thiện làm yếu đi".into())
+        // Phần hoàn thiện không được làm build yếu đi.
+        (k.dps < self.dps || k.ehp < self.ehp * 0.9).then(|| "phần hoàn thiện làm yếu đi".into())
     }
 
     /// Uống flask đều mà đánh liên tục vẫn không trả nổi: thiếu Mana hay Life, đủ được bao nhiêu phần thời gian.
@@ -1665,32 +1657,6 @@ mod tests {
                 e.gems[0]
             );
         }
-    }
-
-    #[test]
-    fn only_a_build_paying_for_mana_tempest_may_lose_a_little_with_its_own_flask() {
-        let mut e = catalog()
-            .builds
-            .iter()
-            .find(|e| e.dps > 0.0)
-            .unwrap()
-            .clone();
-        e.fuel = None;
-        let kit = e.kit.as_mut().unwrap();
-        kit.dps = e.dps * 0.995;
-        assert!(e.flaw().is_some());
-        e.fuel = Some(Fuel {
-            storm: Some(Storm::default()),
-            ..Fuel::default()
-        });
-        assert!(
-            e.flaw().is_some(),
-            "bão không đáng gọi thì DPS không theo flask"
-        );
-        e.fuel.as_mut().unwrap().storm.as_mut().unwrap().every = Some(5.0);
-        assert_eq!(e.flaw(), None);
-        e.kit.as_mut().unwrap().dps = e.dps * 0.98;
-        assert!(e.flaw().is_some());
     }
 
     #[test]

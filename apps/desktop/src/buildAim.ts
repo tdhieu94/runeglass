@@ -202,8 +202,8 @@ export function paceText(p: Pace): string {
   return [boss, p.map && t.asPaceMap(p.map.toFixed(1))].filter(Boolean).join(" ");
 }
 
-/** Charge, Infusion mà skill chính tiêu: mỗi loại một câu, rồi câu chung. */
-export function fuelText(f: Fuel): string[] {
+/** Charge, Infusion mà skill chính tiêu: mỗi loại một câu, rồi câu chung. `alone`: skill chính không đánh được boss đứng một mình. */
+export function fuelText(f: Fuel, alone = false): string[] {
   const name = (k: string) => t.fuelNames[k] ?? k;
   const out: string[] = [];
   for (const k of f.kinds) {
@@ -240,7 +240,7 @@ export function fuelText(f: Fuel): string[] {
     out.push([on, !m.never && (m.hunt ?? 0) >= 0.01 && t.asFuelBuffHunt(sharePct(m.hunt!)), !m.never && t.asFuelBuffNote].filter(Boolean).join(" "));
   }
   if (s) {
-    const on = s.never ? t.asStormNever : s.every ? t.asStorm(s.every.toFixed(1), (s.hold ?? 0).toFixed(1), Math.max(1, sharePct(s.share ?? 0)), (s.drain ?? 0).toFixed(1)) : t.asStormOff;
+    const on = s.never ? t.asStormNever : alone ? t.asStormAlone : s.every ? t.asStorm(s.every.toFixed(1), (s.hold ?? 0).toFixed(1), Math.max(1, sharePct(s.share ?? 0)), (s.drain ?? 0).toFixed(1)) : t.asStormOff;
     out.push([on, !s.never && (s.hunt ?? 0) >= 0.01 && t.asStormHunt(sharePct(s.hunt!)), !s.never && t.asStormNote].filter(Boolean).join(" "));
   }
   if (typeof f.without === "number" && f.without >= 1 && f.kinds.some((k) => k.sources?.length)) out.push(t.asFuelWithout(Math.round(f.without).toLocaleString()));

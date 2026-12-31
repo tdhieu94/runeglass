@@ -424,7 +424,7 @@ Skill chính không dùng được lên boss đứng một mình thì DPS lên b
 
 Ví dụ tính tay: mỗi giây 5 Hit, mỗi Hit 2%, luôn bị mark, chưa tính phần tích nhanh hơn. Sau khi dính: 4 giây không tích, 10 giây tích chậm được 16,7%, rồi 27 Hit tới 70% và một Hit để dính. Khoảng cách là 14 + 27 / 5 = 19,4 giây, buff có 10 / 19,4 = 52% thời gian.
 
-**Mana Tempest** cho spell tốn Mana thêm sát thương Lightning (70% ở gem level 16, 78% ở level 20) khi đứng trong bão. Bão hút 1% Mana tối đa mỗi giây, cộng 30% của mọi Mana và Life đã tiêu từ lúc nó bắt đầu, nên đứng càng lâu càng tốn. Path of Building cộng bão suốt trận và không trừ Mana. App tính lại (`FUEL.storm`, giả định `storm_mana`, `storm_linger`, `storm_still`):
+**Mana Tempest** cho spell tốn Mana thêm sát thương Lightning (70% ở gem level 16, 78% ở level 20) khi đứng trong bão. Bão hút 1% Mana tối đa mỗi giây, cộng 30% của mọi Mana và Life đã tiêu từ lúc nó bắt đầu, nên đứng càng lâu càng tốn. Path of Building cộng bão suốt trận và không trừ Mana. App tính lại (`FUEL.storm`, giả định `storm_mana`, `storm_linger`, `storm_still`, `storm_state`):
 
 1. Một vòng: bấm 0,6 giây, đánh trong bão, bước ra hết bán kính 26 (tốc độ gốc 37 nhân tốc độ chạy của build), 2 giây phần thêm còn lại, rồi chờ hồi chiêu 1 giây.
 2. Mana bão hút trong `t` giây đứng và `r` giây bước ra = 1% Mana tối đa x (t + r) + 30% x (Mana và Life tiêu mỗi giây) x (t x t / 2 + t x r).
@@ -433,6 +433,7 @@ Ví dụ tính tay: mỗi giây 5 Hit, mỗi Hit 2%, luôn bị mark, chưa tín
 5. Mana bão hút trung bình cộng vào Mana tiêu của build (`MANA.cost`), nên phần đủ hay thiếu Mana và nhãn cần flask đọc đúng số đó.
 6. Không đáng gọi thì DPS, Mana và số bầy đúng bằng khi tháo gem.
 7. Chạy map: mỗi bầy phải gọi lại. Gọi mà không dọn nhanh hơn thì không gọi.
+8. Sát thương Lightning của bão làm skill vốn không gây Shock (như Bone Cage) gây được Shock. App đọc trạng thái cả lúc tắt và lúc bật bão (`UPTIME.detect`). Nguồn nào gây khác đi trong bão thì tính riêng phần thời gian có trạng thái lúc đánh trong bão và ngoài bão; vừa bước ra thì trạng thái gây trong bão còn lại cho hết thời gian của nó (`FUEL.storm_held`), và hai lúc đó ghép riêng (`UPTIME.combos`). Skill có Elemental Focus vẫn không gây được Shock.
 
 Không tính: Mana đầy có sẵn lúc vào trận (số thật có thể nhỉnh hơn một chút), dòng "Benefits granted by Mana Tempest also apply to Attacks" của The Thaumic Draw (app chỉ nói ra), và dòng tự gọi bão khi dùng flask Mana mà Path of Building có nhưng từ điển chưa thấy món đồ nào mang. Build người chơi nhập vào giữ số của Path of Building, kèm dòng nói số đó coi như bão luôn có, bão cần thêm bao nhiêu Mana và đứng mãi thì bao lâu cạn (`FUEL.storm_dry`).
 

@@ -568,6 +568,56 @@ fn storm(e: &mut Engine) -> Lines {
         );
         last = s;
     }
+    // Bone Cage là spell Physical: chỉ gây Shock được nhờ sát thương Lightning của bão. Số khi luôn có bão đo bằng dòng trên đồ như ở trên, nên Shock của
+    // nó cũng có suốt. Phần đánh trong bão phải bằng đúng số đó, và Shock còn lại một lúc sau khi bước ra. Elemental Focus thì không gây được.
+    const CAGE: &str = "Metadata/Items/Gem/SkillGemBoneCage";
+    const FOCUS: &str = "Metadata/Items/Gems/SupportGemElementalFocus";
+    let shock = |s: &Stats| {
+        s.assumes
+            .iter()
+            .flat_map(|a| &a.states)
+            .find(|x| x.var == "conditionEnemyShocked")
+            .map_or(0.0, |x| x.share)
+    };
+    for (gems, focus) in [(&[CAGE][..], false), (&[CAGE, FOCUS][..], true)] {
+        let c = Case {
+            gems,
+            ..caster(
+                &[],
+                &[
+                    INT,
+                    "40000% increased chance to Shock",
+                    "Regenerate 90 Mana per second",
+                ],
+            )
+        };
+        let (with, off) = (measure(e, &c, &[TEMPEST], &[]), measure(e, &c, &[], &[]));
+        let on = measure(
+            e,
+            &c,
+            &[],
+            &["Gain 70% of Damage as Extra Lightning Damage"],
+        );
+        let s = of(&with);
+        let every = s.every.unwrap_or(f64::INFINITY);
+        let free = 1.0 - (0.6 + 26.0 / 37.0) / every;
+        let (inside, plain) = (free * s.share * on.dps, free * (1.0 - s.share) * off.dps);
+        let (a, b, c) = (shock(&with), shock(&off), shock(&on));
+        let ok = if focus {
+            a == 0.0 && c == 0.0
+        } else {
+            b == 0.0 && c > 0.8 && a > s.share * c * 0.99 && a < c
+        };
+        check(
+            ok && s.share > 0.0
+                && with.dps > (inside + plain) * 0.99
+                && with.dps < free * on.dps * 1.01,
+            format!(
+                "Mana Tempest, Bone Cage{}: Shock {a:.3} (tháo bão {b:.3}, luôn có bão {c:.3}); DPS {:.0}, riêng phần trong bão {inside:.0}, thêm phần ngoài bão không Shock {:.0}, luôn có bão {:.0}: {s:?}",
+                if focus { " có Elemental Focus" } else { "" }, with.dps, inside + plain, on.dps
+            ),
+        );
+    }
     // Không còn Mana thừa, attack, spell trả bằng Life: như khi tháo gem ra.
     let bow = Case {
         class: "Ranger",

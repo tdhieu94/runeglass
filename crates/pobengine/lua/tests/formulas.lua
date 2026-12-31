@@ -40,7 +40,7 @@ for _, name in ipairs({ "AMBUSH.hit", "TRUST.list", "TRUST.note", "TRUST.start",
 	"TRUST.follow", "TRUST.take", "TRUST.mana_full", "TRUST.probe", "TRUST.effects", "JUDGE.spend", "JUDGE.raise", "JUDGE.anchor", "AMBUSH.refill", "AMBUSH.eclipse_seconds", "AMBUSH.added_condition", "AMBUSH.echoes", "AMBUSH.better", "ASSUME.flames_held", "ASSUME.enemy_resist", "ASSUME.typed",
 	"ASSUME.penalty_at", "ASSUME.player_penalty", "ASSUME.penalty", "CRAFT.each_rule", "CRAFT.limits", "CRAFT.crafted_limit",
 	"INEXORABLE.cycle", "ASSUME.against", "LIMIT.new", "RESULT.boss", "RESULT.hits", "DRINK.fight", "DRINK.low", "DRINK.read", "DRINK.uses", "DRINK.taken", "DRINK.measure", "DRINK.tell", "MANA.supply", "MANA.cost", "MANA.uptime", "MANA.read", "MANA.lost", "MANA.shield", "EMPOWER.blend", "AMBUSH.every", "AMBUSH.effect_ways", "CHECK.gives_rage",
-	"JUDGE.change", "JUDGE.broken", "JUDGE.call", "JUDGE.accept", "JUDGE.helps", "JUDGE.useful", "JUDGE.pick", "JUDGE.sift", "JUDGE.needs_flask", "FUEL.cover", "FUEL.more", "FUEL.marked", "FUEL.activated", "FUEL.activated_map", "FUEL.storm_loss", "FUEL.storm_hold", "FUEL.storm", "FUEL.storm_turns", "FUEL.storm_free", "FUEL.storm_map", "FUEL.storm_dry", "FUEL.storm_roam", "FUEL.storm_helps", "FUEL.spending", "FUEL.roams", "FUEL.hits", "FUEL.due", "FUEL.source", "FUEL.every", "FUEL.shares", "FUEL.held", "FUEL.states_of", "FUEL.starved", "FUEL.spec", "PACE.tries", "PACE.free", "PACE.best", "UPTIME.held", "UPTIME.inflicts", "UPTIME.plan", "UPTIME.mode", "UPTIME.blend", "UPTIME.share", "UPTIME.combos", "UPTIME.mean", "DRINK.kills", "DRINK.fed", "FLASK.uses", "TRADE.note", "USAGE.kind", "USAGE.of", "USAGE.added", "TRUST.runes", "MANA.install", "MANA.ticks", "LIFE.cost", "LIFE.supply", "LIFE.uptime", "LIFE.read", "LIFE.lost", "LIFE.sustain",
+	"JUDGE.change", "JUDGE.broken", "JUDGE.call", "JUDGE.accept", "JUDGE.helps", "JUDGE.useful", "JUDGE.pick", "JUDGE.sift", "JUDGE.needs_flask", "FUEL.cover", "FUEL.more", "FUEL.marked", "FUEL.activated", "FUEL.activated_map", "FUEL.storm_loss", "FUEL.storm_hold", "FUEL.storm", "FUEL.storm_turns", "FUEL.storm_free", "FUEL.storm_map", "FUEL.storm_dry", "FUEL.storm_roam", "FUEL.storm_helps", "FUEL.spending", "FUEL.roams", "FUEL.hits", "FUEL.due", "FUEL.source", "FUEL.every", "FUEL.shares", "FUEL.shared", "FUEL.calls", "FUEL.storm_held", "FUEL.held", "FUEL.states_of", "FUEL.starved", "FUEL.spec", "PACE.tries", "PACE.free", "PACE.best", "UPTIME.held", "UPTIME.row", "UPTIME.keep", "UPTIME.storms", "UPTIME.inflicts", "UPTIME.plan", "UPTIME.mode", "UPTIME.blend", "UPTIME.share", "UPTIME.combos", "UPTIME.mean", "DRINK.kills", "DRINK.fed", "FLASK.uses", "TRADE.note", "USAGE.kind", "USAGE.of", "USAGE.added", "TRUST.runes", "MANA.install", "MANA.ticks", "LIFE.cost", "LIFE.supply", "LIFE.uptime", "LIFE.read", "LIFE.lost", "LIFE.sustain",
 	"MINION.fit", "MINION.share", "MINION.alive", "MINION.present", "MINION.sparks", "MINION.many",
 	"JUDGE.weigh", "JUDGE.dried", "JUDGE.needs_mana", "JUDGE.reasons", "JUDGE.gains", "TRUST.mana_dry", "TRUST.ticked", "TRADE.costs_life" }) do
 	local code = source:match("\n(function " .. name:gsub("%.", "%%.") .. "%(.-\nend)\n")
@@ -1123,6 +1123,38 @@ do
 	local mana, life = FUEL.spending({ 10, 2 })
 	same("Mana tiêu gồm cả skill phụ", mana, 115)
 	same("Life tiêu gồm cả skill phụ", life, 5)
+	-- Shock do bão gây ra. Vòng 12,1 giây: đánh trong bão 4 + 2 giây, đánh ngoài bão 5 giây. mức app chọn: số ví dụ.
+	local none, sure = { chance = 0, seconds = 0 }, { chance = 1, seconds = 2.5 }
+	local within, without = FUEL.storm_held(storm, 12.1, 4, none, sure, 0.001, true)
+	same("Trong bão đòn nào cũng gây thì luôn có Shock", within, 1)
+	same("Ra khỏi bão còn 2,5 trong 5 giây", without, 0.5)
+	-- mức app chọn: số ví dụ. Từ cuối bão tới lần gọi sau là 5,6 giây: Shock 8 giây thì không lúc nào hết.
+	sure.seconds = 8
+	within, without = FUEL.storm_held(storm, 12.1, 4, none, sure, 0.001, true)
+	same("Shock dài hơn lúc ngoài bão thì luôn còn", math.min(within, without), 1)
+	within, without = FUEL.storm_held(storm, 12.1, 4, none, none, 0.5, true)
+	same("Elemental Focus: không gây thì không có", math.max(within, without), 0)
+	-- mức app chọn: số ví dụ. Không mất thời gian bấm và bão không làm đổi tỉ lệ thì đúng bằng cách tính thường.
+	local still, even = { cast = 0, leave = 0, linger = 2 }, { chance = 0.3, seconds = 4 }
+	within, without = FUEL.storm_held(still, 12, 4, even, even, 1, true)
+	same("Tỉ lệ như nhau, trong bão", within, UPTIME.share(0.3, 1, 4))
+	same("Tỉ lệ như nhau, ngoài bão", without, UPTIME.share(0.3, 1, 4))
+	-- Ghép hai lần đọc: chí mạng không đổi, Shock chỉ có khi có bão.
+	local list = { { var = "crit", value = true, share = 0.5, from = { { id = 1, main = true, chance = 0.5, every = 1, seconds = 1, share = 0.5 } } } }
+	UPTIME.storms(list, {
+		{ var = "crit", value = true, share = 0.5, from = { { id = 1, main = true, chance = 0.5, every = 1, seconds = 1, share = 0.5 } } },
+		{ var = "shock", value = true, share = 1, from = { { id = 1, main = true, chance = 1, every = 1, seconds = 8, share = 1 } } },
+	})
+	same("Trạng thái bão không đổi thì để nguyên", list[1].stormy and 1 or 0, 0)
+	same("Shock chỉ có khi có bão", list[2].stormy and list[2].from[1].chance == 0 and list[2].from[1].storm.chance or 0, 1)
+	-- Bão 60% thời gian; Shock 100% lúc trong bão, 50% lúc ngoài: 60% có cả hai, chứ không phải 60% x 80%.
+	local both, sum = 0, 0
+	for _, x in ipairs(UPTIME.combos({ { var = "fuel Storm", value = 1, event = "a", share = 0.6 }, { var = "shock", value = true, event = "b", share = 0.8, within = 1, without = 0.5 } })) do
+		sum = sum + x.weight
+		if x.set["fuel Storm"] and x.set.shock then both = both + x.weight end
+	end
+	same("Có bão thì có Shock", both, 0.6)
+	same("Các tổ hợp cộng lại là đủ", sum, 1)
 	-- Chạy map: đánh 3 giây rồi chạy 2 giây, bầy nào cũng gọi lại.
 	storm.supply = 5000
 	same("Chạy map: đủ Mana thì cả bầy có bão", FUEL.storm_map(storm, 5, 100, 0, 3, 5), 1)
