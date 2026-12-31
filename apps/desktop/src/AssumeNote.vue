@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Giả định trong các số của build (`ASSUME` trong runeglass_pob.lua): thứ phụ thuộc cách chơi mà chưa đo được trong game.
 import { computed } from "vue";
-import { aloneText, bossText, flaskText, fuelText, sharePct, stateName } from "./buildAim";
+import { aloneText, bossText, flaskText, fuelText, sharePct, stateName, teamText } from "./buildAim";
 import { t } from "./i18n";
 import type { Assumes } from "./types";
 const props = defineProps<{ assumes: Partial<Assumes> | null | undefined }>();
@@ -12,6 +12,7 @@ const fmt = (n: number) => Math.round(n).toLocaleString();
 </script>
 
 <template>
+  <template v-if="assumes?.minions"><p v-for="x in teamText(assumes.minions)" :key="x" class="small">{{ x }}</p></template>
   <p v-if="assumes?.mana" class="small">{{ flaskText("Mana", assumes.mana) }} {{ t.asMana(sharePct(assumes.mana.bare), sharePct(assumes.mana.uptime)) }}</p>
   <p v-if="assumes?.life" class="small">{{ t.asLife(fmt(assumes.life.cost), fmt(assumes.life.supply), flaskText("Life", assumes.life), sharePct(assumes.life.bare), sharePct(assumes.life.uptime)) }}</p>
   <p v-if="assumes?.mana_full" class="small">{{ t.asManaFull(fmt(assumes.mana_full.hit), fmt(assumes.mana_full.dry), assumes.mana_full.short, assumes.mana_full.later) }}</p>

@@ -26,6 +26,7 @@ on:
       - crates/pobengine/examples/usage.rs
       - crates/pobengine/examples/share.rs
       - crates/pobengine/examples/fuel.rs
+      - crates/pobengine/examples/minion.rs
       - crates/pobengine/examples/darkness.rs
       - crates/pobengine/examples/shade.rs
       - crates/pobengine/examples/mana.rs
@@ -76,7 +77,7 @@ jobs:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release -p runeglass-pobengine --example install --example codex --example supports --example shade --example boss --example darkness --example mana --example life --example flask --example empowered --example penalty --example craft --example crit --example complete --example results --example judge --example trust --example usage --example share --example fuel
+      - run: cargo build --release -p runeglass-pobengine --example install --example codex --example supports --example shade --example boss --example darkness --example mana --example life --example flask --example empowered --example penalty --example craft --example crit --example complete --example results --example judge --example trust --example usage --example share --example fuel --example minion
       - name: Install Path of Building
         run: target/release/examples/install.exe "$RUNNER_TEMP/engine"
       - name: Advice never puts two supports of one category together
@@ -115,6 +116,8 @@ jobs:
         run: target/release/examples/share.exe "$RUNNER_TEMP/engine"
       - name: Charges and Infusions count only as often as the build creates them
         run: target/release/examples/fuel.exe "$RUNNER_TEMP/engine"
+      - name: Every screen counts the same minions, and only while they are alive
+        run: target/release/examples/minion.exe "$RUNNER_TEMP/engine"
       - name: Build the codex
         run: |
           target/release/examples/codex.exe "$RUNNER_TEMP/engine" crates/buildgen/data/codex

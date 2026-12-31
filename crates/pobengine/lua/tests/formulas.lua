@@ -32,6 +32,7 @@ JUDGE = assert(loadstring("return " .. assert(source:match("\nJUDGE = (%b{})\n")
 JUDGE.FAULTS = assert(loadstring("return " .. assert(source:match("\nJUDGE%.FAULTS = (%b{})\n"), "không thấy JUDGE.FAULTS")))()
 TRADE = assert(loadstring("return " .. assert(source:match("\nlocal TRADE = (%b{})\n"), "không thấy TRADE")))()
 RESULT = { HITS = assert(loadstring("return " .. assert(source:match("\nRESULT = { HITS = (%b{}) }"), "không thấy RESULT.HITS")))() }
+MINION = assert(loadstring("return " .. assert(source:match("\nMINION = (%b{})\n"), "không thấy MINION")))()
 TRUST = assert(loadstring("return " .. assert(source:match("\nTRUST = (%b{})\n"), "không thấy TRUST")))()
 TRUST.STATES = assert(loadstring("return " .. assert(source:match("\nTRUST%.STATES = (%b{})\n"), "không thấy TRUST.STATES")))()
 function sorted_keys(t) local out = {} for k in pairs(t) do out[#out + 1] = k end table.sort(out) return out end
@@ -40,6 +41,7 @@ for _, name in ipairs({ "AMBUSH.hit", "TRUST.list", "TRUST.note", "TRUST.start",
 	"ASSUME.penalty_at", "ASSUME.player_penalty", "ASSUME.penalty", "CRAFT.each_rule", "CRAFT.limits", "CRAFT.crafted_limit",
 	"INEXORABLE.cycle", "ASSUME.against", "LIMIT.new", "RESULT.boss", "RESULT.hits", "DRINK.fight", "DRINK.low", "DRINK.read", "DRINK.uses", "DRINK.taken", "DRINK.measure", "DRINK.tell", "MANA.supply", "MANA.uptime", "MANA.read", "MANA.lost", "MANA.shield", "EMPOWER.blend", "AMBUSH.every", "AMBUSH.effect_ways", "CHECK.gives_rage",
 	"JUDGE.change", "JUDGE.broken", "JUDGE.call", "JUDGE.accept", "JUDGE.helps", "JUDGE.useful", "JUDGE.pick", "JUDGE.sift", "JUDGE.needs_flask", "FUEL.cover", "FUEL.more", "FUEL.marked", "FUEL.activated", "FUEL.activated_map", "FUEL.hits", "FUEL.due", "FUEL.source", "FUEL.every", "FUEL.shares", "FUEL.held", "FUEL.states_of", "FUEL.starved", "FUEL.spec", "PACE.tries", "PACE.free", "PACE.best", "UPTIME.held", "UPTIME.inflicts", "UPTIME.plan", "UPTIME.mode", "UPTIME.blend", "UPTIME.share", "UPTIME.combos", "UPTIME.mean", "DRINK.kills", "DRINK.fed", "FLASK.uses", "TRADE.note", "USAGE.kind", "USAGE.of", "USAGE.added", "TRUST.runes", "MANA.install", "MANA.ticks", "LIFE.cost", "LIFE.supply", "LIFE.uptime", "LIFE.read", "LIFE.lost", "LIFE.sustain",
+	"MINION.fit", "MINION.share", "MINION.alive", "MINION.present", "MINION.sparks", "MINION.many",
 	"JUDGE.weigh", "JUDGE.dried", "JUDGE.needs_mana", "JUDGE.reasons", "JUDGE.gains", "TRUST.mana_dry", "TRUST.ticked", "TRADE.costs_life" }) do
 	local code = source:match("\n(function " .. name:gsub("%.", "%%.") .. "%(.-\nend)\n")
 	-- `effect_ways` nhớ kết quả trong một biến ở ngoài hàm.
@@ -1092,6 +1094,56 @@ do
 	same("Blindside không cho gây Blind", kinds("WhirlingSlashPlayer", { stats = { "cannot_inflict_blind" } }).Blinded, 0)
 	same("Không gây Blind thì cũng không gây Maim", kinds("WhirlingSlashPlayer").Maimed, 0)
 	same("Rapid Assault gây Maim", kinds("RapidAssaultPlayer").Maimed, 1)
+end
+
+-- Số đệ và phần thời gian chúng còn sống. mức app chọn: các số dưới đây là ví dụ để kiểm công thức, trừ chỗ ghi nguồn.
+do
+	-- Sniper trong kho: 210 Spirit, support làm mỗi con giữ 37.
+	same("Số đệ theo Spirit còn lại", MINION.fit(210, 37, 0, 0), 5)
+	same("Aura giữ thêm 30 Spirit", MINION.fit(210 - 30, 37, 0, 0), 4)
+	same("Một con không tốn Spirit", MINION.fit(210, 37, 1, 0), 6)
+	same("Người chơi ghi 3 con dù còn chỗ cho 5", MINION.fit(210, 37, 0, 2), 3)
+	same("Thêm đủ Spirit cho một con thì người chơi đó cũng thêm một con", MINION.fit(247, 37, 0, 2), 4)
+	same("Aura giữ hết Spirit thì không có con nào", MINION.fit(-10, 37, 0, 0), 0)
+
+	-- Đệ tạm thời: số con tạo mỗi giây nhân thời gian tồn tại, không quá giới hạn.
+	same("Đệ tạm thời có mặt trung bình", MINION.present(1.2, 5, 10), 6)
+	same("Không quá giới hạn", MINION.present(4, 5, 10), 10)
+	same("Không tạo được con nào", MINION.present(0, 5, 10), 0)
+	-- nguồn: codex/skills.json (Raging Spirits: vùng nổ mỗi 1,5 mét bán kính một con, tối đa 2 con mỗi lần dùng). PoB: 10 đơn vị là 1 mét.
+	same("Phép vùng bán kính 2,1 mét", MINION.sparks(21, false), 1)
+	same("Phép vùng bán kính 1,4 mét", MINION.sparks(14, false), 0)
+	same("Phép vùng rộng: tối đa 2", MINION.sparks(60, false), 2)
+	same("Đạn trúng thì được một con", MINION.sparks(0, true), 1)
+
+	-- nguồn: codex/keywords.json (Reviving: 8 giây, con chết thêm cộng 8 chia cho số con đang chết).
+	-- Một con sống 30 giây rồi chờ 8 giây.
+	same("Một đệ", MINION.share(1, 30, 8), 30 / 38)
+	-- Hai con: con đầu chết ở giây 15, con sau ở giây 45, lúc đó con đầu đã hồi sinh ở giây 23.
+	same("Hai đệ, chết cách xa nhau", MINION.share(2, 30, 8), (2 * 15 + 1 * 8) / (2 * 23))
+	-- Hai con sống 6 giây: chết ở giây 3 và 9; con sau cộng 8 chia 2 vào giờ chờ chung, nên cả hai hồi sinh ở giây 15.
+	same("Hai đệ, chết sát nhau", MINION.share(2, 6, 8), (2 * 3 + 1 * 6) / (2 * 15))
+	same("Lấy trung bình quanh mức giả định", math.abs(MINION.alive(5, 30, 8) - MINION.share(5, 30, 8)) < 0.05 and 1 or 0, 1)
+	same("Đệ bất tử thì luôn có mặt", MINION.alive(5, 30, nil), 1)
+	local was = 0
+	for n = 1, 20 do
+		local now = n * MINION.alive(n, 30, 8)
+		same("Thêm một đệ thì tổng số đang sống không giảm, " .. n, now > was and 1 or 0, 1)
+		was = now
+	end
+	was = 0
+	for step = 0, 60 do
+		local now = MINION.alive(5, 30, 11 - step / 10)
+		same("Hồi sinh nhanh hơn thì đệ có mặt nhiều hơn", now >= was - 1e-4 and 1 or 0, 1)
+		same("Hồi sinh nhanh hơn 0,1 giây thì số không nhảy", step > 0 and now - was > 0.012 and 1 or 0, 0)
+		was = now
+	end
+	-- giả định: minion_lives. nguồn: codex/keywords.json (Reviving: 8 giây)
+	MINION.LIVES = 30
+	-- mức app chọn: số ví dụ để kiểm công thức
+	same("Cả đội nhân phần thời gian sống", MINION.many({ MinionCount = 5, MinionRevive = 8 }), 5 * MINION.alive(5, 30, 8))
+	-- mức app chọn: số ví dụ để kiểm công thức
+	same("Không có đệ nào thì bằng 0", MINION.many({ MinionCount = 0, MinionRevive = 8 }), 0)
 end
 
 if failed > 0 then os.exit(1) end

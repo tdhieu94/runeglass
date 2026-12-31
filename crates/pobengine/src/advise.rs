@@ -19,8 +19,8 @@ pub struct Outcome {
     /// DPS lên boss khi đánh lâu, đã trừ lúc thiếu Mana hoặc không trả nổi Life: khi uống flask đều, và khi không uống.
     pub boss: f64,
     pub boss_bare: f64,
-    /// DPS là của một đệ.
-    pub each_minion: bool,
+    /// Số đệ đang tính; None khi skill chính không gọi đệ.
+    pub minions: Option<f64>,
     /// Đòn lớn nhất chịu được của từng hệ; None là miễn nhiễm.
     pub hits: std::collections::BTreeMap<String, Option<f64>>,
     /// Số thấp nhất trong `hits`, và các hệ có số đó.
@@ -391,6 +391,8 @@ pub struct Assumes {
     pub fuel: Option<runeglass_buildgen::lab::Fuel>,
     /// Skill chính không làm gì được boss đứng một mình.
     pub alone: Option<runeglass_buildgen::lab::Alone>,
+    /// Skill chính gọi đệ: đang tính mấy con và vì sao, DPS khi cả đội còn sống và theo giả định.
+    pub minions: Option<runeglass_buildgen::lab::Team>,
     /// Support chưa biết nhóm (Category) mà build hoặc lời khuyên đang dùng, coi như gắn chung được với viên khác.
     pub category: Vec<String>,
 }

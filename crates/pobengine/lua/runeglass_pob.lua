@@ -14,6 +14,7 @@ function runeglass_init()
 	-- Sau cùng: cần chi phí Mana cuối cùng của skill.
 	MANA.install()
 	USAGE.install()
+	MINION.install()
 	return "ok"
 end
 
@@ -378,7 +379,7 @@ local function stats(output)
 	if dps <= 0 then dps = num(o.CombinedDPS) end
 	if dps <= 0 then dps = num(o.TotalDPS) end
 	-- Build đệ: PoB để DPS của đệ ở bảng riêng.
-	if dps <= 0 and o.Minion then dps = num(o.Minion.CombinedDPS) end
+	if dps <= 0 and o.Minion then dps = num(o.Minion.CombinedDPS) * MINION.many(o) end
 	local group = build.mainSocketGroup and build.skillsTab.socketGroupList[build.mainSocketGroup]
 	return {
 		dps = dps,
@@ -404,7 +405,11 @@ local loadedXml
 function runeglass_calc_xml(xml)
 	loadedXml = nil
 	loadBuildFromXML(xml, "runeglass")
-	return dkjson.encode(stats())
+	local group = build.skillsTab.socketGroupList[build.mainSocketGroup]
+	MINION.open(group and MINION.gem(group))
+	local s = stats()
+	MINION.on = nil
+	return dkjson.encode(s)
 end
 
 local function sorted_keys(t)
@@ -679,18 +684,242 @@ function runeglass_calc_gen(json)
 	local xml = to_xml(req)
 	loadedXml = nil
 	loadBuildFromXML(xml, "runeglass")
+	MINION.open(build.skillsTab.socketGroupList[1].gemList[1], true)
 	local s = stats()
 	s.xml = xml
-	s.assumes = { penalty = ASSUME.penalty_now() }
+	s.assumes = { penalty = ASSUME.penalty_now(), minions = ASSUME.minions(function() return s.dps end) }
+	MINION.on = nil
 	return dkjson.encode(s)
 end
 
 -- ===== Tối ưu build tự tạo bằng phép tính của PoB (Giai đoạn C2) =====
 
--- Số đệ cùng loại đang có: PoB tính DPS của một con (chỉ phòng thử build đặt khác 1).
-local minionCount = 1
 -- Kỹ năng đánh chậm hơn PoB tính bao nhiêu lần (chỉ phòng thử build đặt khác 1).
 local slowdown = 1
+
+-- ===== Đệ =====
+-- PoB tính DPS của một đệ, và mặc định build chỉ có một con. Số đệ đang có, và phần thời gian chúng còn sống, tính ở đây cho mọi nơi trong app:
+-- phòng thử build, Cố vấn, "Hợp build?", trang nhân vật. Mỗi lần PoB tính là đếm lại, nên cây, đồ, support hay aura đổi thì số đệ đổi theo.
+-- Đệ giữ Spirit theo từng con (`MultipleReservation`): lấp hết Spirit còn lại sau aura và skill khác, giá mỗi con là giá PoB tính sau support.
+-- Bầy (`CreatesPackCompanion`): một lần giữ Spirit cho cả bầy, số con ghi trên gem. Raging Spirits: số con tạo mỗi giây nhân thời gian tồn tại.
+-- Đệ tạm thời khác thì chưa có dữ liệu về nhịp tạo: tính một con và nói ra.
+MINION = {
+	-- giả định: minion_lives. Mỗi đệ sống được trung bình bao nhiêu giây khi đánh boss.
+	LIVES = 30,
+	-- nguồn: codex/keywords.json (Reviving: 8 giây). `MinionRevivalSpeed` của PoB tính từ mốc 7,5 giây, nên chỉ lấy phần nhanh chậm của nó.
+	REVIVE = 8, REVIVE_POB = 7.5,
+	-- mức app chọn: các đệ không chết đều tăm tắp, nên lấy trung bình quanh mức giả định, từ một nửa tới gấp rưỡi, để số không nhảy bậc khi hồi
+	-- sinh nhanh hơn một chút.
+	SPREAD = 0.5, STEPS = 20,
+	-- Chỉ số ghi số con trong một bầy. nguồn: tên chỉ số trong file gem của PoB.
+	PACKS = { "skill_wolf_pack_size", "skill_werewolf_pack_size", "skill_hyena_cackle_size" },
+	-- nguồn: codex/skills.json (Raging Spirits): phép Fire có vùng, mỗi 1,5 mét bán kính một con; đạn của phép Fire thì trúng được một con; tối đa 2 con
+	-- mỗi lần dùng. PoB: 10 đơn vị là 1 mét.
+	SPARK = { skill = "RagingSpiritsPlayer", radius = 15, most = 2 },
+	-- Cách đếm đang dùng {least, gap, typed}. nil: chưa mở build theo skill chính nào, giữ đúng ô Count của PoB.
+	on = nil,
+	seen = {},
+}
+
+-- Số đệ mà phần Spirit còn lại (`free`) nuôi được: mỗi con giữ `per`, `extra` con không tốn Spirit, `gap` là số con người chơi chừa lại.
+function MINION.fit(free, per, extra, gap)
+	return math.max(0, math.max(0, math.floor(free / per)) + extra - gap)
+end
+
+-- Phần thời gian một đội `n` con có mặt, khi mỗi con sống trung bình `lives` giây. Luật của game: con chết đầu tiên chờ `revive` giây, con chết
+-- thêm trong lúc chờ cộng `revive` chia cho số con đang chết vào giờ chờ chung, hết giờ thì cả đội hồi sinh.
+-- nguồn: codex/keywords.json (Reviving)
+function MINION.share(n, lives, revive)
+	local t, dead, due, sum = 0, 0, nil, 0
+	while true do
+		local nxt = dead < n and t + lives / (n - dead) or math.huge
+		if due and due <= nxt then return (sum + (n - dead) * (due - t)) / (n * due) end
+		sum = sum + (n - dead) * (nxt - t)
+		t, dead = nxt, dead + 1
+		due = (due or t) + revive / dead
+	end
+end
+
+function MINION.alive(n, lives, revive)
+	if not revive or revive <= 0 or n < 1 then return 1 end
+	local key = n .. " " .. lives .. " " .. revive
+	if not MINION.seen[key] then
+		local sum = 0
+		for i = 0, MINION.STEPS do
+			sum = sum + MINION.share(n, lives * (1 + MINION.SPREAD * (2 * i / MINION.STEPS - 1)), revive)
+		end
+		MINION.seen[key] = sum / (MINION.STEPS + 1)
+	end
+	return MINION.seen[key]
+end
+
+-- Đệ tạm thời có mặt trung bình bao nhiêu con.
+function MINION.present(rate, lasts, limit)
+	return math.min(limit, rate * lasts)
+end
+
+-- Một lần dùng phép Fire tạo mấy Raging Spirits.
+function MINION.sparks(radius, projectile)
+	return math.min(MINION.SPARK.most, projectile and 1 or math.floor(radius / MINION.SPARK.radius))
+end
+
+-- Phần thời gian đệ còn sống, và số đệ đang đánh tính trung bình.
+function MINION.up(o)
+	return MINION.alive(o.MinionCount or 1, MINION.LIVES, o.MinionRevive)
+end
+function MINION.many(o)
+	return (o.MinionCount or 1) * MINION.alive(o.MinionCount or 1, MINION.LIVES, o.MinionRevive)
+end
+
+-- Số đệ làm tròn, để ghi vào kho: đệ tạm thời thì số có mặt trung bình lẻ.
+function MINION.round()
+	return math.floor((build.calcsTab.mainOutput.MinionCount or 1) + 0.5)
+end
+
+-- Skill của đệ chỉ dùng khi người chơi ra lệnh (Command).
+function MINION.commanded(skill)
+	for _, set in ipairs(skill.activeEffect.grantedEffect.statSets or {}) do
+		for _, s in ipairs(set.stats or {}) do if s == "is_commandable_skill" then return true end end
+	end
+	return false
+end
+
+-- Phép Fire người chơi tự bấm tạo Raging Spirits nhanh nhất: {name, rate}. Chưa trừ thời gian bấm skill khác và chưa xét đủ Mana.
+function MINION.spell(env)
+	local best
+	for _, s in ipairs(env.player.activeSkillList) do
+		local t, e = s.skillTypes, s.activeEffect.grantedEffect
+		if t[SkillType.Spell] and t[SkillType.Fire] and not (t[SkillType.Minion] or t[SkillType.Triggered] or t[SkillType.Persistent] or t[SkillType.SummonsTotem])
+			and num(e.castTime) > 0 then
+			local list, cfg = s.skillModList, s.skillCfg
+			local radius = num(s.skillData.radius) * math.sqrt(math.max(0, calcLib.mod(list, cfg, "AreaOfEffect", "AreaOfEffectPrimary")))
+			local rate = calcLib.mod(list, cfg, "Speed") / e.castTime
+			if num(s.skillData.cooldown) > 0 then rate = math.min(rate, calcLib.mod(list, cfg, "CooldownRecovery") / s.skillData.cooldown) end
+			rate = rate * MINION.sparks(radius, t[SkillType.Projectile] or false)
+			if rate > 0 and (not best or rate > best.rate) then best = { name = e.name, rate = rate } end
+		end
+	end
+	return best
+end
+
+-- Đang tính skill chính là skill gọi đệ của người chơi.
+function MINION.of(actor)
+	local main = actor.mainSkill
+	return main and main.minion and main.skillTypes[SkillType.Minion] and main or nil
+end
+
+function MINION.install()
+	local calcs = require("Modules.CalcBase")
+	local reserve, offence = calcs.doActorLifeManaSpiritReservation, calcs.offence
+	calcs.doActorLifeManaSpiritReservation = function(actor)
+		local on, main = MINION.on, MINION.of(actor)
+		if not on or not main or not main.skillTypes[SkillType.MultipleReservation] then return reserve(actor) end
+		local inst, o, db = main.activeEffect.srcInstance, actor.output, actor.modDB
+		local held, low = inst.count, {}
+		for _, pool in ipairs({ "Life", "Mana", "Spirit" }) do low[pool] = db.conditions["Low" .. pool] end
+		-- Lần thử chỉ để biết giá một con: không để lại mod hay trạng thái nào.
+		local extra = main.skillModList:Sum("BASE", main.skillCfg, "MinionFreeSpiritCount")
+		local own = rawget(db, "NewMod")
+		db.NewMod = function() end
+		inst.count, main.skillData.SpiritReservedBase = extra + 1, nil
+		local ok, err = pcall(reserve, actor)
+		db.NewMod = own
+		for pool in pairs({ Life = 1, Mana = 1, Spirit = 1 }) do db.conditions["Low" .. pool] = low[pool] end
+		local per = num(main.skillData.SpiritReservedBase)
+		local count = on.typed or 1
+		if ok and per > 0 then
+			local free = o.SpiritUnreserved + per
+			local fit = MINION.fit(free, per, extra, 0)
+			-- Người chơi đã ghi số đệ trong PoB: giữ khoảng cách với số lấp đầy, nên thêm Spirit thì vẫn thêm được đệ.
+			on.gap = on.gap or on.typed and fit - on.typed or 0
+			count = math.max(on.least, fit - on.gap)
+		end
+		inst.count, main.skillData.SpiritReservedBase = count, nil
+		local fine, why = pcall(reserve, actor)
+		inst.count = held
+		if not ok or not fine then error(err or why, 0) end
+		o.MinionCount, o.MinionCost, o.MinionSpirit = count, per, per * math.max(0, count - extra)
+	end
+	calcs.offence = function(env, actor, skill)
+		offence(env, actor, skill)
+		if actor ~= env.player or skill ~= actor.mainSkill or not MINION.of(actor) then return end
+		MINION.read(env, skill, actor.output)
+	end
+end
+
+-- Ghi vào số của PoB: `MinionCount` số đệ, `MinionHow` đếm bằng cách nào, `MinionRevive` giây hồi sinh của con đầu tiên (không có khi đệ không chết).
+function MINION.read(env, skill, o)
+	local e, inst = skill.activeEffect.grantedEffect, skill.activeEffect.srcInstance or {}
+	-- Loại của chính gem: support có khi thêm loại cho skill.
+	local t = e.skillTypes
+	local typed = num(inst.count) > 1 and inst.count or nil
+	if t[SkillType.MultipleReservation] then
+		o.MinionHow = (not MINION.on or MINION.on.typed) and "typed" or "spirit"
+		o.MinionCount = o.MinionCount or inst.count or 1
+	elseif t[SkillType.CreatesPackCompanion] then
+		local stats = calcLib.buildSkillInstanceStats(skill.activeEffect, e, e.statSets[1])
+		o.MinionCount, o.MinionHow = 1, "unknown"
+		for _, k in ipairs(MINION.PACKS) do if num(stats[k]) > 0 then o.MinionCount, o.MinionHow = stats[k], "pack" end end
+	elseif typed then o.MinionCount, o.MinionHow = typed, "typed"
+	elseif e.id == MINION.SPARK.skill then
+		local spell = MINION.spell(env)
+		o.MinionHow, o.MinionSource, o.MinionRate, o.MinionLasts = "fire", spell and spell.name, spell and spell.rate or 0, num(o.Duration)
+		o.MinionCount = MINION.present(o.MinionRate, o.MinionLasts, num(o.ActiveMinionLimit))
+	else o.MinionCount, o.MinionHow = 1, t[SkillType.Duration] and "unknown" or "one" end
+	if num(o.MinionRevivalSpeed) > 0 and not t[SkillType.MinionsAreUndamagable] and not t[SkillType.Duration] then
+		o.MinionRevive = o.MinionRevivalSpeed * (t[SkillType.CreatesCompanion] and 1 or MINION.REVIVE / MINION.REVIVE_POB)
+	end
+end
+
+-- Gem chính của một nhóm skill.
+function MINION.gem(group)
+	for _, g in ipairs(group.gemList) do
+		if g.gemData and g.gemData.grantedEffect and not g.gemData.grantedEffect.support then return g end
+	end
+end
+
+-- Mở build theo skill chính `inst`: từ đây mỗi lần PoB tính là đếm lại số đệ. `lab`: build app dựng, được phép không có đệ nào.
+function MINION.open(inst, lab)
+	MINION.on = nil
+	local e = inst and inst.gemData and inst.gemData.grantedEffect
+	if not e or not e.skillTypes or not e.skillTypes[SkillType.Minion] then return end
+	local typed = not lab and num(inst.count) > 1 and inst.count or nil
+	MINION.on = { inst = inst, typed = typed, gap = not typed and 0 or nil, least = lab and 0 or 1, lab = lab }
+	build.buildFlag = true
+	runCallback("OnFrame")
+	if lab then MINION.idle(inst) end
+end
+
+-- Build app dựng: skill Command phải ra lệnh mới dùng, nên khi PoB chọn sẵn nó thì đổi sang đòn đệ tự đánh mạnh nhất. Không có thì giữ nguyên.
+function MINION.idle(inst)
+	local main = MINION.of(build.calcsTab.mainEnv.player)
+	if not main or not MINION.commanded(main.minion.mainSkill) then return end
+	local held, best, most = inst.skillMinionSkill, nil, 0
+	local function use(i)
+		inst.skillMinionSkill, inst.skillMinionSkillCalcs = i, i
+		build.buildFlag = true
+		runCallback("OnFrame")
+	end
+	for i, s in ipairs(main.minion.activeSkillList) do
+		if not MINION.commanded(s) then
+			use(i)
+			local dps = num((build.calcsTab.mainOutput.Minion or {}).CombinedDPS)
+			if dps > most then best, most = i, dps end
+		end
+	end
+	use(best or held)
+end
+
+-- Ghi build ra file: số đệ app đang đếm cho build app dựng, hoặc số người chơi đã ghi. App tự lấp thì không ghi, để lần sau vẫn đếm lại.
+function MINION.save()
+	local on, o = MINION.on, build.calcsTab.mainOutput
+	if not on or not (on.lab or on.typed) or o.MinionHow ~= "spirit" and o.MinionHow ~= "typed" then return build:SaveDB("runeglass") end
+	local held = on.inst.count
+	on.inst.count = o.MinionCount
+	local xml = build:SaveDB("runeglass")
+	on.inst.count = held
+	return xml
+end
 
 -- ===== Inexorable Critical =====
 -- Support này tăng tỉ lệ chí mạng mỗi giây chưa chí mạng, và mất hết ở đòn chí mạng. PoB coi như đã 10 giây chưa chí mạng
@@ -810,7 +1039,7 @@ CYCLE = {
 
 -- DPS của phần skill PoB đang tính.
 function CYCLE.part_dps(o)
-	local dps = num(o.CombinedDPS) + (o.Minion and num(o.Minion.CombinedDPS) * minionCount or 0)
+	local dps = num(o.CombinedDPS) + (o.Minion and num(o.Minion.CombinedDPS) * MINION.many(o) or 0)
 	if dps <= 0 then dps = num(o.TotalDPS) end
 	-- Hết charge flask thì không dùng được nữa (`DRINK.install`); mưa tên, bão lửa không phải lúc nào cũng có (`FUEL.install`); không có Charge thì
 	-- không dùng được (`FUEL.starved`).
@@ -1358,6 +1587,8 @@ function AIM.fight(o)
 	local level = math.min(82, math.max(1, build.characterLevel or 1))
 	local life = num(data.monsterLifeTable[level]) * num((data.mapLevelLifeMult or {})[level] or 1)
 	local speed = AIM.read(m, "Speed")
+	-- Đệ đánh: cả đội cùng đánh, mỗi con một nhóm quái. giả định: minion_spread
+	if m ~= o then speed = speed * MINION.many(o) end
 	speed = speed > 0 and speed / slowdown * (o.Free or 1) or 1
 	if CYCLE.on then dps, speed = dps * CYCLE.on.clear, speed * CYCLE.on.pace end
 	-- Đánh dư sát thương thì thời gian do tốc độ đánh quyết định, thiếu thì do DPS.
@@ -1507,12 +1738,12 @@ function RESULT.avoid(o)
 	return num(o.ConfiguredNotHitChance), num(o[(kind == "Melee" or kind == "Untyped") and "EffectiveBlockChance" or "Effective" .. kind .. "BlockChance"])
 end
 
--- Gửi ra ngoài (`pobengine::advise::Outcome`). `each_minion`: DPS của PoB là của một đệ, app không biết build gọi mấy con.
+-- Gửi ra ngoài (`pobengine::advise::Outcome`).
 function RESULT.read(o)
 	local hits, hit, lowest = RESULT.hits(o)
 	local evade, block = RESULT.avoid(o)
 	return {
-		boss = RESULT.boss(o), boss_bare = RESULT.boss(o, true), each_minion = AIM.source(o) ~= o, packs = RESULT.packs(o),
+		boss = RESULT.boss(o), boss_bare = RESULT.boss(o, true), minions = AIM.source(o) ~= o and (o.MinionCount or 1) or nil, packs = RESULT.packs(o),
 		hits = hits, hit = hit, hit_dry = o.Dry and select(2, RESULT.hits(o.Dry)) or nil, lowest = lowest, evade = evade, block = block, ehp = num(o.TotalEHP),
 	}
 end
@@ -1562,7 +1793,8 @@ end
 -- giả định: room_loss
 local CHARM_LOSS, SPIRIT_LOSS, SPARE_LOSS, AURA_COST = 0.1, 0.02, 0.003, 30
 local function spare_spirit(o)
-	return AURA_COST * math.max(0, math.floor(num(o.SpiritUnreserved) / AURA_COST))
+	-- Đệ lấp hết Spirit còn lại: thêm một con không phải là mất chỗ cho aura.
+	return AURA_COST * math.max(0, math.floor((num(o.SpiritUnreserved) + num(o.MinionSpirit)) / AURA_COST))
 end
 local function room_lost(o)
 	if not playing then return 0 end
@@ -1857,6 +2089,7 @@ TRUST = {
 		{ id = "shades", low = 0, high = 3 },
 		{ id = "darkness_full", low = 0, high = 1 },
 		{ id = "pack_walk", low = 1, high = 4 },
+		{ id = "minion_lives", low = 10, high = 120 },
 		{ id = "flames_full", low = 0, high = 10, pob = true },
 		{ id = "boss_resist", low = 0, high = 30, pob = true },
 	},
@@ -1881,6 +2114,7 @@ function TRUST.knob(id)
 	if id == "life_flask" then return 1, function(v) DRINK.off.life = v == 0 end end
 	if id == "pack_walk" then return AIM.WALK, function(v) AIM.WALK = v end end
 	local o, config = build.calcsTab.mainOutput, build.configTab
+	if id == "minion_lives" and o.Minion and o.MinionRevive then return MINION.LIVES, function(v) MINION.LIVES = v end end
 	-- Không đeo flask nào hồi được gì thì trận dài hay ngắn cũng như nhau.
 	if id == "fight_length" and num(o.FlaskMana) + num(o.FlaskLife) > 0 then return DRINK.FIGHT, function(v, reset) DRINK.at = not reset and v or nil end end
 	if id == "shades" and AMBUSH.on and num(o.AmbushShades) > 0 then return o.AmbushShades, function(v, reset) AMBUSH.try.shades = not reset and v or nil end end
@@ -2293,10 +2527,10 @@ end
 -- Ghi build đúng như người chơi chọn phần skill, dù app đang tính theo phần khác.
 function CYCLE.save()
 	local h = CYCLE.held
-	if not h then return build:SaveDB("runeglass") end
+	if not h then return MINION.save() end
 	local set, skill = h.inst.statSet, h.group.mainActiveSkill
 	h.inst.statSet, h.group.mainActiveSkill = h.set, h.skill
-	local xml = build:SaveDB("runeglass")
+	local xml = MINION.save()
 	h.inst.statSet, h.group.mainActiveSkill = set, skill
 	return xml
 end
@@ -3104,6 +3338,9 @@ local CHARACTER_STATS = {
 local function character(req)
 	loadBuildFromXML(req.xml, "runeglass")
 	loadedXml = nil
+	local chosen = build.skillsTab.socketGroupList[build.mainSocketGroup]
+	MINION.open(chosen and MINION.gem(chosen))
+	local minions = MINION.on
 	local stats = {}
 	for _, k in ipairs(CHARACTER_STATS) do
 		local v = build.calcsTab.mainOutput[k]
@@ -3116,7 +3353,7 @@ local function character(req)
 		-- Bỏ đòn đánh thường: PoB tính được DPS nhưng không phải kỹ năng người chơi chọn.
 		local basic = not gem or tostring(gem.gameId):find("PlayerDefault", 1, true)
 		if group.enabled and group.slotEnabled ~= false and not basic then
-			build.mainSocketGroup = i
+			build.mainSocketGroup, MINION.on = i, i == main and minions or nil
 			rebuild()
 			local o = build.calcsTab.mainOutput
 			local dps = out_dps(o)
@@ -3128,7 +3365,7 @@ local function character(req)
 			end
 		end
 	end
-	build.mainSocketGroup = main
+	build.mainSocketGroup, MINION.on = main, minions
 	local nodes = setmetatable({}, { __jsontype = "array" })
 	for _, id in ipairs(req.nodes or {}) do
 		local n = build.spec.nodes[id] or build.spec.tree.nodes[id]
@@ -3137,7 +3374,9 @@ local function character(req)
 		end
 	end
 	rebuild()
-	return dkjson.encode({ stats = stats, skills = skills, nodes = nodes, assumes = { boss = ASSUME.boss(out_dps), penalty = ASSUME.penalty_now(), crit_ramp = ASSUME.crit_ramp() } })
+	local team = ASSUME.minions(out_dps)
+	MINION.on = nil
+	return dkjson.encode({ stats = stats, skills = skills, nodes = nodes, assumes = { minions = team, boss = ASSUME.boss(out_dps), penalty = ASSUME.penalty_now(), crit_ramp = ASSUME.crit_ramp() } })
 end
 
 function runeglass_character(json)
@@ -5155,21 +5394,6 @@ local function unique_tips(w, req, player)
 	return out
 end
 
--- Đệ giữ Spirit: số con triệu hồi được bằng phần Spirit đang có.
-local function count_minions(req)
-	local gem = gem_of(req.gems[1])
-	local e = gem and gem.grantedEffect
-	local cost = gem and gem.tags and gem.tags.minion and e.skillTypes[SkillType.Persistent] and spirit_cost(e, req.gem_level)
-	if not cost or cost <= 0 then return false end
-	if e.skillTypes[SkillType.Buff] then
-		-- Giữ Spirit một lần, tự sinh đệ tới giới hạn (Ravenous Swarm); Spirit còn lại vẫn dùng cho aura.
-		minionCount = math.max(1, num(build.calcsTab.mainOutput.ActiveMinionLimit))
-		return false
-	end
-	minionCount = math.max(1, math.floor(num(build.calcsTab.mainOutput.Spirit) / cost))
-	return true
-end
-
 local ASCENDANCY_POINTS = 8
 
 -- Cộng điểm Ascendancy theo mức tăng mục tiêu đo bằng PoB. Khi không còn gì đo được,
@@ -5591,20 +5815,22 @@ local function lab_load(req)
 		aim = { type = req.damage, style = req.style, clear = clear, keep = {}, floor = { share = 0, crit = 0, dot = 0 } }
 	end
 	PACK.on = PACK.on or clear > 0
-	minionCount, planGear, slowdown, CYCLE.on = 1, true, attack_slowdown(req.gems[1]), nil
+	MINION.on, planGear, slowdown, CYCLE.on = nil, true, attack_slowdown(req.gems[1]), nil
 	FUEL.now, FUEL.on, FUEL.hushed, PACE.load = nil, {}, nil, 1
 	loadedXml = nil
 	local fixed = req.weapon ~= nil
 	loadBuildFromXML(to_xml(req), "runeglass")
 	local group = build.skillsTab.socketGroupList[1]
 	USAGE.hold(group)
+	MINION.open(group.gemList[1], true)
 	best_weapon(req, fixed)
 	req.fixed_part = req.part ~= nil
 	req.part = CYCLE.choose(group, group.gemList[1], req.part)
 	KIT.cycle(req)
 	if req.kit then KIT.wear(req.kit, req.level) else KIT.flasks(req.level) end
 	assign_attributes()
-	return count_minions(req)
+	-- Đệ giữ Spirit theo từng con: để dành Spirit cho đệ, không tìm aura.
+	return gem_of(req.gems[1]).grantedEffect.skillTypes[SkillType.MultipleReservation] or false
 end
 
 -- Skill phụ mà cách đánh của skill chính cần: skill vào Stealth để mở đầu bằng Ambush, skill gây Engulfed in Darkness.
@@ -5661,7 +5887,7 @@ end
 
 function runeglass_lab_run(json, body)
 	local ok, r = pcall(body, dkjson.decode(json))
-	minionCount, planGear, slowdown, attributeSlack, CYCLE.on, CYCLE.found = 1, false, 1, 30, nil, nil
+	MINION.on, planGear, slowdown, attributeSlack, CYCLE.on, CYCLE.found = nil, false, 1, 30, nil, nil
 	knownNodes, aim, AMBUSH.on, PACK.on, GEAR.now, LEARN.now, USAGE.held = nil, nil, nil, false, GEAR.mid, nil, nil
 	UPTIME.now, UPTIME.mine = nil, {}
 	FUEL.now, FUEL.on, FUEL.hushed, PACE.load = nil, {}, nil, 1
@@ -5680,7 +5906,7 @@ function runeglass_lab_calc(json)
 		s.assumes = ASSUME.list(out_dps)
 		FUEL.release()
 		USAGE.release(build.skillsTab.socketGroupList[1])
-		s.xml = build:SaveDB("runeglass")
+		s.xml = MINION.save()
 		return s
 	end)
 end
@@ -5757,7 +5983,7 @@ end
 function runeglass_lab_screen(json)
 	return runeglass_lab_run(json, function(req)
 		lab_load(req)
-		local out = { weapon = req.weapon, minions = minionCount, stats = lab_stats(), parts = setmetatable({}, { __jsontype = "array" }) }
+		local out = { weapon = req.weapon, minions = MINION.round(), stats = lab_stats(), parts = setmetatable({}, { __jsontype = "array" }) }
 		if req.all_parts then
 			local group = build.skillsTab.socketGroupList[1]
 			for i, p in ipairs(skill_parts(group)) do out.parts[i] = { label = p.label, dps = use_part(group, group.gemList[1], p) } end
@@ -5822,7 +6048,6 @@ function runeglass_lab_build(json)
 			assign_attributes()
 			optimize_supports(w, req.support_pool, math.huge, log)
 			assign_attributes()
-			count_minions(req)
 			FUEL.hush(false)
 			drop_uncastable(combo)
 			FUEL.hush(true)
@@ -5839,7 +6064,7 @@ function runeglass_lab_build(json)
 		KIT.settle(req)
 		return {
 			items = items, uniques = uniques,
-			can_ambush = untried or false, weapon = req.weapon, part = req.part, minions = minionCount, nodes = allocated_nodes(), gems = main_gems(), auras = auras, combo = combo,
+			can_ambush = untried or false, weapon = req.weapon, part = req.part, minions = MINION.round(), nodes = allocated_nodes(), gems = main_gems(), auras = auras, combo = combo,
 			conditions = conditions, before = before, after = lab_stats(), log = lines, seconds = os.clock() - start,
 		}
 	end)
@@ -7469,8 +7694,31 @@ function ASSUME.alone()
 	return why and { skill = main.activeEffect.grantedEffect.name, why = why, counted = UPTIME.now == nil } or nil
 end
 
+-- Đội đệ: đang tính mấy con, đếm bằng cách nào, bao nhiêu phần thời gian chúng còn sống. `full` là DPS khi cả đội luôn sống. `life`, `hit`: máu
+-- và đòn lớn nhất một đệ chịu được, đúng số của PoB. `commands`: skill Command không được tính.
+function ASSUME.minions(read)
+	local o, main = build.calcsTab.mainOutput, MINION.of(build.calcsTab.mainEnv.player)
+	if not main or not o.Minion or not o.MinionHow then return nil end
+	local up, dps, one, hits = MINION.up(o), read(o), o.Minion, {}
+	local count, commands = o.MinionCount, setmetatable({}, { __jsontype = "array" })
+	for _, s in ipairs(main.minion.activeSkillList) do
+		if s ~= main.minion.mainSkill and MINION.commanded(s) then commands[#commands + 1] = s.activeEffect.grantedEffect.name end
+	end
+	local _, hit = RESULT.hits(one)
+	local revive = o.MinionRevive
+	return {
+		count = count, how = o.MinionHow, cost = num(o.MinionCost) > 0 and o.MinionCost or nil, spirit = num(o.Spirit),
+		source = o.MinionSource, rate = o.MinionRate, lasts = o.MinionLasts, limit = o.MinionHow == "fire" and num(o.ActiveMinionLimit) or nil,
+		up = up, lives = revive and MINION.LIVES or nil, revive = revive, undying = main.skillTypes[SkillType.MinionsAreUndamagable] or nil,
+		full = dps / up, dps = dps, each = count > 0 and dps / up / count or num(one.CombinedDPS),
+		life = not main.skillTypes[SkillType.MinionsAreUndamagable] and num(one.Life) or nil,
+		hit = not main.skillTypes[SkillType.MinionsAreUndamagable] and hit > 0 and hit < math.huge and hit or nil,
+		skill = main.minion.mainSkill.activeEffect.grantedEffect.name, commanded = MINION.commanded(main.minion.mainSkill) or nil, commands = commands,
+	}
+end
+
 function ASSUME.list(read)
-	return { fuel = ASSUME.fuel(), alone = ASSUME.alone(), states = ASSUME.states(), openers = ASSUME.openers(), killed = UPTIME.now and UPTIME.now.killed and true or nil, fed = ASSUME.fed(), usage = ASSUME.usage(), crit_ramp = ASSUME.crit_ramp(), darkness = ASSUME.darkness(), empowered = ASSUME.empowered(), mana = ASSUME.mana(), life = ASSUME.life(), mana_full = ASSUME.mana_full(), boss = ASSUME.boss(read), penalty = ASSUME.penalty_now(), flames = ASSUME.flames(read), shades = ASSUME.shades(), stealth = ASSUME.stealth(), category = FAMILY.unsure() }
+	return { minions = ASSUME.minions(read), fuel = ASSUME.fuel(), alone = ASSUME.alone(), states = ASSUME.states(), openers = ASSUME.openers(), killed = UPTIME.now and UPTIME.now.killed and true or nil, fed = ASSUME.fed(), usage = ASSUME.usage(), crit_ramp = ASSUME.crit_ramp(), darkness = ASSUME.darkness(), empowered = ASSUME.empowered(), mana = ASSUME.mana(), life = ASSUME.life(), mana_full = ASSUME.mana_full(), boss = ASSUME.boss(read), penalty = ASSUME.penalty_now(), flames = ASSUME.flames(read), shades = ASSUME.shades(), stealth = ASSUME.stealth(), category = FAMILY.unsure() }
 end
 
 -- Dòng nói đòn đánh gây Impale (khác với dòng chỉ làm Impale mạnh thêm).
@@ -8046,13 +8294,14 @@ local function with_player_build(req, body)
 	if not mainInst then error("build chưa chọn skill chính trong Path of Building", 0) end
 	local ok, r = pcall(function()
 		planGear, keepAttributes, attributeSlack = true, true, 0
+		MINION.open(mainInst)
 		local worn = 0
 		for i = 1, 3 do
 			local slot = build.itemsTab.slots["Charm " .. i]
 			if slot and build.itemsTab.items[slot.selItemId] then worn = worn + 1 end
 		end
 		playing = { charms = math.min(worn, num(build.calcsTab.mainOutput.CharmLimit)), spirit = math.min(0, num(build.calcsTab.mainOutput.SpiritUnreserved)), spare = spare_spirit(build.calcsTab.mainOutput) }
-		minionCount, slowdown = 1, attack_slowdown(mainInst.gemData.gameId)
+		slowdown = attack_slowdown(mainInst.gemData.gameId)
 		AMBUSH.detect(mainInst)
 		CYCLE.held = { group = group, inst = mainInst, set = copyTable(mainInst.statSet or {}), skill = group.mainActiveSkill }
 		-- Mở đầu bằng Ambush thì phần đang chọn là đòn Ambush: giữ nguyên.
@@ -8095,7 +8344,7 @@ local function with_player_build(req, body)
 	TRUST.stop()
 	aim, knownNodes, step_stats, resistPenalty, gearLater = nil, nil, stats, 0.01, false
 	planGear, keepAttributes, attributeSlack, maxShortage, playing = false, false, 30, 60, false
-	minionCount, slowdown = 1, 1
+	MINION.on, slowdown = nil, 1
 	AMBUSH.on, PACK.on = nil, false
 	-- `runeglass_item_fit` dùng lại build đang mở: trả phần skill người chơi chọn về chỗ cũ.
 	local held, moved = CYCLE.held, CYCLE.on
@@ -8426,13 +8675,13 @@ end
 function TRADE.skills(group, pool)
 	local out, held, mainAt = setmetatable({}, { __jsontype = "array" }), aim, build.mainSocketGroup
 	local clear = held and held.clear or 0
-	local slow, minions, cycle = slowdown, minionCount, CYCLE.on
+	local slow, minions, cycle = slowdown, MINION.on, CYCLE.on
 	local seen = 0
 	for at, g in ipairs(build.skillsTab.socketGroupList) do
 		local first = g ~= group and g.enabled and g.gemList[1]
 		local e = first and first.enabled ~= false and first.gemData and first.gemData.grantedEffect
 		if e and not e.support and seen < TRADE.SKILLS then
-			build.mainSocketGroup, slowdown, minionCount = at, attack_slowdown(first.gemData.gameId), 1
+			build.mainSocketGroup, slowdown, MINION.on = at, attack_slowdown(first.gemData.gameId), nil
 			aim = { clear = clear, keep = {}, floor = { share = 0, crit = 0, dot = 0 } }
 			local ok, r = pcall(function()
 				CYCLE.on = nil
@@ -8489,7 +8738,7 @@ function TRADE.skills(group, pool)
 			if ok and r then out[#out + 1] = r end
 		end
 	end
-	build.mainSocketGroup, slowdown, minionCount, aim, CYCLE.on = mainAt, slow, minions, held, cycle
+	build.mainSocketGroup, slowdown, MINION.on, aim, CYCLE.on = mainAt, slow, minions, held, cycle
 	rebuild()
 	return out
 end

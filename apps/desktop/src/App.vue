@@ -1427,15 +1427,15 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
               </div>
             </template>
             <CycleNote :cycle="genStats?.cycle" :ambush="genStats?.ambush" />
-            <AssumeNote :assumes="genStats?.assumes ?? (labOpened && { fuel: labOpened.fuel, alone: labOpened.alone })" />
+            <AssumeNote :assumes="genStats?.assumes ?? (labOpened && { fuel: labOpened.fuel, alone: labOpened.alone, minions: labOpened.team })" />
             <p v-if="genStatsError" class="error small">{{ genStatsError }}</p>
             <ul v-if="labOpened" class="notes small">
               <li v-if="labOpened.plan?.note">{{ labOpened.plan.note[lang] }}</li>
-              <li v-if="labOpened.minions > 1">{{ t.labMinions(labOpened.minions) }}</li>
+              <li v-if="labOpened.minions > 1 && !labOpened.team">{{ t.labMinions(labOpened.minions) }}</li>
               <li v-if="labOpened.shortage > 0">{{ t.labShortage(Math.ceil(labOpened.shortage)) }}</li>
               <li v-for="x in upkeepNotes(labOpened)" :key="x.label"><strong>{{ x.label }}.</strong> {{ x.text }}</li>
               <li v-if="labOpened.doubtful">{{ t.labDoubt }}</li>
-              <li v-if="labOpened.dps < 1 && !labOpened.alone && !labOpened.fuel?.required">{{ t.labNoDps }}</li>
+              <li v-if="labOpened.dps < 1 && !labOpened.alone && !labOpened.fuel?.required && labOpened.team?.count !== 0">{{ t.labNoDps }}</li>
             </ul>
             <div class="views" role="tablist">
               <button v-for="x in genParts" :key="x.id" role="tab" :aria-selected="genPart === x.id" :class="{ on: genPart === x.id }" @click="genPart = x.id">{{ x.label }}</button>
