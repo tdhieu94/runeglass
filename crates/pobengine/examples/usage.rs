@@ -2,7 +2,7 @@
 //! tính vào số của build có sẵn, và các bản dựng được so bằng `JUDGE.pick` chứ không bằng EHP, kể cả bản phải uống flask Mana. Workflow Codex chạy file này.
 //! cargo run --release -p runeglass-pobengine --example usage -- <thư mục engine>
 use runeglass_buildgen::{
-    lab::{catalog, Entry, Play},
+    lab::{catalog, Delivery, Entry, Play},
     support_pool,
 };
 use runeglass_pobengine::{
@@ -231,9 +231,14 @@ fn main() {
     );
 
     // Gộp kho: bản cũ còn Hit and Run, bản mới thì không. Cả hai đều phải được thay trước khi so, nên bản nào thắng thì thẻ cũng sạch.
+    // Hit and Run chỉ gắn được vào đòn đánh (nguồn: crates/buildgen/data/codex/supports.json), nên lấy build đánh thường làm mẫu, không lấy phép.
     let sound = catalog().builds.iter().find(|b| {
         b.plan.is_none()
             && b.play == Play::Boss
+            && matches!(
+                b.style.delivery,
+                Delivery::Slam | Delivery::Strike | Delivery::Melee | Delivery::Projectile
+            )
             && b.gems.len() > 4
             && b.team.is_none()
             && b.mana.is_none()
