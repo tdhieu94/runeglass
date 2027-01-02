@@ -1,4 +1,4 @@
-{"gameVersion": "1.0.1.2.2", "items": [
+{"gameVersion": "1.0.1.2.3", "items": [
 {"id": "MapAbyssActionSpeed", "kind": "suffix", "text": "Players have 3% less Movement and Skill Speed for each time they've used a Skill Recently", "on": "desecrated"},
 {"id": "MapAbyssAlwaysContainsBoss", "kind": "prefix", "text": "Abysses lead to an Abyssal Boss", "on": "desecrated"},
 {"id": "MapAbyssContainsHarvester", "kind": "prefix", "text": "Area contains an additional Incubator Queen", "on": "desecrated"},

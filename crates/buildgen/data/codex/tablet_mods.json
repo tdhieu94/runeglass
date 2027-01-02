@@ -1,4 +1,4 @@
-{"gameVersion": "1.0.1.2.2", "items": [
+{"gameVersion": "1.0.1.2.3", "items": [
 {"id": "TowerAbyss4AdditionalChance", "kind": "suffix", "text": "Map has (20-40)% chance to contain four additional Abysses", "on": ["abyss"]},
 {"id": "TowerAbyssAdditionalChance", "kind": "suffix", "text": "Map contains an additional Abyss", "on": ["abyss"]},
 {"id": "TowerAbyssDepthsChance", "kind": "suffix", "text": "Abysses in Map have (10-20)% increased chance to lead to an Abyssal Depths", "on": ["abyss"]},

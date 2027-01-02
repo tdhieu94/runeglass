@@ -1,4 +1,4 @@
-{"gameVersion": "1.0.1.2.2", "items": [
+{"gameVersion": "1.0.1.2.3", "items": [
 {"id": "Abyss_Boss1", "name": "Lightless Void", "act": 10, "level": 79, "bosses": ["ConsumeBoss"]},
 {"id": "Abyss_Boss2", "name": "Dark Domain", "act": 10, "level": 79, "bosses": ["DoomBoss"]},
 {"id": "Abyss_Depths1", "name": "Abyssal Depths", "act": 2, "level": 22},
