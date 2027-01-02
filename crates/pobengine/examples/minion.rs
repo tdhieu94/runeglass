@@ -26,6 +26,7 @@ const SPIRITS: &str = "Metadata/Items/Gem/SkillGemRagingSpirits";
 const DJINN: &str = "Metadata/Items/Gem/SkillGemAscendancySummonFireDjinn";
 const FIREBALL: &str = "Metadata/Items/Gem/SkillGemFireball";
 const FUSILLADE: &str = "Metadata/Items/Gems/SkillGemEmberFusillade";
+const FLAME_WALL: &str = "Metadata/Items/Gems/SkillGemFlameWall";
 const TORNADO: &str = "Metadata/Items/Gems/SkillGemTornado";
 const SWARM: &str = "Metadata/Items/Gem/SkillGemRavenousSwarm";
 const WIND_DANCER: &str = "Metadata/Items/Gem/SkillGemWindDancer";
@@ -153,6 +154,22 @@ fn spirit(e: &mut Engine) -> Lines {
     out
 }
 
+/// Loạt 10 con, dò từng bước nhỏ của loạt thứ 11: loạt mới tới thì con cũ vượt giới hạn mất, loạt cũ hết hạn thì thiếu.
+/// nguồn: blazing_cluster_delay_between_projectiles_ms trong file gem của PoB (0,1 giây giữa hai Ember)
+fn watch(m: &Team) -> f64 {
+    let (every, lasts, limit) = (10.0 / m.rate.unwrap(), m.lasts.unwrap(), m.limit.unwrap());
+    (0..1000)
+        .map(|k| {
+            let at = every * (10.0 + f64::from(k) / 1000.0);
+            let alive = (0..110)
+                .map(|i| f64::from(i / 10) * every + f64::from(i % 10) * 0.1)
+                .filter(|born| *born <= at && at < born + lasts)
+                .count();
+            (alive as f64).min(limit) / 1000.0
+        })
+        .sum()
+}
+
 fn others(e: &mut Engine) -> Lines {
     let mut out = Vec::new();
     let mut check = |ok: bool, what: String| out.push((ok, what));
@@ -207,16 +224,49 @@ fn others(e: &mut Engine) -> Lines {
             volley.rate.unwrap()
         ),
     );
+    let seen = watch(&volley);
+    check(
+        volley.burst == Some(10.0) && close(volley.count, seen, 0.005),
+        format!(
+            "Ember Fusillade bắn theo loạt: {:.3} con có mặt, dò từng bước {seen:.3}, ra đều thì {:.3}",
+            volley.count,
+            (volley.rate.unwrap() * volley.lasts.unwrap()).min(volley.limit.unwrap())
+        ),
+    );
+    // Giới hạn lớn hơn một loạt thì hai cách tính khác nhau. nguồn: notable Expendable Army
+    let more = team(&measure(
+        e,
+        SPIRITS,
+        &[FUSILLADE],
+        &[],
+        &[
+            "Temporary Minion Skills have +2 to Limit of Minions summoned",
+            "20% increased Minion Duration",
+        ],
+    ));
+    let (got, seen) = (more.count, watch(&more));
+    let even = (more.rate.unwrap() * more.lasts.unwrap()).min(more.limit.unwrap());
+    check(
+        more.limit == Some(12.0) && close(got, seen, 0.005) && got < even * 0.95,
+        format!(
+            "giới hạn 12 con: {got:.3} con có mặt, dò từng bước {seen:.3}, ra đều thì {even:.3}"
+        ),
+    );
     let both = team(&measure(e, SPIRITS, &[FIREBALL, FUSILLADE], &[], &[]));
     check(
         both.source == volley.source && close(both.count, volley.count, 1e-6),
         format!("có cả hai phép: tính {:?}", both.source),
     );
-    let unsure = team(&measure(e, SPIRITS, &[TORNADO], &[], &[]));
-    check(
-        unsure.how == "unknown" && unsure.count == 1.0,
-        format!("Tornado chưa đủ căn cứ: {} con", unsure.count),
-    );
+    for (name, id) in [("Tornado", TORNADO), ("Flame Wall", FLAME_WALL)] {
+        let unsure = team(&measure(e, SPIRITS, &[id], &[], &[]));
+        check(
+            unsure.how == "unknown" && unsure.count == 1.0,
+            format!(
+                "{name} chưa đủ căn cứ: {} con, {}",
+                unsure.count, unsure.how
+            ),
+        );
+    }
     let pack = team(&measure(e, WOLVES, &[], &[], &["+100 to Spirit"]));
     let wide = team(&measure(e, WOLVES, &[], &[], &["+300 to Spirit"]));
     check(

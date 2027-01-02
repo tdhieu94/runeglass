@@ -849,6 +849,8 @@ export interface Team {
   rate?: number;
   lasts?: number;
   limit?: number;
+  /** Phép tạo đệ bắn theo loạt: mỗi loạt mấy con. */
+  burst?: number;
   /** Phần thời gian đệ có mặt (0 đến 1). */
   up: number;
   lives?: number;

@@ -759,9 +759,16 @@ function MINION.alive(n, lives, revive)
 	return MINION.seen[key]
 end
 
--- Đệ tạm thời có mặt trung bình bao nhiêu con.
-function MINION.present(rate, lasts, limit)
-	return math.min(limit, rate * lasts)
+-- Số đệ có mặt trung bình. Cứ `period` giây lại ra một loạt `n` con, cách nhau `gap` giây, mỗi con tồn tại `lasts` giây. Quá giới hạn thì con cũ
+-- nhất mất (nguồn: codex/keywords.json, Limit), nên một con chỉ sống tới khi có thêm `limit` con nữa ra sau nó.
+function MINION.present(n, gap, period, lasts, limit)
+	if n <= 0 or limit <= 0 then return 0 end
+	local total = 0
+	for i = 0, n - 1 do
+		local volleys, place = math.floor((i + limit) / n), (i + limit) % n
+		total = total + math.min(lasts, volleys * period + (place - i) * gap)
+	end
+	return total / period
 end
 
 -- Một lần dùng phép Fire tạo mấy Raging Spirits.
@@ -790,14 +797,16 @@ function MINION.commanded(skill)
 	return false
 end
 
--- Nhịp tạo khi skill phải dồn đủ `most` lần rồi chờ `hover` giây mới bắn cả loạt (Ember Fusillade: bấm tiếp thì cả loạt lại chờ thêm).
-function MINION.volley(rate, most, hover)
-	return most / (most / rate + hover)
-end
-
--- Tay phải bấm phép đó bao nhiêu phần thời gian: đủ số con tối đa rồi thì không cần bấm thêm.
-function MINION.press(rate, lasts, limit)
-	return rate * lasts > 0 and math.min(1, limit / (rate * lasts)) or 0
+-- Tay phải bấm phép đó bao nhiêu phần thời gian: lúc nào cũng đủ số con tối đa thì giãn nhịp ra được, tới mức con mới vừa kịp thay con hết hạn.
+-- Chưa đủ thì bấm cả trận. Ý nghĩa các số như `MINION.present`.
+function MINION.press(n, gap, period, lasts, limit)
+	if n <= 0 or limit <= 0 then return 0 end
+	local slow = math.huge
+	for i = 0, n - 1 do
+		local volleys, late = math.floor((i + limit) / n), ((i + limit) % n - i) * gap
+		if volleys > 0 then slow = math.min(slow, (lasts - late) / volleys) elseif late > lasts then return 1 end
+	end
+	return slow > period and period / slow or 1
 end
 
 -- Chưa đủ căn cứ để nói mỗi lần dùng tạo được mấy Raging Spirits lúc đánh boss: skill giữ chuột, skill mỗi lúc chỉ có một cái, skill phải tiêu
@@ -824,9 +833,10 @@ function MINION.other(env, skill)
 	return copy
 end
 
--- Phép Fire người chơi tự bấm tạo Raging Spirits nhanh nhất: {name, id, rate: số con mỗi giây khi bấm liên tục, casts: số lần bấm mỗi giây, skill}.
+-- Phép Fire người chơi tự bấm giữ được nhiều Raging Spirits nhất: {name, id, skill, và khi bấm liên tục: n con mỗi loạt, cách nhau gap giây, period
+-- giây một loạt, mỗi loạt bấm casts lần, trung bình có mặt count con}.
 -- Trả thêm true khi có phép Fire mà app chưa đủ căn cứ để tính (`MINION.doubtful`).
-function MINION.spell(env)
+function MINION.spell(env, lasts, limit)
 	local best, odd
 	for _, s in ipairs(env.player.activeSkillList) do
 		local t, e = s.skillTypes, s.activeEffect.grantedEffect
@@ -837,12 +847,20 @@ function MINION.spell(env)
 			local casts = calcLib.mod(list, cfg, "Speed") / e.castTime
 			if num(s.skillData.cooldown) > 0 then casts = math.min(casts, calcLib.mod(list, cfg, "CooldownRecovery") / s.skillData.cooldown) end
 			local each = MINION.sparks(radius, t[SkillType.Projectile] or false)
-			if each > 0 and MINION.doubtful(e) then odd = true
+			-- Skill có vùng mà không ghi bán kính (Flame Wall chỉ ghi chiều dài): không biết được mấy con, khác với vùng quá nhỏ.
+			local unsized = each == 0 and t[SkillType.Area] and num(s.skillData.radius) == 0
+			if unsized or each > 0 and MINION.doubtful(e) then odd = true
 			elseif each * casts > 0 then
 				local uses = FUEL_USES[e.id]
-				-- nguồn: codex/skills.json (Ember Fusillade: dồn tối đa 10 Ember, bay lên 1,3 giây rồi mới bắn)
-				if uses and uses.casts then casts = MINION.volley(casts, uses.casts, num(MINION.other(env, s).Duration)) end
-				if not best or each * casts > best.rate then best = { name = e.name, id = s.activeEffect.gemData and s.activeEffect.gemData.gameId, rate = each * casts, casts = casts, skill = s } end
+				local x = { name = e.name, id = s.activeEffect.gemData and s.activeEffect.gemData.gameId, skill = s, n = each, gap = 0, period = 1 / casts, casts = 1 }
+				-- nguồn: codex/skills.json (Ember Fusillade: dồn tối đa 10 Ember, bay lên 1,3 giây rồi bắn lần lượt). giả định: spark_volley
+				if uses and uses.casts then
+					x.casts, x.n = uses.casts, each * uses.casts
+					x.gap = num(calcLib.buildSkillInstanceStats(s.activeEffect, e, e.statSets[1]).blazing_cluster_delay_between_projectiles_ms) / 1000
+					x.period = uses.casts / casts + num(MINION.other(env, s).Duration)
+				end
+				x.count = MINION.present(x.n, x.gap, x.period, lasts, limit)
+				if not best or x.count > best.count then best = x end
 			end
 		end
 	end
@@ -854,13 +872,16 @@ end
 function MINION.pay(env, skill, o)
 	local inst = skill.activeEffect.srcInstance or {}
 	if skill.activeEffect.grantedEffect.id ~= MINION.SPARK.skill or num(inst.count) > 1 then return end
-	local spell, odd = MINION.spell(env)
-	o.MinionLasts = num(o.Duration)
+	local lasts, limit = num(o.Duration), num(o.ActiveMinionLimit)
+	local spell, odd = MINION.spell(env, lasts, limit)
+	o.MinionLasts = lasts
 	o.MinionUnsure = not spell and odd or nil
-	o.MinionSource, o.MinionSourceId, o.MinionRate = spell and spell.name, spell and spell.id, spell and spell.rate or 0
+	o.MinionSource, o.MinionSourceId, o.MinionRate = spell and spell.name, spell and spell.id, spell and spell.n / spell.period or 0
 	if not spell then return end
-	o.MinionPress = MINION.press(spell.rate, o.MinionLasts, num(o.ActiveMinionLimit))
-	o.MinionCasts = spell.casts * o.MinionPress
+	o.MinionPress = MINION.press(spell.n, spell.gap, spell.period, lasts, limit)
+	o.MinionBurst = spell.n > 2 and spell.n or nil -- nguồn: codex/skills.json (Raging Spirits: tối đa 2 con mỗi lần bấm, hơn nữa là bắn theo loạt)
+	o.MinionPresent = MINION.present(spell.n, spell.gap, spell.period / o.MinionPress, lasts, limit)
+	o.MinionCasts = spell.casts / spell.period * o.MinionPress
 	local cost = MINION.other(env, spell.skill)
 	for _, k in ipairs({ "Mana", "Life", "LifePercent" }) do
 		local each = num(cost[k .. "Cost"])
@@ -929,7 +950,7 @@ function MINION.read(env, skill, o)
 	elseif typed then o.MinionCount, o.MinionHow = typed, "typed"
 	elseif e.id == MINION.SPARK.skill then
 		-- `MINION.pay` đã ghi phép nào tạo và nhịp tạo.
-		o.MinionHow, o.MinionCount = "fire", MINION.present(num(o.MinionRate), num(o.MinionLasts), num(o.ActiveMinionLimit))
+		o.MinionHow, o.MinionCount = "fire", num(o.MinionPresent)
 		if o.MinionUnsure then o.MinionHow, o.MinionCount = "unknown", 1 end
 	elseif MINION.swarm(skill) then
 		local stats = calcLib.buildSkillInstanceStats(skill.activeEffect, e, e.statSets[1])
@@ -3222,6 +3243,9 @@ local function optimize_supports(w, pool, deadline, log, group, steps, held)
 		local calcFunc, base = build.calcsTab:GetMiscCalculator()
 		local orig = { gemData = inst.gemData, gemId = inst.gemId, skillId = inst.skillId, nameSpec = inst.nameSpec, level = inst.level, enabled = inst.enabled }
 		local best, bestV, tried = nil, objective(base, w), {}
+		-- Thay viên có điều kiện: build đang trả nổi Mana và Life thì viên mới không được làm nó thiếu, vì thiếu là không được vào kho.
+		-- nguồn: `LIFE.sustain`, 1 là đủ cả trận
+		local paid = held and LIFE.sustain(base) >= 1
 		local least = inst.rgFree and JUDGE.UP.add or JUDGE.UP.swap
 		for _, f in ipairs(fits) do
 			if os.clock() >= deadline then break end
@@ -3235,7 +3259,7 @@ local function optimize_supports(w, pool, deadline, log, group, steps, held)
 				local v = objective(o, w)
 				if learn and not learn.short then found[#found + 1] = { f = f, v = v } end
 				if JUDGE.ref then tried[#tried + 1] = { f = f, o = o }
-				elseif v > bestV + 1e-4 then best, bestV = f, v end
+				elseif v > bestV + 1e-4 and not (paid and LIFE.sustain(o) < 1) then best, bestV = f, v end
 			end
 		end
 		-- Build của người chơi: viên đạt luật có điểm cao nhất; cận chiến thì phải đạt luật cả khi áp sát. Gọi lại ở mức khác của giả định
@@ -8362,7 +8386,7 @@ function ASSUME.minions(read)
 	local revive = o.MinionRevive
 	return {
 		count = count, how = o.MinionHow, cost = num(o.MinionCost) > 0 and o.MinionCost or nil, spirit = num(o.Spirit),
-		source = o.MinionSource, rate = o.MinionRate, lasts = o.MinionLasts, limit = o.MinionHow == "fire" and num(o.ActiveMinionLimit) or nil,
+		source = o.MinionSource, rate = o.MinionRate, burst = o.MinionBurst, lasts = o.MinionLasts, limit = o.MinionHow == "fire" and num(o.ActiveMinionLimit) or nil,
 		up = up, lives = revive and MINION.LIVES or nil, revive = revive, undying = main.skillTypes[SkillType.MinionsAreUndamagable] or nil,
 		full = dps / up, dps = dps, each = count > 0 and dps / up / count or num(one.CombinedDPS),
 		life = not main.skillTypes[SkillType.MinionsAreUndamagable] and num(one.Life) or nil,

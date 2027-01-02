@@ -407,7 +407,7 @@ fn main() {
             let mut b = b.clone();
             // Build không làm được thì giữ như cũ.
             match lab::complete(e, &mut b) {
-                Ok(()) => {
+                Ok(_) => {
                     let k = b.kit.as_ref().unwrap();
                     eprintln!(
                         "{:<10} {:<28} DPS {:>8.0} -> {:>8.0} EHP {:>6.0} -> {:>6.0} jewel {} rune {} flask {} | {} ({:?})",

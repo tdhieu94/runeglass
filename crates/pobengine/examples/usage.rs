@@ -285,5 +285,23 @@ fn main() {
             ),
         );
     }
+
+    // Build đang đủ Mana khi uống đều, mà viên thay hay phần hoàn thiện mới dễ làm thiếu: không được mất nó. Bản chép từ kho ngày 2/1/2027.
+    let slam: Entry = serde_json::from_str(include_str!("data/held_slam.json")).unwrap();
+    let after = remeasure(&mut e, &slam).unwrap();
+    check(
+        after.entry.barred().is_none()
+            && after.entry.mana_uptime == 1.0
+            && usage(&after.now).is_none()
+            && !after.entry.gems.iter().any(|g| g == HIT_AND_RUN),
+        format!(
+            "Supercharged Slam dọn quái: bị loại {:?}, đủ Mana {:.2}, DPS {:.0}, kho ghi {:.0}, support {:?}",
+            after.entry.barred(),
+            after.entry.mana_uptime,
+            after.now.dps,
+            slam.kit.as_ref().unwrap().dps,
+            &after.entry.gems[1..]
+        ),
+    );
     std::process::exit(i32::from(wrong > 0));
 }

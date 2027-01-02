@@ -590,6 +590,9 @@ pub struct Team {
     pub lasts: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limit: Option<f64>,
+    /// Phép tạo đệ bắn theo loạt (Ember Fusillade): mỗi loạt mấy con.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub burst: Option<f64>,
     /// Phần thời gian đệ có mặt (0 đến 1). `lives`: giả định mỗi con sống mấy giây; `revive`: con chết đầu tiên chờ mấy giây. Không có khi đệ
     /// không chết.
     pub up: f64,
