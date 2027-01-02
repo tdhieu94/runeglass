@@ -20,10 +20,13 @@ Mở tab **Tạo build**. Mục 1 đến 5 không cần cài Path of Building.
 9e. Mục "Skill phụ" của skill mở đường ghi "Đánh boss: dùng khoảng mỗi ... giây" hoặc "không nên bấm", cả khi chưa cài Path of Building. Barrage và các mark cũng có dòng đó.
 9f. Ở flask và charm: ghi hai số lần dùng, trận boss và chạy map.
 9g. Build có Freezing Mark hoặc Voltaic Mark: dưới các ô có dòng ghi buff có bao nhiêu phần thời gian và mấy giây đặt mark một lần, hoặc vì sao mark đó không giúp gì khi đánh boss.
-9h. Build minion: dưới các ô ghi đang tính mấy đệ, vì sao, và DPS khi cả đội còn sống, cả khi chưa cài Path of Building. Mở build đó bằng Cố vấn thì ra cùng số đệ và cùng DPS. Build Raging Spirits trong kho hiện tại ghi rõ vì sao DPS là 0; kho dựng lại xong thì build này có một phép Fire ở phần skill phụ, ghi "Phép Fire tạo ra Raging Spirits", bấm bao lâu một lần, và DPS lớn hơn 0.
+9h. Build minion: dưới các ô ghi đang tính mấy đệ, vì sao, và DPS khi cả đội còn sống, cả khi chưa cài Path of Building. Mở build đó bằng Cố vấn thì ra cùng số đệ và cùng DPS. Build Raging Spirits của Witch (danh mục) có một phép Fire ở phần skill phụ, ghi "Phép Fire tạo ra Raging Spirits", bấm bao lâu một lần, và DPS lớn hơn 0.
 9i. Build có Mana Tempest: dưới các ô có dòng ghi mấy giây gọi bão một lần, đánh trong bão mấy giây, bão làm mạnh bao nhiêu phần thời gian và hút bao nhiêu Mana mỗi giây, hoặc nói không đáng gọi. Có kèm dòng giả định. Mana tiêu mỗi giây trên màn hình đã gồm phần bão hút. Build Bone Cage có Mana Tempest: dòng trạng thái có Shock kèm phần thời gian. Build Lightning Warp (DPS lên boss là 0): dòng về bão nói không có ích khi đánh boss, không ghi nhịp gọi bão cho boss.
 9k. Tab Tạo build, chọn Ravenous Swarm: app ghi đang tính mấy đệ (5 ở level 90) và mỗi 0,5 giây sinh một con, không còn ghi "chưa có dữ liệu".
-9l. Sau khi kho dựng lại: không thẻ nào còn Hit and Run, Dauntless, Cadence hay support nào ghi "chỉ dùng được khi đủ điều kiện".
+9l. Không thẻ nào còn Hit and Run, Dauntless, Cadence hay support nào ghi "chỉ dùng được khi đủ điều kiện".
+9m. Mở bất kỳ build nào trong danh sách: có dòng "Chưa thử trong game", kèm tên skill hoặc node Ascendancy có dòng mà số đo chưa tính (nếu có). Rê vào dấu hỏi thấy những thứ không build nào được trừ. Đổi sang tiếng Anh: dòng này đổi theo.
+9n. Đã cài PoB, mở vài build đánh boss: ô Kháng của lửa, lạnh, sét đều từ 75 trở lên.
+9o. Mercenary, build Explosive Grenade trong danh mục: DPS khoảng vài trăm nghìn. Nhập build Grenade của bạn có Payload: DPS thấp hơn bản app trước, vì phần nổ lần hai trước đây bị cộng dồn.
 10. So "Unique đáng thử" với hiểu biết của bạn: ghi lại món nào vô lý với build.
 
 ## Lọc danh mục

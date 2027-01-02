@@ -15,6 +15,8 @@ const ASSAULT: &str = "Metadata/Items/Gem/SkillGemShadowAssault";
 const PERFORATE: &str = "Metadata/Items/Gems/SkillGemPerforate";
 const ARC: &str = "Metadata/Items/Gems/SkillGemArc";
 const BLINDSIDE: &str = "Metadata/Items/Gem/SupportGemBlindside";
+const GRENADE: &str = "Metadata/Items/Gem/SkillGemExplosiveGrenade";
+const INEXORABLE: &str = "Metadata/Items/Gems/SupportGemInevitableCritical";
 const SWORD: &str = "Greatsword";
 /// Đường từ chỗ Duelist bắt đầu tới Guts and Glory. nguồn: codex/passives.json
 const GUTS: [u32; 5] = [59779, 97, 14254, 13081, 44605];
@@ -314,6 +316,35 @@ fn main() {
     check(
         regen.uses > plain.uses && regen.map > plain.map,
         format!("charm tự hồi charge thì cả hai số tăng: {regen:?}"),
+    );
+
+    // Grenade có 50% nổ lần hai: đòn nổ mạnh thêm nhiều nhất 1,5 lần. Path of Building để phần thưởng đó lại sau mỗi lần tính nên nhân nhiều lần;
+    // Inexorable Critical làm app tính lại đòn vài lần nên lỗi hiện ra.
+    // mức app chọn: 50% là số ví dụ để kiểm, 1,52 chừa chỗ cho phần làm tròn của PoB.
+    let grenade = |e: &mut Engine, more: &[&str]| -> f64 {
+        let mods = [&["Adds 26 to 45 Physical Damage"], more].concat();
+        e.calc_gen(
+            &json!({
+                "class": "Mercenary", "ascendancy_id": "Mercenary1", "level": 80, "defence": "Evasion", "nodes": [], "weapon": "Crossbow",
+                "gems": [GRENADE, INEXORABLE], "extras": [], "gear": "rare",
+                "items": [{ "slot": "Weapon 1", "base": "Trarthan Cannon", "implicit": [], "mods": mods }],
+            })
+            .to_string(),
+        )
+        .unwrap()
+        .dps
+    };
+    let once = grenade(&mut e, &[]);
+    let twice = grenade(
+        &mut e,
+        &["Grenades have 50% chance to activate a second time"],
+    );
+    check(
+        twice > once && twice <= once * 1.52,
+        format!(
+            "Explosive Grenade có 50% nổ lần hai: DPS {twice:.0}, không có {once:.0}, gấp {:.2}",
+            twice / once
+        ),
     );
     std::process::exit(i32::from(wrong > 0));
 }

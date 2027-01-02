@@ -941,6 +941,9 @@ pub struct Entry {
     /// Có khi skill chính gọi đệ; không có khi file từ bản app cũ.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub team: Option<Team>,
+    /// Tên skill và node Ascendancy có dòng đổi sát thương hoặc sống sót mà số đo chưa gồm; trống khi không có, hoặc file từ bản app cũ.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub uncounted: Vec<String>,
 }
 
 fn is_zero(v: &f64) -> bool {
@@ -1721,9 +1724,9 @@ mod tests {
         assert_eq!(skills(&list), ["a"]);
     }
 
-    /// Chưa bật: kho hiện có build app tự tìm không trả nổi Mana hoặc Life. Việc 5 của chặng 6 dựng lại kho rồi bỏ `ignore`.
+    /// `keep_unpaid` chỉ giữ build thiếu Mana hoặc Life khi class không còn đủ build trả nổi. Kho có build như vậy thì bài này hỏng, để người
+    /// sửa dựng thêm cho class đó thay vì để lọt vào app.
     #[test]
-    #[ignore = "chờ việc 5 của chặng 6 dựng lại kho"]
     fn every_found_build_can_pay_when_drinking() {
         let bad: Vec<String> = catalog()
             .builds

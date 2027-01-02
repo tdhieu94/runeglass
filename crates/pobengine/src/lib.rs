@@ -86,6 +86,9 @@ pub struct Stats {
     /// Đòn lớn nhất chịu được của hệ thấp nhất (chỉ với build tự tạo); không có khi miễn nhiễm mọi hệ.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hit: Option<f64>,
+    /// Skill và node Ascendancy có dòng chưa được tính (chỉ với build tự tạo), như `Advice::uncounted`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub uncounted: Vec<advise::Uncounted>,
     /// Các số của luật chung (`JUDGE.mark`), để so các bản dựng bằng `lab::pick`. Không gửi cho giao diện.
     #[serde(default, skip_serializing)]
     pub mark: serde_json::Value,
@@ -399,7 +402,9 @@ impl Engine {
 
     /// Tính chỉ số cho build tự tạo: JSON {class, ascendancy_id, level, defence, nodes, gems}.
     pub fn calc_gen(&mut self, req_json: &str) -> Result<Stats, EngineError> {
-        self.stats("calc_gen", req_json)
+        let mut s = self.stats("calc_gen", req_json)?;
+        advise::Uncounted::keep_what_matters(&mut s.uncounted);
+        Ok(s)
     }
 }
 
