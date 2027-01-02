@@ -6,6 +6,7 @@ mod query;
 mod ratelimit;
 mod stats;
 
+pub mod content;
 pub mod exchange;
 pub mod filter;
 pub mod icons;

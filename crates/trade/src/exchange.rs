@@ -52,6 +52,11 @@ fn names(game: Game) -> &'static HashMap<String, (String, String)> {
     })
 }
 
+/// Món này có bán trên Currency Exchange không.
+pub fn has_name(game: Game, name: &str) -> bool {
+    names(game).values().any(|(_, n)| n == name)
+}
+
 /// Giờ (Unix, tròn giờ) của bản tổng hợp gần nhất có thể đã công bố.
 pub fn latest_hour(now: u64) -> u64 {
     (now / HOUR).saturating_sub(1) * HOUR

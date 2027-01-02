@@ -4,6 +4,7 @@
 mod actclock;
 mod chatkeys;
 mod clientlog;
+mod content;
 mod datapack;
 mod dock;
 mod engine;
@@ -1566,6 +1567,7 @@ fn main() {
             watch_ids,
             watch_list,
             currency_rates,
+            content::content_view,
             build_stash_regex,
             item_icons,
             perf_stats,
