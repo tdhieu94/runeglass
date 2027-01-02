@@ -6,6 +6,7 @@ function runeglass_init()
 	dkjson = require "dkjson"
 	-- Phép tính gốc của PoB, trước mọi phần sửa ở dưới: dùng để hỏi chi phí của skill không phải skill chính.
 	MINION.raw = require("Modules.CalcBase").offence
+	GRENADE.install()
 	-- Trước EMPOWER và AMBUSH: mỗi lần đo của hai phần đó cũng phải đi qua hai phép tính này.
 	INEXORABLE.install()
 	EMPOWER.install()
@@ -1069,6 +1070,20 @@ function INEXORABLE.mods(skill)
 		end)
 	end
 	return found and found.gain and found or nil
+end
+
+-- PoB ghi tỉ lệ Grenade nổ lần hai vào chỉ số chung của nhân vật chứ không vào skill, nên mỗi lần tính lại thì phần thưởng nhân thêm một lần:
+-- 75% tính sáu lần ra gấp 28,7 thay vì 1,75. Bỏ phần của lần tính trước để nó chỉ được tính một lần.
+-- nguồn: src/Modules/CalcOffence.lua của PoB, "Grenade Activate Twice"
+GRENADE = { SOURCE = "Grenade Activate Twice" }
+function GRENADE.install()
+	local calcs = require("Modules.CalcBase")
+	local offence = calcs.offence
+	calcs.offence = function(env, actor, skill)
+		local list = actor.modDB.mods.DPS or {}
+		for i = #list, 1, -1 do if list[i].source == GRENADE.SOURCE then table.remove(list, i) end end
+		return offence(env, actor, skill)
+	end
 end
 
 function INEXORABLE.install()
@@ -6236,7 +6251,7 @@ function runeglass_lab_run(json, body)
 	local ok, r = pcall(body, dkjson.decode(json))
 	MINION.on, planGear, slowdown, attributeSlack, CYCLE.on, CYCLE.found = nil, false, 1, 30, nil, nil
 	knownNodes, aim, AMBUSH.on, PACK.on, GEAR.now, LEARN.now, USAGE.held = nil, nil, nil, false, GEAR.mid, nil, nil
-	UPTIME.now, UPTIME.mine = nil, {}
+	UPTIME.now, UPTIME.mine, resistPenalty = nil, {}, 0.01
 	FUEL.now, FUEL.on, FUEL.hushed, PACE.load = nil, {}, nil, 1
 	if not ok then error(r, 0) end
 	return dkjson.encode(r)
@@ -6251,6 +6266,7 @@ function runeglass_lab_calc(json)
 		KIT.settle(req)
 		local s = lab_stats()
 		s.assumes = ASSUME.list(out_dps)
+		s.uncounted = CODEX.uncounted(build.skillsTab.socketGroupList[1].gemList[1])
 		FUEL.release()
 		USAGE.release(build.skillsTab.socketGroupList[1])
 		s.xml = MINION.save()
@@ -8787,6 +8803,9 @@ function runeglass_lab_kit(json)
 		req.kit = nil
 		lab_load(req)
 		FUEL.hush(true)
+		-- Lượt trước ra build còn dưới 75% kháng nguyên tố: chọn lại, lần này mỗi điểm thiếu mất 5%, hơn phần tăng của một rune hay một jewel.
+		-- giả định: resist_loss_fill
+		if req.fill then resistPenalty = 0.05 end
 		apply_conditions(detect_conditions(UPTIME.mode(req)))
 		KIT.cycle(req)
 		attributeSlack = 0

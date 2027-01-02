@@ -7,7 +7,7 @@ use runeglass_buildgen::{
 };
 use runeglass_pobengine::{
     advise::{item_fit, Aim},
-    lab::{full, one_each, pick, remeasure, Built},
+    lab::{full, one_each, pick, remeasure, short_resist, Built},
     Engine, Stats,
 };
 use serde_json::json;
@@ -301,6 +301,20 @@ fn main() {
             after.now.dps,
             slam.kit.as_ref().unwrap().dps,
             &after.entry.gems[1..]
+        ),
+    );
+
+    // Build còn 74% kháng Fire: gộp kho phải chọn lại rune và jewel cho đủ 75%. Bản chép từ kho ngày 2/1/2027.
+    let thin: Entry = serde_json::from_str(include_str!("data/short_resist.json")).unwrap();
+    let was = short_resist(&full(&mut e, &thin).unwrap());
+    let after = remeasure(&mut e, &thin).unwrap();
+    check(
+        was > 0.0 && short_resist(&after.now) == 0.0 && after.entry.barred().is_none(),
+        format!(
+            "Perfect Strike thiếu {was} điểm kháng, gộp xong còn thiếu {}, DPS {:.0}, kho ghi {:.0}",
+            short_resist(&after.now),
+            after.now.dps,
+            thin.kit.as_ref().unwrap().dps
         ),
     );
     std::process::exit(i32::from(wrong > 0));

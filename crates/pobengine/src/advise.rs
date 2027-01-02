@@ -585,7 +585,7 @@ pub struct Uncounted {
 
 impl Uncounted {
     /// Chỉ giữ dòng làm đổi sát thương hoặc độ sống sót.
-    fn keep_what_matters(list: &mut Vec<Uncounted>) {
+    pub(crate) fn keep_what_matters(list: &mut Vec<Uncounted>) {
         for u in list.iter_mut() {
             u.lines.retain(|l| codex::matters(l));
         }

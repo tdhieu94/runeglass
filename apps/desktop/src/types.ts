@@ -403,6 +403,8 @@ export interface LabCard {
   alone?: Alone | null;
   /** Không có trong kho từ bản app cũ. */
   team?: Team | null;
+  /** Tên skill và node Ascendancy có dòng mà số đo chưa gồm. Không có là không có dòng nào, hoặc kho từ bản app cũ. */
+  uncounted?: string[];
   doubtful: boolean;
   /** Không có là đánh boss. */
   play?: LabPlay;

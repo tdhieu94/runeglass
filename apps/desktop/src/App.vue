@@ -1430,6 +1430,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
             <AssumeNote :assumes="genStats?.assumes ?? (labOpened && { fuel: labOpened.fuel, alone: labOpened.alone, minions: labOpened.team })" />
             <p v-if="genStatsError" class="error small">{{ genStatsError }}</p>
             <ul v-if="labOpened" class="notes small">
+              <li>{{ t.labUntested((labOpened.uncounted ?? []).join(", ")) }}<Hint :text="t.labUntestedHint" /></li>
               <li v-if="labOpened.plan?.note">{{ labOpened.plan.note[lang] }}</li>
               <li v-if="labOpened.minions > 1 && !labOpened.team">{{ t.labMinions(labOpened.minions) }}</li>
               <li v-if="labOpened.shortage > 0">{{ t.labShortage(Math.ceil(labOpened.shortage)) }}</li>

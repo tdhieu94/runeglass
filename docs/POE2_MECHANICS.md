@@ -305,7 +305,11 @@ Các bản dựng từ nhiều điểm xuất phát, bản đang có và bản v
 
 Hai skill khác nhau thì không có chuyện bản nào thay bản nào: danh sách xếp theo kết quả mà lối chơi cần nhất. Riêng mức tối thiểu 5.000 EHP vẫn còn, chỉ để loại build quá mỏng, không để so.
 
-**Điều kiện Mana và Life của kho** (`Entry::barred` trong `crates/buildgen/src/lab.rs`). Build app tự tìm mà uống flask đều trong trận 120 giây vẫn không trả nổi Mana hoặc Life thì không được giữ ở lần dựng sau, trừ khi bỏ đi thì class đó còn dưới 3 build cho lối chơi đó (`keep_unpaid`): lúc ấy bản mạnh nhất ở lại, thẻ vẫn ghi thiếu, và lần gộp nào có build trả nổi thay vào thì bỏ. Build của danh mục người chơi soạn thì vẫn giữ. Thẻ ghi "Cần uống flask Mana" khi uống đều thì đủ, và "Thiếu Mana" hoặc "Thiếu Life" khi uống đều vẫn thiếu; mở ra thì ghi đủ bao nhiêu phần thời gian, kể cả khi quên uống. Bài kiểm cả kho (`every_found_build_can_pay_when_drinking`) đang tắt, chờ kho được dựng lại ở việc 5 của chặng 6.
+**Điều kiện Mana và Life của kho** (`Entry::barred` trong `crates/buildgen/src/lab.rs`). Build app tự tìm mà uống flask đều trong trận 120 giây vẫn không trả nổi Mana hoặc Life thì không được giữ ở lần dựng sau, trừ khi bỏ đi thì class đó còn dưới 3 build cho lối chơi đó (`keep_unpaid`): lúc ấy bản mạnh nhất ở lại, thẻ vẫn ghi thiếu, và lần gộp nào có build trả nổi thay vào thì bỏ. Build của danh mục người chơi soạn thì vẫn giữ. Thẻ ghi "Cần uống flask Mana" khi uống đều thì đủ, và "Thiếu Mana" hoặc "Thiếu Life" khi uống đều vẫn thiếu; mở ra thì ghi đủ bao nhiêu phần thời gian, kể cả khi quên uống. Bài kiểm cả kho (`every_found_build_can_pay_when_drinking`) bắt buộc mọi build app tự tìm trong kho phải trả nổi khi uống đều.
+
+**Kháng dưới 75%.** Phần hoàn thiện (jewel, rune, anoint, flask) ra build còn hệ nguyên tố dưới 75% kháng thì phòng thử chọn lại một lượt, lần này mỗi điểm thiếu mất 5% điểm thay vì 1% (`resist_loss_fill`), nên rune và jewel bù kháng trước (`fit_kit`, `short_resist` trong `crates/pobengine/src/lab.rs`). Build cũ trong kho cũng được chọn lại lúc gộp. Chọn lại mà build không còn đạt điều kiện vào kho thì giữ bản trước; kháng thật hiện ở ô Kháng khi mở build.
+
+**Thẻ ghi điều chưa biết.** Build nào cũng ghi chưa thử trong game, kèm tên skill và node Ascendancy có dòng đổi sát thương hoặc độ sống sót mà số đo chưa gồm (`Entry::uncounted`, cùng danh sách `CODEX.uncounted` với Cố vấn).
 
 ### Support thêm điều kiện dùng
 
@@ -314,7 +318,7 @@ Vài support cho nhiều sát thương hoặc tốc độ, đổi lại chỉ đ
 App chưa biết mỗi điều kiện mất bao lâu trong trận, nên không tự đặt một con số (`USAGE` trong `runeglass_pob.lua`):
 
 - **Cố vấn**: thêm một viên như vậy luôn là đánh đổi, không bao giờ là một bước thường. Mục Đánh đổi có suất riêng cho chúng và ghi rõ điều kiện. Build đang gắn sẵn thì số vẫn là của PoB, kèm dòng giả định.
-- **Phòng thử build**: không tự chọn chúng. Build trong kho có sẵn viên đó thì các số là khi không gắn nó, và app nói ra. Lúc gộp kho (`lab merge`, `lab::remeasure`), viên đó được thay ở cả bản cũ lẫn bản mới trước khi so: thử mọi support gắn được, lấy viên PoB chấm cao nhất, rồi chọn lại phần hoàn thiện và đo lại. Build đang trả nổi Mana và Life thì viên mới không được làm nó thiếu. Chọn lại phần hoàn thiện mà build không còn đạt điều kiện vào kho thì lùi từng bước: giữ phần hoàn thiện cũ với viên mới, rồi chỉ bỏ viên cũ và giữ nguyên phần còn lại (số đúng bằng số đang ghi), rồi bỏ viên và chọn lại. Nhờ vậy bản nào thắng thì thẻ cũng không còn support có điều kiện. Kho hiện tại chưa gộp lại nên còn 97 build có Hit and Run.
+- **Phòng thử build**: không tự chọn chúng. Build trong kho có sẵn viên đó thì các số là khi không gắn nó, và app nói ra. Lúc gộp kho (`lab merge`, `lab::remeasure`), viên đó được thay ở cả bản cũ lẫn bản mới trước khi so: thử mọi support gắn được, lấy viên PoB chấm cao nhất, rồi chọn lại phần hoàn thiện và đo lại. Build đang trả nổi Mana và Life thì viên mới không được làm nó thiếu. Chọn lại phần hoàn thiện mà build không còn đạt điều kiện vào kho thì lùi từng bước: giữ phần hoàn thiện cũ với viên mới, rồi chỉ bỏ viên cũ và giữ nguyên phần còn lại (số đúng bằng số đang ghi), rồi bỏ viên và chọn lại. Nhờ vậy bản nào thắng thì thẻ cũng không còn support có điều kiện. Kho dựng lại ngày 2/1/2027 không còn build nào có support như vậy.
 
 ### Trạng thái tính theo phần thời gian
 
@@ -372,9 +376,9 @@ Mỗi đệ sống được bao lâu khi đánh boss thì không có nguồn. Ap
 
 | Build trong kho | Số đệ | Cả đội còn sống | Có mặt | DPS app dùng |
 | --- | --- | --- | --- | --- |
-| Skeletal Sniper (Witch) | 210 / 37 = 5 (dư 25 Spirit) | 5 x 20.753 = 103.765 | 88,1% (hồi sinh 5,6 giây) | 91.431 |
-| Wolf Pack (Warrior) | bầy 7 con | 7 x 19.682 = 137.774 | 72,3% (hồi sinh 9,7 giây) | 99.596 |
-| Raging Spirits (Witch) | 0, bản trong kho không có phép Fire, lần dựng sau phòng thử tự thêm | 0 | | 0 |
+| Skeletal Sniper (Witch, danh mục) | 342 / 26 = 13 (dư 4 Spirit) | 13 x 14.409 = 187.313 | 82,2% (hồi sinh 5,1 giây) | 153.991 |
+| Wolf Pack (Warrior) | bầy 7 con | 7 x 16.761 = 117.324 | 75,0% (hồi sinh 8,8 giây) | 87.981 |
+| Raging Spirits (Witch, danh mục) | 10 con, tạo bằng Ember Fusillade: 2,03 con mỗi giây, mỗi con 5 giây | 10 x 14.383 = 143.826 | 100% | 143.826 |
 
 **Skill Command** của đệ không được tính, màn hình kể tên. Path of Building chọn sẵn một skill Command (Ruzhan) thì build app dựng đổi sang đòn đệ tự đánh.
 
@@ -460,6 +464,7 @@ PoB chỉ cho DPS của một phần skill. Nhiều skill gồm nhiều phần: 
 
 - **Chuỗi đòn**: mỗi đòn đóng góp theo thời gian của nó. PoB chỉ tính một nhát cho đòn trúng nhiều nhát, nên nhân số nhát.
 - **Cầm hai vũ khí**: vài skill trúng thêm nhát khi cầm hai vũ khí (Shadow Assault, Shadow Extraction), cột `dual`.
+- **Grenade nổ lần hai** (Payload 50%, rune, passive; codex/supports.json): PoB 0.28.1 ghi phần thưởng vào chỉ số chung của nhân vật thay vì vào skill, nên mỗi lần app tính lại đòn thì nó nhân thêm một lần. Explosive Grenade có 75% ra gấp 28,7 lần thay vì 1,75. App bỏ phần của lần tính trước (`GRENADE` trong `runeglass_pob.lua`).
 - **PoB để sát thương mỗi lần dùng thay cho DPS** (Shade Dash, Perfect Strike): đổi về mỗi giây trước khi ghép.
 - **Đi kèm mỗi lần đánh**: cộng theo số lần đánh, không vượt nhịp PoB đã giới hạn cho phần đó.
 - **Kéo dài**: cộng một lần, không nhân theo số lần đánh.

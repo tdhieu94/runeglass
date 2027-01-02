@@ -90,9 +90,37 @@ pub fn complete(engine: &mut Engine, entry: &mut Entry) -> Result<Stats, EngineE
     Ok(now)
 }
 
-/// Như `complete`, chưa ghi đóng góp của từng món (`weigh`): đủ để biết build có vào được kho không.
+/// Như `complete`, chưa ghi đóng góp của từng món (`weigh`): đủ để biết build có vào được kho không. Còn hệ dưới 75% kháng thì chọn lại một
+/// lượt, lần này bù kháng trước.
 fn fit_kit(engine: &mut Engine, entry: &mut Entry) -> Result<Stats, EngineError> {
+    let old = entry.clone();
+    let now = fit_once(engine, entry, false)?;
+    if short_resist(&now) == 0.0 {
+        return Ok(now);
+    }
+    let mut filled = old;
+    let s = fit_once(engine, &mut filled, true)?;
+    if short_resist(&s) < short_resist(&now)
+        && (filled.barred().is_none() || entry.barred().is_some())
+    {
+        *entry = filled;
+        return Ok(s);
+    }
+    Ok(now)
+}
+
+/// Kháng nguyên tố của build còn thiếu bao nhiêu điểm so với 75%, cộng cả ba hệ.
+pub fn short_resist(s: &Stats) -> f64 {
+    ["FireResist", "ColdResist", "LightningResist"]
+        .iter()
+        // nguồn: crates/buildgen/data/codex/formulas.json, mức tối đa thường là 75%
+        .map(|k| (75.0 - s.mark[k].as_f64().unwrap_or(75.0)).max(0.0))
+        .sum()
+}
+
+fn fit_once(engine: &mut Engine, entry: &mut Entry, fill: bool) -> Result<Stats, EngineError> {
     let mut r = bare(entry)?;
+    r["fill"] = fill.into();
     let known: Vec<u32> = data::graph().nodes.iter().map(|n| n.h).collect();
     r["known_nodes"] = serde_json::json!(known);
     let out = engine.lab_kit(&r.to_string())?;
@@ -206,7 +234,7 @@ pub fn write_upkeep(entry: &mut Entry, s: &Stats) {
     entry.life_cost = paid(s.assumes.as_ref().and_then(|a| a.life));
 }
 
-/// Ghi nhịp bấm từng skill phụ, Charge, Infusion và đội đệ của skill chính, để thẻ nói được mà không cần PoB.
+/// Ghi nhịp bấm từng skill phụ, Charge, Infusion, đội đệ của skill chính, và thứ có dòng chưa tính, để thẻ nói được mà không cần PoB.
 fn write_rhythm(entry: &mut Entry, s: &Stats) {
     let a = s.assumes.as_ref();
     let round = |v: f64, n: f64| (v * n).round() / n;
@@ -221,6 +249,12 @@ fn write_rhythm(entry: &mut Entry, s: &Stats) {
     }
     entry.fuel = a.and_then(|a| a.fuel.as_ref()).map(Fuel::stored);
     entry.alone = a.and_then(|a| a.alone.clone());
+    entry.uncounted = Vec::new();
+    for u in &s.uncounted {
+        if !entry.uncounted.contains(&u.name) {
+            entry.uncounted.push(u.name.clone());
+        }
+    }
     entry.team = a.and_then(|a| a.minions.as_ref()).map(Team::stored);
     if let Some(m) = &entry.team {
         entry.minions = m.count.round() as u32;
@@ -294,10 +328,12 @@ pub fn remeasure(e: &mut Engine, b: &Entry) -> Result<Built, EngineError> {
         }
         now = after;
     }
-    if off(&b, &now) > 0.01 {
+    // Kháng chưa tới 75% cũng chọn lại, để rune và jewel bù.
+    if off(&b, &now) > 0.01 || short_resist(&now) > 0.0 {
         now = complete(e, &mut b)?;
     }
     write_upkeep(&mut b, &now);
+    write_rhythm(&mut b, &now);
     // DPS và EHP không cho thấy cách tính đòn Ambush đã đổi, nên build có đòn này luôn đo lại phần đó.
     if b.packs == 0.0 || b.hit == 0.0 || b.opener_dps > 0.0 {
         count_extras(e, &mut b)?;
@@ -599,6 +635,7 @@ fn finish(
         fuel: None,
         alone: None,
         team: None,
+        uncounted: Vec::new(),
     };
     complete(engine, &mut entry)?;
     Ok(entry)
