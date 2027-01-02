@@ -41,7 +41,7 @@ for _, name in ipairs({ "AMBUSH.hit", "TRUST.list", "TRUST.note", "TRUST.start",
 	"ASSUME.penalty_at", "ASSUME.player_penalty", "ASSUME.penalty", "CRAFT.each_rule", "CRAFT.limits", "CRAFT.crafted_limit",
 	"INEXORABLE.cycle", "ASSUME.against", "LIMIT.new", "RESULT.boss", "RESULT.hits", "DRINK.fight", "DRINK.low", "DRINK.read", "DRINK.uses", "DRINK.taken", "DRINK.measure", "DRINK.tell", "MANA.supply", "MANA.cost", "MANA.uptime", "MANA.read", "MANA.lost", "MANA.shield", "EMPOWER.blend", "AMBUSH.every", "AMBUSH.effect_ways", "CHECK.gives_rage",
 	"JUDGE.change", "JUDGE.broken", "JUDGE.call", "JUDGE.accept", "JUDGE.helps", "JUDGE.useful", "JUDGE.pick", "JUDGE.sift", "JUDGE.needs_flask", "FUEL.cover", "FUEL.more", "FUEL.marked", "FUEL.activated", "FUEL.activated_map", "FUEL.storm_loss", "FUEL.storm_hold", "FUEL.storm", "FUEL.storm_turns", "FUEL.storm_free", "FUEL.storm_map", "FUEL.storm_dry", "FUEL.storm_roam", "FUEL.storm_helps", "FUEL.spending", "FUEL.roams", "FUEL.hits", "FUEL.due", "FUEL.source", "FUEL.every", "FUEL.shares", "FUEL.shared", "FUEL.calls", "FUEL.storm_held", "FUEL.held", "FUEL.states_of", "FUEL.starved", "FUEL.spec", "PACE.tries", "PACE.free", "PACE.best", "UPTIME.held", "UPTIME.row", "UPTIME.keep", "UPTIME.storms", "UPTIME.inflicts", "UPTIME.plan", "UPTIME.mode", "UPTIME.blend", "UPTIME.share", "UPTIME.combos", "UPTIME.mean", "DRINK.kills", "DRINK.fed", "FLASK.uses", "TRADE.note", "USAGE.kind", "USAGE.of", "USAGE.added", "TRUST.runes", "MANA.install", "MANA.ticks", "LIFE.cost", "LIFE.supply", "LIFE.uptime", "LIFE.read", "LIFE.lost", "LIFE.sustain",
-	"MINION.fit", "MINION.share", "MINION.alive", "MINION.present", "MINION.sparks", "MINION.many",
+	"MINION.fit", "MINION.share", "MINION.alive", "MINION.present", "MINION.sparks", "MINION.many", "MINION.volley", "MINION.press", "MINION.doubtful", "USAGE.drop",
 	"JUDGE.weigh", "JUDGE.dried", "JUDGE.needs_mana", "JUDGE.reasons", "JUDGE.gains", "TRUST.mana_dry", "TRUST.ticked", "TRADE.costs_life" }) do
 	local code = source:match("\n(function " .. name:gsub("%.", "%%.") .. "%(.-\nend)\n")
 	-- `effect_ways` nhớ kết quả trong một biến ở ngoài hàm.
@@ -1226,6 +1226,33 @@ do
 	same("Phép vùng bán kính 1,4 mét", MINION.sparks(14, false), 0)
 	same("Phép vùng rộng: tối đa 2", MINION.sparks(60, false), 2)
 	same("Đạn trúng thì được một con", MINION.sparks(0, true), 1)
+	-- nguồn: codex/skills.json (Ember Fusillade: 0,4 giây mỗi lần dùng, tối đa 10 Ember, chờ 1,3 giây rồi bắn)
+	same("Ember Fusillade: 10 con mỗi 5,3 giây", MINION.volley(1 / 0.4, 10, 1.3), 10 / 5.3)
+	same("Không phải chờ thì như bấm thường", MINION.volley(2.5, 10, 0), 2.5)
+	same("Chưa đủ số con tối đa thì bấm cả trận", MINION.press(1.2, 5, 10), 1)
+	same("Tạo gấp đôi mức cần thì bấm nửa thời gian", MINION.press(4, 5, 10), 0.5)
+	same("Không tạo được con nào thì không bấm", MINION.press(0, 5, 10), 0)
+	do
+		local types, alone = SkillType, FUEL_ALONE
+		-- mức app chọn: mã số giả để kiểm luật
+		SkillType, FUEL_ALONE = { Channel = 1, Limit = 2, SkillConsumesIgnite = 3, Fire = 4 }, { DetonateDeadPlayer = "corpse" }
+		local function unsure(id, t) return MINION.doubtful({ id = id, skillTypes = t }) and 1 or 0 end
+		same("Fireball tính được", unsure("FireballPlayer", { [4] = true }), 0)
+		same("Skill giữ chuột chưa đủ căn cứ", unsure("IncineratePlayer", { [1] = true, [4] = true }), 1)
+		same("Skill mỗi lúc một cái chưa đủ căn cứ", unsure("TornadoPlayer", { [2] = true, [4] = true }), 1)
+		same("Skill cần xác chưa đủ căn cứ", unsure("DetonateDeadPlayer", { [4] = true }), 1)
+		SkillType, FUEL_ALONE = types, alone
+	end
+	-- Support có điều kiện mà không có gì thay thì rời khỏi build, các viên khác ở lại đúng thứ tự.
+	do
+		USAGE.held = { "Hit and Run" }
+		local group = { gemList = { { id = "skill" }, { id = "a" }, { id = "held", rgHeld = true }, { id = "b" } } }
+		USAGE.drop(group)
+		local left = {}
+		for _, g in ipairs(group.gemList) do left[#left + 1] = g.id end
+		same("Bỏ support có điều kiện", table.concat(left, " ") == "skill a b" and #USAGE.held == 0 and 1 or 0, 1)
+		USAGE.held = nil
+	end
 
 	-- nguồn: codex/keywords.json (Reviving: 8 giây, con chết thêm cộng 8 chia cho số con đang chết).
 	-- Một con sống 30 giây rồi chờ 8 giây.

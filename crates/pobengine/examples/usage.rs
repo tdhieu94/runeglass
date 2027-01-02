@@ -1,16 +1,20 @@
 //! Kiểm bằng Path of Building thật: phòng thử build đo theo cùng ba kết quả và cùng luật với Cố vấn. Support thêm điều kiện dùng không được
 //! tính vào số của build có sẵn, và các bản dựng được so bằng `JUDGE.pick` chứ không bằng EHP, kể cả bản phải uống flask Mana. Workflow Codex chạy file này.
 //! cargo run --release -p runeglass-pobengine --example usage -- <thư mục engine>
-use runeglass_buildgen::lab::Play;
+use runeglass_buildgen::{
+    lab::{catalog, Entry, Play},
+    support_pool,
+};
 use runeglass_pobengine::{
     advise::{item_fit, Aim},
-    lab::pick,
+    lab::{full, one_each, pick, remeasure, Built},
     Engine, Stats,
 };
 use serde_json::json;
 
 const ASSAULT: &str = "Metadata/Items/Gem/SkillGemShadowAssault";
 const RAPID: &str = "Metadata/Items/Gems/SupportGemMartialTempoTwo";
+const HIT_AND_RUN: &str = "Metadata/Items/Gem/SupportGemHitAndRun";
 const RING: &str = "Rarity: RARE\nThu\nIron Ring\nItem Level: 80\nImplicits: 0\n";
 
 fn main() {
@@ -43,7 +47,7 @@ fn main() {
         "không có support nào thêm điều kiện thì không ghi gì".into(),
     );
     for (name, id) in [
-        ("Hit and Run", "Metadata/Items/Gem/SupportGemHitAndRun"),
+        ("Hit and Run", HIT_AND_RUN),
         ("Dauntless", "Metadata/Items/Gem/SupportGemDauntless"),
         ("Cadence", "Metadata/Items/Gem/SupportGemCadence"),
         (
@@ -225,5 +229,61 @@ fn main() {
         pick(&mut e, Play::Boss, &three).unwrap() == 2,
         "ba bản: bỏ bản thiếu kháng, rồi lấy bản hơn hẳn".into(),
     );
+
+    // Gộp kho: bản cũ còn Hit and Run, bản mới thì không. Cả hai đều phải được thay trước khi so, nên bản nào thắng thì thẻ cũng sạch.
+    let sound = catalog().builds.iter().find(|b| {
+        b.plan.is_none()
+            && b.play == Play::Boss
+            && b.gems.len() > 4
+            && b.team.is_none()
+            && b.mana.is_none()
+    });
+    let clean = sound.unwrap();
+    let mut held = clean.clone();
+    held.gems.retain(|g| g != HIT_AND_RUN);
+    held.gems.pop();
+    held.gems.push(HIT_AND_RUN.into());
+    let usage = |s: &Stats| s.assumes.as_ref().unwrap().usage.clone();
+    let before = full(&mut e, &held).unwrap();
+    check(
+        usage(&before).is_some_and(|u| !u.counted),
+        format!("bản cũ: {:?}, DPS {:.0}", usage(&before), before.dps),
+    );
+    let old = remeasure(&mut e, &held).unwrap();
+    let same_else = |x: &Entry| {
+        let kept = held.gems.iter().filter(|g| *g != HIT_AND_RUN);
+        kept.clone().all(|g| x.gems.contains(g))
+            && x.auras == held.auras
+            && x.gear.len() == held.gear.len()
+    };
+    check(
+        !old.entry.gems.iter().any(|g| g == HIT_AND_RUN)
+            && old.entry.gems.len() == held.gems.len()
+            && support_pool(held.level).contains(old.entry.gems.last().unwrap())
+            && same_else(&old.entry)
+            && old.now.dps > before.dps,
+        format!(
+            "thay Hit and Run bằng {}: DPS {:.0}, các viên khác giữ nguyên",
+            old.entry.gems.last().unwrap(),
+            old.now.dps
+        ),
+    );
+    // Bản mới yếu hơn rồi mạnh hơn bản cũ. mức app chọn: số ví dụ để kiểm.
+    for (by, wins) in [(0.5, false), (2.0, true)] {
+        let mut new: Built = old.clone();
+        new.entry.ascendancy = "bản mới".into();
+        stronger(&mut new.now, by);
+        let one = one_each(&mut e, Play::Boss, vec![old.clone(), new]).unwrap();
+        check(
+            one.len() == 1
+                && (one[0].entry.ascendancy == "bản mới") == wins
+                && !one[0].entry.gems.iter().any(|g| g == HIT_AND_RUN)
+                && usage(&one[0].now).is_none(),
+            format!(
+                "bản mới mạnh gấp {by}: bản {} thắng, không còn support có điều kiện",
+                if wins { "mới" } else { "cũ" }
+            ),
+        );
+    }
     std::process::exit(i32::from(wrong > 0));
 }

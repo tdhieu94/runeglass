@@ -101,6 +101,31 @@ pub fn complete(engine: &mut Engine, entry: &mut Entry) -> Result<(), EngineErro
     Ok(())
 }
 
+/// Support thêm điều kiện dùng (`USAGE` trong `runeglass_pob.lua`) không được tính vào số của build, nên không được nằm trên thẻ: thay bằng viên
+/// được tính, rồi hoàn thiện và đo lại. Build không có viên nào thì để nguyên. Trả tên các viên đã thay. Khi gộp kho phải gọi cho cả bản cũ lẫn
+/// bản mới trước khi so, vì bản nào cũng có thể thắng.
+pub fn swap_held(engine: &mut Engine, entry: &mut Entry) -> Result<Vec<String>, EngineError> {
+    let mut r = serde_json::to_value(pob_request(&open(entry).map_err(bad)?)).map_err(bad)?;
+    aim(&mut r, entry.play);
+    r["support_pool"] = serde_json::json!(support_pool(entry.level));
+    let out = engine.lab_swap(&r.to_string())?;
+    if out.held.is_empty() {
+        return Ok(out.held);
+    }
+    let mut plain = entry.clone();
+    entry.gems = out.gems;
+    complete(engine, entry)?;
+    // Viên mới tốn thêm Mana thì build có khi không còn đạt điều kiện vào kho: lúc đó chỉ bỏ viên cũ ra.
+    if entry.barred().is_some() {
+        plain.gems = out.without;
+        complete(engine, &mut plain)?;
+        if plain.barred().is_none() {
+            *entry = plain;
+        }
+    }
+    Ok(out.held)
+}
+
 fn round_packs(v: Option<f64>) -> f64 {
     (v.unwrap_or(0.0) * 10.0).round() / 10.0
 }
@@ -210,6 +235,77 @@ pub fn count_extras(engine: &mut Engine, entry: &mut Entry) -> Result<(), Engine
         k.hit = round_hit(s.hit);
     }
     Ok(())
+}
+
+/// Kết quả của build kèm phần hoàn thiện, đúng như app tính lại.
+pub fn full(e: &mut Engine, b: &Entry) -> Result<Stats, EngineError> {
+    let g = open(b).map_err(bad)?;
+    e.calc_gen(&serde_json::to_string(&pob_request(&g)).map_err(bad)?)
+}
+
+/// Một build đã lưu và số đo lúc này, để so theo luật chung.
+#[derive(Clone)]
+pub struct Built {
+    pub entry: Entry,
+    pub now: Stats,
+}
+
+/// Đo lại một build đã lưu. Support thêm điều kiện dùng thì thay trước khi so (`swap_held`). Cách tính đã đổi với build này thì chọn lại phần hoàn thiện theo số mới.
+pub fn remeasure(e: &mut Engine, b: &Entry) -> Result<Built, EngineError> {
+    let mut b = b.clone();
+    if let Some((x, y)) = b.clash() {
+        return Err(bad(format!("{x} và {y} cùng nhóm")));
+    }
+    let mut now = full(e, &b)?;
+    let held = |s: &Stats| s.assumes.as_ref().is_some_and(|a| a.usage.is_some());
+    if held(&now) {
+        let names = swap_held(e, &mut b)?;
+        now = full(e, &b)?;
+        if held(&now) {
+            return Err(bad(format!("chưa thay được {}", names.join(", "))));
+        }
+    }
+    if off(&b, &now) > 0.01 {
+        complete(e, &mut b)?;
+        now = full(e, &b)?;
+    }
+    write_upkeep(&mut b, &now);
+    // DPS và EHP không cho thấy cách tính đòn Ambush đã đổi, nên build có đòn này luôn đo lại phần đó.
+    if b.packs == 0.0 || b.hit == 0.0 || b.opener_dps > 0.0 {
+        count_extras(e, &mut b)?;
+    }
+    Ok(Built { entry: b, now })
+}
+
+pub fn off(b: &Entry, s: &Stats) -> f64 {
+    let (dps, ehp) = b.kit.as_ref().map_or((b.dps, b.ehp), |k| (k.dps, k.ehp));
+    (s.dps / dps - 1.0).abs().max((s.ehp / ehp - 1.0).abs())
+}
+
+/// Hai bản dựng của cùng một chỗ trong kho: cùng build của danh mục, hoặc cùng skill, class và lối chơi.
+fn same(a: &Entry, b: &Entry) -> bool {
+    let id = |e: &Entry| e.plan.as_ref().map(|p| p.id.clone());
+    (a.play, &a.class, &a.gems[0], id(a)) == (b.play, &b.class, &b.gems[0], id(b))
+}
+
+/// Mỗi chỗ trong kho giữ một bản, chọn bằng luật chung của Cố vấn (`pick`). Bản đứng trước (đang có) thắng khi hai bản ngang nhau,
+/// nếu không thì lịch chạy định kỳ sẽ đổi qua đổi lại mãi.
+pub fn one_each(e: &mut Engine, play: Play, all: Vec<Built>) -> Result<Vec<Built>, EngineError> {
+    let mut spots: Vec<Vec<Built>> = Vec::new();
+    for b in all {
+        match spots.iter_mut().find(|s| same(&s[0].entry, &b.entry)) {
+            Some(s) => s.push(b),
+            None => spots.push(vec![b]),
+        }
+    }
+    spots
+        .into_iter()
+        .map(|mut s| {
+            let list: Vec<_> = s.iter().map(|b| (&b.now, uptime(&b.now))).collect();
+            let i = pick(e, play, &list)?;
+            Ok(s.swap_remove(i))
+        })
+        .collect()
 }
 
 /// Ghi đóng góp của từng món vào build.

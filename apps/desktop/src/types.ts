@@ -841,7 +841,7 @@ export interface Fuel {
 export interface Team {
   /** Đệ tạm thời thì là số con có mặt trung bình. */
   count: number;
-  /** Đếm bằng cách nào: "spirit", "typed", "pack", "one", "fire", "unknown". */
+  /** Đếm bằng cách nào: "spirit", "typed", "pack", "one", "fire", "swarm", "unknown". */
   how: string;
   cost?: number;
   spirit?: number;

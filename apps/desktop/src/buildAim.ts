@@ -256,6 +256,7 @@ export function teamText(m: Team): string[] {
     : m.how === "pack" ? t.asTeamPack(n)
     : m.how === "typed" ? t.asTeamTyped(n)
     : m.how === "one" ? t.asTeamOne
+    : m.how === "swarm" ? t.asTeamSwarm(n, some(1 / (m.rate || 1)))
     : m.how === "fire" ? (m.count > 0 ? t.asTeamFire(n, m.source ?? "", (m.rate ?? 0).toFixed(1), some(m.lasts ?? 0), whole(m.limit ?? 0)) : t.asTeamFireNone)
     : t.asTeamUnknown;
   if (m.count <= 0) return [count];
