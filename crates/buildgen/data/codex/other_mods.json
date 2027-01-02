@@ -1,4 +1,4 @@
-{"gameVersion": "1.0.1.2.2", "items": [
+{"gameVersion": "1.0.1.2.3", "items": [
 {"id": "ChestChaosProjectiles", "source": "strongbox", "text": "Casts Chaos Barrages\n(10-20)% more Rarity of Contained Items", "level": 1, "kind": "prefix"},
 {"id": "ChestFlameVolatile", "source": "strongbox", "text": "Summons Volatile Crags\n(10-20)% more Rarity of Contained Items", "level": 1, "kind": "prefix"},
 {"id": "ChestFreeze", "source": "strongbox", "text": "Freezes you when activated\n(10-20)% more Rarity of Contained Items", "level": 8, "kind": "prefix"},

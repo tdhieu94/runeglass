@@ -1,4 +1,4 @@
-{"gameVersion": "1.0.1.2.2", "items": [
+{"gameVersion": "1.0.1.2.3", "items": [
 {"id": "MonsterAdditionalChains1", "kind": "suffix", "text": "", "level": 10, "rare_only": false, "stats": {"number_of_chains": 2, "projectile_chain_from_terrain_chance_%": 50}},
 {"id": "MonsterAdditionalProjectiles1", "kind": "suffix", "text": "", "level": 10, "rare_only": false, "stats": {"number_of_additional_projectiles": 4}},
 {"id": "MonsterAlwaysBleed1", "kind": "suffix", "text": "", "level": 16, "rare_only": false, "stats": {"global_bleed_on_hit": 1}},

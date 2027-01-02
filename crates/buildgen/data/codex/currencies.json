@@ -1,4 +1,4 @@
-{"gameVersion": "1.0.1.2.2", "items": [
+{"gameVersion": "1.0.1.2.3", "items": [
 {"id": "CurrencyVerisiumAlloy2", "name": "Adaptive Alloy", "kind": "currency", "text": "Removes a random modifier and augments a Rare item with a new guaranteed modifier", "use": "Right click this item then left click a Rare item to apply it."},
 {"id": "CurrencyJewelleryQualityAttribute", "name": "Adaptive Catalyst", "kind": "currency", "text": "Adds quality that enhances Attribute modifiers on a ring or amulet\nReplaces other quality types", "use": "Right click this item then left click a ring or amulet to apply it."},
 {"id": "AbyssalBenchTicketBreach", "name": "Altered Collarbone", "kind": "currency", "text": "Desecrates a Rare Amulet, Ring or Belt with a\nchance for otherworldly modifiers", "use": "Right click this item then left click a Rare item to apply it."},
