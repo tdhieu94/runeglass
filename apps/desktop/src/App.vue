@@ -1464,7 +1464,7 @@ const fmtTime = (s: number) => new Date(s * 1000).toLocaleString();
               <ul class="lab-extras">
                 <li v-for="x in genResult.extras" :key="x.gem.id">
                   <strong>{{ x.gem.name }}</strong> <span class="pill off">{{ t.labRole[x.role] ?? x.role }}</span>
-                  <div class="quiet small">{{ x.pace ? paceText(x.pace) : t.labRoleWhy[x.role] }}<template v-if="x.gives.includes('Stealth')"> {{ t.labStealth }}</template><template v-else-if="x.gives.length"> {{ t.labGives(x.gives.map(stateName).join(", ")) }}</template></div>
+                  <div class="quiet small">{{ x.pace ? paceText(x.pace) : t.labRoleWhy[x.role] }}<template v-if="x.gives.includes('Stealth')"> {{ t.labStealth }}</template><template v-else-if="x.gives.includes('RagingSpirits')"> {{ t.labSparks }}</template><template v-else-if="x.gives.length"> {{ t.labGives(x.gives.map(stateName).join(", ")) }}</template></div>
                   <div v-if="x.supports.length" class="small">{{ t.labExtraSupports }}: {{ x.supports.map((s) => s.name).join(", ") }}</div>
                 </li>
               </ul>

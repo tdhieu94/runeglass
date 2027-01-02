@@ -132,6 +132,17 @@ pub struct LabPick {
     pub least: f64,
 }
 
+/// Kết quả của `Engine::lab_swap`.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct LabSwap {
+    /// Tên các support thêm điều kiện dùng đã được thay; trống thì build không có viên nào.
+    pub held: Vec<String>,
+    /// Skill chính và support sau khi thay.
+    pub gems: Vec<String>,
+    /// Skill chính và support khi chỉ bỏ các viên đó ra, không thay bằng gì.
+    pub without: Vec<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LabPart {
     pub label: String,
@@ -464,6 +475,11 @@ impl Engine {
     pub fn lab_pick(&mut self, marks: &[serde_json::Value]) -> Result<LabPick, EngineError> {
         let marks = serde_json::json!(marks).to_string();
         self.call("lab_pick", &marks).and_then(|s| parse(&s))
+    }
+
+    /// Thay các support thêm điều kiện dùng của build đã lưu, giữ nguyên phần còn lại. JSON `{…PobRequest có kit, weight, support_pool}`.
+    pub fn lab_swap(&mut self, req_json: &str) -> Result<LabSwap, EngineError> {
+        self.call("lab_swap", req_json).and_then(|s| parse(&s))
     }
 
     /// Hoàn thiện build phòng thử: jewel, rune, anoint, flask, charm. JSON `{…PobRequest có items, weight}`.

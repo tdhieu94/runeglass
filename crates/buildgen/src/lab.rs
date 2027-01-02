@@ -94,7 +94,7 @@ pub fn can_be_main(tags: &[String]) -> bool {
     !needs_setup && (has("minion") || !(has("persistent") || has("buff")))
 }
 
-/// Tag không nói hết: thú cưỡi không phải cách đánh, còn Raging Spirits chỉ ra khi dùng phép lửa khác.
+/// Tag không nói hết: thú cưỡi không phải cách đánh, còn Raging Spirits chỉ ra khi dùng phép lửa khác nên chỉ dựng cho danh mục (`KIT.sparks` chọn phép đó).
 pub fn is_plan(gem_id: &str) -> bool {
     !["SkillGemRhoaMount", "SkillGemRagingSpirits"]
         .iter()
@@ -574,7 +574,7 @@ pub struct Team {
     /// Đệ tạm thời thì là số con có mặt trung bình.
     pub count: f64,
     /// "spirit": lấp hết Spirit còn lại; "typed": người chơi ghi trong PoB; "pack": số con trong bầy; "one": skill chỉ gọi một con; "fire": phép
-    /// Fire tạo ra; "unknown": chưa có dữ liệu nên tính một con.
+    /// Fire tạo ra; "swarm": skill tự sinh theo nhịp, tối đa bằng số ghi trên gem; "unknown": chưa có dữ liệu nên tính một con.
     pub how: String,
     /// Mỗi con giữ bao nhiêu Spirit, và build có tất cả bao nhiêu.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -590,6 +590,9 @@ pub struct Team {
     pub lasts: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limit: Option<f64>,
+    /// Phép tạo đệ bắn theo loạt (Ember Fusillade): mỗi loạt mấy con.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub burst: Option<f64>,
     /// Phần thời gian đệ có mặt (0 đến 1). `lives`: giả định mỗi con sống mấy giây; `revive`: con chết đầu tiên chờ mấy giây. Không có khi đệ
     /// không chết.
     pub up: f64,

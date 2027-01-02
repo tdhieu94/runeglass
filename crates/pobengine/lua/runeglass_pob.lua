@@ -4,6 +4,8 @@ local dkjson
 
 function runeglass_init()
 	dkjson = require "dkjson"
+	-- Phép tính gốc của PoB, trước mọi phần sửa ở dưới: dùng để hỏi chi phí của skill không phải skill chính.
+	MINION.raw = require("Modules.CalcBase").offence
 	-- Trước EMPOWER và AMBUSH: mỗi lần đo của hai phần đó cũng phải đi qua hai phép tính này.
 	INEXORABLE.install()
 	EMPOWER.install()
@@ -702,6 +704,7 @@ local slowdown = 1
 -- phòng thử build, Cố vấn, "Hợp build?", trang nhân vật. Mỗi lần PoB tính là đếm lại, nên cây, đồ, support hay aura đổi thì số đệ đổi theo.
 -- Đệ giữ Spirit theo từng con (`MultipleReservation`): lấp hết Spirit còn lại sau aura và skill khác, giá mỗi con là giá PoB tính sau support.
 -- Bầy (`CreatesPackCompanion`): một lần giữ Spirit cho cả bầy, số con ghi trên gem. Raging Spirits: số con tạo mỗi giây nhân thời gian tồn tại.
+-- Ravenous Swarm: số con tối đa ghi trên gem ở đúng level.
 -- Đệ tạm thời khác thì chưa có dữ liệu về nhịp tạo: tính một con và nói ra.
 MINION = {
 	-- giả định: minion_lives. Mỗi đệ sống được trung bình bao nhiêu giây khi đánh boss.
@@ -716,6 +719,9 @@ MINION = {
 	-- nguồn: codex/skills.json (Raging Spirits): phép Fire có vùng, mỗi 1,5 mét bán kính một con; đạn của phép Fire thì trúng được một con; tối đa 2 con
 	-- mỗi lần dùng. PoB: 10 đơn vị là 1 mét.
 	SPARK = { skill = "RagingSpiritsPlayer", radius = 15, most = 2 },
+	-- Skill tự tạo đệ theo nhịp: chỉ số ghi số con tối đa và số mili giây giữa hai con. nguồn: tên chỉ số trong file gem của PoB, chữ ở
+	-- codex/skills.json (Ravenous Swarm). Gem không ghi mỗi con tồn tại bao lâu: coi như ở lại tới hết trận. giả định: swarm_stays
+	SWARM = { most = "ravenous_swarm_maximum_swarm_count", every = "base_cooldown_modifiable_repeat_interval_ms" },
 	-- Cách đếm đang dùng {least, gap, typed}. nil: chưa mở build theo skill chính nào, giữ đúng ô Count của PoB.
 	on = nil,
 	seen = {},
@@ -753,9 +759,16 @@ function MINION.alive(n, lives, revive)
 	return MINION.seen[key]
 end
 
--- Đệ tạm thời có mặt trung bình bao nhiêu con.
-function MINION.present(rate, lasts, limit)
-	return math.min(limit, rate * lasts)
+-- Số đệ có mặt trung bình. Cứ `period` giây lại ra một loạt `n` con, cách nhau `gap` giây, mỗi con tồn tại `lasts` giây. Quá giới hạn thì con cũ
+-- nhất mất (nguồn: codex/keywords.json, Limit), nên một con chỉ sống tới khi có thêm `limit` con nữa ra sau nó.
+function MINION.present(n, gap, period, lasts, limit)
+	if n <= 0 or limit <= 0 then return 0 end
+	local total = 0
+	for i = 0, n - 1 do
+		local volleys, place = math.floor((i + limit) / n), (i + limit) % n
+		total = total + math.min(lasts, volleys * period + (place - i) * gap)
+	end
+	return total / period
 end
 
 -- Một lần dùng phép Fire tạo mấy Raging Spirits.
@@ -784,22 +797,96 @@ function MINION.commanded(skill)
 	return false
 end
 
--- Phép Fire người chơi tự bấm tạo Raging Spirits nhanh nhất: {name, rate}. Chưa trừ thời gian bấm skill khác và chưa xét đủ Mana.
-function MINION.spell(env)
-	local best
+-- Tay phải bấm phép đó bao nhiêu phần thời gian: lúc nào cũng đủ số con tối đa thì giãn nhịp ra được, tới mức con mới vừa kịp thay con hết hạn.
+-- Chưa đủ thì bấm cả trận. Ý nghĩa các số như `MINION.present`.
+function MINION.press(n, gap, period, lasts, limit)
+	if n <= 0 or limit <= 0 then return 0 end
+	local slow = math.huge
+	for i = 0, n - 1 do
+		local volleys, late = math.floor((i + limit) / n), ((i + limit) % n - i) * gap
+		if volleys > 0 then slow = math.min(slow, (lasts - late) / volleys) elseif late > lasts then return 1 end
+	end
+	return slow > period and period / slow or 1
+end
+
+-- Chưa đủ căn cứ để nói mỗi lần dùng tạo được mấy Raging Spirits lúc đánh boss: skill giữ chuột, skill mỗi lúc chỉ có một cái, skill phải tiêu
+-- trạng thái của quái, skill cần xác hay quái sắp chết. Curse thì bỏ hẳn: dùng một lần cho cả trận chứ không bấm liên tục. giả định: spark_spells
+function MINION.doubtful(e)
+	local t = e.skillTypes
+	for _, k in ipairs({ "Channel", "Limit", "SkillConsumesFreeze", "SkillConsumesIgnite", "SkillConsumesShock" }) do
+		if SkillType[k] and t[SkillType[k]] then return true end
+	end
+	return FUEL_ALONE[e.id] ~= nil
+end
+
+-- Chi phí và số khác của một skill không phải skill chính, tính bằng chính phép tính của PoB. Không đụng tới số của skill chính.
+function MINION.other(env, skill)
+	local actor, o = env.player, env.player.output
+	local copy = {}
+	for k, v in pairs(o) do copy[k] = v end
+	-- Skill chính giữ Spirit nên không tốn Mana, mà PoB cộng dồn chi phí mỗi giây: bỏ số cũ đi.
+	for k in pairs(copy) do if type(k) == "string" and k:find("Cost") then copy[k] = nil end end
+	actor.output = copy
+	local ok, err = pcall(MINION.raw, env, actor, skill)
+	actor.output = o
+	if not ok then error(err, 0) end
+	return copy
+end
+
+-- Phép Fire người chơi tự bấm giữ được nhiều Raging Spirits nhất: {name, id, skill, và khi bấm liên tục: n con mỗi loạt, cách nhau gap giây, period
+-- giây một loạt, mỗi loạt bấm casts lần, trung bình có mặt count con}.
+-- Trả thêm true khi có phép Fire mà app chưa đủ căn cứ để tính (`MINION.doubtful`).
+function MINION.spell(env, lasts, limit)
+	local best, odd
 	for _, s in ipairs(env.player.activeSkillList) do
 		local t, e = s.skillTypes, s.activeEffect.grantedEffect
-		if t[SkillType.Spell] and t[SkillType.Fire] and not (t[SkillType.Minion] or t[SkillType.Triggered] or t[SkillType.Persistent] or t[SkillType.SummonsTotem])
-			and num(e.castTime) > 0 then
+		if t[SkillType.Spell] and t[SkillType.Fire] and not (t[SkillType.Minion] or t[SkillType.Triggered] or t[SkillType.Persistent] or t[SkillType.SummonsTotem]
+			or t[SkillType.AppliesCurse]) and num(e.castTime) > 0 then
 			local list, cfg = s.skillModList, s.skillCfg
 			local radius = num(s.skillData.radius) * math.sqrt(math.max(0, calcLib.mod(list, cfg, "AreaOfEffect", "AreaOfEffectPrimary")))
-			local rate = calcLib.mod(list, cfg, "Speed") / e.castTime
-			if num(s.skillData.cooldown) > 0 then rate = math.min(rate, calcLib.mod(list, cfg, "CooldownRecovery") / s.skillData.cooldown) end
-			rate = rate * MINION.sparks(radius, t[SkillType.Projectile] or false)
-			if rate > 0 and (not best or rate > best.rate) then best = { name = e.name, rate = rate } end
+			local casts = calcLib.mod(list, cfg, "Speed") / e.castTime
+			if num(s.skillData.cooldown) > 0 then casts = math.min(casts, calcLib.mod(list, cfg, "CooldownRecovery") / s.skillData.cooldown) end
+			local each = MINION.sparks(radius, t[SkillType.Projectile] or false)
+			-- Skill có vùng mà không ghi bán kính (Flame Wall chỉ ghi chiều dài): không biết được mấy con, khác với vùng quá nhỏ.
+			local unsized = each == 0 and t[SkillType.Area] and num(s.skillData.radius) == 0
+			if unsized or each > 0 and MINION.doubtful(e) then odd = true
+			elseif each * casts > 0 then
+				local uses = FUEL_USES[e.id]
+				local x = { name = e.name, id = s.activeEffect.gemData and s.activeEffect.gemData.gameId, skill = s, n = each, gap = 0, period = 1 / casts, casts = 1 }
+				-- nguồn: codex/skills.json (Ember Fusillade: dồn tối đa 10 Ember, bay lên 1,3 giây rồi bắn lần lượt). giả định: spark_volley
+				if uses and uses.casts then
+					x.casts, x.n = uses.casts, each * uses.casts
+					x.gap = num(calcLib.buildSkillInstanceStats(s.activeEffect, e, e.statSets[1]).blazing_cluster_delay_between_projectiles_ms) / 1000
+					x.period = uses.casts / casts + num(MINION.other(env, s).Duration)
+				end
+				x.count = MINION.present(x.n, x.gap, x.period, lasts, limit)
+				if not best or x.count > best.count then best = x end
+			end
 		end
 	end
-	return best
+	return best, odd
+end
+
+-- Raging Spirits: ghi số con, phần thời gian tay phải bấm phép Fire, và cộng Mana, Life của phép đó vào chi phí mỗi giây của skill chính. Chạy
+-- trước khi `MANA` đọc chi phí.
+function MINION.pay(env, skill, o)
+	local inst = skill.activeEffect.srcInstance or {}
+	if skill.activeEffect.grantedEffect.id ~= MINION.SPARK.skill or num(inst.count) > 1 then return end
+	local lasts, limit = num(o.Duration), num(o.ActiveMinionLimit)
+	local spell, odd = MINION.spell(env, lasts, limit)
+	o.MinionLasts = lasts
+	o.MinionUnsure = not spell and odd or nil
+	o.MinionSource, o.MinionSourceId, o.MinionRate = spell and spell.name, spell and spell.id, spell and spell.n / spell.period or 0
+	if not spell then return end
+	o.MinionPress = MINION.press(spell.n, spell.gap, spell.period, lasts, limit)
+	o.MinionBurst = spell.n > 2 and spell.n or nil -- nguồn: codex/skills.json (Raging Spirits: tối đa 2 con mỗi lần bấm, hơn nữa là bắn theo loạt)
+	o.MinionPresent = MINION.present(spell.n, spell.gap, spell.period / o.MinionPress, lasts, limit)
+	o.MinionCasts = spell.casts / spell.period * o.MinionPress
+	local cost = MINION.other(env, spell.skill)
+	for _, k in ipairs({ "Mana", "Life", "LifePercent" }) do
+		local each = num(cost[k .. "Cost"])
+		if each > 0 then o[k .. "PerSecondCost"] = num(o[k .. "PerSecondCost"]) + each * o.MinionCasts end
+	end
 end
 
 -- Đang tính skill chính là skill gọi đệ của người chơi.
@@ -862,13 +949,26 @@ function MINION.read(env, skill, o)
 		for _, k in ipairs(MINION.PACKS) do if num(stats[k]) > 0 then o.MinionCount, o.MinionHow = stats[k], "pack" end end
 	elseif typed then o.MinionCount, o.MinionHow = typed, "typed"
 	elseif e.id == MINION.SPARK.skill then
-		local spell = MINION.spell(env)
-		o.MinionHow, o.MinionSource, o.MinionRate, o.MinionLasts = "fire", spell and spell.name, spell and spell.rate or 0, num(o.Duration)
-		o.MinionCount = MINION.present(o.MinionRate, o.MinionLasts, num(o.ActiveMinionLimit))
+		-- `MINION.pay` đã ghi phép nào tạo và nhịp tạo.
+		o.MinionHow, o.MinionCount = "fire", num(o.MinionPresent)
+		if o.MinionUnsure then o.MinionHow, o.MinionCount = "unknown", 1 end
+	elseif MINION.swarm(skill) then
+		local stats = calcLib.buildSkillInstanceStats(skill.activeEffect, e, e.statSets[1])
+		-- Dòng trên gem: tốc độ hồi chiêu cũng làm nhịp tạo nhanh hơn. Nhịp tạo chỉ quyết định bao lâu thì đủ đàn.
+		local faster = calcLib.mod(skill.skillModList, skill.skillCfg, "CooldownRecovery")
+		o.MinionHow, o.MinionCount, o.MinionRate = "swarm", stats[MINION.SWARM.most], 1000 * faster / stats[MINION.SWARM.every]
 	else o.MinionCount, o.MinionHow = 1, t[SkillType.Duration] and "unknown" or "one" end
 	if num(o.MinionRevivalSpeed) > 0 and not t[SkillType.MinionsAreUndamagable] and not t[SkillType.Duration] then
 		o.MinionRevive = o.MinionRevivalSpeed * (t[SkillType.CreatesCompanion] and 1 or MINION.REVIVE / MINION.REVIVE_POB)
 	end
+end
+
+-- Skill tự tạo đệ theo nhịp ghi sẵn trên gem (`MINION.SWARM`).
+function MINION.swarm(skill)
+	local effect = skill.activeEffect
+	local set = effect.grantedEffect.statSets and effect.grantedEffect.statSets[1]
+	local stats = set and calcLib.buildSkillInstanceStats(effect, effect.grantedEffect, set) or {}
+	return num(stats[MINION.SWARM.most]) > 0 and num(stats[MINION.SWARM.every]) > 0
 end
 
 -- Gem chính của một nhóm skill.
@@ -1329,6 +1429,7 @@ function MANA.install()
 		offence(env, actor, skill)
 		if actor ~= env.player then return end
 		local o = actor.output
+		MINION.pay(env, skill, o)
 		DRINK.measure(env, actor, skill)
 		-- giả định: mana_full. Mốc 0 là Mana không đỡ gì, mốc 1 là đánh liên tục vẫn đủ Mana: hai trường hợp đó không phải tính lại.
 		if MANA.shield(o) <= 0 or MANA.uptime(o) >= 1 then return end
@@ -1501,6 +1602,12 @@ AIM.WALK = 2
 -- Build của đệ: sát thương nằm ở bảng riêng.
 function AIM.source(o)
 	return num(o.CombinedDPS) <= 0 and num(o.TotalDPS) <= 0 and o.Minion or o
+end
+
+-- Tay người chơi có rảnh không: đệ, skill tự chạy hay totem đánh thay. Raging Spirits thì không rảnh, vì phải bấm phép Fire tạo ra chúng.
+function MINION.hands_free(o, types)
+	if num(o.MinionPress) > 0 then return false end
+	return AIM.source(o) ~= o or types[SkillType.Persistent] or types[SkillType.Triggered] or types[SkillType.SummonsTotem] or false
 end
 
 -- Đòn đánh bằng vũ khí: PoB để nhiều số theo từng tay, lấy trung bình các tay có số.
@@ -3092,7 +3199,8 @@ function ROLE.change(old, new)
 end
 
 -- Thử thay từng support bằng support khác hợp với kỹ năng chính; giữ nếu tốt hơn.
-local function optimize_supports(w, pool, deadline, log, group, steps)
+-- `held`: chỉ thay các viên `USAGE.hold` đang tháo ra.
+local function optimize_supports(w, pool, deadline, log, group, steps, held)
 	group = group or build.skillsTab.socketGroupList[1]
 	local main = build.calcsTab.mainEnv.player.mainSkill
 	if not group or not main then return 0 end
@@ -3131,10 +3239,13 @@ local function optimize_supports(w, pool, deadline, log, group, steps)
 		if os.clock() >= deadline then break end
 		local inst = group.gemList[slot]
 		local isSupport = inst.gemData and inst.gemData.grantedEffect and inst.gemData.grantedEffect.support
-		if not isSupport or inst.enabled == false and not inst.rgHeld or inst.rgKeep then goto continue end
+		if not isSupport or inst.enabled == false and not inst.rgHeld or inst.rgKeep or held and not inst.rgHeld then goto continue end
 		local calcFunc, base = build.calcsTab:GetMiscCalculator()
 		local orig = { gemData = inst.gemData, gemId = inst.gemId, skillId = inst.skillId, nameSpec = inst.nameSpec, level = inst.level, enabled = inst.enabled }
 		local best, bestV, tried = nil, objective(base, w), {}
+		-- Thay viên có điều kiện: build đang trả nổi Mana và Life thì viên mới không được làm nó thiếu, vì thiếu là không được vào kho.
+		-- nguồn: `LIFE.sustain`, 1 là đủ cả trận
+		local paid = held and LIFE.sustain(base) >= 1
 		local least = inst.rgFree and JUDGE.UP.add or JUDGE.UP.swap
 		for _, f in ipairs(fits) do
 			if os.clock() >= deadline then break end
@@ -3148,7 +3259,7 @@ local function optimize_supports(w, pool, deadline, log, group, steps)
 				local v = objective(o, w)
 				if learn and not learn.short then found[#found + 1] = { f = f, v = v } end
 				if JUDGE.ref then tried[#tried + 1] = { f = f, o = o }
-				elseif v > bestV + 1e-4 then best, bestV = f, v end
+				elseif v > bestV + 1e-4 and not (paid and LIFE.sustain(o) < 1) then best, bestV = f, v end
 			end
 		end
 		-- Build của người chơi: viên đạt luật có điểm cao nhất; cận chiến thì phải đạt luật cả khi áp sát. Gọi lại ở mức khác của giả định
@@ -3973,6 +4084,8 @@ local function detect_states(mode, only)
 	local found, order, openers, swing, at = {}, {}, {}, 1, nil
 	-- Build đệ, hay skill chính tự chạy: tay người chơi rảnh.
 	local idle = false
+	-- Phép Fire tạo Raging Spirits: {id, every, press}.
+	local spark = nil
 	local function add(var, value, why, share, event, on, from)
 		if share <= 0 then return end
 		-- Số đếm được có hai mức (làm tròn xuống và lên) nên mỗi mức một dòng.
@@ -4010,7 +4123,8 @@ local function detect_states(mode, only)
 			local name, given = gem.name, gem.grantedEffect.skillTypes or {}
 			if i == keep then
 				swing = swings > 0 and swings or 1
-				idle = AIM.source(o) ~= o or types[SkillType.Persistent] or types[SkillType.Triggered] or types[SkillType.SummonsTotem] or false
+				idle = MINION.hands_free(o, types)
+				spark = num(o.MinionCasts) > 0 and { id = o.MinionSourceId, every = 1 / o.MinionCasts, press = o.MinionPress } or nil
 			end
 			-- Skill vào Stealth để mở đầu bằng Ambush: nhịp dùng và thời gian bấm đã tính trong `AMBUSH.dps`.
 			local enters = AMBUSH.on and i ~= keep and AMBUSH.on.skill == name and AMBUSH.every(AMBUSH.on.cooldown, swing) or nil
@@ -4025,6 +4139,11 @@ local function detect_states(mode, only)
 					use = PACE.read(o, group.gemList[1], types)
 					opener = #openers + 1
 					openers[opener] = { id = gem.gameId, name = name, least = use.least, busy = use.busy, span = 0, alone = FUEL_ALONE[gem.grantedEffect.id], mana = num(o.ManaCost), life = num(o.LifeCost) }
+					-- Phép tạo Raging Spirits bấm đều theo nhịp đã tính, và thời gian bấm nó đã nằm ở `FUEL.load`.
+					if spark and spark.id == gem.gameId then
+						local s = openers[opener]
+						s.fixed, s.least, s.busy, s.press = spark.every, math.min(s.least, spark.every), 0, spark.press
+					end
 					-- Gây Engulfed cho đòn Ambush tiêu: mức app chọn: mỗi lần Ambush bấm một lần, vì đòn đó tiêu mất Engulfed.
 					for _, e in ipairs(AMBUSH.on and gem.additionalGrantedEffects or {}) do
 						if e.id:find("^EngulfedInDarkness") then openers[opener].fixed = math.max(use.least, AMBUSH.every(AMBUSH.on.cooldown, swing)) end
@@ -5810,7 +5929,7 @@ local function add_combo(w, req, pool, deadline, partners)
 	end
 	-- Mỗi skill mở đường tạo được điều kiện gì khi đi trong build này, và bấm mất bao lâu.
 	local first = build.calcsTab.mainEnv.player.mainSkill
-	local idle = AIM.source(build.calcsTab.mainOutput) ~= build.calcsTab.mainOutput or first and (first.skillTypes[SkillType.Persistent] or first.skillTypes[SkillType.Triggered] or first.skillTypes[SkillType.SummonsTotem])
+	local idle = MINION.hands_free(build.calcsTab.mainOutput, first and first.skillTypes or {})
 	local busy = 0
 	for _, c in ipairs(openers) do
 		if os.clock() >= deadline then break end
@@ -5972,6 +6091,12 @@ function USAGE.release(group)
 	for _, inst in ipairs(group.gemList) do if inst.rgHeld then inst.enabled = true end end
 end
 
+-- Bỏ hẳn viên chưa có gì thay: viên nằm trên thẻ mà số không tính tới nó thì người chơi bị hiểu nhầm.
+function USAGE.drop(group)
+	for i = #group.gemList, 1, -1 do if group.gemList[i].rgHeld then table.remove(group.gemList, i) end end
+	USAGE.held = {}
+end
+
 local function lab_load(req)
 	req.gem_level = req.gem_level or math.min(20, math.max(1, math.floor(req.level / 5)))
 	req.gear = "rare"
@@ -6000,6 +6125,57 @@ local function lab_load(req)
 	return gem_of(req.gems[1]).grantedEffect.skillTypes[SkillType.MultipleReservation] or false
 end
 
+-- Raging Spirits chỉ sinh ra khi dùng phép Fire: thử từng phép Fire, giữ phép cho build mạnh nhất sau khi đã tính nhịp tạo, thời gian bấm và Mana
+-- (`MINION.pay`). Gọi lại khi đồ và cây đã đổi: có thêm Mana thì phép tốn hơn mà tạo nhanh hơn có khi lại tốt hơn. `taken`: các skill phụ đã chọn.
+function KIT.sparks(w, req, taken)
+	local groups, now = build.skillsTab.socketGroupList, nil
+	local has = {}
+	for _, x in ipairs(taken) do
+		has[x.id] = true
+		if x.gives and x.gives[1] == "RagingSpirits" then now = x end
+	end
+	local function make(gem)
+		local g = { enabled = true, gemList = { new_gem(gem, req.gem_level) }, label = "", mainActiveSkill = 1, mainActiveSkillCalcs = 1, slotEnabled = true }
+		build.skillsTab:ProcessSocketGroup(g)
+		return g
+	end
+	local was
+	if now then
+		for i = #groups, 2, -1 do if groups[i].gemList[1].gemData.gameId == now.id then was = table.remove(groups, i) end end
+	end
+	rebuild()
+	-- Đồ và cây chưa chắc đã có Mana: không có phép nào thì điểm là của build không có đệ.
+	local start, best = objective(build.calcsTab.mainOutput, w), nil
+	-- Phép đang có xét trước: ngang nhau thì giữ nó.
+	local pool = { now and now.id }
+	for _, id in ipairs(req.extra_pool or {}) do if id ~= pool[1] then pool[#pool + 1] = id end end
+	for _, id in ipairs(pool) do
+		local gem = gem_of(id)
+		local t = gem and gem.grantedEffect.skillTypes
+		if t and t[SkillType.Spell] and t[SkillType.Fire] and (not has[id] or now and now.id == id) and usable_with(gem, req.weapon) then
+			local g = now and now.id == id and was or make(gem)
+			groups[#groups + 1] = g
+			rebuild()
+			local o = build.calcsTab.mainOutput
+			local v = objective(o, w)
+			-- mức app chọn: 1e-4 như `optimize_supports`
+			if o.MinionSourceId == id and castable(gem) and v > (best and best.v + 1e-4 or start + LEAST.ADD) then best = { gem = gem, group = g, v = v } end
+			drop_group(g)
+		end
+	end
+	if best then
+		groups[#groups + 1] = best.group
+		if not now then
+			now = { role = "opener", gives = { "RagingSpirits" } }
+			taken[#taken + 1] = now
+		end
+		now.id, now.name, now.gain = best.gem.gameId, best.gem.name, best.v - start
+	elseif was then groups[#groups + 1] = was end
+	rebuild()
+	KIT.cycle(req)
+	assign_attributes()
+end
+
 -- Skill phụ mà cách đánh của skill chính cần: skill vào Stealth để mở đầu bằng Ambush, skill gây Engulfed in Darkness.
 -- Chọn trước mọi thứ khác, vì support, cây và đồ phải tối ưu theo cách đánh đó. Chỉ giữ khi đo ra build mạnh hơn, trừ khi
 -- `req.ambush`: lượt thử riêng hướng Ambush, vì đòn đó chỉ mạnh sau khi đã dồn support và cây cho nó. Trả thêm true khi có
@@ -6008,6 +6184,10 @@ function KIT.partners(w, req)
 	local taken, groups, untried = {}, build.skillsTab.socketGroupList, false
 	local main = groups[1].gemList[1]
 	local types = main.gemData.grantedEffect.skillTypes
+	if main.gemData.grantedEffect.id == MINION.SPARK.skill then
+		KIT.sparks(w, req, taken)
+		return taken
+	end
 	if not AMBUSH.can(types) then return taken end
 	local function engulfing(gem)
 		for _, e in ipairs(gem.additionalGrantedEffects or {}) do if e.id:find("^EngulfedInDarkness") then return true end end
@@ -6214,8 +6394,10 @@ function runeglass_lab_build(json)
 			optimize_gear(w, req, gear, math.huge)
 			assign_attributes()
 			optimize_supports(w, req.support_pool, math.huge, log)
+			USAGE.drop(build.skillsTab.socketGroupList[1])
 			assign_attributes()
 			FUEL.hush(false)
+			if gem_of(req.gems[1]).grantedEffect.id == MINION.SPARK.skill then KIT.sparks(w, req, combo) end
 			drop_uncastable(combo)
 			FUEL.hush(true)
 			KIT.cycle(req)
@@ -6234,6 +6416,26 @@ function runeglass_lab_build(json)
 			can_ambush = untried or false, weapon = req.weapon, part = req.part, minions = MINION.round(), nodes = allocated_nodes(), gems = main_gems(), auras = auras, combo = combo,
 			conditions = conditions, before = before, after = lab_stats(), log = lines, seconds = os.clock() - start,
 		}
+	end)
+end
+
+-- Build đã lưu có support thêm điều kiện dùng (`USAGE.kind`): thay đúng các viên đó bằng viên PoB chấm cao nhất cho build, mọi thứ khác giữ
+-- nguyên. {…PobRequest có kit, weight, support_pool} -> {held: tên các viên đã thay, gems: danh sách gem mới, without: danh sách gem khi chỉ bỏ ra, không thay}. Không có viên nào thì `held` trống.
+function runeglass_lab_swap(json)
+	return runeglass_lab_run(json, function(req)
+		local w = math.min(1, math.max(0, tonumber(req.weight) or 0.5))
+		lab_load(req)
+		local held, without = setmetatable({ unpack(USAGE.held) }, { __jsontype = "array" }), {}
+		if #held > 0 then
+			for _, g in ipairs(build.skillsTab.socketGroupList[1].gemList) do if not g.rgHeld then without[#without + 1] = g.gemData.gameId end end
+			FUEL.hush(true)
+			apply_conditions(detect_conditions(UPTIME.mode(req)))
+			KIT.cycle(req)
+			attributeSlack = 0
+			optimize_supports(w, req.support_pool, math.huge, function() end, nil, nil, true)
+			USAGE.drop(build.skillsTab.socketGroupList[1])
+		end
+		return { held = held, gems = main_gems(), without = setmetatable(without, { __jsontype = "array" }) }
 	end)
 end
 
@@ -7044,7 +7246,7 @@ function ASSUME.openers()
 	local function finite(v) return v and v < math.huge and v or nil end
 	for i, s in ipairs(plan and plan.openers or {}) do
 		local every = finite(plan.every[i])
-		out[#out + 1] = { id = s.id, skill = s.name, every = every, busy = every and s.busy / every or 0, alone = s.alone, map = roam and finite(roam.every[i]) }
+		out[#out + 1] = { id = s.id, skill = s.name, every = every, busy = s.press or every and s.busy / every or 0, alone = s.alone, map = roam and finite(roam.every[i]) }
 	end
 	return #out > 0 and out or nil
 end
@@ -7140,6 +7342,8 @@ end
 -- Skill chính chỉ dùng được mỗi `Cooldown` giây, hoặc mỗi lúc chỉ có một cái: tay rảnh trong phần còn lại. Trả phần thời gian phải bấm nó.
 function FUEL.load(o)
 	local id = FUEL.main_id()
+	-- Raging Spirits: thứ phải bấm là phép Fire.
+	if num(o.MinionPress) > 0 then return o.MinionPress end
 	local cast = 0
 	for _, h in ipairs({ o, o.MainHand or {}, o.OffHand or {} }) do if num(h.CastRate) > 0 then cast = math.max(cast, slowdown / h.CastRate) end end
 	if cast <= 0 or num(o.Speed) <= 0 or num(o.Cooldown) <= 0 and not FUEL.lasts(id, o) then return 1 end
@@ -8182,7 +8386,7 @@ function ASSUME.minions(read)
 	local revive = o.MinionRevive
 	return {
 		count = count, how = o.MinionHow, cost = num(o.MinionCost) > 0 and o.MinionCost or nil, spirit = num(o.Spirit),
-		source = o.MinionSource, rate = o.MinionRate, lasts = o.MinionLasts, limit = o.MinionHow == "fire" and num(o.ActiveMinionLimit) or nil,
+		source = o.MinionSource, rate = o.MinionRate, burst = o.MinionBurst, lasts = o.MinionLasts, limit = o.MinionHow == "fire" and num(o.ActiveMinionLimit) or nil,
 		up = up, lives = revive and MINION.LIVES or nil, revive = revive, undying = main.skillTypes[SkillType.MinionsAreUndamagable] or nil,
 		full = dps / up, dps = dps, each = count > 0 and dps / up / count or num(one.CombinedDPS),
 		life = not main.skillTypes[SkillType.MinionsAreUndamagable] and num(one.Life) or nil,

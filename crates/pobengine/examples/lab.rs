@@ -19,12 +19,15 @@
 use runeglass_buildgen::{
     classes, data, generate,
     lab::{
-        can_be_main, choose_all, is_plan, keep_unpaid, open, outliers, plans, style, Candidate,
-        Catalog, Entry, Plan, Play,
+        can_be_main, choose_all, is_plan, keep_unpaid, outliers, plans, style, Candidate, Catalog,
+        Entry, Plan, Play,
     },
-    pob_request, skills_for, Generated, Request, SkillInfo, Stage,
+    skills_for, Generated, Request, SkillInfo, Stage,
 };
-use runeglass_pobengine::{lab, Engine, LabBuild, LabScreen, Stats};
+use runeglass_pobengine::{
+    lab::{self, full, off, one_each, remeasure, Built},
+    Engine, LabBuild, LabScreen,
+};
 use std::{
     collections::HashSet,
     hash::{Hash, Hasher},
@@ -123,70 +126,6 @@ fn candidate(
     }
 }
 
-/// Kết quả của build kèm phần hoàn thiện, đúng như app tính lại.
-fn full(e: &mut Engine, b: &Entry) -> Result<Stats, String> {
-    let g = open(b).map_err(|x| x.to_string())?;
-    e.calc_gen(&serde_json::to_string(&pob_request(&g)).unwrap())
-        .map_err(|x| x.to_string())
-}
-
-/// Một build đã lưu và số đo lúc này, để so theo luật chung.
-#[derive(Clone)]
-struct Built {
-    entry: Entry,
-    now: Stats,
-}
-
-/// Đo lại một build đã lưu. Cách tính đã đổi với build này thì chọn lại phần hoàn thiện theo số mới.
-fn remeasure(e: &mut Engine, b: &Entry) -> Result<Built, String> {
-    let mut b = b.clone();
-    if let Some((x, y)) = b.clash() {
-        return Err(format!("{} và {} cùng nhóm", gem_name(x), gem_name(y)));
-    }
-    let mut now = full(e, &b)?;
-    if off(&b, &now) > 0.01 {
-        lab::complete(e, &mut b).map_err(|x| x.to_string())?;
-        now = full(e, &b)?;
-    }
-    lab::write_upkeep(&mut b, &now);
-    // DPS và EHP không cho thấy cách tính đòn Ambush đã đổi, nên build có đòn này luôn đo lại phần đó.
-    if b.packs == 0.0 || b.hit == 0.0 || b.opener_dps > 0.0 {
-        lab::count_extras(e, &mut b).map_err(|x| x.to_string())?;
-    }
-    Ok(Built { entry: b, now })
-}
-
-fn off(b: &Entry, s: &Stats) -> f64 {
-    let (dps, ehp) = b.kit.as_ref().map_or((b.dps, b.ehp), |k| (k.dps, k.ehp));
-    (s.dps / dps - 1.0).abs().max((s.ehp / ehp - 1.0).abs())
-}
-
-/// Hai bản dựng của cùng một chỗ trong kho: cùng build của danh mục, hoặc cùng skill, class và lối chơi.
-fn same(a: &Entry, b: &Entry) -> bool {
-    let id = |e: &Entry| e.plan.as_ref().map(|p| p.id.clone());
-    (a.play, &a.class, &a.gems[0], id(a)) == (b.play, &b.class, &b.gems[0], id(b))
-}
-
-/// Mỗi chỗ trong kho giữ một bản, chọn bằng luật chung của Cố vấn (`lab::pick`). Bản đứng trước (đang có) thắng khi hai bản ngang nhau,
-/// nếu không thì lịch chạy định kỳ sẽ đổi qua đổi lại mãi.
-fn one_each(e: &mut Engine, play: Play, all: Vec<Built>) -> Vec<Built> {
-    let mut spots: Vec<Vec<Built>> = Vec::new();
-    for b in all {
-        match spots.iter_mut().find(|s| same(&s[0].entry, &b.entry)) {
-            Some(s) => s.push(b),
-            None => spots.push(vec![b]),
-        }
-    }
-    spots
-        .into_iter()
-        .map(|mut s| {
-            let list: Vec<_> = s.iter().map(|b| (&b.now, lab::uptime(&b.now))).collect();
-            let i = lab::pick(e, play, &list).unwrap();
-            s.swap_remove(i)
-        })
-        .collect()
-}
-
 /// Gộp hai kho theo từng lối chơi. Build tìm được khi nhắm đánh boss mà dọn quái nhanh hoặc trâu hơn cả bản dựng riêng thì
 /// cũng được vào danh sách đó; đồ rẻ thì không, vì hai bên không cùng mức đồ.
 /// `unpaid`: build cũ không trả nổi Mana hoặc Life, chỉ ở lại khi chưa có build thay (`keep_unpaid`).
@@ -263,6 +202,7 @@ fn per_class(play: Play) -> usize {
 /// Mỗi chỗ lấy một bản (`one_each`); build của danh mục giữ hết, build tự tìm thì chọn lại từ các bản đó.
 fn merge_play(e: &mut Engine, all: Vec<Built>, play: Play) -> Vec<Built> {
     let (plans, all): (Vec<Built>, Vec<Built>) = one_each(e, play, all)
+        .unwrap()
         .into_iter()
         .partition(|b| b.entry.plan.is_some());
     let (mine, cands): (Vec<Vec<&Built>>, Vec<Vec<Candidate>>) = classes()
@@ -467,7 +407,7 @@ fn main() {
             let mut b = b.clone();
             // Build không làm được thì giữ như cũ.
             match lab::complete(e, &mut b) {
-                Ok(()) => {
+                Ok(_) => {
                     let k = b.kit.as_ref().unwrap();
                     eprintln!(
                         "{:<10} {:<28} DPS {:>8.0} -> {:>8.0} EHP {:>6.0} -> {:>6.0} jewel {} rune {} flask {} | {} ({:?})",

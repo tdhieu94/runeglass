@@ -314,7 +314,7 @@ Vài support cho nhiều sát thương hoặc tốc độ, đổi lại chỉ đ
 App chưa biết mỗi điều kiện mất bao lâu trong trận, nên không tự đặt một con số (`USAGE` trong `runeglass_pob.lua`):
 
 - **Cố vấn**: thêm một viên như vậy luôn là đánh đổi, không bao giờ là một bước thường. Mục Đánh đổi có suất riêng cho chúng và ghi rõ điều kiện. Build đang gắn sẵn thì số vẫn là của PoB, kèm dòng giả định.
-- **Phòng thử build**: không tự chọn chúng. Build trong kho có sẵn viên đó thì vẫn giữ viên đó, nhưng các số là khi không gắn nó, và app nói ra.
+- **Phòng thử build**: không tự chọn chúng. Build trong kho có sẵn viên đó thì các số là khi không gắn nó, và app nói ra. Lúc gộp kho (`lab merge`, `lab::remeasure`), viên đó được thay ở cả bản cũ lẫn bản mới trước khi so: thử mọi support gắn được, lấy viên PoB chấm cao nhất, rồi chọn lại phần hoàn thiện và đo lại. Build đang trả nổi Mana và Life thì viên mới không được làm nó thiếu. Chọn lại phần hoàn thiện mà build không còn đạt điều kiện vào kho thì lùi từng bước: giữ phần hoàn thiện cũ với viên mới, rồi chỉ bỏ viên cũ và giữ nguyên phần còn lại (số đúng bằng số đang ghi), rồi bỏ viên và chọn lại. Nhờ vậy bản nào thắng thì thẻ cũng không còn support có điều kiện. Kho hiện tại chưa gộp lại nên còn 97 build có Hit and Run.
 
 ### Trạng thái tính theo phần thời gian
 
@@ -360,8 +360,9 @@ Path of Building cho DPS của một đệ. `MINION` trong `runeglass_pob.lua` �
 - **Đệ giữ Spirit theo từng con** (Skeletal Sniper, Reaver, Frost Mage, Storm Mage, Spectre...): số đệ = Spirit còn lại sau aura và skill khác, chia cho Spirit mỗi con giữ, làm tròn xuống. Giá mỗi con là giá sau support: Sniper gốc 30, gắn support thành 37. Các đệ này không có giới hạn số lượng, chỉ có Spirit.
 - **Bầy** (Wolf Pack, Werewolf Pack, Cackling Companions): giữ Spirit một lần cho cả bầy, số con ghi trên gem theo level.
 - **Một con** (Infernal Hound, Companion, Djinn): luôn là một.
-- **Raging Spirits**: số con có mặt = số con tạo mỗi giây x thời gian tồn tại, không quá giới hạn 10. Chỉ phép Fire tạo ra chúng: phép có vùng thì mỗi 1,5 mét bán kính một con, đạn thì trúng được một con, tối đa 2 con mỗi lần dùng. App coi như bấm liên tục phép tạo nhanh nhất (`spark_cast`). Build không có phép Fire thì số đệ là 0 và DPS là 0.
-- **Đệ tạm thời khác** (Raise Zombie, Ravenous Swarm...): chưa có dữ liệu về nhịp tạo, app tính một con và nói ra.
+- **Raging Spirits**: số con có mặt = số con tạo mỗi giây x thời gian tồn tại khi chúng ra đều, không quá giới hạn 10. Chỉ phép Fire tạo ra chúng: phép có vùng thì mỗi 1,5 mét bán kính một con, đạn thì trúng được một con, tối đa 2 con mỗi lần dùng. App coi như bấm liên tục phép tạo nhanh nhất (`spark_cast`), đủ số con tối đa thì thôi bấm; Mana của phép đó cộng vào chi phí mỗi giây của build, và phần thời gian phải bấm trừ vào skill phụ khác (`MINION.pay`). Ember Fusillade dồn 10 Ember rồi chờ 1,3 giây mới bắn cả loạt, cách nhau 0,1 giây, nên là 10 con mỗi 5,3 giây chứ không ra đều (`spark_volley`). Quá giới hạn thì con cũ nhất mất, loạt cũ hết hạn thì có lúc thiếu, nên số trung bình thấp hơn số con mỗi giây nhân thời gian tồn tại: `MINION.present` cộng thời gian sống thật của từng con trong một loạt. Skill giữ chuột, skill mỗi lúc chỉ có một cái, skill không ghi bán kính (Flame Wall), skill phải tiêu trạng thái hay cần xác thì chưa đủ căn cứ (`spark_spells`): chỉ có loại đó thì app tính một con và nói ra. Curse không kể. Phòng thử tự thử từng phép Fire và giữ phép cho build mạnh nhất (`KIT.sparks`). Build không có phép Fire thì số đệ là 0 và DPS là 0.
+- **Ravenous Swarm**: gem ghi cứ 0,5 giây sinh một con, tối đa 3, 4, 5, 6, 7 con ở level gem 1, 9, 17, 25, 33 (chỉ số `ravenous_swarm_maximum_swarm_count` và `base_cooldown_modifiable_repeat_interval_ms` trong file gem của PoB). App tính đủ số tối đa và coi chúng ở lại suốt trận (`swarm_stays`), vì gem không ghi chúng tồn tại bao lâu.
+- **Đệ tạm thời khác** (Raise Zombie...): chưa có dữ liệu về nhịp tạo, app tính một con và nói ra.
 
 Build người chơi nhập: ô Count của gem trong Path of Building lớn hơn 1 thì app dùng số đó, và thêm đủ Spirit cho một con thì cộng thêm một. Ô đó là 1 hoặc trống thì không biết họ gọi mấy con: app lấp hết Spirit còn lại (`minion_fill`) và ghi rõ đang tính mấy con, vì sao.
 
@@ -373,7 +374,7 @@ Mỗi đệ sống được bao lâu khi đánh boss thì không có nguồn. Ap
 | --- | --- | --- | --- | --- |
 | Skeletal Sniper (Witch) | 210 / 37 = 5 (dư 25 Spirit) | 5 x 20.753 = 103.765 | 88,1% (hồi sinh 5,6 giây) | 91.431 |
 | Wolf Pack (Warrior) | bầy 7 con | 7 x 19.682 = 137.774 | 72,3% (hồi sinh 9,7 giây) | 99.596 |
-| Raging Spirits (Witch) | 0, build không có phép Fire | 0 | | 0 |
+| Raging Spirits (Witch) | 0, bản trong kho không có phép Fire, lần dựng sau phòng thử tự thêm | 0 | | 0 |
 
 **Skill Command** của đệ không được tính, màn hình kể tên. Path of Building chọn sẵn một skill Command (Ruzhan) thì build app dựng đổi sang đòn đệ tự đánh.
 

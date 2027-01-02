@@ -841,7 +841,7 @@ export interface Fuel {
 export interface Team {
   /** Đệ tạm thời thì là số con có mặt trung bình. */
   count: number;
-  /** Đếm bằng cách nào: "spirit", "typed", "pack", "one", "fire", "unknown". */
+  /** Đếm bằng cách nào: "spirit", "typed", "pack", "one", "fire", "swarm", "unknown". */
   how: string;
   cost?: number;
   spirit?: number;
@@ -849,6 +849,8 @@ export interface Team {
   rate?: number;
   lasts?: number;
   limit?: number;
+  /** Phép tạo đệ bắn theo loạt: mỗi loạt mấy con. */
+  burst?: number;
   /** Phần thời gian đệ có mặt (0 đến 1). */
   up: number;
   lives?: number;

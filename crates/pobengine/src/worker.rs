@@ -128,6 +128,9 @@ pub fn run(dir: &Path) -> i32 {
                 "lab_pick" => lua
                     .call(c"runeglass_lab_pick", &req.arg)
                     .map_err(|e| e.to_string()),
+                "lab_swap" => lua
+                    .call(c"runeglass_lab_swap", &req.arg)
+                    .map_err(|e| e.to_string()),
                 "lab_kit" => lua
                     .call(c"runeglass_lab_kit", &req.arg)
                     .map_err(|e| e.to_string()),
